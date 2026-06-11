@@ -1,0 +1,135 @@
+# Viska architecture
+
+## Decisions
+
+| # | Decision | Rationale |
+|---|---|---|
+| D1 | Python ≥3.11 + PySide6 (Qt 6.8+) with QML UI | Fastest path to a comprehensive app; Qt-native look on KDE Plasma; direct access to the Python STT ecosystem. Speech Note proves Qt is right for this domain; VocaLinux proves Python is fast to iterate. |
+| D2 | Default local engine: whisper.cpp via pywhispercpp | Single pip dependency, Vulkan-capable, small models (GGML q5_0). faster-whisper (CTranslate2) is an optional `[ct2]` extra — avoids Speech Note's 1.2 GiB everything-bundled trap. |
+| D3 | Hotkeys: portal-first, evdev opt-in | XDG GlobalShortcuts portal is mature on Plasma 6 (Activated/Deactivated = push-to-talk). Bare-modifier double-tap is inexpressible in any portal → raw evdev backend behind explicit consent (input group). |
+| D4 | Injection: probed ladder, never one mechanism | No single method works everywhere on Wayland. Order: ydotool → IBus commit_text → wtype → xdotool → clipboard+notify. wtype is dead on KWin/Mutter — never rely on it for KDE. |
+| D5 | Money as integer micro-USD | 1 USD = 1_000_000 µUSD. STT prices are fractions of a cent per minute; floats are banned. Currency conversion is display-only with visible rate date. |
+| D6 | Secrets in system keyring only | `keyring` lib → KWallet on Plasma, Secret Service elsewhere, Keychain on macOS. Config JSON never holds keys. |
+| D7 | Settings = JSON at XDG config dir | Diffable, documentable, testable; mirrors what VocaLinux does well. |
+| D8 | Usage tracking = local SQLite, opt-in | Stdlib sqlite3; no network, no telemetry. |
+| D9 | Model catalog = pinned JSON | Speech Note's models.json pattern, simplified: exact URL + sha256 + size + license per entry; user-extendable via a drop-in file. CRC32 (their choice) is replaced by sha256. |
+| D10 | App ID `se.idealvision.viska` | D-Bus name, desktop file, Flatpak id. |
+| D11 | i18n: Qt Linguist, en source, sv complete | Auto-select from locale (Plasma Swedish → Swedish UI), manual override. |
+| D12 | License GPL-3.0 | Linux desktop norm; allows porting VocaLinux (GPL-3.0) snippets if ever needed. |
+
+## Module map
+
+```
+src/viska/
+  app.py            QApplication bootstrap, single instance, tray, QML engine
+  cli.py            argv → D-Bus verbs against the running instance
+  dbusapi.py        se.idealvision.viska service (QtDBus)
+  core/
+    audio.py        sounddevice capture, resample to 16 kHz mono, level meter
+    vad.py          Silero ONNX VAD + amplitude fallback
+    settings.py     dataclass schema ↔ JSON, change signals
+    secrets.py      keyring wrapper (get/set/delete per provider)
+    engines/
+      base.py       STTEngine ABC: load(), transcribe(audio, lang) → segments, unload()
+      whispercpp.py pywhispercpp engine (default)
+      fasterwhisper.py  optional [ct2] engine
+      cloud/
+        compat.py   OpenAI-compatible base (OpenAI, Groq, OpenRouter via base_url)
+        deepgram.py elevenlabs.py mistral.py xai.py gemini.py
+    models/
+      catalog.py    load + merge bundled & user catalogs, schema validation
+      downloader.py queue, progress, Range resume, sha256 verify, unpack
+      registry.py   installed models, storage paths (XDG data dir)
+    hotkeys/
+      base.py       HotkeyBackend ABC + capability flags (toggle/ptt/double-tap)
+      portal.py     XDG GlobalShortcuts (D-Bus)
+      evdev.py      raw-device backend: double-tap (purity-checked), bare-modifier PTT
+      x11.py        pynput grab
+    inject/
+      base.py       ladder orchestration, probes, fallback + upward recovery
+      ydotool.py    ibus.py  wtype.py  xdotool.py  clipboard.py
+    proofread/
+      base.py       ProofreadProvider ABC, levels, prompt assembly
+      ollama.py  openrouter.py  openai.py  anthropic.py
+      prompts/      level × language prompt templates (en, sv)
+    usage/
+      tracker.py    SQLite events: ts, provider, model, audio_ms, tokens_in/out, cost_uusd
+      pricing.py    bundled pricing.json + user override, µUSD math
+      currency.py   frankfurter.dev primary, open.er-api.com fallback, daily cache
+  ui/               QML
+    Main.qml        window: dictation workspace, engine/model selector, status chips
+    views/          DictationView, ModelsView, UsageView, SettingsView, OnboardingWizard
+    theme/          dark/light palettes, system detection
+  data/
+    models.json     pinned model catalog
+    pricing.json    cloud price snapshot (user-editable)
+    sounds/         start / stop / error cues
+    i18n/           viska_en.ts, viska_sv.ts
+```
+
+## Dictation flow
+
+```
+hotkey/tray/button → AudioRecorder start → level meter + VAD
+  → stop (release / double-tap / silence / button)
+  → STTEngine.transcribe (partials → UI ghost text where engine supports it)
+  → post-process (strip non-speech tokens, optional auto-proofread)
+  → OutputRouter: inject ladder | clipboard | both | in-app
+  → UsageTracker.record (if enabled)  → notification + sound
+```
+
+## Platform matrix
+
+| Environment | Hotkeys | Injection |
+|---|---|---|
+| KDE Plasma 6 Wayland (reference) | Portal GlobalShortcuts (toggle + PTT); evdev opt-in for double-tap/bare-modifier | ydotool → IBus commit → clipboard (wtype unsupported by KWin) |
+| KDE Plasma X11 | pynput | xdotool → clipboard |
+| GNOME 48+ Wayland | Portal (known flaky → also offer CLI fallback) | ydotool → IBus → clipboard |
+| GNOME < 48 Wayland | System custom shortcut → `viska --toggle` (D-Bus) | ydotool → IBus → clipboard |
+| wlroots (Sway/Hyprland/Niri) | Compositor bind → CLI; portal where present | wtype → ydotool → clipboard |
+| macOS (future port) | Quartz event tap | CGEvent paste |
+
+## Model catalog schema
+
+```jsonc
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "kb-whisper-small-ggml-q5",
+      "name": "KB-Whisper Small (svenska)",
+      "engine": "whispercpp",
+      "format": "ggml-q5_0",
+      "languages": ["sv"],
+      "tier": "small",
+      "recommended": true,
+      "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/<pinned-commit>/ggml-model-q5_0.bin",
+      "sha256": "<pinned at S1-4>",
+      "size_bytes": 183500000,
+      "license": { "id": "Apache-2.0", "url": "https://huggingface.co/KBLab/kb-whisper-small" }
+    }
+  ]
+}
+```
+
+User extensions: a `models.user.json` in the XDG config dir is merged over the bundled
+catalog (Speech Note's most-loved power feature, kept deliberately).
+
+## D-Bus interface (sketch, modeled on org.mkiol.Speech)
+
+```
+service se.idealvision.viska  path /se/idealvision/viska
+  methods: StartListening(mode: s)  StopListening()  Toggle()
+           TranscribeFile(path: s) → task: s   Cancel(task: s)
+  signals: StateChanged(state: s)        # idle|listening|transcribing|error
+           PartialText(text: s)  FinalText(text: s)
+           TaskProgress(task: s, fraction: d)
+  props:   CurrentModel (rw)  AvailableModels (r)  State (r)
+```
+
+## Error & status philosophy
+
+Every platform backend reports one of `ready | degraded | unavailable(reason, fix_hint)`.
+The settings page renders this live, with a guided fix per backend (e.g. "ydotoold is not
+running — enable it like this…"). The app never crashes because plumbing is missing; it
+falls down the ladder and tells the user where it landed.

@@ -1,0 +1,63 @@
+# Testing
+
+## Gate (every commit)
+
+```sh
+ruff check . && mypy src && pytest
+```
+
+Qt tests run headless: `QT_QPA_PLATFORM=offscreen pytest`.
+
+## What macOS can and cannot verify
+
+The dev machine is macOS. It **can** run: the full unit suite, the QML UI, audio capture,
+local whisper engines, model downloads, cloud adapters, proofreading, usage/currency math.
+It **cannot** run: evdev hotkeys, XDG portals, ydotool/IBus/wtype/xdotool injection, KWallet.
+Those are Linux-only and are verified on the Kubuntu VM before their roadmap box is ticked.
+
+## Kubuntu VM (UTM on Apple Silicon)
+
+- UTM + Kubuntu 24.04 LTS (or current) **arm64** ISO, 8 GB RAM / 4 cores / 40 GB disk.
+- Note: the VM is aarch64 while most users are x86_64. PySide6 and pywhispercpp publish
+  Linux aarch64 wheels (pywhispercpp falls back to an sdist build — needs `build-essential
+  cmake`). CI on GitHub Actions covers x86_64.
+- Snapshot the VM after first setup so permission experiments (input group, ydotool udev
+  rule, portal consents) can be rolled back to a clean state.
+- Test both session types: Wayland (default) and X11 (select at SDDM login).
+
+## E2E checklist (run per milestone on the VM; full matrix at M2/M5)
+
+Standard test phrase (covers Swedish characters):
+**"Åsa äter en räksmörgås på fjärde våningen — fungerar Viska?"**
+
+### Dictation core (M1)
+- [ ] Download kb-whisper-tiny from the catalog; progress, cancel, resume, checksum pass
+- [ ] Dictate the test phrase in-app (sv), then in English; partials visible; auto-copy works
+- [ ] Mic device switch + level meter; silence auto-stop
+
+### Hotkeys (M2)
+- [ ] Portal shortcut toggle + push-to-talk (Plasma consent dialog appears once, persists)
+- [ ] evdev opt-in flow: consent screen → input-group guide → double-tap Ctrl works
+- [ ] Double-tap purity: Ctrl+C then Ctrl+V quickly does NOT trigger recording
+- [ ] Unplug/replug keyboard (hotplug rescan); suspend/resume; works after both
+
+### Injection ladder (M2), on Wayland and X11
+Targets: Kate, Firefox (textarea), Konsole (expect Ctrl+Shift+V note), LibreOffice Writer.
+- [ ] Test phrase lands correctly (åäö intact) in each target
+- [ ] Stop ydotoold → ladder falls to next backend, settings page shows live status
+- [ ] All backends unavailable → clipboard fallback + notification, text not lost
+- [ ] Viska's own window focused → no self-injection loop
+
+### Cloud + costs (M3)
+- [ ] Groq key via keyring (KWallet on Plasma); test-connection button
+- [ ] Cloud dictation shows "moln" badge; usage row appears with µUSD cost
+- [ ] Currency switch USD→SEK uses cached daily rate and shows rate date
+- [ ] Network down → graceful error, no crash, no lost audio
+
+### Proofreading (M4)
+- [ ] Ollama local: level Standard fixes injected grammar errors in sv and en
+- [ ] Diff preview accept/reject; reject leaves editor untouched
+
+### i18n & theming (every milestone)
+- [ ] Plasma locale sv_SE → Swedish UI automatically; override to English works
+- [ ] Dark/light/system switching live, incl. tray icon contrast

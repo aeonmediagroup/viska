@@ -1,0 +1,51 @@
+# Viska
+
+> *Viska* (Swedish: "to whisper") — system-wide speech-to-text for Linux, built KDE Plasma-first.
+
+**Status: pre-alpha.** Planning and scaffolding stage — nothing runnable yet. See [docs/ROADMAP.md](docs/ROADMAP.md) for the path to 1.0.
+
+## What Viska will be
+
+- **Local-first dictation.** Curated catalog of downloadable models — KBLab kb-whisper for
+  best-in-class Swedish, the OpenAI Whisper family for everything else. One click: download,
+  verify, configure, select.
+- **System-wide.** Dictate into whatever window has focus — a layered injection strategy
+  (ydotool → IBus commit → wtype → xdotool → clipboard) chosen by runtime probing, so it
+  degrades gracefully instead of failing silently.
+- **Real global hotkeys on Wayland and X11.** Push-to-talk (hold a key, speak, release),
+  double-tap-a-modifier toggle (opt-in evdev backend), and XDG portal shortcuts on
+  KDE Plasma 6 / GNOME 48+.
+- **Optional cloud STT.** Bring your own API key for Groq, OpenAI, OpenRouter, Deepgram,
+  ElevenLabs, Mistral, xAI or Gemini — with an opt-in usage tracker that shows real costs
+  in USD, SEK or EUR.
+- **Built-in proofreading.** Three levels (spelling/punctuation → grammar/fluency → rewrite),
+  powered by a local Ollama model or a cloud LLM, with a diff preview before anything changes.
+- **Polished UI.** Qt 6 / QML, dark/light/system theme, English base with complete Swedish
+  translation (auto-selected from your locale).
+- **Privacy by default.** Audio never leaves the machine unless you explicitly pick a cloud
+  provider. API keys live in the system keyring. No telemetry, ever.
+
+## Linux-first promise
+
+Ubuntu/Kubuntu with KDE Plasma (Wayland) is the reference target; other distros and desktops
+are supported through the backend ladders. A macOS port may come later **as a separate port** —
+never at the cost of Linux stability.
+
+## Documentation
+
+- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones M0–M5 with stage checklists
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — decisions, module map, platform matrix
+- [docs/RESEARCH.md](docs/RESEARCH.md) — study of VocaLinux & Speech Note, model and
+  cloud-provider landscape with verified prices (2026-06-12)
+- [docs/TESTING.md](docs/TESTING.md) — gate commands and the Kubuntu VM E2E checklist
+
+## Credits
+
+Viska is written from scratch but stands on the shoulders of two excellent projects:
+[VocaLinux](https://github.com/jatinkrmalik/vocalinux) (GPL-3.0) and
+[Speech Note](https://github.com/mkiol/dsnote) (MPL-2.0). Swedish models by
+[KBLab](https://huggingface.co/KBLab) at the National Library of Sweden (Apache-2.0).
+
+## License
+
+GNU General Public License v3.0 — see [LICENSE](LICENSE).
