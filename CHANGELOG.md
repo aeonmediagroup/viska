@@ -11,3 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Project bootstrap: roadmap (M0–M5 toward 1.0), architecture and research documentation,
   GPL-3.0 license, Python package scaffold with `viska` entrypoint, CI workflow.
+- App shell (S0-1): Qt Quick main window, system tray icon with state menu (app degrades
+  gracefully when no tray is available), and a single-instance guard — a second launch
+  focuses the running instance via a per-user local socket.

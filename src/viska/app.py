@@ -1,16 +1,84 @@
-"""Application entrypoint.
+"""Application bootstrap: single instance, QML window, system tray."""
 
-Pre-alpha scaffold: prints a banner and exits. The Qt application shell
-(window, tray, settings, D-Bus service) lands in milestone M0 — see
-docs/ROADMAP.md.
-"""
+from __future__ import annotations
 
-from viska import __version__
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QUrl
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+
+from viska import APP_ID, __version__
+from viska.core.ipc import SingleInstance
+from viska.core.state import AppController
+from viska.tray import TrayIcon
+
+MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
 
 
-def main() -> int:
-    print(f"Viska {__version__} — pre-alpha scaffold. See docs/ROADMAP.md for what comes next.")
-    return 0
+class ViskaShell:
+    """Wires the controller, QML window and tray onto an existing QApplication."""
+
+    def __init__(self, app: QApplication, *, with_tray: bool = True) -> None:
+        self._app = app
+        self.controller = AppController(parent=app)
+        self.engine = QQmlApplicationEngine(parent=app)
+        self.engine.rootContext().setContextProperty("appController", self.controller)
+        self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
+        if not self.engine.rootObjects():
+            raise RuntimeError(f"failed to load {MAIN_QML}")
+
+        self.tray: TrayIcon | None = None
+        if with_tray and QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = TrayIcon(self.controller, parent=app)
+            self.tray.showWindowRequested.connect(self.focusWindow)
+            self.tray.quitRequested.connect(app.quit)
+            self.tray.show()
+        # With a tray the window closes to the tray; without one, closing quits.
+        app.setQuitOnLastWindowClosed(self.tray is None)
+
+    @property
+    def window(self) -> QQuickWindow | None:
+        roots = self.engine.rootObjects()
+        if not roots:
+            return None
+        root = roots[0]
+        return root if isinstance(root, QQuickWindow) else None
+
+    def focusWindow(self) -> None:
+        window = self.window
+        if window is None:
+            return
+        window.show()
+        window.raise_()
+        window.requestActivate()
+
+    def handleVerb(self, verb: str) -> None:
+        if verb == "focus":
+            self.focusWindow()
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv if argv is None else [sys.argv[0], *argv]
+    app = QApplication(args)
+    app.setApplicationName("viska")
+    app.setApplicationDisplayName("Viska")
+    app.setApplicationVersion(__version__)
+    app.setOrganizationDomain("idealvision.se")
+    app.setDesktopFileName(APP_ID)
+
+    guard = SingleInstance(parent=app)
+    if not guard.acquire():
+        # Another instance is running: ask it to come to the front instead.
+        guard.send("focus")
+        return 0
+
+    shell = ViskaShell(app)
+    guard.verbReceived.connect(shell.handleVerb)
+    app.aboutToQuit.connect(guard.release)
+    return app.exec()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,106 @@
+"""S0-1: app shell — controller state, single instance, QML window, tray."""
+
+import uuid
+
+from viska.app import ViskaShell
+from viska.core.ipc import SingleInstance
+from viska.core.state import AppController, AppState
+from viska.tray import TrayIcon, make_tray_icon
+
+
+class TestAppController:
+    def test_initial_state_is_idle(self, qapp) -> None:
+        controller = AppController()
+        assert controller.app_state is AppState.IDLE
+        assert controller.state == "idle"
+
+    def test_toggle_flips_listening(self, qapp) -> None:
+        controller = AppController()
+        controller.toggle()
+        assert controller.app_state is AppState.LISTENING
+        assert controller.listening
+        controller.toggle()
+        assert controller.app_state is AppState.IDLE
+
+    def test_state_change_emits_signal(self, qapp, qtbot) -> None:
+        controller = AppController()
+        with qtbot.waitSignal(controller.stateChanged) as blocker:
+            controller.startListening()
+        assert blocker.args == ["listening"]
+
+    def test_redundant_transition_does_not_emit(self, qapp, qtbot) -> None:
+        controller = AppController()
+        with qtbot.assertNotEmitted(controller.stateChanged):
+            controller.stopListening()
+
+
+class TestSingleInstance:
+    def test_second_instance_is_not_primary(self, qapp, qtbot) -> None:
+        name = f"viska-test-{uuid.uuid4().hex}"
+        first = SingleInstance(name)
+        second = SingleInstance(name)
+        try:
+            assert first.acquire()
+            assert first.is_primary
+            assert not second.acquire()
+            assert not second.is_primary
+        finally:
+            first.release()
+
+    def test_verb_reaches_primary(self, qapp, qtbot) -> None:
+        name = f"viska-test-{uuid.uuid4().hex}"
+        first = SingleInstance(name)
+        second = SingleInstance(name)
+        try:
+            assert first.acquire()
+            with qtbot.waitSignal(first.verbReceived, timeout=2000) as blocker:
+                assert second.send("focus")
+            assert blocker.args == ["focus"]
+        finally:
+            first.release()
+
+    def test_send_without_primary_fails(self, qapp) -> None:
+        lone = SingleInstance(f"viska-test-{uuid.uuid4().hex}")
+        assert not lone.send("focus")
+
+    def test_release_frees_the_socket(self, qapp) -> None:
+        name = f"viska-test-{uuid.uuid4().hex}"
+        first = SingleInstance(name)
+        assert first.acquire()
+        first.release()
+        second = SingleInstance(name)
+        try:
+            assert second.acquire()
+        finally:
+            second.release()
+
+
+class TestShell:
+    def test_qml_window_loads(self, qapp) -> None:
+        shell = ViskaShell(qapp, with_tray=False)
+        window = shell.window
+        assert window is not None
+        assert window.title() == "Viska"
+
+    def test_focus_verb_shows_window(self, qapp) -> None:
+        shell = ViskaShell(qapp, with_tray=False)
+        window = shell.window
+        assert window is not None
+        window.hide()
+        shell.handleVerb("focus")
+        assert window.isVisible()
+
+
+class TestTray:
+    def test_menu_follows_state(self, qapp) -> None:
+        controller = AppController()
+        tray = TrayIcon(controller)
+        actions = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
+        assert actions == ["Idle", "Start dictation", "Show window", "Quit"]
+        controller.startListening()
+        actions = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
+        assert actions == ["Listening", "Stop dictation", "Show window", "Quit"]
+
+    def test_icon_renders_per_state(self, qapp) -> None:
+        for state in AppState:
+            assert not make_tray_icon(state).isNull()

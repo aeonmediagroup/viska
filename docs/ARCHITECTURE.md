@@ -24,7 +24,10 @@ src/viska/
   app.py            QApplication bootstrap, single instance, tray, QML engine
   cli.py            argv → D-Bus verbs against the running instance
   dbusapi.py        se.idealvision.viska service (QtDBus)
+  tray.py           QSystemTrayIcon + state menu (optional: app runs without a tray)
   core/
+    state.py        AppState enum + AppController (dictation state machine)
+    ipc.py          single-instance guard + local verb channel (QLocalServer)
     audio.py        sounddevice capture, resample to 16 kHz mono, level meter
     vad.py          Silero ONNX VAD + amplitude fallback
     settings.py     dataclass schema ↔ JSON, change signals

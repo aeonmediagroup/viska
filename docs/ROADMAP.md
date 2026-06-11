@@ -9,7 +9,7 @@ Status: `[ ]` pending · `[x]` done
 
 ## M0 — Application skeleton (v0.1.0)
 
-- [ ] S0-1 App shell: `viska` entrypoint starts a Qt Quick (QML) main window + system tray
+- [x] S0-1 App shell: `viska` entrypoint starts a Qt Quick (QML) main window + system tray
       icon with state menu; single-instance guard (second launch focuses the first).
 - [ ] S0-2 Settings service: schema'd dataclass persisted as JSON in the XDG config dir
       (`~/.config/viska/config.json`), change signals consumed by QML.
