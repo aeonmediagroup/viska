@@ -14,3 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - App shell (S0-1): Qt Quick main window, system tray icon with state menu (app degrades
   gracefully when no tray is available), and a single-instance guard — a second launch
   focuses the running instance via a per-user local socket.
+- Settings service (S0-2): schema'd dataclass persisted as JSON in the XDG config dir
+  (`~/.config/viska/config.json` on Linux), atomic writes, per-field validation with
+  fallback to defaults, corrupt files backed up instead of crashing, Qt change signals
+  exposed to QML as `settingsService`.

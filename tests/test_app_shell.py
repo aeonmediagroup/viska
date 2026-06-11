@@ -4,8 +4,14 @@ import uuid
 
 from viska.app import ViskaShell
 from viska.core.ipc import SingleInstance
+from viska.core.settings import SettingsService
 from viska.core.state import AppController, AppState
 from viska.tray import TrayIcon, make_tray_icon
+
+
+def make_shell(qapp, tmp_path) -> ViskaShell:
+    settings = SettingsService(tmp_path / "config.json")
+    return ViskaShell(qapp, settings=settings, with_tray=False)
 
 
 class TestAppController:
@@ -76,14 +82,14 @@ class TestSingleInstance:
 
 
 class TestShell:
-    def test_qml_window_loads(self, qapp) -> None:
-        shell = ViskaShell(qapp, with_tray=False)
+    def test_qml_window_loads(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
         window = shell.window
         assert window is not None
         assert window.title() == "Viska"
 
-    def test_focus_verb_shows_window(self, qapp) -> None:
-        shell = ViskaShell(qapp, with_tray=False)
+    def test_focus_verb_shows_window(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
         window = shell.window
         assert window is not None
         window.hide()

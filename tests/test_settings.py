@@ -1,0 +1,98 @@
+"""S0-2: settings service — JSON persistence, validation, change signals."""
+
+import json
+from pathlib import Path
+
+from viska.core.settings import Settings, SettingsService, default_config_path
+
+
+def service(tmp_path: Path) -> SettingsService:
+    return SettingsService(tmp_path / "config.json")
+
+
+class TestDefaults:
+    def test_missing_file_gives_defaults(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        assert s.language == "system"
+        assert s.theme == "system"
+
+    def test_default_path_is_viska_config_json(self) -> None:
+        path = default_config_path()
+        assert path.name == "config.json"
+        assert path.parent.name == "viska"
+
+
+class TestPersistence:
+    def test_round_trip(self, qapp, tmp_path) -> None:
+        first = service(tmp_path)
+        first.theme = "dark"
+        first.language = "sv"
+        second = service(tmp_path)
+        assert second.theme == "dark"
+        assert second.language == "sv"
+
+    def test_file_is_valid_sorted_json(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        s.theme = "light"
+        body = s.path.read_text()
+        assert body.endswith("\n")
+        data = json.loads(body)
+        assert list(data) == sorted(data)
+        assert data["theme"] == "light"
+
+    def test_no_write_until_a_change(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        assert not s.path.exists()
+        s.theme = "dark"
+        assert s.path.exists()
+
+
+class TestValidation:
+    def test_corrupt_file_backed_up_and_defaults(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text("{not json")
+        s = SettingsService(path)
+        assert s.theme == "system"
+        assert (tmp_path / "config.json.bak").exists()
+
+    def test_non_object_json_is_rejected(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text('["list"]')
+        assert SettingsService(path).theme == "system"
+
+    def test_bad_values_fall_back_per_field(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"theme": "neon", "language": "sv", "junk": 1}))
+        s = SettingsService(path)
+        assert s.theme == "system"
+        assert s.language == "sv"
+
+    def test_setter_rejects_unknown_values(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        s.theme = "neon"
+        assert s.theme == "system"
+        assert not s.path.exists()
+
+
+class TestSignals:
+    def test_change_emits(self, qapp, qtbot, tmp_path) -> None:
+        s = service(tmp_path)
+        with qtbot.waitSignal(s.themeChanged) as blocker:
+            s.theme = "dark"
+        assert blocker.args == ["dark"]
+
+    def test_same_value_does_not_emit(self, qapp, qtbot, tmp_path) -> None:
+        s = service(tmp_path)
+        s.theme = "dark"
+        with qtbot.assertNotEmitted(s.themeChanged):
+            s.theme = "dark"
+
+    def test_language_signal(self, qapp, qtbot, tmp_path) -> None:
+        s = service(tmp_path)
+        with qtbot.waitSignal(s.languageChanged) as blocker:
+            s.language = "en"
+        assert blocker.args == ["en"]
+
+
+def test_schema_version_is_pinned() -> None:
+    assert Settings().schema_version == 1
