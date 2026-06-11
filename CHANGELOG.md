@@ -18,3 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`~/.config/viska/config.json` on Linux), atomic writes, per-field validation with
   fallback to defaults, corrupt files backed up instead of crashing, Qt change signals
   exposed to QML as `settingsService`.
+- Theming (S0-3): dark / light / follow-system with a custom palette, live switching from
+  the settings and from desktop scheme changes; under KDE Plasma the scheme and accent
+  color are picked up from kdeglobals. Theme selector in the main window.

@@ -13,7 +13,7 @@ Status: `[ ]` pending · `[x]` done
       icon with state menu; single-instance guard (second launch focuses the first).
 - [x] S0-2 Settings service: schema'd dataclass persisted as JSON in the XDG config dir
       (`~/.config/viska/config.json`), change signals consumed by QML.
-- [ ] S0-3 Theming: dark / light / follow-system with a custom palette; picks up the KDE
+- [x] S0-3 Theming: dark / light / follow-system with a custom palette; picks up the KDE
       color scheme when running under Plasma.
 - [ ] S0-4 i18n plumbing: QTranslator + `.ts` workflow (English source, complete Swedish),
       auto-select from locale, manual override in settings.

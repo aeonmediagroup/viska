@@ -11,18 +11,38 @@ ApplicationWindow {
     visible: true
     title: qsTr("Viska")
 
-    // Null-safe view of the context property: the controller can be torn
-    // down before the QML engine when the application exits.
+    // Null-safe views of the context properties: they can be torn down
+    // before the QML engine when the application exits.
     readonly property string dictationState: appController ? appController.state : "idle"
     readonly property bool listening: appController ? appController.listening : false
+    readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
+        "window": "#f5f5f7", "surface": "#ffffff", "border": "#d9d9de",
+        "text": "#1b1b1f", "textMuted": "#5f6168", "accent": "#1d99f3",
+        "onAccent": "#ffffff", "danger": "#b00020"
+    })
+
+    color: pal.window
+    palette.window: pal.window
+    palette.windowText: pal.text
+    palette.base: pal.surface
+    palette.text: pal.text
+    palette.button: pal.surface
+    palette.buttonText: pal.text
+    palette.highlight: pal.accent
+    palette.highlightedText: pal.onAccent
+    palette.placeholderText: pal.textMuted
 
     ColumnLayout {
-        anchors.centerIn: parent
+        anchors.fill: parent
+        anchors.margins: 16
         spacing: 20
+
+        Item { Layout.fillHeight: true }
 
         Label {
             Layout.alignment: Qt.AlignHCenter
             font.pixelSize: 22
+            color: root.listening ? pal.accent : pal.text
             text: {
                 switch (root.dictationState) {
                 case "listening": return qsTr("Listening…")
@@ -41,8 +61,34 @@ ApplicationWindow {
 
         Label {
             Layout.alignment: Qt.AlignHCenter
-            opacity: 0.6
+            color: pal.textMuted
             text: qsTr("Speech engines arrive in milestone M1.")
+        }
+
+        Item { Layout.fillHeight: true }
+
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 8
+
+            Label {
+                color: pal.textMuted
+                text: qsTr("Theme")
+            }
+
+            ComboBox {
+                id: themeBox
+                textRole: "label"
+                valueRole: "value"
+                model: [
+                    { label: qsTr("Follow system"), value: "system" },
+                    { label: qsTr("Light"), value: "light" },
+                    { label: qsTr("Dark"), value: "dark" }
+                ]
+                Component.onCompleted:
+                    currentIndex = indexOfValue(settingsService ? settingsService.theme : "system")
+                onActivated: if (settingsService) settingsService.theme = currentValue
+            }
         }
     }
 }

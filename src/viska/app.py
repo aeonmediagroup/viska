@@ -14,6 +14,7 @@ from viska import APP_ID, __version__
 from viska.core.ipc import SingleInstance
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
+from viska.core.theme import ThemeController
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
@@ -32,10 +33,12 @@ class ViskaShell:
         self._app = app
         self.settings = settings or SettingsService(parent=app)
         self.controller = AppController(parent=app)
+        self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
         context = self.engine.rootContext()
         context.setContextProperty("appController", self.controller)
         context.setContextProperty("settingsService", self.settings)
+        context.setContextProperty("theme", self.theme)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")
