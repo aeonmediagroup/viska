@@ -268,6 +268,125 @@ ApplicationWindow {
                 text: qsTr("System-wide setup…")
                 onClicked: systemDialog.open()
             }
+
+            Button {
+                text: qsTr("Cloud providers…")
+                onClicked: cloudDialog.open()
+            }
+        }
+    }
+
+    Dialog {
+        id: cloudDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 560)
+        height: Math.min(parent.height - 48, 480)
+        title: qsTr("Cloud providers")
+        standardButtons: Dialog.Close
+
+        readonly property var cp:
+            (typeof cloudProviders !== "undefined" && cloudProviders) ? cloudProviders : null
+        property var testResults: ({})
+
+        Connections {
+            target: cloudDialog.cp
+            function onTestResult(provider, ok, message) {
+                var results = cloudDialog.testResults
+                results[provider] = (ok ? "✓ " : "✗ ") + message
+                cloudDialog.testResults = results  // reassign to trigger bindings
+            }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.danger
+                visible: cloudDialog.cp && !cloudDialog.cp.keyringOk
+                text: qsTr("No system keyring available — API keys cannot be stored securely.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("Keys are stored in the system keyring, never in config files. Cloud transcription only runs when you select a cloud engine.")
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 12
+                model: cloudDialog.cp ? cloudDialog.cp.providers : []
+                delegate: ColumnLayout {
+                    width: ListView.view.width
+                    spacing: 4
+
+                    RowLayout {
+                        spacing: 8
+                        Rectangle {
+                            width: 10; height: 10; radius: 5
+                            color: modelData.hasKey ? "#2e7d32" : pal.border
+                        }
+                        Label {
+                            font.bold: true
+                            color: pal.text
+                            text: modelData.name
+                        }
+                        Label {
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            text: modelData.model
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        TextField {
+                            id: keyField
+                            Layout.fillWidth: true
+                            echoMode: TextInput.Password
+                            placeholderText: modelData.hasKey
+                                ? qsTr("Key stored — enter a new one to replace")
+                                : qsTr("API key")
+                        }
+                        Button {
+                            text: qsTr("Save")
+                            enabled: keyField.text.length > 0
+                            onClicked: {
+                                cloudDialog.cp.setKey(modelData.id, keyField.text)
+                                keyField.clear()
+                            }
+                        }
+                        Button {
+                            text: qsTr("Test")
+                            enabled: modelData.hasKey
+                            onClicked: cloudDialog.cp.testConnection(modelData.id)
+                        }
+                        Button {
+                            text: qsTr("Remove")
+                            enabled: modelData.hasKey
+                            onClicked: cloudDialog.cp.deleteKey(modelData.id)
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        visible: cloudDialog.testResults[modelData.id] !== undefined
+                        text: cloudDialog.testResults[modelData.id] || ""
+                    }
+                }
+            }
         }
     }
 

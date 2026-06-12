@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Secrets + provider UI (S3-2): API keys live only in the system keyring (KWallet /
+  Secret Service / macOS Keychain via `keyring`); the Cloud providers dialog stores,
+  replaces, removes and tests keys per provider (async "test connection" with result
+  feedback), shows only a has-key flag (never the key) and warns when no keyring
+  backend exists.
 - Cloud engine framework (S3-1): one OpenAI-compatible code path serves Groq, OpenAI and
   OpenRouter via base-URL swap; dedicated adapters for Deepgram, ElevenLabs, Mistral,
   xAI (own /v1/stt endpoint) and Gemini (token-priced generateContent). Shared plumbing:

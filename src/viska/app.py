@@ -11,6 +11,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from viska import APP_ID, __version__
+from viska.core.cloudproviders import CloudProvidersController
 from viska.core.dictation import DictationService
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
@@ -81,6 +82,8 @@ class ViskaShell:
         context.setContextProperty("hotkeyManager", self.hotkeys)
         context.setContextProperty("injectionLadder", self.injection)
         context.setContextProperty("outputRouter", self.router)
+        self.cloud = CloudProvidersController(parent=app)
+        context.setContextProperty("cloudProviders", self.cloud)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

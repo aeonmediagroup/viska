@@ -67,7 +67,7 @@ Status: `[ ]` pending · `[x]` done
 - [x] S3-1 Cloud engine framework: OpenAI-compatible base class (serves Groq, OpenAI,
       OpenRouter with base-URL swap) + per-provider adapters (Deepgram, ElevenLabs, Mistral,
       xAI, Gemini), timeouts, retries, upload size limits.
-- [ ] S3-2 Secrets via `keyring` (KWallet / Secret Service / macOS Keychain) + provider
+- [x] S3-2 Secrets via `keyring` (KWallet / Secret Service / macOS Keychain) + provider
       settings UI with "test connection".
 - [ ] S3-3 Usage tracker (opt-in): SQLite; audio seconds + tokens per provider/model/day.
       Bundled `pricing.json` (snapshot 2026-06-12, user-editable, "estimates only"
