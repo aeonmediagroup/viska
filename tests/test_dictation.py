@@ -1,0 +1,196 @@
+"""S1-6: dictation pipeline — full flow with fake recorder and engine."""
+
+import pytest
+
+np = pytest.importorskip("numpy")
+
+from PySide6.QtCore import QObject, Signal  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+
+import viska.core.dictation as dictation_mod  # noqa: E402
+from viska.core.dictation import DictationService  # noqa: E402
+from viska.core.engines.base import (  # noqa: E402
+    EngineUnavailable,
+    Segment,
+    TranscribeResult,
+)
+from viska.core.models.catalog import CatalogModel, ModelLicense  # noqa: E402
+from viska.core.settings import SettingsService  # noqa: E402
+from viska.core.state import AppController, AppState  # noqa: E402
+
+FAKE_MODEL = CatalogModel(
+    id="fake-model",
+    name="Fake Model",
+    engine="whispercpp",
+    format="ggml",
+    languages=("sv",),
+    tier="tiny",
+    recommended=True,
+    url="https://example.org/fake.bin",
+    sha256="0" * 64,
+    size_bytes=1,
+    license=ModelLicense("MIT", ""),
+)
+
+
+class FakeRecorder(QObject):
+    levelChanged = Signal(float)
+    frameCaptured = Signal(object)
+    errorOccurred = Signal(str)
+
+    def __init__(self, utterance_seconds: float = 1.0) -> None:
+        super().__init__()
+        self._recording = False
+        self.utterance = np.zeros(int(utterance_seconds * 16_000), dtype=np.float32)
+
+    @property
+    def is_recording(self) -> bool:
+        return self._recording
+
+    def start(self, device_name: str = "default") -> bool:
+        self._recording = True
+        return True
+
+    def stop(self):
+        self._recording = False
+        return self.utterance
+
+
+class FakeEngine:
+    instances: list["FakeEngine"] = []
+    fail_with: Exception | None = None
+    transcript = [Segment("Hej", 0, 500), Segment("världen", 500, 900)]
+
+    def __init__(self, model_path, threads=0):
+        self.model_path = model_path
+        self.threads = threads
+        self.loaded = False
+        self.language = None
+        type(self).instances.append(self)
+
+    def load(self):
+        if type(self).fail_with is not None:
+            raise type(self).fail_with
+        self.loaded = True
+
+    def unload(self):
+        self.loaded = False
+
+    def transcribe(self, audio, language=None, on_segment=None):
+        self.language = language
+        for segment in type(self).transcript:
+            if on_segment:
+                on_segment(segment)
+        return TranscribeResult(segments=list(type(self).transcript))
+
+
+@pytest.fixture
+def service(qapp, tmp_path, monkeypatch):
+    import viska.core.engines.whispercpp as wcpp
+
+    FakeEngine.instances = []
+    FakeEngine.fail_with = None
+    monkeypatch.setattr(wcpp, "WhisperCppEngine", FakeEngine)
+    monkeypatch.setattr(dictation_mod, "select_model", lambda *a, **kw: FAKE_MODEL)
+    settings = SettingsService(tmp_path / "config.json")
+    settings.vadEnabled = False  # frame-driven auto-stop is tested in test_vad.py
+    controller = AppController()
+    svc = DictationService(controller, settings)
+    svc._recorder = FakeRecorder()
+    svc._recorder.levelChanged.connect(svc._set_level)
+    svc._recorder.frameCaptured.connect(svc._on_frame)
+    svc._recorder.errorOccurred.connect(svc._on_recorder_error)
+    yield svc, controller, settings
+    svc.shutdown()
+
+
+class TestFlow:
+    def test_full_dictation_flow(self, service, qtbot) -> None:
+        svc, controller, settings = service
+        partials: list[str] = []
+        svc.partialText.connect(partials.append)
+
+        svc.startListening()
+        assert controller.app_state is AppState.LISTENING
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            svc.stopListening()
+        assert blocker.args == ["Hej världen"]
+        assert controller.app_state is AppState.IDLE
+        assert partials and partials[-1] == "Hej världen"
+
+    def test_toggle_round_trip(self, service, qtbot) -> None:
+        svc, controller, _ = service
+        svc.toggle()
+        assert controller.app_state is AppState.LISTENING
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.toggle()
+        assert controller.app_state is AppState.IDLE
+
+    def test_language_hint_reaches_engine(self, service, qtbot) -> None:
+        svc, controller, settings = service
+        settings.languageHint = "sv"
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert FakeEngine.instances[-1].language == "sv"
+
+    def test_engine_is_reused_between_utterances(self, service, qtbot) -> None:
+        svc, controller, _ = service
+        for _ in range(2):
+            svc.startListening()
+            with qtbot.waitSignal(svc.finalText, timeout=5000):
+                svc.stopListening()
+        assert len(FakeEngine.instances) == 1
+
+    def test_too_short_utterance_is_dropped(self, service, qtbot) -> None:
+        svc, controller, _ = service
+        svc._recorder.utterance = np.zeros(100, dtype=np.float32)
+        svc.startListening()
+        with qtbot.assertNotEmitted(svc.finalText, wait=300):
+            svc.stopListening()
+        assert controller.app_state is AppState.IDLE
+
+
+class TestErrors:
+    def test_engine_failure_surfaces_hint(self, service, qtbot) -> None:
+        svc, controller, _ = service
+        FakeEngine.fail_with = EngineUnavailable("broken", hint="fix it like this")
+        svc.startListening()
+        with qtbot.waitSignal(svc.errorOccurred, timeout=5000) as blocker:
+            svc.stopListening()
+        assert blocker.args == ["broken", "fix it like this"]
+        assert controller.app_state is AppState.ERROR
+
+    def test_no_model_blocks_start(self, qapp, tmp_path, monkeypatch, qtbot) -> None:
+        monkeypatch.setattr(dictation_mod, "select_model", lambda *a, **kw: None)
+        settings = SettingsService(tmp_path / "config.json")
+        controller = AppController()
+        svc = DictationService(controller, settings)
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            svc.startListening()
+        assert "model" in blocker.args[0].lower()
+        assert controller.app_state is AppState.ERROR
+        assert svc.modelName == ""
+
+
+class TestOutput:
+    def test_auto_copy_to_clipboard(self, service, qtbot) -> None:
+        svc, controller, settings = service
+        settings.autoCopy = True
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert QGuiApplication.clipboard().text() == "Hej världen"
+
+    def test_notifier_gets_preview(self, service, qtbot) -> None:
+        svc, controller, settings = service
+        received: list[tuple[str, str]] = []
+        svc.notifier = lambda title, body: received.append((title, body))
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert received and received[0][1] == "Hej världen"
+
+    def test_model_name_property(self, service) -> None:
+        svc, _, _ = service
+        assert svc.modelName == "Fake Model"

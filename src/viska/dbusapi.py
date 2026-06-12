@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from PySide6.QtCore import ClassInfo, Property, QObject, Signal, Slot
 from PySide6.QtDBus import QDBusConnection
@@ -37,26 +38,30 @@ class ViskaDBusService(QObject):  # type: ignore[operator]
     def __init__(
         self,
         controller: AppController,
+        actions: object | None = None,
         show_settings: Callable[[], None] | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
+        # The action target (DictationService in the app; the bare controller
+        # in tests) provides toggle/startListening/stopListening.
+        self._actions: Any = actions if actions is not None else controller
         self._show_settings = show_settings
         controller.stateChanged.connect(self.StateChanged)
 
     @Slot(str)
     def StartListening(self, mode: str = "toggle") -> None:
         # mode (toggle | ptt) becomes meaningful with hotkeys in M2.
-        self._controller.startListening()
+        self._actions.startListening()
 
     @Slot()
     def StopListening(self) -> None:
-        self._controller.stopListening()
+        self._actions.stopListening()
 
     @Slot()
     def Toggle(self) -> None:
-        self._controller.toggle()
+        self._actions.toggle()
 
     @Slot()
     def ShowSettings(self) -> None:

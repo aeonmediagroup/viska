@@ -34,6 +34,8 @@ src/viska/
     mictest.py      QML-facing mic-test controller (lazy [stt] import, status surfacing)
     vad.py          Silero ONNX VAD + amplitude fallback, frame buffer, silence auto-stop
     settings.py     dataclass schema ↔ JSON, change signals
+    dictation.py    pipeline orchestration: recorder → VAD → engine → text signals
+    sounds.py       start/stop/error cues via QtMultimedia (optional, degrades silent)
     secrets.py      keyring wrapper (get/set/delete per provider)
     engines/
       base.py       STTEngine ABC: load(), transcribe(audio, lang) → segments, unload()

@@ -4,10 +4,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: root
-    width: 520
-    height: 400
-    minimumWidth: 360
-    minimumHeight: 280
+    width: 640
+    height: 540
+    minimumWidth: 420
+    minimumHeight: 380
     visible: true
     title: qsTr("Viska")
 
@@ -15,11 +15,17 @@ ApplicationWindow {
     // before the QML engine when the application exits.
     readonly property string dictationState: appController ? appController.state : "idle"
     readonly property bool listening: appController ? appController.listening : false
+    readonly property bool transcribing: root.dictationState === "transcribing"
+    readonly property var dictation:
+        (typeof dictationService !== "undefined" && dictationService) ? dictationService : null
     readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
         "window": "#f5f5f7", "surface": "#ffffff", "border": "#d9d9de",
         "text": "#1b1b1f", "textMuted": "#5f6168", "accent": "#1d99f3",
         "onAccent": "#ffffff", "danger": "#b00020"
     })
+
+    property string partial: ""
+    property string lastError: ""
 
     color: pal.window
     palette.window: pal.window
@@ -32,16 +38,38 @@ ApplicationWindow {
     palette.highlightedText: pal.onAccent
     palette.placeholderText: pal.textMuted
 
+    Connections {
+        target: root.dictation
+        function onPartialText(text) { root.partial = text }
+        function onFinalText(text) {
+            if (text.length > 0) {
+                var existing = editor.text
+                if (existing.length > 0 && !existing.endsWith(" ") && !existing.endsWith("\n"))
+                    editor.insert(editor.length, " ")
+                editor.insert(editor.length, text)
+            }
+            root.partial = ""
+        }
+        function onErrorOccurred(message, hint) {
+            root.lastError = hint.length > 0 ? message + " — " + hint : message
+        }
+    }
+
+    Connections {
+        target: appController
+        function onStateChanged(state) {
+            if (state === "listening") { root.lastError = ""; root.partial = "" }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
-        spacing: 20
-
-        Item { Layout.fillHeight: true }
+        spacing: 10
 
         Label {
             Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: 22
+            font.pixelSize: 20
             color: root.listening ? pal.accent : pal.text
             text: {
                 switch (root.dictationState) {
@@ -53,34 +81,136 @@ ApplicationWindow {
             }
         }
 
-        Button {
+        // Record button with a state ring
+        Item {
+            id: recordButton
             Layout.alignment: Qt.AlignHCenter
-            text: root.listening ? qsTr("Stop dictation") : qsTr("Start dictation")
-            onClicked: if (appController) appController.toggle()
-        }
+            width: 92
+            height: 92
 
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            color: pal.textMuted
-            text: qsTr("Speech engines arrive in milestone M1.")
-        }
+            Rectangle {
+                id: ring
+                anchors.fill: parent
+                radius: width / 2
+                color: "transparent"
+                border.width: 4
+                border.color: root.listening ? pal.danger
+                            : root.transcribing ? pal.accent : pal.border
+                // The ring breathes with the input level while listening.
+                scale: root.listening && root.dictation
+                       ? 1.0 + Math.min(0.12, root.dictation.level * 0.25) : 1.0
+                Behavior on scale { NumberAnimation { duration: 60 } }
+            }
 
-        Button {
-            Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Test microphone…")
-            onClicked: {
-                if (typeof micTester !== "undefined" && micTester) micTester.refresh()
-                micDialog.open()
+            Rectangle {
+                anchors.centerIn: parent
+                width: 64
+                height: 64
+                radius: 32
+                color: root.listening ? pal.danger : pal.accent
+                opacity: recordMouse.enabled ? 1.0 : 0.5
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: root.listening ? 22 : 26
+                    height: root.listening ? 22 : 26
+                    radius: root.listening ? 4 : 13
+                    color: pal.onAccent
+                    visible: !root.transcribing
+                }
+
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    width: 36
+                    height: 36
+                    running: root.transcribing
+                    visible: root.transcribing
+                }
+            }
+
+            MouseArea {
+                id: recordMouse
+                anchors.fill: parent
+                enabled: !root.transcribing && root.dictation !== null
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.dictation.toggle()
             }
         }
 
-        Item { Layout.fillHeight: true }
+        Label {
+            Layout.fillWidth: true
+            visible: root.lastError.length > 0
+            wrapMode: Text.WordWrap
+            color: pal.danger
+            text: root.lastError
+        }
 
-        GridLayout {
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            TextArea {
+                id: editor
+                wrapMode: TextArea.Wrap
+                font.pixelSize: 15
+                placeholderText: qsTr("Dictated text appears here…")
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: root.partial.length > 0
+            wrapMode: Text.WordWrap
+            font.italic: true
+            color: pal.textMuted
+            text: root.partial
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Button {
+                text: qsTr("Copy all")
+                enabled: editor.length > 0
+                onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
+            }
+            Button {
+                text: qsTr("Cut all")
+                enabled: editor.length > 0
+                onClicked: { editor.selectAll(); editor.cut() }
+            }
+            Button {
+                text: qsTr("Clear")
+                enabled: editor.length > 0
+                onClicked: editor.clear()
+            }
+            Button {
+                text: qsTr("Undo")
+                enabled: editor.canUndo
+                onClicked: editor.undo()
+            }
+            Item { Layout.fillWidth: true }
+            CheckBox {
+                text: qsTr("Auto-copy")
+                checked: settingsService ? settingsService.autoCopy : false
+                onToggled: if (settingsService) settingsService.autoCopy = checked
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            color: root.dictation && root.dictation.modelName.length > 0
+                   ? pal.textMuted : pal.danger
+            text: root.dictation && root.dictation.modelName.length > 0
+                  ? qsTr("Model: %1").arg(root.dictation.modelName)
+                  : qsTr("No speech model installed yet — run the setup guide.")
+        }
+
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            columns: 2
-            columnSpacing: 8
-            rowSpacing: 8
+            spacing: 8
 
             Label {
                 color: pal.textMuted
@@ -124,6 +254,14 @@ ApplicationWindow {
                 Component.onCompleted: sync()
                 onModelChanged: sync()  // retranslation rebuilds the model
                 onActivated: if (settingsService) settingsService.language = currentValue
+            }
+
+            Button {
+                text: qsTr("Test microphone…")
+                onClicked: {
+                    if (typeof micTester !== "undefined" && micTester) micTester.refresh()
+                    micDialog.open()
+                }
             }
         }
     }

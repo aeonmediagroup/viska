@@ -6,6 +6,8 @@ setups, headless tests) the app keeps running with the window only.
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import QObject, QRect, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
@@ -46,9 +48,15 @@ class TrayIcon(QSystemTrayIcon):
     showWindowRequested = Signal()
     quitRequested = Signal()
 
-    def __init__(self, controller: AppController, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        controller: AppController,
+        actions: Any = None,  # toggle() provider: DictationService in the app
+        parent: QObject | None = None,
+    ) -> None:
         super().__init__(parent)
         self._controller = controller
+        self._actions = actions if actions is not None else controller
 
         menu = QMenu()
         self._state_action = QAction(menu)
@@ -56,7 +64,7 @@ class TrayIcon(QSystemTrayIcon):
         menu.addAction(self._state_action)
         menu.addSeparator()
         self._toggle_action = QAction(menu)
-        self._toggle_action.triggered.connect(controller.toggle)
+        self._toggle_action.triggered.connect(self._actions.toggle)
         menu.addAction(self._toggle_action)
         self._show_action = QAction(menu)
         self._show_action.triggered.connect(self.showWindowRequested)

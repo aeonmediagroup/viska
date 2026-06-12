@@ -37,6 +37,10 @@ class Settings:
     models_dir: str = ""  # storage override; "" = XDG data dir
     language_hint: str = "auto"  # transcription language, "auto" = detect
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
+    auto_copy: bool = False  # copy the transcript to the clipboard automatically
+    sound_cues: bool = True  # start/stop/error beeps
+    notifications_enabled: bool = True  # transcript-ready notification via the tray
+    onboarding_done: bool = False  # first-run wizard completed
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -79,6 +83,14 @@ class SettingsService(QObject):
     languageChanged = Signal(str)
     themeChanged = Signal(str)
     audioDeviceChanged = Signal(str)
+    modelIdChanged = Signal(str)
+    languageHintChanged = Signal(str)
+    autoCopyChanged = Signal(bool)
+    soundCuesChanged = Signal(bool)
+    notificationsEnabledChanged = Signal(bool)
+    onboardingDoneChanged = Signal(bool)
+    vadEnabledChanged = Signal(bool)
+    silenceAutostopChanged = Signal(float)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -88,6 +100,13 @@ class SettingsService(QObject):
     @property
     def path(self) -> Path:
         return self._path
+
+    # Typed accessors for fields without Qt properties (Python-side consumers).
+    def models_dir_value(self) -> str:
+        return self._settings.models_dir
+
+    def stt_threads_value(self) -> int:
+        return self._settings.stt_threads
 
     def _load(self) -> Settings:
         try:
@@ -145,6 +164,71 @@ class SettingsService(QObject):
         self.save()
         self.audioDeviceChanged.emit(value)
 
+    def _make_str(field_name: str, signal_attr: str):  # type: ignore[misc]  # noqa: N805
+        def getter(self: SettingsService) -> str:
+            return getattr(self._settings, field_name)
+
+        def setter(self: SettingsService, value: str) -> None:
+            if value == getattr(self._settings, field_name):
+                return
+            setattr(self._settings, field_name, value)
+            self.save()
+            getattr(self, signal_attr).emit(value)
+
+        return getter, setter
+
+    def _make_bool(field_name: str, signal_attr: str):  # type: ignore[misc]  # noqa: N805
+        def getter(self: SettingsService) -> bool:
+            return getattr(self._settings, field_name)
+
+        def setter(self: SettingsService, value: bool) -> None:
+            if bool(value) == getattr(self._settings, field_name):
+                return
+            setattr(self._settings, field_name, bool(value))
+            self.save()
+            getattr(self, signal_attr).emit(bool(value))
+
+        return getter, setter
+
+    _get_model_id, _set_model_id = _make_str("model_id", "modelIdChanged")
+    _get_language_hint, _set_language_hint = _make_str("language_hint", "languageHintChanged")
+    _get_auto_copy, _set_auto_copy = _make_bool("auto_copy", "autoCopyChanged")
+    _get_sound_cues, _set_sound_cues = _make_bool("sound_cues", "soundCuesChanged")
+    _get_notifications, _set_notifications = _make_bool(
+        "notifications_enabled", "notificationsEnabledChanged"
+    )
+    _get_onboarding_done, _set_onboarding_done = _make_bool(
+        "onboarding_done", "onboardingDoneChanged"
+    )
+    _get_vad_enabled, _set_vad_enabled = _make_bool("vad_enabled", "vadEnabledChanged")
+
+    def _get_silence_autostop(self) -> float:
+        return self._settings.silence_autostop_seconds
+
+    def _set_silence_autostop(self, value: float) -> None:
+        clamped = max(0.0, float(value))
+        if clamped == self._settings.silence_autostop_seconds:
+            return
+        self._settings.silence_autostop_seconds = clamped
+        self.save()
+        self.silenceAutostopChanged.emit(clamped)
+
     language = Property(str, _get_language, _set_language, notify=languageChanged)
     theme = Property(str, _get_theme, _set_theme, notify=themeChanged)
     audioDevice = Property(str, _get_audio_device, _set_audio_device, notify=audioDeviceChanged)
+    modelId = Property(str, _get_model_id, _set_model_id, notify=modelIdChanged)
+    languageHint = Property(
+        str, _get_language_hint, _set_language_hint, notify=languageHintChanged
+    )
+    autoCopy = Property(bool, _get_auto_copy, _set_auto_copy, notify=autoCopyChanged)
+    soundCues = Property(bool, _get_sound_cues, _set_sound_cues, notify=soundCuesChanged)
+    notificationsEnabled = Property(
+        bool, _get_notifications, _set_notifications, notify=notificationsEnabledChanged
+    )
+    onboardingDone = Property(
+        bool, _get_onboarding_done, _set_onboarding_done, notify=onboardingDoneChanged
+    )
+    vadEnabled = Property(bool, _get_vad_enabled, _set_vad_enabled, notify=vadEnabledChanged)
+    silenceAutostopSeconds = Property(
+        float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
+    )

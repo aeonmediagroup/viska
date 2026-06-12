@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Dictation workspace (S1-6): record button with a level-reactive state ring, live
+  partial text while transcribing, editor with copy/cut/clear/undo, auto-copy-to-
+  clipboard option, start/stop/error audio cues and a transcript-ready notification when
+  the window is in the background. The dictation pipeline (recorder → VAD auto-stop →
+  whisper.cpp on a worker thread) now backs the record button, tray, CLI and D-Bus verbs.
 - Download manager (S1-5): serial queue with live progress and cancel, HTTP Range resume
   (interrupted/canceled downloads keep their `.part` and continue later; servers that
   ignore Range trigger a clean restart), mandatory sha256 verification against the

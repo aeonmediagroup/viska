@@ -60,3 +60,15 @@ class AppController(QObject):
     @Slot()
     def stopListening(self) -> None:
         self._set_state(AppState.IDLE)
+
+    @Slot()
+    def startTranscribing(self) -> None:
+        self._set_state(AppState.TRANSCRIBING)
+
+    @Slot()
+    def reset(self) -> None:
+        self._set_state(AppState.IDLE)
+
+    @Slot()
+    def fail(self) -> None:
+        self._set_state(AppState.ERROR)

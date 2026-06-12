@@ -39,7 +39,7 @@ Status: `[ ]` pending · `[x]` done
       docs/ARCHITECTURE.md. (Note: distil-large-v3 GGML exists only unquantized, 1.5 GB.)
 - [x] S1-5 Download manager: queue with progress + cancel, HTTP Range resume, checksum
       verify, unpack, register as selectable; storage in XDG data dir with override setting.
-- [ ] S1-6 Dictation workspace UI: record button with state ring, live partial text, editor
+- [x] S1-6 Dictation workspace UI: record button with state ring, live partial text, editor
       with copy/cut/clear/undo, auto-copy-to-clipboard option, audio cues + notifications.
 - [ ] S1-7 Onboarding v1: pick UI language → recommend a model from RAM + language
       (kb-whisper-small as Swedish default) → download with progress → first dictation.

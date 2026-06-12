@@ -11,6 +11,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from viska import APP_ID, __version__
+from viska.core.dictation import DictationService
 from viska.core.i18n import TranslationManager
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
@@ -41,18 +42,22 @@ class ViskaShell:
         self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
         self.micTester = MicTester(parent=app)
+        self.dictation = DictationService(self.controller, self.settings, parent=app)
+        self.dictation.notifier = self._notify
+        app.aboutToQuit.connect(self.dictation.shutdown)
         context = self.engine.rootContext()
         context.setContextProperty("appController", self.controller)
         context.setContextProperty("settingsService", self.settings)
         context.setContextProperty("theme", self.theme)
         context.setContextProperty("micTester", self.micTester)
+        context.setContextProperty("dictationService", self.dictation)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")
 
         self.tray: TrayIcon | None = None
         if with_tray and QSystemTrayIcon.isSystemTrayAvailable():
-            self.tray = TrayIcon(self.controller, parent=app)
+            self.tray = TrayIcon(self.controller, actions=self.dictation, parent=app)
             self.tray.showWindowRequested.connect(self.focusWindow)
             self.tray.quitRequested.connect(app.quit)
             self.tray.show()
@@ -60,7 +65,12 @@ class ViskaShell:
         app.setQuitOnLastWindowClosed(self.tray is None)
         self.translations.languageChanged.connect(self._onLanguageChanged)
 
-        self.dbus = ViskaDBusService(self.controller, show_settings=self.focusWindow, parent=app)
+        self.dbus = ViskaDBusService(
+            self.controller,
+            actions=self.dictation,
+            show_settings=self.focusWindow,
+            parent=app,
+        )
         self.dbus_status = register_dbus(self.dbus)
         if not self.dbus_status.available:
             # Not fatal: CLI verbs fall back to the local socket channel.
@@ -70,6 +80,13 @@ class ViskaShell:
         self.engine.retranslate()
         if self.tray is not None:
             self.tray.retranslate()
+
+    def _notify(self, title: str, body: str) -> None:
+        window = self.window
+        if window is not None and window.isActive():
+            return  # the user is looking at the app already
+        if self.tray is not None:
+            self.tray.showMessage(title, body)
 
     @property
     def window(self) -> QQuickWindow | None:
@@ -92,11 +109,11 @@ class ViskaShell:
             # A dedicated settings view arrives with M1; focus the window for now.
             self.focusWindow()
         elif verb == "toggle":
-            self.controller.toggle()
+            self.dictation.toggle()
         elif verb == "start":
-            self.controller.startListening()
+            self.dictation.startListening()
         elif verb == "stop":
-            self.controller.stopListening()
+            self.dictation.stopListening()
 
 
 def main(argv: list[str] | None = None) -> int:
