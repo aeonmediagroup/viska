@@ -86,8 +86,15 @@ class ModelsController(QObject):
     @Slot(str)
     def download(self, model_id: str) -> None:
         model = self._catalog.by_id(model_id)
-        if model is not None and not is_installed(model, self._dir()):
-            self._downloads.enqueue(model)
+        if (
+            model is not None
+            and not is_installed(model, self._dir())
+            and self._downloads.enqueue(model)
+        ):
+            # Show the indicator immediately — the worker's own QUEUED
+            # signal arrives a beat later.
+            self._states[model_id] = "queued"
+            self.rowsChanged.emit()
 
     @Slot(str)
     def cancel(self, model_id: str) -> None:
@@ -119,7 +126,13 @@ class ModelsController(QObject):
         directory = self._dir()
         rows: list[dict[str, Any]] = []
         for model in self._catalog.models:
-            downloading = model.id in self._progress
+            state_raw = self._states.get(model.id, "")
+            # Derived from the download state, NOT from progress arrival —
+            # the bar must appear the instant the user clicks Download
+            # (field feedback: "no downloading indicator").
+            downloading = state_raw.split(":")[0] in (
+                "queued", "downloading", "verifying"
+            )
             rows.append(
                 {
                     "id": model.id,
@@ -132,15 +145,16 @@ class ModelsController(QObject):
                     "installed": is_installed(model, directory),
                     "downloading": downloading,
                     "progress": self._progress.get(model.id, 0.0),
-                    "state": self._states.get(model.id, ""),
-                    "failed": self._states.get(model.id, "").startswith(
-                        ("failed", "canceled")
-                    ),
+                    "state": state_raw,
+                    "failed": state_raw.startswith(("failed", "canceled")),
                 }
             )
-        # Swedish first, then English, then multilingual; small before large.
+        # Swedish first, then English, then multilingual; recommended on
+        # top of its group, then small before large.
         order = {"sv": 0, "en": 1, "multi": 2}
-        rows.sort(key=lambda r: (order.get(r["group"], 3), r["sizeMb"]))
+        rows.sort(
+            key=lambda r: (order.get(r["group"], 3), not r["recommended"], r["sizeMb"])
+        )
         return rows
 
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]

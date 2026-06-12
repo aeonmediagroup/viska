@@ -11,6 +11,7 @@ dictated text is never lost silently.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import cast
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -34,10 +35,23 @@ class OutputRouter(QObject):
         self._settings = settings
         self._ladder = ladder
         self.notify = notify
+        # Returns True while Viska's own window has focus. Injecting then
+        # would type into our own editor and double the text (Kubuntu
+        # field test) — the editor already shows the transcript.
+        self.own_window_active: Callable[[], bool] | None = None
 
     @property
     def ladder(self) -> InjectionLadder:
         return self._ladder
+
+    def _self_focused(self) -> bool:
+        check = self.own_window_active
+        if check is None:
+            return False
+        try:
+            return bool(check())
+        except Exception:
+            return False
 
     @Slot(str)
     def deliver(self, text: str) -> None:
@@ -49,6 +63,11 @@ class OutputRouter(QObject):
         if mode in ("clipboard", "both"):
             set_clipboard(text)
             self.delivered.emit("clipboard", "")
+        if mode in ("type", "both") and self._self_focused():
+            # No self-injection loop: dictating into our own window must
+            # not type the text a second time.
+            self.delivered.emit("in-app", "")
+            return
         if mode in ("type", "both"):
             ok, backend_id = self._ladder.inject(text)
             if ok:

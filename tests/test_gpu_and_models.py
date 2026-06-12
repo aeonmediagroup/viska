@@ -141,8 +141,11 @@ class TestModelsController:
         ):
             controller.download("ui-model")
         assert is_installed(fake, tmp_path)
-        # sv model auto-assigned to the empty sv slot
-        assert settings.language_model_for("sv") == "ui-model"
+        # sv model auto-assigned to the empty sv slot (downloadFinished is
+        # delivered after the state-driven rowsChanged → wait for it)
+        qtbot.waitUntil(
+            lambda: settings.language_model_for("sv") == "ui-model", timeout=5000
+        )
 
     def test_remove_uninstalls(self, models_env, qtbot) -> None:
         controller, settings, fake, tmp_path = models_env

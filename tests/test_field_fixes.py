@@ -235,3 +235,83 @@ class TestCuePlayerTeardown:
         svc = DictationService(AppController(), SettingsService(tmp_path / "c.json"))
         svc.shutdown()
         assert svc._cues._broken is True
+
+
+class TestSelfInjectionGuard:
+    """Dictating in-app doubled the text: editor append + ladder typing."""
+
+    def make_router(self, qapp, tmp_path):
+        from test_inject import FakeInjector
+
+        from viska.core.inject.base import InjectionLadder
+        from viska.core.inject.router import OutputRouter
+
+        settings = SettingsService(tmp_path / "config.json")
+        settings.outputMode = "type"
+        rung = FakeInjector("rung")
+        ladder = InjectionLadder([rung], reprobe_cooldown=0)
+        ladder.probe_all()
+        return settings, rung, OutputRouter(settings, ladder)
+
+    def test_own_window_focused_skips_typing(self, qapp, tmp_path) -> None:
+        settings, rung, router = self.make_router(qapp, tmp_path)
+        router.own_window_active = lambda: True
+        router.deliver("hej")
+        assert rung.calls == []  # the in-app editor already has the text
+
+    def test_other_window_focused_still_types(self, qapp, tmp_path) -> None:
+        settings, rung, router = self.make_router(qapp, tmp_path)
+        router.own_window_active = lambda: False
+        router.deliver("hej")
+        assert rung.calls == ["hej"]
+
+    def test_clipboard_part_of_both_still_copies(self, qapp, tmp_path) -> None:
+        from PySide6.QtGui import QGuiApplication
+
+        settings, rung, router = self.make_router(qapp, tmp_path)
+        settings.outputMode = "both"
+        router.own_window_active = lambda: True
+        router.deliver("hej kopiera")
+        assert rung.calls == []
+        assert QGuiApplication.clipboard().text() == "hej kopiera"
+
+
+class TestDownloadIndicatorFromState:
+    """The bar must appear on click, not when the first progress lands."""
+
+    def test_queued_state_marks_row_downloading(self, qapp, tmp_path, monkeypatch) -> None:
+        from test_downloader import make_model
+
+        import viska.core.models.controller as controller_mod
+        from viska.core.models.controller import ModelsController
+        from viska.core.models.downloader import DownloadManager
+
+        fake = make_model("https://example.org/m.bin", model_id="m")
+
+        class FakeCatalog:
+            models = (fake,)
+
+            def by_id(self, mid):
+                return fake
+
+        monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        for state in ("queued", "downloading", "verifying"):
+            controller._on_state("m", state, "")
+            assert controller._get_rows()[0]["downloading"] is True, state
+        controller._on_state("m", "done", "")
+        assert controller._get_rows()[0]["downloading"] is False
+        manager.shutdown()
+
+    def test_recommended_sorts_first_in_group(self, qapp, tmp_path) -> None:
+        from viska.core.models.controller import ModelsController
+        from viska.core.models.downloader import DownloadManager
+
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        sv_rows = [r for r in controller._get_rows() if r["group"] == "sv"]
+        assert sv_rows[0]["recommended"] is True
+        manager.shutdown()

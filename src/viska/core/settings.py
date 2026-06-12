@@ -130,6 +130,7 @@ class SettingsService(QObject):
     usageTrackingChanged = Signal(bool)
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
+    proofreadModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
     historyEnabledChanged = Signal(bool)
     historyRetentionChanged = Signal(int)
@@ -334,6 +335,17 @@ class SettingsService(QObject):
     _get_proofread_provider, _set_proofread_provider = _make_str(
         "proofread_provider", "proofreadProviderChanged"
     )
+
+    def _get_proofread_model(self) -> str:
+        return self._settings.proofread_model
+
+    def _set_proofread_model(self, value: str) -> None:
+        cleaned = value.strip()  # "" = the provider's default model
+        if cleaned == self._settings.proofread_model:
+            return
+        self._settings.proofread_model = cleaned
+        self.save()
+        self.proofreadModelChanged.emit(cleaned)
     _get_proofread_auto, _set_proofread_auto = _make_str(
         "proofread_auto_level", "proofreadAutoLevelChanged"
     )
@@ -405,6 +417,9 @@ class SettingsService(QObject):
     )
     proofreadProvider = Property(
         str, _get_proofread_provider, _set_proofread_provider, notify=proofreadProviderChanged
+    )
+    proofreadModel = Property(
+        str, _get_proofread_model, _set_proofread_model, notify=proofreadModelChanged
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged

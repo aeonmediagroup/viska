@@ -29,6 +29,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
   `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
 
+### Fixed (0.5.3 — third field round)
+
+- **Transcribed text appeared twice when dictating in-app**: the output router typed
+  the transcript into the focused window — which was Viska's own editor. The router now
+  skips system delivery while Viska's window is active (the editor already shows the
+  text); dictation into other windows is unaffected, and the clipboard half of
+  "type and copy" still copies.
+- **Download indicator finally instant**: the bar appeared only once progress signals
+  arrived; it is now driven by the download state itself, shows immediately on click
+  (indeterminate until the first bytes land) and displays the percentage.
+- **Proofreading settings are discoverable**: provider (Ollama by default), model
+  override and auto-proofread level now live in Settings → Proofreading — previously
+  they were hidden inside the preview dialog (which is now preview-only).
+- Models dialog reorganized: one card per model with badges and a single action/
+  progress line, an "Active models" section for the language mapping, and recommended
+  models sorted first within each group.
+
 ### Fixed (0.5.2 — exit segfault)
 
 - **Coredump on every exit (KDE Wayland/PipeWire)**: QtMultimedia's PipeWire engine

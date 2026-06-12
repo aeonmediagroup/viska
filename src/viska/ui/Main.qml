@@ -490,6 +490,70 @@ ApplicationWindow {
             Label {
                 font.bold: true
                 color: pal.accent
+                text: qsTr("Proofreading")
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 10
+
+                Label { color: pal.textMuted; text: qsTr("Provider") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Ollama (local)"), value: "ollama" },
+                        { label: "OpenRouter", value: "openrouter" },
+                        { label: "OpenAI", value: "openai" },
+                        { label: "Anthropic", value: "anthropic" }
+                    ]
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.proofreadProvider : "ollama"))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated:
+                        if (settingsService) settingsService.proofreadProvider = currentValue
+                }
+
+                Label { color: pal.textMuted; text: qsTr("Model") }
+                TextField {
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Provider default (Ollama: gemma3)")
+                    text: settingsService ? settingsService.proofreadModel : ""
+                    onEditingFinished:
+                        if (settingsService) settingsService.proofreadModel = text
+                }
+
+                Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Off"), value: "off" },
+                        { label: qsTr("Light", "proofread level"), value: "light" },
+                        { label: qsTr("Standard"), value: "standard" },
+                        { label: qsTr("Rewrite"), value: "rewrite" }
+                    ]
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.autoProofreadLevel : "off"))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated:
+                        if (settingsService) settingsService.autoProofreadLevel = currentValue
+                }
+            }
+
+            Label {
+                font.bold: true
+                color: pal.accent
                 text: qsTr("Setup & statistics")
             }
 
@@ -581,6 +645,13 @@ ApplicationWindow {
                 text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
             }
 
+            Label {
+                font.bold: true
+                font.pixelSize: 15
+                color: pal.accent
+                text: qsTr("Active models")
+            }
+
             // Language → model mapping (S5-8)
             GridLayout {
                 Layout.fillWidth: true
@@ -624,121 +695,142 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                spacing: 10
+                spacing: 8
                 model: modelsDialog.mc ? modelsDialog.mc.rows : []
 
                 section.property: "group"
                 section.delegate: Label {
                     width: ListView.view.width
-                    topPadding: 8
+                    topPadding: 10
+                    bottomPadding: 2
                     font.bold: true
+                    font.pixelSize: 15
                     color: pal.accent
                     text: modelsDialog.groupTitle(section)
                 }
 
-                delegate: ColumnLayout {
+                // One card per model: name + badges, blurb, then one clear
+                // action/progress line (field feedback: hard to scan).
+                delegate: Rectangle {
                     width: ListView.view.width
-                    spacing: 2
+                    implicitHeight: cardColumn.implicitHeight + 20
+                    radius: 8
+                    color: pal.surface
+                    border.color: modelData.installed ? "#2e7d32" : pal.border
+                    border.width: 1
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Label {
-                            font.bold: true
-                            color: pal.text
-                            text: modelData.name
-                        }
-                        Rectangle {
-                            visible: modelData.recommended
-                            radius: height / 2
-                            color: pal.accent
-                            implicitWidth: recBadge.implicitWidth + 10
-                            implicitHeight: recBadge.implicitHeight + 2
-                            Label {
-                                id: recBadge
-                                anchors.centerIn: parent
-                                font.pixelSize: 10
-                                color: pal.onAccent
-                                text: qsTr("Recommended")
-                            }
-                        }
-                        Rectangle {
-                            visible: modelData.gpu
-                            radius: height / 2
-                            color: "#2e7d32"
-                            implicitWidth: gpuBadge.implicitWidth + 10
-                            implicitHeight: gpuBadge.implicitHeight + 2
-                            Label {
-                                id: gpuBadge
-                                anchors.centerIn: parent
-                                font.pixelSize: 10
-                                color: "white"
-                                text: "GPU"
-                            }
-                        }
-                        Item { Layout.fillWidth: true }
-                        Label {
-                            font.pixelSize: 12
-                            color: pal.textMuted
-                            text: qsTr("%1 MB").arg(modelData.sizeMb)
-                        }
-                    }
+                    ColumnLayout {
+                        id: cardColumn
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 4
 
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        color: pal.textMuted
-                        visible: modelData.blurb.length > 0
-                        text: modelData.blurb
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        ProgressBar {
+                        RowLayout {
                             Layout.fillWidth: true
-                            visible: modelData.downloading
-                            from: 0; to: 1
-                            value: modelData.progress
+                            spacing: 6
+                            Label {
+                                font.bold: true
+                                color: pal.text
+                                text: modelData.name
+                            }
+                            Rectangle {
+                                visible: modelData.recommended
+                                radius: height / 2
+                                color: pal.accent
+                                implicitWidth: recBadge.implicitWidth + 10
+                                implicitHeight: recBadge.implicitHeight + 2
+                                Label {
+                                    id: recBadge
+                                    anchors.centerIn: parent
+                                    font.pixelSize: 10
+                                    color: pal.onAccent
+                                    text: qsTr("Recommended")
+                                }
+                            }
+                            Rectangle {
+                                visible: modelData.gpu
+                                radius: height / 2
+                                color: "#2e7d32"
+                                implicitWidth: gpuBadge.implicitWidth + 10
+                                implicitHeight: gpuBadge.implicitHeight + 2
+                                Label {
+                                    id: gpuBadge
+                                    anchors.centerIn: parent
+                                    font.pixelSize: 10
+                                    color: "white"
+                                    text: "GPU"
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                            Label {
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                                text: qsTr("%1 MB").arg(modelData.sizeMb)
+                            }
                         }
+
                         Label {
-                            visible: modelData.downloading
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
                             font.pixelSize: 12
                             color: pal.textMuted
-                            text: Math.round(modelData.progress * 100) + " %"
+                            visible: modelData.blurb.length > 0
+                            text: modelData.blurb
                         }
-                        Label {
-                            visible: modelData.installed
-                            color: "#2e7d32"
-                            text: qsTr("✓ Installed")
-                        }
-                        Item { Layout.fillWidth: true; visible: !modelData.downloading }
-                        Button {
-                            visible: !modelData.installed && !modelData.downloading
-                            text: modelData.failed ? qsTr("Try again") : qsTr("Download")
-                            onClicked: modelsDialog.mc.download(modelData.id)
-                        }
-                        Button {
-                            visible: modelData.downloading
-                            text: qsTr("Cancel")
-                            onClicked: modelsDialog.mc.cancel(modelData.id)
-                        }
-                        Button {
-                            visible: modelData.installed && !modelData.downloading
-                            text: qsTr("Remove")
-                            onClicked: modelsDialog.mc.remove(modelData.id)
-                        }
-                    }
 
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        color: pal.danger
-                        visible: modelData.failed
-                        // failures used to be invisible — "nothing happens"
-                        text: modelData.state
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            ProgressBar {
+                                Layout.fillWidth: true
+                                visible: modelData.downloading
+                                from: 0; to: 1
+                                // Indeterminate until the first bytes land.
+                                indeterminate: modelData.progress === 0
+                                value: modelData.progress
+                            }
+                            Label {
+                                visible: modelData.downloading && modelData.progress > 0
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                                text: Math.round(modelData.progress * 100) + " %"
+                            }
+                            Label {
+                                visible: modelData.installed && !modelData.downloading
+                                color: "#2e7d32"
+                                text: qsTr("✓ Installed")
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                                visible: !modelData.downloading
+                            }
+                            Button {
+                                visible: !modelData.installed && !modelData.downloading
+                                text: modelData.failed ? qsTr("Try again") : qsTr("Download")
+                                onClicked: modelsDialog.mc.download(modelData.id)
+                            }
+                            Button {
+                                visible: modelData.downloading
+                                text: qsTr("Cancel")
+                                onClicked: modelsDialog.mc.cancel(modelData.id)
+                            }
+                            Button {
+                                visible: modelData.installed && !modelData.downloading
+                                text: qsTr("Remove")
+                                onClicked: modelsDialog.mc.remove(modelData.id)
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: pal.danger
+                            visible: modelData.failed
+                            // failures used to be invisible — "nothing happens"
+                            text: modelData.state
+                        }
                     }
                 }
             }
@@ -1532,52 +1624,6 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 8
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Label { color: pal.textMuted; text: qsTr("Provider") }
-                ComboBox {
-                    id: proofProviderBox
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: qsTr("Ollama (local)"), value: "ollama" },
-                        { label: "OpenRouter", value: "openrouter" },
-                        { label: "OpenAI", value: "openai" },
-                        { label: "Anthropic", value: "anthropic" }
-                    ]
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.proofreadProvider : "ollama"))
-                    }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated:
-                        if (settingsService) settingsService.proofreadProvider = currentValue
-                }
-                Item { Layout.fillWidth: true }
-                Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
-                ComboBox {
-                    id: autoLevelBox
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: qsTr("Off"), value: "off" },
-                        { label: qsTr("Light", "proofread level"), value: "light" },
-                        { label: qsTr("Standard"), value: "standard" },
-                        { label: qsTr("Rewrite"), value: "rewrite" }
-                    ]
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.autoProofreadLevel : "off"))
-                    }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated:
-                        if (settingsService) settingsService.autoProofreadLevel = currentValue
-                }
-            }
 
             BusyIndicator {
                 Layout.alignment: Qt.AlignHCenter

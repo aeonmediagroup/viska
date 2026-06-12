@@ -92,6 +92,7 @@ class ViskaShell:
         self.injection = InjectionLadder(default_ladder_backends(self._notify), parent=app)
         self.injection.probe_all()
         self.router = OutputRouter(self.settings, self.injection, self._notify, parent=app)
+        self.router.own_window_active = self._windowIsActive
         self.dictation.finalText.connect(self.router.deliver)
         # A model downloaded in the wizard becomes selectable immediately.
         self.onboarding.stateChanged.connect(
@@ -163,6 +164,10 @@ class ViskaShell:
         self.engine.retranslate()
         if self.tray is not None:
             self.tray.retranslate()
+
+    def _windowIsActive(self) -> bool:
+        window = self.window
+        return window is not None and window.isActive()
 
     def _notify(self, title: str, body: str) -> None:
         window = self.window
