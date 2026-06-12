@@ -21,6 +21,19 @@ from PySide6.QtCore import QObject
 
 from viska.core.hotkeys.base import BackendStatus, Capability, HotkeyBackend
 
+
+def _sync_devices(devices, list_fn, open_fn, close_fn) -> None:  # noqa: ANN001
+    """Open only NEW device paths; close vanished ones. Pure bookkeeping,
+    unit-tested — the fd-leaking version of this crashed the app."""
+    current = set(list_fn())
+    for path in current - set(devices):
+        dev = open_fn(path)
+        if dev is not None:
+            devices[path] = dev
+    for path in set(devices) - current:
+        close_fn(path)
+
+
 DOUBLE_TAP_WINDOW_S = 0.3  # second press within this gap
 DEBOUNCE_S = 0.5  # ignore re-triggers for this long
 HOLD_PTT_MIN_S = 0.25  # bare-modifier hold longer than this = PTT
@@ -197,6 +210,7 @@ class EvdevHotkeyBackend(HotkeyBackend):
         return {f"KEY_LEFT{base}", f"KEY_RIGHT{base}"}
 
     def _read_loop(self) -> None:  # pragma: no cover — exercised on the VM
+        import contextlib
         import select
         import time
 
@@ -205,26 +219,42 @@ class EvdevHotkeyBackend(HotkeyBackend):
         double_tap = DoubleTapDetector("mod")
         mod_codes = self._modifier_keycodes()
 
-        def open_devices() -> dict[Any, Any]:
-            devices = {}
-            for path in evdev.list_devices():
-                try:
-                    dev = evdev.InputDevice(path)
-                    if evdev.ecodes.EV_KEY in dev.capabilities():
-                        devices[dev.fd] = dev
-                except OSError:
-                    continue
-            return devices
+        # Keyed by device PATH, never by fd: the old fd-keyed rescan
+        # re-opened every device each pass (fds are always new numbers)
+        # and leaked descriptors until pipe2() failed and the whole
+        # process aborted in EGL (field coredump on KDE Wayland/NVIDIA).
+        devices: dict[str, Any] = {}
 
-        devices = open_devices()
+        def open_device(path: str) -> Any | None:
+            try:
+                dev = evdev.InputDevice(path)
+                if evdev.ecodes.EV_KEY in dev.capabilities():
+                    return dev
+                dev.close()
+            except OSError:
+                pass
+            return None
+
+        def close_device(path: str) -> None:
+            dev = devices.pop(path, None)
+            if dev is not None:
+                with contextlib.suppress(OSError):
+                    dev.close()
+
+        _sync_devices(devices, evdev.list_devices, open_device, close_device)
         last_rescan = time.monotonic()
         while not self._stop_event.is_set():
-            ready, _, _ = select.select(list(devices), [], [], 0.05)
+            fd_map = {dev.fd: path for path, dev in devices.items()}
+            if fd_map:
+                ready, _, _ = select.select(list(fd_map), [], [], 0.05)
+            else:
+                time.sleep(0.2)
+                ready = []
             now = time.monotonic()
             for fd in ready:
-                dev = devices[fd]
+                path = fd_map[fd]
                 try:
-                    for event in dev.read():
+                    for event in devices[path].read():
                         if event.type != evdev.ecodes.EV_KEY or event.value == 2:
                             continue  # 2 = autorepeat
                         names = evdev.ecodes.KEY.get(event.code, "")
@@ -234,11 +264,10 @@ class EvdevHotkeyBackend(HotkeyBackend):
                         if double_tap.feed(key, pressed, now):
                             self.toggleRequested.emit()
                 except OSError:
-                    # SYN_DROPPED storms / unplugged device → drop and rescan.
-                    devices.pop(fd, None)
+                    # SYN_DROPPED storms / unplugged device → drop (and close).
+                    close_device(path)
             if now - last_rescan > 2.0:  # hotplug + resume rescan
                 last_rescan = now
-                fresh = open_devices()
-                for fd, dev in fresh.items():
-                    if fd not in devices:
-                        devices[fd] = dev
+                _sync_devices(devices, evdev.list_devices, open_device, close_device)
+        for path in list(devices):
+            close_device(path)

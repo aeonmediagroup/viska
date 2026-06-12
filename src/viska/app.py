@@ -6,7 +6,7 @@ import logging
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtCore import QCoreApplication, QTimer, QUrl
 from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -250,6 +250,27 @@ def main(argv: list[str] | None = None) -> int:
     font = app.font()
     font.setPointSize(font.pointSize() + 1)
     app.setFont(font)
+
+    # Open-fd watchdog (Linux): the 0.5.6 field crash was fd exhaustion
+    # (evdev rescan leak) surfacing as "QWaylandMimeData: pipe2() failed"
+    # then an EGL abort. Log the count so a regression is visible in the
+    # log long before the crash.
+    fd_timer: QTimer | None = None
+    if sys.platform == "linux":
+        fd_log = logging.getLogger("viska.fds")
+
+        def _log_fd_count() -> None:
+            try:
+                count = len(os.listdir("/proc/self/fd"))
+            except OSError:
+                return
+            level = logging.WARNING if count > 512 else logging.INFO
+            fd_log.log(level, "open file descriptors: %d", count)
+
+        fd_timer = QTimer(parent=app)
+        fd_timer.setInterval(60_000)
+        fd_timer.timeout.connect(_log_fd_count)
+        fd_timer.start()
 
     guard = SingleInstance(parent=app)
     if not guard.acquire():

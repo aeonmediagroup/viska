@@ -29,16 +29,56 @@ ApplicationWindow {
 
     // Shared dialog look: elevated card on a dimmed backdrop — plain
     // dialogs blended into the window and read as clutter (field feedback).
+    // Centered on every open, then movable by dragging the title bar, and
+    // never taller than the window (long content scrolls inside instead).
     component ViskaDialog: Dialog {
+        id: dlg
         modal: true
-        anchors.centerIn: parent
-        padding: 20
+        padding: 24
+        topPadding: 16
+        height: Math.min(implicitHeight, root.height - 32)
+        onAboutToShow: {
+            x = Qt.binding(() => Math.round((root.width - width) / 2))
+            y = Qt.binding(() => Math.round(Math.max(16, (root.height - height) / 2)))
+        }
         Overlay.modal: Rectangle { color: "#99000000" }
         background: Rectangle {
             radius: 12
             color: root.pal.surfaceElevated || root.pal.surface
             border.color: root.pal.border
             border.width: 1
+        }
+        header: Item {
+            visible: dlg.title.length > 0
+            implicitHeight: dlg.title.length > 0 ? dlgTitle.implicitHeight + 30 : 0
+            Label {
+                id: dlgTitle
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 24
+                anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+                text: dlg.title
+                elide: Text.ElideRight
+                font.bold: true
+                font.pixelSize: 16
+                color: root.pal.text
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeAllCursor
+                property real pressX: 0
+                property real pressY: 0
+                onPressed: mouse => { pressX = mouse.x; pressY = mouse.y }
+                onPositionChanged: mouse => {
+                    if (!pressed) return
+                    // Keep at least the title bar reachable.
+                    dlg.x = Math.max(48 - dlg.width, Math.min(root.width - 48,
+                        dlg.x + mouse.x - pressX))
+                    dlg.y = Math.max(0, Math.min(root.height - 48,
+                        dlg.y + mouse.y - pressY))
+                }
+            }
         }
     }
 
@@ -559,327 +599,345 @@ ApplicationWindow {
 
     ViskaDialog {
         id: settingsDialog
+        objectName: "settingsDialog"
         width: Math.min(parent.width - 48, 520)
         title: qsTr("Settings")
         standardButtons: Dialog.Close
 
-        ColumnLayout {
+        ScrollView {
+            id: settingsScroll
             anchors.fill: parent
-            spacing: 14
+            clip: true
+            contentWidth: availableWidth
 
-            Label {
-                font.bold: true
-                color: pal.accent
-                text: qsTr("Appearance")
-            }
+            ColumnLayout {
+                width: settingsScroll.availableWidth
+                spacing: 14
 
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: 10
-                rowSpacing: 10
+                Label {
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Appearance")
+                }
 
-                Label { color: pal.textMuted; text: qsTr("Theme") }
-                ComboBox {
-                    id: themeBox
+                GridLayout {
                     Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: qsTr("Follow system"), value: "system" },
-                        { label: qsTr("Light"), value: "light" },
-                        { label: qsTr("Dark"), value: "dark" }
-                    ]
-                    function sync() {
-                        currentIndex = indexOfValue(
-                            settingsService ? settingsService.theme : "system")
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Label { color: pal.textMuted; text: qsTr("Theme") }
+                    ComboBox {
+                        id: themeBox
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Follow system"), value: "system" },
+                            { label: qsTr("Light"), value: "light" },
+                            { label: qsTr("Dark"), value: "dark" }
+                        ]
+                        function sync() {
+                            currentIndex = indexOfValue(
+                                settingsService ? settingsService.theme : "system")
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()  // retranslation rebuilds the model
+                        onActivated: if (settingsService) settingsService.theme = currentValue
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()  // retranslation rebuilds the model
-                    onActivated: if (settingsService) settingsService.theme = currentValue
-                }
 
-                Label { color: pal.textMuted; text: qsTr("Language") }
-                ComboBox {
-                    id: languageBox
-                    Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: qsTr("System default"), value: "system" },
-                        { label: "English", value: "en" },
-                        { label: "Svenska", value: "sv" }
-                    ]
-                    function sync() {
-                        currentIndex = indexOfValue(
-                            settingsService ? settingsService.language : "system")
+                    Label { color: pal.textMuted; text: qsTr("Language") }
+                    ComboBox {
+                        id: languageBox
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("System default"), value: "system" },
+                            { label: "English", value: "en" },
+                            { label: "Svenska", value: "sv" }
+                        ]
+                        function sync() {
+                            currentIndex = indexOfValue(
+                                settingsService ? settingsService.language : "system")
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()  // retranslation rebuilds the model
+                        onActivated: if (settingsService) settingsService.language = currentValue
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()  // retranslation rebuilds the model
-                    onActivated: if (settingsService) settingsService.language = currentValue
-                }
-            }
-
-            Label {
-                font.bold: true
-                color: pal.accent
-                text: qsTr("Hotkeys")
-            }
-
-            Switch {
-                text: qsTr("Global hotkeys (work while other windows have focus)")
-                checked: settingsService ? settingsService.hotkeysEnabled : true
-                onToggled: if (settingsService) settingsService.hotkeysEnabled = checked
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: 10
-                rowSpacing: 10
-
-                Label { color: pal.textMuted; text: qsTr("Toggle dictation") }
-                TextField {
-                    Layout.fillWidth: true
-                    text: settingsService ? settingsService.hotkeyToggle : "ctrl+alt+d"
-                    onEditingFinished:
-                        if (settingsService) settingsService.hotkeyToggle = text
                 }
 
-                Label { color: pal.textMuted; text: qsTr("Push-to-talk") }
-                TextField {
-                    Layout.fillWidth: true
-                    text: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
-                    onEditingFinished:
-                        if (settingsService) settingsService.hotkeyPtt = text
+                Label {
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Hotkeys")
                 }
-            }
 
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: pal.textMuted
-                text: qsTr("Push-to-talk: hold the combo and speak — releasing it transcribes and delivers the text automatically.")
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
                 Switch {
-                    id: settingsEvdevSwitch
-                    text: qsTr("Double-tap to dictate (VocaLinux style)")
-                    checked: settingsService ? settingsService.evdevEnabled : false
-                    onToggled: {
-                        if (checked && settingsService && !settingsService.evdevEnabled) {
-                            checked = false
-                            evdevConsent.open()
-                        } else if (!checked && settingsService) {
-                            settingsService.evdevEnabled = false
+                    text: qsTr("Global hotkeys (work while other windows have focus)")
+                    checked: settingsService ? settingsService.hotkeysEnabled : true
+                    onToggled: if (settingsService) settingsService.hotkeysEnabled = checked
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Label { color: pal.textMuted; text: qsTr("Toggle dictation") }
+                    TextField {
+                        Layout.fillWidth: true
+                        text: settingsService ? settingsService.hotkeyToggle : "ctrl+alt+d"
+                        onEditingFinished:
+                            if (settingsService) settingsService.hotkeyToggle = text
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Push-to-talk") }
+                    TextField {
+                        Layout.fillWidth: true
+                        text: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
+                        onEditingFinished:
+                            if (settingsService) settingsService.hotkeyPtt = text
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Push-to-talk: hold the combo and speak — releasing it transcribes and delivers the text automatically.")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Switch {
+                        id: settingsEvdevSwitch
+                        text: qsTr("Double-tap to dictate (VocaLinux style)")
+                        checked: settingsService ? settingsService.evdevEnabled : false
+                        onToggled: {
+                            if (checked && settingsService && !settingsService.evdevEnabled) {
+                                checked = false
+                                evdevConsent.open()
+                            } else if (!checked && settingsService) {
+                                settingsService.evdevEnabled = false
+                            }
+                        }
+                    }
+                    Label { color: pal.textMuted; text: qsTr("Key") }
+                    ComboBox {
+                        textRole: "label"
+                        valueRole: "value"
+                        enabled: settingsService ? settingsService.evdevEnabled : false
+                        model: [
+                            { label: "Ctrl", value: "ctrl" },
+                            { label: "Alt", value: "alt" },
+                            { label: "Shift", value: "shift" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.evdevModifier : "ctrl"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated:
+                            if (settingsService) settingsService.evdevModifier = currentValue
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Double-tap the key to start, double-tap again to stop. Backend status and fix hints live under System-wide dictation below.")
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Proofreading")
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Label { color: pal.textMuted; text: qsTr("Local model (Ollama)") }
+                    TextField {
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("gemma3 — used by the Local button")
+                        text: settingsService ? settingsService.proofreadLocalModel : ""
+                        onEditingFinished:
+                            if (settingsService) settingsService.proofreadLocalModel = text
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Cloud provider") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: "OpenRouter", value: "openrouter" },
+                            { label: "OpenAI", value: "openai" },
+                            { label: "Anthropic", value: "anthropic" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(settingsService
+                                ? settingsService.proofreadCloudProvider : "openrouter"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.proofreadCloudProvider = currentValue
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Cloud model") }
+                    TextField {
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Provider default — used by the Cloud button")
+                        text: settingsService ? settingsService.proofreadModel : ""
+                        onEditingFinished:
+                            if (settingsService) settingsService.proofreadModel = text
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Off"), value: "off" },
+                            { label: qsTr("Light", "proofread level"), value: "light" },
+                            { label: qsTr("Standard"), value: "standard" },
+                            { label: qsTr("Rewrite"), value: "rewrite" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.autoProofreadLevel : "off"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated:
+                            if (settingsService) settingsService.autoProofreadLevel = currentValue
+                    }
+                }
+
+                // Prompt editor: see the bundled prompt per level, override freely.
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Prompt sent to the model (the level picker in the main window chooses among the bundled prompts; writing here overrides them all):")
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 110
+                    radius: 6
+                    color: pal.surface
+                    border.color: pal.border
+
+                    ScrollView {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        TextArea {
+                            id: customPromptArea
+                            wrapMode: TextArea.Wrap
+                            font.pixelSize: 12
+                            background: null
+                            placeholderText:
+                                (typeof proofreadController !== "undefined" && proofreadController)
+                                ? proofreadController.promptPreview(levelBox.currentValue)
+                                : ""
+                            text: settingsService ? settingsService.proofreadCustomPrompt : ""
+                            onEditingFinished: if (settingsService)
+                                settingsService.proofreadCustomPrompt = text
                         }
                     }
                 }
-                Label { color: pal.textMuted; text: qsTr("Key") }
-                ComboBox {
-                    textRole: "label"
-                    valueRole: "value"
-                    enabled: settingsService ? settingsService.evdevEnabled : false
-                    model: [
-                        { label: "Ctrl", value: "ctrl" },
-                        { label: "Alt", value: "alt" },
-                        { label: "Shift", value: "shift" }
-                    ]
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.evdevModifier : "ctrl"))
-                    }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated:
-                        if (settingsService) settingsService.evdevModifier = currentValue
-                }
-            }
 
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: pal.textMuted
-                text: qsTr("Double-tap the key to start, double-tap again to stop. Backend status and fix hints live under System-wide dictation below.")
-            }
-
-            Label {
-                font.bold: true
-                color: pal.accent
-                text: qsTr("Proofreading")
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: 10
-                rowSpacing: 10
-
-                Label { color: pal.textMuted; text: qsTr("Cloud provider") }
-                ComboBox {
+                RowLayout {
                     Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: "OpenRouter", value: "openrouter" },
-                        { label: "OpenAI", value: "openai" },
-                        { label: "Anthropic", value: "anthropic" }
-                    ]
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(settingsService
-                            ? settingsService.proofreadCloudProvider : "openrouter"))
+                    Label {
+                        Layout.fillWidth: true
+                        font.pixelSize: 11
+                        color: customPromptArea.text.length > 0 ? pal.accent : pal.textMuted
+                        text: customPromptArea.text.length > 0
+                              ? qsTr("Custom prompt active")
+                              : qsTr("Using the bundled prompt for the chosen level")
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated: if (settingsService)
-                        settingsService.proofreadCloudProvider = currentValue
+                    Button {
+                        visible: customPromptArea.text.length > 0
+                        text: qsTr("Reset to bundled prompt")
+                        onClicked: {
+                            customPromptArea.text = ""
+                            if (settingsService) settingsService.proofreadCustomPrompt = ""
+                        }
+                    }
                 }
 
-                Label { color: pal.textMuted; text: qsTr("Model") }
-                TextField {
+                Label {
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Setup & statistics")
+                }
+
+                GridLayout {
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Provider default (Ollama: gemma3)")
-                    text: settingsService ? settingsService.proofreadModel : ""
-                    onEditingFinished:
-                        if (settingsService) settingsService.proofreadModel = text
-                }
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 8
 
-                Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: qsTr("Off"), value: "off" },
-                        { label: qsTr("Light", "proofread level"), value: "light" },
-                        { label: qsTr("Standard"), value: "standard" },
-                        { label: qsTr("Rewrite"), value: "rewrite" }
-                    ]
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.autoProofreadLevel : "off"))
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Test microphone")
+                        onClicked: {
+                            if (typeof micTester !== "undefined" && micTester) micTester.refresh()
+                            micDialog.open()
+                        }
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated:
-                        if (settingsService) settingsService.autoProofreadLevel = currentValue
-                }
-            }
-
-            // Prompt editor: see the bundled prompt per level, override freely.
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: pal.textMuted
-                text: qsTr("Prompt sent to the model (the level picker in the main window chooses among the bundled prompts; writing here overrides them all):")
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 110
-                radius: 6
-                color: pal.surface
-                border.color: pal.border
-
-                ScrollView {
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    TextArea {
-                        id: customPromptArea
-                        wrapMode: TextArea.Wrap
-                        font.pixelSize: 12
-                        background: null
-                        placeholderText:
-                            (typeof proofreadController !== "undefined" && proofreadController)
-                            ? proofreadController.promptPreview(levelBox.currentValue)
-                            : ""
-                        text: settingsService ? settingsService.proofreadCustomPrompt : ""
-                        onEditingFinished: if (settingsService)
-                            settingsService.proofreadCustomPrompt = text
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("System-wide dictation")
+                        onClicked: systemDialog.open()
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Cloud providers")
+                        onClicked: cloudDialog.open()
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Usage & costs")
+                        onClicked: {
+                            if (typeof usageController !== "undefined" && usageController)
+                                usageController.refresh()
+                            usageDialog.open()
+                        }
                     }
                 }
-            }
 
-            RowLayout {
-                Layout.fillWidth: true
                 Label {
                     Layout.fillWidth: true
+                    wrapMode: Text.WrapAnywhere
                     font.pixelSize: 11
-                    color: customPromptArea.text.length > 0 ? pal.accent : pal.textMuted
-                    text: customPromptArea.text.length > 0
-                          ? qsTr("Custom prompt active")
-                          : qsTr("Using the bundled prompt for the chosen level")
+                    color: pal.textMuted
+                    text: typeof appLogPath !== "undefined"
+                          ? qsTr("Log file: %1").arg(appLogPath) : ""
                 }
-                Button {
-                    visible: customPromptArea.text.length > 0
-                    text: qsTr("Reset to bundled prompt")
-                    onClicked: {
-                        customPromptArea.text = ""
-                        if (settingsService) settingsService.proofreadCustomPrompt = ""
-                    }
-                }
-            }
-
-            Label {
-                font.bold: true
-                color: pal.accent
-                text: qsTr("Setup & statistics")
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: 10
-                rowSpacing: 8
-
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Test microphone")
-                    onClicked: {
-                        if (typeof micTester !== "undefined" && micTester) micTester.refresh()
-                        micDialog.open()
-                    }
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("System-wide dictation")
-                    onClicked: systemDialog.open()
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Cloud providers")
-                    onClicked: cloudDialog.open()
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Usage & costs")
-                    onClicked: {
-                        if (typeof usageController !== "undefined" && usageController)
-                            usageController.refresh()
-                        usageDialog.open()
-                    }
-                }
-            }
-
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WrapAnywhere
-                font.pixelSize: 11
-                color: pal.textMuted
-                text: typeof appLogPath !== "undefined"
-                      ? qsTr("Log file: %1").arg(appLogPath) : ""
             }
         }
     }
 
     ViskaDialog {
         id: modelsDialog
+        objectName: "modelsDialog"
         width: Math.min(parent.width - 48, 640)
         height: Math.min(parent.height - 48, 520)
         title: qsTr("Speech models")
@@ -1399,6 +1457,7 @@ ApplicationWindow {
 
     ViskaDialog {
         id: systemDialog
+        objectName: "systemDialog"
         width: Math.min(parent.width - 48, 520)
         title: qsTr("System-wide dictation")
         standardButtons: Dialog.Close
@@ -1408,176 +1467,183 @@ ApplicationWindow {
         readonly property var inj:
             (typeof injectionLadder !== "undefined" && injectionLadder) ? injectionLadder : null
 
-        ColumnLayout {
+        ScrollView {
+            id: systemScroll
             anchors.fill: parent
-            spacing: 10
+            clip: true
+            contentWidth: availableWidth
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Label {
-                    color: pal.text
-                    text: qsTr("Output mode")
-                }
-                ComboBox {
-                    id: outputModeBox
+            ColumnLayout {
+                width: systemScroll.availableWidth
+                spacing: 10
+
+                RowLayout {
                     Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: [
-                        { label: qsTr("Type into the focused window"), value: "type" },
-                        { label: qsTr("Clipboard only"), value: "clipboard" },
-                        { label: qsTr("Type and copy"), value: "both" },
-                        { label: qsTr("In-app only"), value: "in_app" }
-                    ]
-                    function sync() {
-                        currentIndex = indexOfValue(
-                            settingsService ? settingsService.outputMode : "type")
+                    spacing: 8
+                    Label {
+                        color: pal.text
+                        text: qsTr("Output mode")
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated: if (settingsService) settingsService.outputMode = currentValue
+                    ComboBox {
+                        id: outputModeBox
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Type into the focused window"), value: "type" },
+                            { label: qsTr("Clipboard only"), value: "clipboard" },
+                            { label: qsTr("Type and copy"), value: "both" },
+                            { label: qsTr("In-app only"), value: "in_app" }
+                        ]
+                        function sync() {
+                            currentIndex = indexOfValue(
+                                settingsService ? settingsService.outputMode : "type")
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService) settingsService.outputMode = currentValue
+                    }
                 }
-            }
 
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: pal.textMuted
-                text: qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
-            }
-
-            Label {
-                font.bold: true
-                color: pal.text
-                text: qsTr("Global hotkeys")
-            }
-
-            Repeater {
-                model: systemDialog.hk ? systemDialog.hk.statusList : []
-                delegate: ColumnLayout {
+                Label {
                     Layout.fillWidth: true
-                    spacing: 2
-                    RowLayout {
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("Global hotkeys")
+                }
+
+                Repeater {
+                    model: systemDialog.hk ? systemDialog.hk.statusList : []
+                    delegate: ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        RowLayout {
+                            spacing: 8
+                            Rectangle {
+                                width: 10; height: 10; radius: 5
+                                color: modelData.state === "ready" ? "#2e7d32"
+                                     : modelData.state === "degraded" ? "#f9a825" : pal.danger
+                            }
+                            Label {
+                                color: pal.text
+                                text: modelData.name
+                                      + (modelData.active === "yes" ? " — " + qsTr("active") : "")
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 18
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            text: modelData.detail
+                                  + (modelData.fixHint ? "\n" + modelData.fixHint : "")
+                            visible: text.length > 0
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Switch {
+                        id: evdevSwitch
+                        text: qsTr("Double-tap modifier hotkey (advanced)")
+                        checked: settingsService ? settingsService.evdevEnabled : false
+                        onToggled: {
+                            if (checked && settingsService && !settingsService.evdevEnabled) {
+                                checked = false
+                                evdevConsent.open()
+                            } else if (!checked && settingsService) {
+                                settingsService.evdevEnabled = false
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        text: qsTr("Re-check")
+                        onClicked: {
+                            if (systemDialog.hk) systemDialog.hk.restart()
+                            if (systemDialog.inj) systemDialog.inj.probe_all()
+                        }
+                    }
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("Text injection")
+                }
+
+                Repeater {
+                    model: systemDialog.inj ? systemDialog.inj.statusList : []
+                    delegate: RowLayout {
+                        Layout.fillWidth: true
                         spacing: 8
                         Rectangle {
                             width: 10; height: 10; radius: 5
                             color: modelData.state === "ready" ? "#2e7d32"
                                  : modelData.state === "degraded" ? "#f9a825" : pal.danger
                         }
+                        Label { color: pal.text; text: modelData.name }
                         Label {
-                            color: pal.text
-                            text: modelData.name
-                                  + (modelData.active === "yes" ? " — " + qsTr("active") : "")
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 18
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        color: pal.textMuted
-                        text: modelData.detail
-                              + (modelData.fixHint ? "\n" + modelData.fixHint : "")
-                        visible: text.length > 0
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Switch {
-                    id: evdevSwitch
-                    text: qsTr("Double-tap modifier hotkey (advanced)")
-                    checked: settingsService ? settingsService.evdevEnabled : false
-                    onToggled: {
-                        if (checked && settingsService && !settingsService.evdevEnabled) {
-                            checked = false
-                            evdevConsent.open()
-                        } else if (!checked && settingsService) {
-                            settingsService.evdevEnabled = false
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            text: modelData.detail
                         }
                     }
                 }
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: qsTr("Re-check")
-                    onClicked: {
-                        if (systemDialog.hk) systemDialog.hk.restart()
-                        if (systemDialog.inj) systemDialog.inj.probe_all()
-                    }
-                }
-            }
 
-            Label {
-                font.bold: true
-                color: pal.text
-                text: qsTr("Text injection")
-            }
-
-            Repeater {
-                model: systemDialog.inj ? systemDialog.inj.statusList : []
-                delegate: RowLayout {
+                // Live "try it here": click, focus stays here, the text should land below.
+                RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    Rectangle {
-                        width: 10; height: 10; radius: 5
-                        color: modelData.state === "ready" ? "#2e7d32"
-                             : modelData.state === "degraded" ? "#f9a825" : pal.danger
-                    }
-                    Label { color: pal.text; text: modelData.name }
-                    Label {
+                    TextField {
+                        id: tryItField
                         Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        font.pixelSize: 12
-                        color: pal.textMuted
-                        text: modelData.detail
+                        placeholderText: qsTr("Try it here — injected text should appear in this field")
+                    }
+                    Button {
+                        text: qsTr("Inject test text")
+                        onClicked: {
+                            tryItField.forceActiveFocus()
+                            tryItTimer.start()
+                        }
                     }
                 }
-            }
 
-            // Live "try it here": click, focus stays here, the text should land below.
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                TextField {
-                    id: tryItField
+                Timer {
+                    id: tryItTimer
+                    interval: 1200  // give focus a moment to settle, like a real target window
+                    onTriggered: {
+                        if (typeof outputRouter !== "undefined" && outputRouter)
+                            outputRouter.deliver("Viska test 123 åäö")
+                    }
+                }
+
+                Label {
+                    id: tryItResult
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Try it here — injected text should appear in this field")
-                }
-                Button {
-                    text: qsTr("Inject test text")
-                    onClicked: {
-                        tryItField.forceActiveFocus()
-                        tryItTimer.start()
-                    }
-                }
-            }
-
-            Timer {
-                id: tryItTimer
-                interval: 1200  // give focus a moment to settle, like a real target window
-                onTriggered: {
-                    if (typeof outputRouter !== "undefined" && outputRouter)
-                        outputRouter.deliver("Viska test 123 åäö")
-                }
-            }
-
-            Label {
-                id: tryItResult
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: pal.textMuted
-                visible: text.length > 0
-                Connections {
-                    target: (typeof outputRouter !== "undefined" && outputRouter)
-                            ? outputRouter : null
-                    function onDelivered(mode, backendId) {
-                        tryItResult.text = backendId.length > 0
-                            ? qsTr("Delivered via %1 (%2)").arg(mode).arg(backendId)
-                            : qsTr("Delivered via %1").arg(mode)
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    visible: text.length > 0
+                    Connections {
+                        target: (typeof outputRouter !== "undefined" && outputRouter)
+                                ? outputRouter : null
+                        function onDelivered(mode, backendId) {
+                            tryItResult.text = backendId.length > 0
+                                ? qsTr("Delivered via %1 (%2)").arg(mode).arg(backendId)
+                                : qsTr("Delivered via %1").arg(mode)
+                        }
                     }
                 }
             }
@@ -1586,6 +1652,7 @@ ApplicationWindow {
 
     ViskaDialog {
         id: evdevConsent
+        objectName: "evdevConsent"
         width: Math.min(parent.width - 48, 520)
         title: qsTr("Read keyboard input directly?")
 
@@ -1946,6 +2013,7 @@ ApplicationWindow {
 
     ViskaDialog {
         id: micDialog
+        objectName: "micDialog"
         width: Math.min(parent.width - 48, 420)
         title: qsTr("Test your microphone")
         standardButtons: Dialog.Close

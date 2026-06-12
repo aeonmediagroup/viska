@@ -8,35 +8,41 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QObject, QRect, Qt, Signal
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from viska.core.state import AppController, AppState
 
+# Two colors only (field feedback: the amber "transcribing" badge read as
+# an unexplained warning): mint = not recording, red = recording. The red
+# pulses between these two shades while listening.
 _STATE_COLORS = {
     AppState.IDLE: "#14a06e",  # Viska mint — the recognizable brand badge
     AppState.LISTENING: "#d32f2f",
-    AppState.TRANSCRIBING: "#f9a825",
+    AppState.TRANSCRIBING: "#14a06e",
     AppState.ERROR: "#b00020",
 }
+_LISTENING_PULSE = ("#d32f2f", "#ff6659")
+PULSE_INTERVAL_MS = 600
 
 
 # Endonyms on purpose — "Svenska" stays "Svenska" in every UI language.
 LANGUAGE_NAMES = {"sv": "Svenska", "en": "English"}
 
 
-def make_tray_icon(state: AppState, label: str = "V") -> QIcon:
+def make_tray_icon(state: AppState, label: str = "V", color: str | None = None) -> QIcon:
     """State-colored badge; the label shows the active dictation language
     ("SV"/"EN") so the wrong-language mistake is visible straight from the
-    system tray, window open or not (S5-8)."""
+    system tray, window open or not (S5-8). `color` overrides the state
+    color (used by the listening pulse)."""
     size = 64
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(_STATE_COLORS[state]))
+    painter.setBrush(QColor(color or _STATE_COLORS[state]))
     painter.drawEllipse(4, 4, size - 8, size - 8)
     painter.setPen(QColor("white"))
     font = QFont()
@@ -91,6 +97,13 @@ class TrayIcon(QSystemTrayIcon):
         self.setContextMenu(menu)
         self._menu = menu  # keep alive; QSystemTrayIcon does not take ownership
 
+        # Pulse the red badge while recording — a static red was easy to
+        # miss; a steady blink says "live mic" at a glance.
+        self._pulse_phase = 0
+        self._pulse_timer = QTimer(self)
+        self._pulse_timer.setInterval(PULSE_INTERVAL_MS)
+        self._pulse_timer.timeout.connect(self._pulse_tick)
+
         controller.stateChanged.connect(self._sync)
         self.activated.connect(self._on_activated)
         self.retranslate()
@@ -122,8 +135,23 @@ class TrayIcon(QSystemTrayIcon):
         if self._settings is not None:
             self._settings.setProperty("activeLanguage", self._other_language())
 
+    def _pulse_tick(self) -> None:
+        self._pulse_phase = 1 - self._pulse_phase
+        code = self._active_language()
+        self.setIcon(make_tray_icon(
+            AppState.LISTENING,
+            code.upper() if code else "V",
+            _LISTENING_PULSE[self._pulse_phase],
+        ))
+
     def _sync(self) -> None:
         state = self._controller.app_state
+        if state is AppState.LISTENING:
+            self._pulse_phase = 0
+            if not self._pulse_timer.isActive():
+                self._pulse_timer.start()
+        else:
+            self._pulse_timer.stop()
         code = self._active_language()
         self.setIcon(make_tray_icon(state, code.upper() if code else "V"))
         label = self._state_label(state)

@@ -120,14 +120,14 @@ class PortalHotkeyBackend(HotkeyBackend):
             )
             return False
 
-        # Receiver+SLOT form: the Python-callable overload does not exist in
-        # all PySide6 builds (TypeError on the first Kubuntu run).
-        connected = bus.connect(
-            PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated",
-            self, QT_SLOT("onActivated(QDBusMessage)").encode(),
-        ) and bus.connect(
-            PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated",
-            self, QT_SLOT("onDeactivated(QDBusMessage)").encode(),
+        # Receiver+slot form. Field log (PySide6 6.11, KDE Wayland): the
+        # "1"-prefixed C++ SLOT macro form is REJECTED ("wrong argument
+        # values") — the binding wants the bare method signature. Try
+        # bare first, prefixed as fallback for older builds.
+        connected = self._connect_signal(
+            bus, "Activated", "onActivated(QDBusMessage)"
+        ) and self._connect_signal(
+            bus, "Deactivated", "onDeactivated(QDBusMessage)"
         )
         if not connected:
             self._set_status(
@@ -147,6 +147,17 @@ class PortalHotkeyBackend(HotkeyBackend):
             return False
         self._set_status(BackendStatus("ready", "portal session active"))
         return True
+
+    def _connect_signal(self, bus: QDBusConnection, name: str, signature: str) -> bool:
+        for slot in (signature.encode(), QT_SLOT(signature).encode()):
+            try:
+                if bus.connect(
+                    PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name, self, slot
+                ):
+                    return True
+            except Exception as exc:
+                log.debug("connect %s with %r failed: %s", name, slot, exc)
+        return False
 
     def _bind_shortcuts(self, iface: QDBusInterface) -> bool:
         """Build the a(sa{sv}) shortcuts argument; False on any trouble."""

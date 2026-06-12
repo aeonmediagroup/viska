@@ -56,7 +56,8 @@ class Settings:
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
     proofread_cloud_provider: str = "openrouter"  # the cloud quick-button target
-    proofread_model: str = ""  # "" = the provider's default model
+    proofread_model: str = ""  # cloud model; "" = the provider's default
+    proofread_local_model: str = ""  # Ollama tag; "" = provider default (gemma3)
     proofread_auto_level: str = "off"  # off | light | standard | rewrite (uses Ollama)
     proofread_custom_prompt: str = ""  # "" = the bundled prompt for the level
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
@@ -132,6 +133,7 @@ class SettingsService(QObject):
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
     proofreadModelChanged = Signal(str)
+    proofreadLocalModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
     proofreadCustomPromptChanged = Signal(str)
     historyEnabledChanged = Signal(bool)
@@ -185,6 +187,9 @@ class SettingsService(QObject):
 
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
+
+    def proofread_local_model_value(self) -> str:
+        return self._settings.proofread_local_model
 
     def proofread_custom_prompt_value(self) -> str:
         return self._settings.proofread_custom_prompt
@@ -370,6 +375,17 @@ class SettingsService(QObject):
         self._settings.proofread_model = cleaned
         self.save()
         self.proofreadModelChanged.emit(cleaned)
+
+    def _get_proofread_local_model(self) -> str:
+        return self._settings.proofread_local_model
+
+    def _set_proofread_local_model(self, value: str) -> None:
+        cleaned = value.strip()  # "" = the provider's default (gemma3)
+        if cleaned == self._settings.proofread_local_model:
+            return
+        self._settings.proofread_local_model = cleaned
+        self.save()
+        self.proofreadLocalModelChanged.emit(cleaned)
     _get_proofread_auto, _set_proofread_auto = _make_str(
         "proofread_auto_level", "proofreadAutoLevelChanged"
     )
@@ -453,6 +469,10 @@ class SettingsService(QObject):
     )
     proofreadModel = Property(
         str, _get_proofread_model, _set_proofread_model, notify=proofreadModelChanged
+    )
+    proofreadLocalModel = Property(
+        str, _get_proofread_local_model, _set_proofread_local_model,
+        notify=proofreadLocalModelChanged,
     )
     proofreadCustomPrompt = Property(
         str, _get_custom_prompt_raw, _set_custom_prompt_raw,

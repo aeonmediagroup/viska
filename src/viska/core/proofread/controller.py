@@ -59,7 +59,12 @@ class ProofreadController(QObject):
                 raise PermissionError(
                     f"no API key stored for {cls.name}"
                 )
-        model = self._settings.proofread_model_value() or None
+        # Local (Ollama) and cloud models are separate settings — one shared
+        # field meant a cloud model name silently broke the local button.
+        if provider_id == "ollama":
+            model = self._settings.proofread_local_model_value() or None
+        else:
+            model = self._settings.proofread_model_value() or None
         return cls(api_key=key, model=model)
 
     def _prompt_language(self) -> str:

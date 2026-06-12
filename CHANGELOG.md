@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Crash on KDE Wayland/NVIDIA (field coredump):** the evdev hotkey backend's
+  hotplug rescan re-opened every input device every two seconds and leaked the
+  file descriptors. With the double-tap hotkey active the process ran out of
+  descriptors within minutes — surfacing as `QWaylandMimeData: pipe2() failed`
+  spam and then a native abort inside NVIDIA EGL `swapBuffers`. The rescan is
+  now keyed by device path, opens only new devices, and closes unplugged ones;
+  a unit-tested `_sync_devices` helper guards against regression, and an
+  open-fd watchdog logs the descriptor count every minute on Linux.
+- Portal hotkey backend: the D-Bus signal subscription now tries the bare slot
+  signature first (PySide6 6.11 rejects the C++ `SLOT()`-prefixed form with
+  "wrong argument values"), keeping the prefixed form as a fallback.
+- Proofread level "Light" showed as "Ljust" (bright) in Swedish — the
+  disambiguated translation entry was misfilled; it now reads "Lätt".
+- Translation update tooling missed top-level modules (tray, app), which
+  silently dropped their Swedish strings from the .ts file.
+
+### Changed
+
+- Dialogs are movable (drag the title bar), re-center on every open, never
+  exceed the window height, and got roomier padding; the Settings and
+  System-wide dictation dialogs scroll instead of clipping their content.
+- Proofreading settings now have two clearly labelled model fields: "Local
+  model (Ollama)" used by the Local button and "Cloud model" used by the Cloud
+  button — one shared field meant a cloud model name broke local proofreading.
+- Tray badge uses two colors only: Viska mint when not recording (including
+  while transcribing) and pulsing red while the microphone is live — the amber
+  "transcribing" state read as an unexplained warning.
+
 ### Added
 
 - Curated Models view + GPU support (S5-7): a Models dialog groups the catalog by

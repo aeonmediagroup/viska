@@ -9,6 +9,7 @@ import os
 import stat
 
 import pytest
+from PySide6.QtCore import QObject
 from test_i18n import MINI_TS
 
 import viska.core.i18n as i18n_mod
@@ -347,3 +348,131 @@ class TestHotkeySettingsRebuild:
         x11 = next(b for b in manager.backends if b.id == "x11")
         assert x11._toggle == parse_combo("ctrl+alt+x")
         manager.stop()
+
+
+class TestEvdevDeviceSync:
+    """Round 7: the fd-keyed rescan re-opened every device each pass and
+    leaked descriptors until pipe2() failed and EGL aborted (field
+    coredump). _sync_devices must open only NEW paths and close vanished
+    ones."""
+
+    def _harness(self):
+        from viska.core.hotkeys.evdev import _sync_devices
+
+        opened: list[str] = []
+        closed: list[str] = []
+        devices: dict[str, str] = {}
+
+        def open_fn(path: str):
+            opened.append(path)
+            return f"dev:{path}"
+
+        def close_fn(path: str) -> None:
+            closed.append(path)
+            devices.pop(path, None)
+
+        return _sync_devices, devices, opened, closed, open_fn, close_fn
+
+    def test_rescan_does_not_reopen_known_devices(self) -> None:
+        sync, devices, opened, closed, open_fn, close_fn = self._harness()
+        paths = ["/dev/input/event0", "/dev/input/event1"]
+        sync(devices, lambda: paths, open_fn, close_fn)
+        assert sorted(devices) == paths
+        for _ in range(50):  # 50 rescans = 100 leaked fds before the fix
+            sync(devices, lambda: paths, open_fn, close_fn)
+        assert len(opened) == 2
+        assert closed == []
+
+    def test_unplugged_device_is_closed(self) -> None:
+        sync, devices, opened, closed, open_fn, close_fn = self._harness()
+        sync(devices, lambda: ["/dev/input/event0", "/dev/input/event1"], open_fn, close_fn)
+        sync(devices, lambda: ["/dev/input/event0"], open_fn, close_fn)
+        assert closed == ["/dev/input/event1"]
+        assert list(devices) == ["/dev/input/event0"]
+
+    def test_hotplug_opens_only_the_new_device(self) -> None:
+        sync, devices, opened, closed, open_fn, close_fn = self._harness()
+        sync(devices, lambda: ["/dev/input/event0"], open_fn, close_fn)
+        sync(devices, lambda: ["/dev/input/event0", "/dev/input/event2"], open_fn, close_fn)
+        assert opened == ["/dev/input/event0", "/dev/input/event2"]
+
+    def test_failed_open_is_not_registered(self) -> None:
+        sync, devices, opened, closed, open_fn, close_fn = self._harness()
+        sync(devices, lambda: ["/dev/input/event0"], lambda p: None, close_fn)
+        assert devices == {}
+
+
+class TestTrayRecordingColors:
+    """Round 7: amber "transcribing" badge read as an unexplained warning.
+    Mint when not recording, pulsing red while recording."""
+
+    def test_transcribing_is_mint_not_amber(self) -> None:
+        from viska.core.state import AppState
+        from viska.tray import _STATE_COLORS
+
+        assert _STATE_COLORS[AppState.TRANSCRIBING] == _STATE_COLORS[AppState.IDLE]
+
+    def test_pulse_runs_only_while_listening(self, qapp) -> None:
+        from viska.core.state import AppController
+        from viska.tray import TrayIcon
+
+        controller = AppController()
+        tray = TrayIcon(controller)
+        assert not tray._pulse_timer.isActive()
+        controller.startListening()
+        assert tray._pulse_timer.isActive()
+        tray._pulse_tick()  # flips shade without touching state
+        controller.startTranscribing()
+        assert not tray._pulse_timer.isActive()
+
+
+class TestProofreadModelSplit:
+    """Round 7: one shared model field meant a cloud model name silently
+    broke the local Ollama button. The settings are now separate."""
+
+    def test_local_and_cloud_models_route_separately(self, qapp, tmp_path) -> None:
+        from viska.core.proofread.controller import ProofreadController
+
+        settings = SettingsService(tmp_path / "config.json")
+        settings.proofreadLocalModel = "llama3.2"
+        settings.proofreadModel = "deepseek/deepseek-v4-flash"
+        controller = ProofreadController(settings)
+        assert controller._build_provider("ollama").model == "llama3.2"
+
+    def test_local_default_survives_cloud_model_setting(self, qapp, tmp_path) -> None:
+        from viska.core.proofread.controller import ProofreadController
+
+        settings = SettingsService(tmp_path / "config.json")
+        settings.proofreadModel = "deepseek/deepseek-v4-flash"  # cloud only
+        controller = ProofreadController(settings)
+        provider = controller._build_provider("ollama")
+        assert "deepseek" not in provider.model
+
+    def test_local_model_persists(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        SettingsService(path).proofreadLocalModel = "  qwen3  "
+        assert SettingsService(path).proofreadLocalModel == "qwen3"
+
+
+class TestDialogsOpenCleanly:
+    """Round 7: settings dialog was clipped, unmovable and unscrollable.
+    Opening every ViskaDialog offscreen catches binding loops and layout
+    errors in the new scroll/drag chrome."""
+
+    def test_all_dialogs_open_and_close(self, qapp, tmp_path) -> None:
+        from test_app_shell import make_shell
+
+        shell = make_shell(qapp, tmp_path)
+        window = shell.window
+        assert window is not None
+        for name in ("settingsDialog", "systemDialog", "modelsDialog",
+                     "micDialog", "evdevConsent"):
+            dialog = window.findChild(QObject, name)
+            if dialog is None:
+                continue
+            dialog.open()
+            qapp.processEvents()
+            assert dialog.property("visible") is True
+            assert dialog.property("height") <= window.height()
+            dialog.close()
+            qapp.processEvents()
