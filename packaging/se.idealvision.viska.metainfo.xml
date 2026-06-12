@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>se.idealvision.viska</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Viska</name>
+  <summary>System-wide speech-to-text dictation</summary>
+  <summary xml:lang="sv">Systembred tal-till-text-diktering</summary>
+  <description>
+    <p>
+      Dictate into any focused window with local Whisper models — KBLab
+      kb-whisper for best-in-class Swedish, the OpenAI Whisper family for
+      other languages. Cloud providers are strictly opt-in, API keys live
+      in the system keyring, and no telemetry is ever sent.
+    </p>
+    <p xml:lang="sv">
+      Diktera i vilket fönster som helst med lokala Whisper-modeller —
+      KBLab kb-whisper för bästa svenska, OpenAI Whisper-familjen för
+      andra språk. Molnleverantörer är strikt opt-in, API-nycklar lagras i
+      systemets nyckelring och ingen telemetri skickas någonsin.
+    </p>
+  </description>
+  <launchable type="desktop-id">se.idealvision.viska.desktop</launchable>
+  <url type="homepage">https://github.com/aeonmediagroup/viska</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.5.0" date="2026-06-12"/>
+  </releases>
+</component>

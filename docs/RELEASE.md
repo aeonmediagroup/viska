@@ -1,0 +1,35 @@
+# Release checklist (S5-6)
+
+Run top to bottom for every release; nothing ships with an unchecked box.
+
+## Gate
+
+- [ ] `ruff check . && mypy src && pytest` green on Python 3.11 and 3.13
+- [ ] CI green on GitHub Actions (both matrix legs)
+- [ ] `viska_sv.ts` has zero unfinished entries (enforced by pytest, double-check
+      after any string change: `pyside6-lupdate … && grep unfinished`)
+
+## Kubuntu VM (docs/TESTING.md — full E2E)
+
+- [ ] M0 checklist: D-Bus verbs, single instance, tray, sv UI, KDE theme pick-up
+- [ ] M1 checklist: model download (progress/cancel/resume/checksum), dictation sv+en
+- [ ] M2 checklist: portal + evdev hotkeys, injection ladder targets (Kate, Firefox,
+      Konsole, LibreOffice), åäö intact, ydotoold stop → fallback, Wayland **and** X11
+- [ ] M3 checklist: Groq key via KWallet, "moln" badge, µUSD row, currency rate date
+- [ ] M4 checklist: Ollama Standard fixes sv+en errors, diff accept/reject
+- [ ] Flatpak builds and runs (`flatpak-builder`), ydotool socket override documented
+- [ ] deb installs cleanly on stock Kubuntu
+
+## Versioning & docs
+
+- [ ] `pyproject.toml` version bumped; `viska.__version__` matches
+- [ ] CHANGELOG: `[Unreleased]` → `[x.y.z] - YYYY-MM-DD`
+- [ ] metainfo.xml `<release>` entry added
+- [ ] README screenshots current (Plasma 6, dark + light)
+- [ ] docs/RESEARCH.md price snapshot re-verified or re-dated if pricing.json changed
+
+## Publish
+
+- [ ] `git tag -s vX.Y.Z && git push --tags`
+- [ ] GitHub release with CHANGELOG section + flatpak/deb artifacts
+- [ ] Flathub PR (once accepted there)

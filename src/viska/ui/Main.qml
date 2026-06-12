@@ -27,6 +27,28 @@ ApplicationWindow {
     property string partial: ""
     property string lastError: ""
 
+    // Keyboard access to the core loop (S5-5 groundwork).
+    Shortcut {
+        sequence: "Ctrl+D"
+        onActivated: if (root.dictation && !root.transcribing) root.dictation.toggle()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+C"
+        onActivated: { editor.selectAll(); editor.copy(); editor.deselect() }
+    }
+    Shortcut {
+        sequence: "Ctrl+P"
+        onActivated: {
+            var pc = (typeof proofreadController !== "undefined" && proofreadController)
+                     ? proofreadController : null
+            if (pc && !pc.busy && editor.length > 0) {
+                proofreadDialog.mode = "manual"
+                proofreadDialog.original = editor.text
+                proofreadDialog.startRequest(editor.text, levelBox.currentValue)
+            }
+        }
+    }
+
     color: pal.window
     palette.window: pal.window
     palette.windowText: pal.text

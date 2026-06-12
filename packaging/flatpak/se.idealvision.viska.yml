@@ -1,0 +1,48 @@
+# Flatpak manifest (S5-2) — build-verified on the Kubuntu VM, not on macOS.
+#
+# Strategy: KDE runtime (Qt 6), Python deps vendored as wheels via
+# flatpak-pip-generator (PySide6 comes from the BaseApp). Portal-first
+# inside the sandbox: GlobalShortcuts and Notifications work natively.
+#
+# Known caveat (documented per roadmap): ydotool's socket lives outside
+# the sandbox. Users who want the ydotool injection rung must expose it:
+#   flatpak override --user --filesystem=xdg-run/.ydotool_socket se.idealvision.viska
+# IBus commit_text and the clipboard fallback work unmodified.
+
+app-id: se.idealvision.viska
+runtime: org.kde.Platform
+runtime-version: "6.8"
+sdk: org.kde.Sdk
+base: com.riverbankcomputing.PyQt.BaseApp  # provides the Qt/Python glue layers
+base-version: "6.8"
+command: viska
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio          # microphone capture
+  - --share=network              # model downloads + opt-in cloud providers
+  - --talk-name=org.kde.StatusNotifierWatcher   # tray icon
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets         # keyring (Secret Service)
+  - --talk-name=org.kde.kwalletd6
+  # GlobalShortcuts/RemoteDesktop portals are reachable by default.
+
+modules:
+  # python3-requirements.json is generated on the build machine with:
+  #   flatpak-pip-generator --requirements-file=requirements-flatpak.txt
+  # (pin: viska[stt,vad,linux] minus PySide6, which the BaseApp ships)
+  - python3-requirements.json
+
+  - name: viska
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps --no-build-isolation .
+      - install -Dm644 packaging/se.idealvision.viska.desktop
+        /app/share/applications/se.idealvision.viska.desktop
+      - install -Dm644 packaging/se.idealvision.viska.metainfo.xml
+        /app/share/metainfo/se.idealvision.viska.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- faster-whisper engine (S5-1): optional `[ct2]` extra with kb-whisper tiny + small CT2
+  catalog entries; the catalog/downloader/registry now handle multi-file (directory)
+  models with per-file pinning. Verified end-to-end against kb-whisper-tiny CT2.
+- History panel (S5-3): opt-in local store with retention setting and purge.
+- Packaging groundwork (S5-2, authored — VM build verification pending): Flatpak
+  manifest (portal-first, ydotool socket caveat documented), desktop file, AppStream
+  metainfo, deb packaging plan. Release checklist in docs/RELEASE.md (S5-6 groundwork).
+- Keyboard shortcuts (S5-5 groundwork): Ctrl+D toggle dictation, Ctrl+P proofread,
+  Ctrl+Shift+C copy all. Version bumped to 0.5.0.dev0 to reflect the M4 content level.
 - Proofreading (M4, S4-1–S4-5): Ollama is the local default (gemma3, no key, no cloud);
   OpenRouter, OpenAI and Anthropic ride the same provider interface with keys from the
   keyring. Three levels — Light (spelling+punctuation), Standard (grammar+fluency),
