@@ -29,6 +29,7 @@ src/viska/
     state.py        AppState enum + AppController (dictation state machine)
     ipc.py          single-instance guard + local verb channel (QLocalServer)
     theme.py        scheme resolution (settings + style hints + kdeglobals), palette
+    i18n.py         QTranslator lifecycle, locale resolution, .ts→.qm on-demand compile
     audio.py        sounddevice capture, resample to 16 kHz mono, level meter
     vad.py          Silero ONNX VAD + amplitude fallback
     settings.py     dataclass schema ↔ JSON, change signals
@@ -68,7 +69,7 @@ src/viska/
     models.json     pinned model catalog
     pricing.json    cloud price snapshot (user-editable)
     sounds/         start / stop / error cues
-    i18n/           viska_en.ts, viska_sv.ts
+    i18n/           viska_en.ts, viska_sv.ts (.qm compiled on demand, not committed)
 ```
 
 ## Dictation flow

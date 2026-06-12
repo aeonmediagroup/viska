@@ -11,6 +11,7 @@ from viska.tray import TrayIcon, make_tray_icon
 
 def make_shell(qapp, tmp_path) -> ViskaShell:
     settings = SettingsService(tmp_path / "config.json")
+    settings.language = "en"  # hermetic: a Swedish host locale must not flip the UI
     return ViskaShell(qapp, settings=settings, with_tray=False)
 
 

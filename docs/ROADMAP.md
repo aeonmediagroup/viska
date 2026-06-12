@@ -15,7 +15,7 @@ Status: `[ ]` pending · `[x]` done
       (`~/.config/viska/config.json`), change signals consumed by QML.
 - [x] S0-3 Theming: dark / light / follow-system with a custom palette; picks up the KDE
       color scheme when running under Plasma.
-- [ ] S0-4 i18n plumbing: QTranslator + `.ts` workflow (English source, complete Swedish),
+- [x] S0-4 i18n plumbing: QTranslator + `.ts` workflow (English source, complete Swedish),
       auto-select from locale, manual override in settings.
 - [ ] S0-5 D-Bus service `se.idealvision.viska` (QtDBus) + CLI verbs
       `viska --toggle | --start | --stop | --settings` that talk to the running instance.

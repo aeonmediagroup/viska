@@ -1,0 +1,132 @@
+"""i18n plumbing: QTranslator lifecycle driven by the language setting.
+
+English is the source language (no .qm needed); other languages load
+`viska_<code>.qm` from src/viska/data/i18n/. "system" resolves from the
+session locale and falls back to English when no translation is bundled.
+
+Translation workflow (run from the repo root):
+    pyside6-lupdate $(git ls-files 'src/viska/**/*.py' 'src/viska/**/*.qml') \
+        -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts
+    # translate in Qt Linguist or by editing the XML
+
+Only the .ts sources are committed; .qm files are compiled on demand at
+startup (pyside6-lrelease ships with PySide6), so a fresh checkout heals
+itself.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import cast
+
+from PySide6.QtCore import QCoreApplication, QLocale, QObject, QTranslator, Signal
+
+from viska.core.settings import SettingsService
+
+SOURCE_LANGUAGE = "en"
+
+I18N_DIR = Path(__file__).parent.parent / "data" / "i18n"
+
+
+def available_languages(i18n_dir: Path | None = None) -> set[str]:
+    """The source language plus every bundled .qm."""
+    directory = I18N_DIR if i18n_dir is None else i18n_dir
+    bundled = {p.stem.removeprefix("viska_") for p in directory.glob("viska_*.qm")}
+    return {SOURCE_LANGUAGE, *bundled}
+
+
+def _find_lrelease() -> str | None:
+    found = shutil.which("pyside6-lrelease")
+    if found:
+        return found
+    # Tests and `viska` launched by absolute path miss the venv bin on PATH.
+    sibling = Path(sys.executable).parent / "pyside6-lrelease"
+    return str(sibling) if sibling.exists() else None
+
+
+def compile_translations(i18n_dir: Path | None = None) -> bool:
+    """Compile any missing or stale .qm next to its .ts; True if all are usable."""
+    directory = I18N_DIR if i18n_dir is None else i18n_dir
+    all_usable = True
+    for ts in directory.glob("viska_*.ts"):
+        if ts.stem == f"viska_{SOURCE_LANGUAGE}":
+            continue  # the source language needs no .qm
+        qm = ts.with_suffix(".qm")
+        if qm.exists() and qm.stat().st_mtime >= ts.stat().st_mtime:
+            continue
+        lrelease = _find_lrelease()
+        if lrelease is None:
+            all_usable = qm.exists() and all_usable
+            continue
+        result = subprocess.run(  # noqa: S603 — fixed binary, repo-controlled args
+            [lrelease, str(ts), "-qm", str(qm)], capture_output=True, check=False
+        )
+        all_usable = (result.returncode == 0 or qm.exists()) and all_usable
+    return all_usable
+
+
+def resolve_language(
+    setting: str,
+    i18n_dir: Path | None = None,
+    system_locale: QLocale | None = None,
+) -> str:
+    """Map the language setting to a loadable language code."""
+    code = setting
+    if setting == "system":
+        locale = QLocale.system() if system_locale is None else system_locale
+        code = locale.name().split("_")[0]
+    if code in available_languages(i18n_dir):
+        return code
+    return SOURCE_LANGUAGE
+
+
+class TranslationManager(QObject):
+    """Installs/removes the app translator when the language setting changes."""
+
+    languageChanged = Signal(str)  # effective language code, e.g. "en", "sv"
+
+    def __init__(
+        self,
+        settings: SettingsService,
+        app: QCoreApplication,
+        i18n_dir: Path | None = None,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._app = app
+        self._settings = settings
+        self._dir = I18N_DIR if i18n_dir is None else i18n_dir
+        self._translator: QTranslator | None = None
+        self._current = SOURCE_LANGUAGE
+        compile_translations(self._dir)  # .qm is built from .ts, not committed
+        self._apply(initial=True)
+        settings.languageChanged.connect(self._on_setting_changed)
+
+    @property
+    def current(self) -> str:
+        return self._current
+
+    def _on_setting_changed(self) -> None:
+        self._apply()
+
+    def _apply(self, initial: bool = False) -> None:
+        code = resolve_language(cast(str, self._settings.language), self._dir)
+        if code == self._current and not initial:
+            return
+        if self._translator is not None:
+            self._app.removeTranslator(self._translator)
+            self._translator = None
+        if code != SOURCE_LANGUAGE:
+            translator = QTranslator(self)
+            if translator.load(f"viska_{code}", str(self._dir)):
+                self._app.installTranslator(translator)
+                self._translator = translator
+            else:
+                code = SOURCE_LANGUAGE
+        changed = code != self._current
+        self._current = code
+        if changed and not initial:
+            self.languageChanged.emit(code)

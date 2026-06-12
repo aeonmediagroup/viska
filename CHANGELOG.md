@@ -21,3 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Theming (S0-3): dark / light / follow-system with a custom palette, live switching from
   the settings and from desktop scheme changes; under KDE Plasma the scheme and accent
   color are picked up from kdeglobals. Theme selector in the main window.
+- i18n (S0-4): QTranslator plumbing with English source strings and a complete Swedish
+  translation (enforced by a test), auto-selection from the session locale, manual
+  override in the main window, live retranslation of QML and tray. `.qm` files compile
+  on demand from the committed `.ts` sources.

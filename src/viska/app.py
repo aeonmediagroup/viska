@@ -11,6 +11,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from viska import APP_ID, __version__
+from viska.core.i18n import TranslationManager
 from viska.core.ipc import SingleInstance
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
@@ -32,6 +33,8 @@ class ViskaShell:
     ) -> None:
         self._app = app
         self.settings = settings or SettingsService(parent=app)
+        # Install the translator before any QML loads or tray strings render.
+        self.translations = TranslationManager(self.settings, app, parent=app)
         self.controller = AppController(parent=app)
         self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
@@ -51,6 +54,12 @@ class ViskaShell:
             self.tray.show()
         # With a tray the window closes to the tray; without one, closing quits.
         app.setQuitOnLastWindowClosed(self.tray is None)
+        self.translations.languageChanged.connect(self._onLanguageChanged)
+
+    def _onLanguageChanged(self) -> None:
+        self.engine.retranslate()
+        if self.tray is not None:
+            self.tray.retranslate()
 
     @property
     def window(self) -> QQuickWindow | None:

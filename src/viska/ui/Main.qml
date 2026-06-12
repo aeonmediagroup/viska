@@ -67,9 +67,11 @@ ApplicationWindow {
 
         Item { Layout.fillHeight: true }
 
-        RowLayout {
+        GridLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 8
+            columns: 2
+            columnSpacing: 8
+            rowSpacing: 8
 
             Label {
                 color: pal.textMuted
@@ -85,9 +87,34 @@ ApplicationWindow {
                     { label: qsTr("Light"), value: "light" },
                     { label: qsTr("Dark"), value: "dark" }
                 ]
-                Component.onCompleted:
+                function sync() {
                     currentIndex = indexOfValue(settingsService ? settingsService.theme : "system")
+                }
+                Component.onCompleted: sync()
+                onModelChanged: sync()  // retranslation rebuilds the model
                 onActivated: if (settingsService) settingsService.theme = currentValue
+            }
+
+            Label {
+                color: pal.textMuted
+                text: qsTr("Language")
+            }
+
+            ComboBox {
+                id: languageBox
+                textRole: "label"
+                valueRole: "value"
+                model: [
+                    { label: qsTr("System default"), value: "system" },
+                    { label: "English", value: "en" },
+                    { label: "Svenska", value: "sv" }
+                ]
+                function sync() {
+                    currentIndex = indexOfValue(settingsService ? settingsService.language : "system")
+                }
+                Component.onCompleted: sync()
+                onModelChanged: sync()  // retranslation rebuilds the model
+                onActivated: if (settingsService) settingsService.language = currentValue
             }
         }
     }

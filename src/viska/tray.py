@@ -58,11 +58,11 @@ class TrayIcon(QSystemTrayIcon):
         self._toggle_action = QAction(menu)
         self._toggle_action.triggered.connect(controller.toggle)
         menu.addAction(self._toggle_action)
-        self._show_action = QAction(self.tr("Show window"), menu)
+        self._show_action = QAction(menu)
         self._show_action.triggered.connect(self.showWindowRequested)
         menu.addAction(self._show_action)
         menu.addSeparator()
-        self._quit_action = QAction(self.tr("Quit"), menu)
+        self._quit_action = QAction(menu)
         self._quit_action.triggered.connect(self.quitRequested)
         menu.addAction(self._quit_action)
         self.setContextMenu(menu)
@@ -70,6 +70,12 @@ class TrayIcon(QSystemTrayIcon):
 
         controller.stateChanged.connect(self._sync)
         self.activated.connect(self._on_activated)
+        self.retranslate()
+
+    def retranslate(self) -> None:
+        """Re-fetch every visible string; called after a language switch."""
+        self._show_action.setText(self.tr("Show window"))
+        self._quit_action.setText(self.tr("Quit"))
         self._sync()
 
     def _state_label(self, state: AppState) -> str:

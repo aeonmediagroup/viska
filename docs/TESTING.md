@@ -8,6 +8,19 @@ ruff check . && mypy src && pytest
 
 Qt tests run headless: `QT_QPA_PLATFORM=offscreen pytest`.
 
+## Translations
+
+`pytest` fails if `viska_sv.ts` has unfinished entries (CLAUDE.md: complete Swedish before
+a milestone ships). After adding or changing UI strings:
+
+```sh
+pyside6-lupdate $(git ls-files 'src/viska/**/*.py' 'src/viska/**/*.qml') \
+    -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts
+```
+
+then fill in the Swedish entries. Only `.ts` files are committed; `.qm` is compiled on
+demand at startup and in tests.
+
 ## What macOS can and cannot verify
 
 The dev machine is macOS. It **can** run: the full unit suite, the QML UI, audio capture,
