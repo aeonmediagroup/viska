@@ -48,6 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decisions.
 - UI polish from field feedback: real application/window icon (bundled), larger
   margins, and a cleaner footer toolbar (flat buttons, no "…" pile).
+- UI restructure (second feedback round): a Settings dialog gathers Appearance
+  (theme + UI language), microphone test, system-wide setup, cloud providers and
+  usage — the main window keeps only the everyday tools (Models, History, Settings).
+  Version number shown bottom right; the editor sits in a rounded card; the window
+  defaults to 780×580 and the edit-button row wraps. Under Plasma the app now uses
+  KDE's native qqc2-desktop-style (Breeze controls) when installed — the deb
+  recommends `qml6-module-org-kde-desktop`. The Settings dialog also shows the log
+  file path for easy bug reports.
 
 ### Fixed
 

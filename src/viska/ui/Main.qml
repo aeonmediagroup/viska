@@ -4,10 +4,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: root
-    width: 640
-    height: 540
-    minimumWidth: 420
-    minimumHeight: 380
+    width: 780
+    height: 580
+    minimumWidth: 560
+    minimumHeight: 420
     visible: true
     title: qsTr("Viska")
 
@@ -212,15 +212,25 @@ ApplicationWindow {
             text: root.lastError
         }
 
-        ScrollView {
+        Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            radius: 8
+            color: pal.surface
+            border.color: pal.border
+            border.width: 1
 
-            TextArea {
-                id: editor
-                wrapMode: TextArea.Wrap
-                font.pixelSize: 15
-                placeholderText: qsTr("Dictated text appears here…")
+            ScrollView {
+                anchors.fill: parent
+                anchors.margins: 6
+
+                TextArea {
+                    id: editor
+                    wrapMode: TextArea.Wrap
+                    font.pixelSize: 15
+                    background: null  // the card provides the frame
+                    placeholderText: qsTr("Dictated text appears here…")
+                }
             }
         }
 
@@ -233,7 +243,7 @@ ApplicationWindow {
             text: root.partial
         }
 
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
             spacing: 8
 
@@ -340,6 +350,12 @@ ApplicationWindow {
                       : qsTr("No speech model installed yet — run the setup guide.")
             }
 
+            Label {
+                font.pixelSize: 11
+                color: pal.textMuted
+                text: typeof appVersion !== "undefined" ? "v" + appVersion : ""
+            }
+
             // Always-visible dictation-language chip, bottom right (S5-8).
             Rectangle {
                 id: languageChip
@@ -374,10 +390,9 @@ ApplicationWindow {
             color: pal.border
         }
 
-        // Tool row: plain verbs, generous spacing (field feedback: the
-        // dotted button pile read as clutter).
-        Flow {
-            Layout.fillWidth: true
+        // Everyday tools only — everything else lives in Settings
+        // (field feedback: the button pile read as clutter).
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: 10
 
@@ -392,33 +407,6 @@ ApplicationWindow {
             }
             Button {
                 flat: true
-                text: qsTr("Microphone")
-                onClicked: {
-                    if (typeof micTester !== "undefined" && micTester) micTester.refresh()
-                    micDialog.open()
-                }
-            }
-            Button {
-                flat: true
-                text: qsTr("System")
-                onClicked: systemDialog.open()
-            }
-            Button {
-                flat: true
-                text: qsTr("Cloud")
-                onClicked: cloudDialog.open()
-            }
-            Button {
-                flat: true
-                text: qsTr("Usage")
-                onClicked: {
-                    if (typeof usageController !== "undefined" && usageController)
-                        usageController.refresh()
-                    usageDialog.open()
-                }
-            }
-            Button {
-                flat: true
                 text: qsTr("History")
                 onClicked: {
                     if (typeof historyController !== "undefined" && historyController)
@@ -426,54 +414,127 @@ ApplicationWindow {
                     historyDialog.open()
                 }
             }
+            Button {
+                flat: true
+                text: qsTr("Settings")
+                onClicked: settingsDialog.open()
+            }
         }
+    }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 10
+    Dialog {
+        id: settingsDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 520)
+        title: qsTr("Settings")
+        standardButtons: Dialog.Close
 
-            Label {
-                color: pal.textMuted
-                text: qsTr("Theme")
-            }
-
-            ComboBox {
-                id: themeBox
-                textRole: "label"
-                valueRole: "value"
-                model: [
-                    { label: qsTr("Follow system"), value: "system" },
-                    { label: qsTr("Light"), value: "light" },
-                    { label: qsTr("Dark"), value: "dark" }
-                ]
-                function sync() {
-                    currentIndex = indexOfValue(settingsService ? settingsService.theme : "system")
-                }
-                Component.onCompleted: sync()
-                onModelChanged: sync()  // retranslation rebuilds the model
-                onActivated: if (settingsService) settingsService.theme = currentValue
-            }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 14
 
             Label {
-                color: pal.textMuted
-                text: qsTr("Language")
+                font.bold: true
+                color: pal.accent
+                text: qsTr("Appearance")
             }
 
-            ComboBox {
-                id: languageBox
-                textRole: "label"
-                valueRole: "value"
-                model: [
-                    { label: qsTr("System default"), value: "system" },
-                    { label: "English", value: "en" },
-                    { label: "Svenska", value: "sv" }
-                ]
-                function sync() {
-                    currentIndex = indexOfValue(settingsService ? settingsService.language : "system")
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 10
+
+                Label { color: pal.textMuted; text: qsTr("Theme") }
+                ComboBox {
+                    id: themeBox
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Follow system"), value: "system" },
+                        { label: qsTr("Light"), value: "light" },
+                        { label: qsTr("Dark"), value: "dark" }
+                    ]
+                    function sync() {
+                        currentIndex = indexOfValue(
+                            settingsService ? settingsService.theme : "system")
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()  // retranslation rebuilds the model
+                    onActivated: if (settingsService) settingsService.theme = currentValue
                 }
-                Component.onCompleted: sync()
-                onModelChanged: sync()  // retranslation rebuilds the model
-                onActivated: if (settingsService) settingsService.language = currentValue
+
+                Label { color: pal.textMuted; text: qsTr("Language") }
+                ComboBox {
+                    id: languageBox
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("System default"), value: "system" },
+                        { label: "English", value: "en" },
+                        { label: "Svenska", value: "sv" }
+                    ]
+                    function sync() {
+                        currentIndex = indexOfValue(
+                            settingsService ? settingsService.language : "system")
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()  // retranslation rebuilds the model
+                    onActivated: if (settingsService) settingsService.language = currentValue
+                }
+            }
+
+            Label {
+                font.bold: true
+                color: pal.accent
+                text: qsTr("Setup & statistics")
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 8
+
+                Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Test microphone")
+                    onClicked: {
+                        if (typeof micTester !== "undefined" && micTester) micTester.refresh()
+                        micDialog.open()
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: qsTr("System-wide dictation")
+                    onClicked: systemDialog.open()
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Cloud providers")
+                    onClicked: cloudDialog.open()
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Usage & costs")
+                    onClicked: {
+                        if (typeof usageController !== "undefined" && usageController)
+                            usageController.refresh()
+                        usageDialog.open()
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize: 11
+                color: pal.textMuted
+                text: typeof appLogPath !== "undefined"
+                      ? qsTr("Log file: %1").arg(appLogPath) : ""
             }
         }
     }

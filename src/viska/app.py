@@ -127,6 +127,10 @@ class ViskaShell:
             lambda text: self.history.record(text, self.dictation._get_model_name())
         )
         context.setContextProperty("historyController", self.history)
+        context.setContextProperty("appVersion", __version__)
+        from viska.core.log import log_file_path
+
+        context.setContextProperty("appLogPath", str(log_file_path()))
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")
@@ -206,10 +210,23 @@ class ViskaShell:
 
 
 def main(argv: list[str] | None = None) -> int:
+    import os
+
     from viska.core.log import setup_logging
 
     log_path = setup_logging()
     logging.getLogger("viska").info("Viska %s starting (log: %s)", __version__, log_path)
+
+    # Native Breeze controls under Plasma (qqc2-desktop-style); Qt falls
+    # back to Basic with our custom palette when the style is missing.
+    if not os.environ.get("QT_QUICK_CONTROLS_STYLE"):
+        from viska.core.theme import is_plasma
+
+        if is_plasma():
+            from PySide6.QtQuickControls2 import QQuickStyle
+
+            QQuickStyle.setStyle("org.kde.desktop")
+
     args = sys.argv if argv is None else [sys.argv[0], *argv]
     app = QApplication(args)
     app.setApplicationName("viska")
