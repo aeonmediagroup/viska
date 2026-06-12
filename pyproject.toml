@@ -36,7 +36,7 @@ stt = [
 ]
 ct2 = ["faster-whisper>=1.2"]
 vad = ["onnxruntime>=1.18"]
-linux = ["evdev>=1.7"]
+linux = ["evdev>=1.7", "pynput>=1.7"]
 dev = [
     "pytest>=8",
     "pytest-qt>=4.4",
@@ -68,7 +68,7 @@ warn_redundant_casts = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["sounddevice", "pywhispercpp.*", "onnxruntime"]
+module = ["sounddevice", "pywhispercpp.*", "onnxruntime", "pynput", "pynput.*", "evdev"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

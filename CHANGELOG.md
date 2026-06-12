@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Hotkey backends (S2-1/S2-2, code complete — Kubuntu VM verification pending): portal
+  GlobalShortcuts (toggle + push-to-talk via Activated/Deactivated), X11 pynput grab,
+  and the opt-in evdev backend with purity-checked double-tap (a foreign key between
+  taps aborts — no more Ctrl+C,Ctrl+V false triggers) and bare-modifier hold PTT.
+  HotkeyManager probes the ladder, runs the best backend and surfaces per-backend
+  status. Defaults: toggle Ctrl+Alt+D, PTT Ctrl+Alt+Space.
 - Onboarding v1 (S1-7): first-run wizard — pick the UI language, get a model
   recommendation from detected RAM + language (kb-whisper-small is the Swedish default),
   download it with live progress/cancel/retry, then start the first dictation.

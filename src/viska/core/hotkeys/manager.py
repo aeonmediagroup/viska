@@ -1,0 +1,97 @@
+"""Hotkey manager: probe the ladder, run the best backend, surface status.
+
+Order: portal (Wayland-sanctioned) → X11 grab → evdev (only when the
+user opted in via the consent screen). All statuses stay visible for
+the settings UI regardless of which backend won.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, Signal
+
+from viska.core.hotkeys.base import HotkeyBackend
+from viska.core.hotkeys.evdev import EvdevHotkeyBackend
+from viska.core.hotkeys.portal import PortalHotkeyBackend
+from viska.core.hotkeys.x11 import X11HotkeyBackend
+from viska.core.settings import SettingsService
+
+
+class HotkeyManager(QObject):
+    toggleRequested = Signal()
+    pttPressed = Signal()
+    pttReleased = Signal()
+    statusesChanged = Signal()
+
+    def __init__(
+        self,
+        settings: SettingsService,
+        backends: list[HotkeyBackend] | None = None,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._settings = settings
+        toggle = settings.hotkey_toggle_value()
+        ptt = settings.hotkey_ptt_value()
+        self._backends: list[HotkeyBackend] = backends if backends is not None else [
+            PortalHotkeyBackend(_portal_trigger(toggle), _portal_trigger(ptt), parent=self),
+            X11HotkeyBackend(toggle, ptt, parent=self),
+            EvdevHotkeyBackend(settings.evdev_modifier_value(), parent=self),
+        ]
+        self._active: HotkeyBackend | None = None
+        for backend in self._backends:
+            backend.toggleRequested.connect(self.toggleRequested)
+            backend.pttPressed.connect(self.pttPressed)
+            backend.pttReleased.connect(self.pttReleased)
+            backend.statusChanged.connect(self.statusesChanged)
+
+    @property
+    def backends(self) -> list[HotkeyBackend]:
+        return list(self._backends)
+
+    @property
+    def active_backend(self) -> HotkeyBackend | None:
+        return self._active
+
+    def start(self) -> bool:
+        """Probe in ladder order and start the first usable backend."""
+        self.stop()
+        for backend in self._backends:
+            if backend.id == "evdev" and not self._settings.evdev_enabled_value():
+                continue  # opt-in only, behind the consent screen
+            if backend.probe().usable and backend.start():
+                self._active = backend
+                self.statusesChanged.emit()
+                return True
+        self.statusesChanged.emit()
+        return False
+
+    def stop(self) -> None:
+        if self._active is not None:
+            self._active.stop()
+            self._active = None
+
+    def statuses(self) -> list[dict[str, str]]:
+        """For the settings/onboarding UI."""
+        result = []
+        for backend in self._backends:
+            status = backend.status
+            result.append(
+                {
+                    "id": backend.id,
+                    "name": backend.name,
+                    "state": status.state,
+                    "detail": status.detail,
+                    "fixHint": status.fix_hint,
+                    "active": "yes" if backend is self._active else "no",
+                }
+            )
+        return result
+
+
+def _portal_trigger(combo: str) -> str:
+    """"ctrl+alt+d" → "CTRL+ALT+d" (portal preferred_trigger format)."""
+    parts = [p.strip() for p in combo.split("+") if p.strip()]
+    return "+".join(
+        p.upper() if p.lower() in ("ctrl", "alt", "shift", "super") else p.lower()
+        for p in parts
+    )

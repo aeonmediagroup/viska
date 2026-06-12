@@ -1,0 +1,175 @@
+"""S2-1/S2-2: hotkeys — combo parsing, detectors, manager ladder, probes.
+
+The portal/evdev runtime paths are Linux-only and verified on the VM;
+everything testable in isolation is tested here.
+"""
+
+from pathlib import Path
+
+from viska.core.hotkeys.base import BackendStatus, Capability, HotkeyBackend
+from viska.core.hotkeys.evdev import (
+    DoubleTapDetector,
+    EvdevHotkeyBackend,
+    HoldDetector,
+)
+from viska.core.hotkeys.manager import HotkeyManager, _portal_trigger
+from viska.core.hotkeys.portal import PortalHotkeyBackend
+from viska.core.hotkeys.x11 import X11HotkeyBackend, parse_combo
+from viska.core.settings import SettingsService
+
+
+class TestComboParsing:
+    def test_parse_combo(self) -> None:
+        assert parse_combo("ctrl+alt+d") == (frozenset({"ctrl", "alt"}), "d")
+        assert parse_combo("Ctrl+Alt+Space") == (frozenset({"ctrl", "alt"}), "space")
+        assert parse_combo("super+z") == (frozenset({"super"}), "z")
+
+    def test_portal_trigger_format(self) -> None:
+        assert _portal_trigger("ctrl+alt+d") == "CTRL+ALT+d"
+        assert _portal_trigger("ctrl+alt+space") == "CTRL+ALT+space"
+
+
+class TestDoubleTap:
+    def test_clean_double_tap_triggers(self) -> None:
+        d = DoubleTapDetector("ctrl")
+        assert not d.feed("ctrl", True, 0.00)
+        assert not d.feed("ctrl", False, 0.05)
+        assert not d.feed("ctrl", True, 0.15)
+        assert d.feed("ctrl", False, 0.20)
+
+    def test_purity_check_aborts_on_foreign_key(self) -> None:
+        """Ctrl+C then Ctrl+V in quick succession must NOT trigger."""
+        d = DoubleTapDetector("ctrl")
+        d.feed("ctrl", True, 0.00)
+        d.feed("KEY_C", True, 0.02)
+        d.feed("KEY_C", False, 0.04)
+        d.feed("ctrl", False, 0.06)
+        d.feed("ctrl", True, 0.10)
+        d.feed("KEY_V", True, 0.12)
+        d.feed("KEY_V", False, 0.14)
+        assert not d.feed("ctrl", False, 0.16)
+
+    def test_slow_taps_do_not_trigger(self) -> None:
+        d = DoubleTapDetector("ctrl", window_s=0.3)
+        d.feed("ctrl", True, 0.0)
+        d.feed("ctrl", False, 0.1)
+        d.feed("ctrl", True, 0.6)
+        assert not d.feed("ctrl", False, 0.7)
+
+    def test_debounce_blocks_retrigger(self) -> None:
+        d = DoubleTapDetector("ctrl", debounce_s=0.5)
+        d.feed("ctrl", True, 0.00)
+        d.feed("ctrl", False, 0.05)
+        d.feed("ctrl", True, 0.10)
+        assert d.feed("ctrl", False, 0.15)
+        # a third+fourth tap inside the debounce window must not re-fire
+        d.feed("ctrl", True, 0.20)
+        d.feed("ctrl", False, 0.25)
+        d.feed("ctrl", True, 0.30)
+        assert not d.feed("ctrl", False, 0.35)
+
+
+class TestHoldPtt:
+    def test_hold_arms_after_min_time(self) -> None:
+        h = HoldDetector("ctrl", min_hold_s=0.25)
+        h.feed("ctrl", True, 0.0)
+        assert h.tick(0.1) == ""
+        assert h.tick(0.3) == "press"
+        assert h.feed("ctrl", False, 0.8) == "release"
+
+    def test_quick_tap_never_arms(self) -> None:
+        h = HoldDetector("ctrl", min_hold_s=0.25)
+        h.feed("ctrl", True, 0.0)
+        assert h.feed("ctrl", False, 0.1) == ""
+        assert h.tick(0.5) == ""
+
+    def test_chord_aborts_ptt(self) -> None:
+        """Ctrl+C while PTT is active stops dictation instead of leaking."""
+        h = HoldDetector("ctrl", min_hold_s=0.25)
+        h.feed("ctrl", True, 0.0)
+        assert h.tick(0.3) == "press"
+        assert h.feed("KEY_C", True, 0.4) == "release"
+        assert h.feed("ctrl", False, 0.5) == ""
+
+    def test_chord_before_arming_blocks_press(self) -> None:
+        h = HoldDetector("ctrl", min_hold_s=0.25)
+        h.feed("ctrl", True, 0.0)
+        h.feed("KEY_C", True, 0.05)
+        assert h.tick(0.5) == ""
+
+
+class FakeBackend(HotkeyBackend):
+    id = "fake"
+    name = "Fake"
+    capabilities = Capability.TOGGLE
+
+    def __init__(self, usable: bool, parent=None) -> None:
+        super().__init__(parent)
+        self._usable = usable
+        self.started = False
+
+    def probe(self) -> BackendStatus:
+        status = BackendStatus("ready" if self._usable else "unavailable", "fake")
+        self._set_status(status)
+        return status
+
+    def start(self) -> bool:
+        self.started = self._usable
+        return self._usable
+
+    def stop(self) -> None:
+        self.started = False
+
+
+class TestManager:
+    def make_settings(self, tmp_path: Path) -> SettingsService:
+        return SettingsService(tmp_path / "config.json")
+
+    def test_first_usable_backend_wins(self, qapp, tmp_path) -> None:
+        broken = FakeBackend(False)
+        working = FakeBackend(True)
+        manager = HotkeyManager(self.make_settings(tmp_path), backends=[broken, working])
+        assert manager.start()
+        assert manager.active_backend is working
+        assert not broken.started
+
+    def test_no_backend_usable_reports_statuses(self, qapp, tmp_path) -> None:
+        manager = HotkeyManager(
+            self.make_settings(tmp_path), backends=[FakeBackend(False), FakeBackend(False)]
+        )
+        assert not manager.start()
+        assert manager.active_backend is None
+        assert all(s["state"] == "unavailable" for s in manager.statuses())
+
+    def test_backend_signals_forward(self, qapp, tmp_path, qtbot) -> None:
+        backend = FakeBackend(True)
+        manager = HotkeyManager(self.make_settings(tmp_path), backends=[backend])
+        manager.start()
+        with qtbot.waitSignal(manager.toggleRequested):
+            backend.toggleRequested.emit()
+        with qtbot.waitSignal(manager.pttPressed):
+            backend.pttPressed.emit()
+
+    def test_default_ladder_probes_gracefully_on_macos(self, qapp, tmp_path) -> None:
+        """No portal, no X11, evdev not opted in — never raises, never active."""
+        manager = HotkeyManager(self.make_settings(tmp_path))
+        assert not manager.start()
+        states = {s["id"]: s["state"] for s in manager.statuses()}
+        assert states["portal"] == "unavailable"
+        assert states["evdev"] == "unavailable"  # not probed: opt-in
+
+
+class TestBackendProbes:
+    def test_portal_unavailable_without_bus(self, qapp) -> None:
+        backend = PortalHotkeyBackend()
+        status = backend.probe()
+        assert isinstance(status, BackendStatus)
+
+    def test_evdev_unavailable_off_linux(self, qapp) -> None:
+        backend = EvdevHotkeyBackend()
+        status = backend.probe()
+        assert isinstance(status, BackendStatus)
+
+    def test_x11_probe_never_raises(self, qapp) -> None:
+        status = X11HotkeyBackend().probe()
+        assert isinstance(status, BackendStatus)

@@ -22,6 +22,8 @@ THEMES = ("system", "light", "dark")
 # "system" or an ISO 639-1 code with a bundled translation (en is the source).
 UI_LANGUAGES = ("system", "en", "sv")
 
+OUTPUT_MODES = ("type", "clipboard", "both", "in_app")
+
 
 @dataclass
 class Settings:
@@ -41,6 +43,12 @@ class Settings:
     sound_cues: bool = True  # start/stop/error beeps
     notifications_enabled: bool = True  # transcript-ready notification via the tray
     onboarding_done: bool = False  # first-run wizard completed
+    hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
+    hotkey_toggle: str = "ctrl+alt+d"
+    hotkey_ptt: str = "ctrl+alt+space"
+    evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
+    evdev_modifier: str = "ctrl"  # double-tap / hold-PTT modifier
+    output_mode: str = "type"  # one of OUTPUT_MODES
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -68,6 +76,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.theme = defaults.theme
     if settings.language not in UI_LANGUAGES:
         settings.language = defaults.language
+    if settings.output_mode not in OUTPUT_MODES:
+        settings.output_mode = defaults.output_mode
     settings.schema_version = defaults.schema_version
     return settings
 
@@ -107,6 +117,21 @@ class SettingsService(QObject):
 
     def stt_threads_value(self) -> int:
         return self._settings.stt_threads
+
+    def hotkeys_enabled_value(self) -> bool:
+        return self._settings.hotkeys_enabled
+
+    def hotkey_toggle_value(self) -> str:
+        return self._settings.hotkey_toggle
+
+    def hotkey_ptt_value(self) -> str:
+        return self._settings.hotkey_ptt
+
+    def evdev_enabled_value(self) -> bool:
+        return self._settings.evdev_enabled
+
+    def evdev_modifier_value(self) -> str:
+        return self._settings.evdev_modifier
 
     def _load(self) -> Settings:
         try:

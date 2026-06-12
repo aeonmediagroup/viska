@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from viska import APP_ID, __version__
 from viska.core.dictation import DictationService
+from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
@@ -49,6 +50,13 @@ class ViskaShell:
         self.onboarding = OnboardingController(
             self.settings, ui_language=self.translations.current, parent=app
         )
+        self.hotkeys = HotkeyManager(self.settings, parent=app)
+        self.hotkeys.toggleRequested.connect(self.dictation.toggle)
+        self.hotkeys.pttPressed.connect(self.dictation.startListening)
+        self.hotkeys.pttReleased.connect(self.dictation.stopListening)
+        if self.settings.hotkeys_enabled_value():
+            self.hotkeys.start()  # statuses surface in the UI either way
+        app.aboutToQuit.connect(self.hotkeys.stop)
         # A model downloaded in the wizard becomes selectable immediately.
         self.onboarding.stateChanged.connect(
             lambda _state: self.dictation.refreshModelStatus()

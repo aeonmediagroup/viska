@@ -51,7 +51,8 @@ src/viska/
       downloader.py queue, progress, Range resume, sha256 verify, unpack
       registry.py   installed models, storage paths (XDG data dir)
     hotkeys/
-      base.py       HotkeyBackend ABC + capability flags (toggle/ptt/double-tap)
+      base.py       HotkeyBackend base + capability flags (toggle/ptt/double-tap)
+      manager.py    probe ladder, runs the best backend, statuses for the UI
       portal.py     XDG GlobalShortcuts (D-Bus)
       evdev.py      raw-device backend: double-tap (purity-checked), bare-modifier PTT
       x11.py        pynput grab
