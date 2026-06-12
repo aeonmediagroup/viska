@@ -37,7 +37,7 @@ Status: `[ ]` pending · `[x]` done
       (GGML q5_0: 30–1081 MB) + multilingual Whisper tiny→large-v3-turbo + distil-large-v3
       (en). Every entry pinned: exact URL, sha256, byte size, license. Schema in
       docs/ARCHITECTURE.md. (Note: distil-large-v3 GGML exists only unquantized, 1.5 GB.)
-- [ ] S1-5 Download manager: queue with progress + cancel, HTTP Range resume, checksum
+- [x] S1-5 Download manager: queue with progress + cancel, HTTP Range resume, checksum
       verify, unpack, register as selectable; storage in XDG data dir with override setting.
 - [ ] S1-6 Dictation workspace UI: record button with state ring, live partial text, editor
       with copy/cut/clear/undo, auto-copy-to-clipboard option, audio cues + notifications.

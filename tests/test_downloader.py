@@ -1,0 +1,195 @@
+"""S1-5: download manager — full download, resume, verify, cancel, unpack."""
+
+import hashlib
+import io
+import threading
+import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from viska.core.models.catalog import CatalogModel, ModelLicense
+from viska.core.models.downloader import CANCELED, DownloadManager
+from viska.core.models.registry import is_installed, model_path
+
+CONTENT = bytes(range(256)) * 1024  # 256 KiB deterministic blob
+
+
+class RangeHandler(BaseHTTPRequestHandler):
+    content = CONTENT
+    honor_range = True
+    slow = False
+    range_requests: list[str] = []
+
+    def do_GET(self):  # noqa: N802 — BaseHTTPRequestHandler API
+        cls = type(self)
+        range_header = self.headers.get("Range")
+        if range_header:
+            cls.range_requests.append(range_header)
+        data = cls.content
+        start = 0
+        if range_header and cls.honor_range:
+            start = int(range_header.split("=")[1].split("-")[0])
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+        else:
+            self.send_response(200)
+        body = data[start:]
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            if cls.slow:
+                for i in range(0, len(body), 4096):
+                    self.wfile.write(body[i : i + 4096])
+                    self.wfile.flush()
+                    time.sleep(0.01)
+            else:
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client canceled
+
+    def log_message(self, *args):  # silence test output
+        pass
+
+
+@pytest.fixture
+def server():
+    RangeHandler.content = CONTENT
+    RangeHandler.honor_range = True
+    RangeHandler.slow = False
+    RangeHandler.range_requests = []
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{httpd.server_port}/model.bin"
+    httpd.shutdown()
+
+
+@pytest.fixture
+def manager(qapp, tmp_path):
+    mgr = DownloadManager(tmp_path)
+    yield mgr
+    mgr.shutdown()
+
+
+def make_model(url: str, content: bytes = CONTENT, *, sha256: str | None = None,
+               unpack: bool = False, model_id: str = "test-model") -> CatalogModel:
+    return CatalogModel(
+        id=model_id,
+        name="Test",
+        engine="whispercpp",
+        format="ggml",
+        languages=("sv",),
+        tier="tiny",
+        recommended=False,
+        url=url,
+        sha256=sha256 or hashlib.sha256(content).hexdigest(),
+        size_bytes=len(content),
+        license=ModelLicense("MIT", ""),
+        unpack=unpack,
+    )
+
+
+class TestDownload:
+    def test_full_download_verifies_and_installs(self, manager, server, tmp_path, qtbot) -> None:
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000) as blocker:
+            assert manager.enqueue(model)
+        assert blocker.args == ["test-model"]
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+        assert is_installed(model, tmp_path)
+        assert not (tmp_path / "test-model.part").exists()
+
+    def test_progress_is_reported(self, manager, server, qtbot) -> None:
+        model = make_model(server)
+        with qtbot.waitSignal(manager.progressChanged, timeout=15000) as blocker:
+            manager.enqueue(model)
+        model_id, received, total = blocker.args
+        assert model_id == "test-model"
+        assert 0 < received <= total == len(CONTENT)
+
+    def test_enqueue_dedupes(self, manager, server) -> None:
+        model = make_model(server)
+        assert manager.enqueue(model)
+        assert not manager.enqueue(model)
+
+    def test_checksum_mismatch_deletes_file(self, manager, server, tmp_path, qtbot) -> None:
+        model = make_model(server, sha256="0" * 64)
+        with qtbot.waitSignal(manager.downloadFailed, timeout=15000) as blocker:
+            manager.enqueue(model)
+        assert "sha256" in blocker.args[1]
+        assert not model_path(model, tmp_path).exists()
+        assert not (tmp_path / "test-model.part").exists()
+
+
+class TestResume:
+    def test_resume_sends_range_and_completes(self, manager, server, tmp_path, qtbot) -> None:
+        (tmp_path / "test-model.part").write_bytes(CONTENT[:1000])
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(model)
+        assert any(r.startswith("bytes=1000-") for r in RangeHandler.range_requests)
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+
+    def test_server_ignoring_range_restarts_cleanly(
+        self, manager, server, tmp_path, qtbot
+    ) -> None:
+        RangeHandler.honor_range = False
+        (tmp_path / "test-model.part").write_bytes(b"garbage from a previous life")
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(model)
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+
+
+class TestCancel:
+    def test_cancel_keeps_part_for_resume(self, manager, server, tmp_path, qtbot) -> None:
+        # Big enough that the transfer is still in flight when cancel lands.
+        big = bytes(range(256)) * 16384  # 4 MiB
+        RangeHandler.content = big
+        RangeHandler.slow = True
+        model = make_model(server, big)
+        with qtbot.waitSignal(manager.progressChanged, timeout=15000):
+            manager.enqueue(model)
+        with qtbot.waitSignal(
+            manager.stateChanged,
+            timeout=15000,
+            check_params_cb=lambda mid, state, detail: state == CANCELED,
+        ):
+            manager.cancel("test-model")
+        assert (tmp_path / "test-model.part").exists()
+        assert not model_path(model, tmp_path).exists()
+
+
+class TestUnpack:
+    def test_zip_artifact_extracts_payload(self, manager, tmp_path, qtbot) -> None:
+        payload = b"ggml-weights" * 1000
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("readme.txt", "hi")
+            zf.writestr("model.bin", payload)
+        zip_bytes = buf.getvalue()
+
+        RangeHandler.content = zip_bytes
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_port}/model.zip"
+            model = make_model(url, zip_bytes, unpack=True, model_id="zipped")
+            with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+                manager.enqueue(model)
+            final = model_path(model, tmp_path)
+            assert final == tmp_path / "zipped.bin"
+            assert final.read_bytes() == payload
+            assert is_installed(model, tmp_path)
+        finally:
+            httpd.shutdown()
+
+
+def test_model_path_suffix_rules(tmp_path: Path) -> None:
+    plain = make_model("https://x/m.bin")
+    zipped = make_model("https://x/m.zip", unpack=True)
+    assert model_path(plain, tmp_path).suffix == ".bin"
+    assert model_path(zipped, tmp_path).suffix == ".bin"

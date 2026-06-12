@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Download manager (S1-5): serial queue with live progress and cancel, HTTP Range resume
+  (interrupted/canceled downloads keep their `.part` and continue later; servers that
+  ignore Range trigger a clean restart), mandatory sha256 verification against the
+  catalog pin (mismatch deletes the file), zip unpack support, and registry registration
+  in the XDG data dir (or the `models_dir` override).
 - Model catalog v1 (S1-4): `src/viska/data/models.json` with 11 pinned entries — KBLab
   kb-whisper tiny→large (GGML q5_0, Apache-2.0, Swedish; small is the recommended
   default) plus multilingual Whisper tiny→large-v3-turbo and distil-large-v3 (en, MIT).
