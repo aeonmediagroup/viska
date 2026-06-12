@@ -145,6 +145,12 @@ class SettingsService(QObject):
     def evdev_modifier_value(self) -> str:
         return self._settings.evdev_modifier
 
+    def usage_tracking_enabled_value(self) -> bool:
+        return self._settings.usage_tracking_enabled
+
+    def engine_value(self) -> str:
+        return self._settings.engine
+
     def _load(self) -> Settings:
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))

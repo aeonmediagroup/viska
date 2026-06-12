@@ -74,8 +74,8 @@ Status: `[ ]` pending · `[x]` done
       disclaimer).
 - [x] S3-4 Currency: frankfurter.dev primary, open.er-api.com fallback, daily cache, rate
       date always shown; USD / SEK / EUR selector.
-- [ ] S3-5 Usage dashboard: per provider/model/period, estimated cost in chosen currency.
-- [ ] S3-6 Local/cloud engine selector in the main UI with an explicit "moln" badge while a
+- [x] S3-5 Usage dashboard: per provider/model/period, estimated cost in chosen currency.
+- [x] S3-6 Local/cloud engine selector in the main UI with an explicit "moln" badge while a
       cloud engine is active.
 
 ## M4 — Proofreading (v0.5.0)

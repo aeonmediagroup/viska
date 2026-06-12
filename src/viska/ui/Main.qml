@@ -67,16 +67,37 @@ ApplicationWindow {
         anchors.margins: 16
         spacing: 10
 
-        Label {
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: 20
-            color: root.listening ? pal.accent : pal.text
-            text: {
-                switch (root.dictationState) {
-                case "listening": return qsTr("Listening…")
-                case "transcribing": return qsTr("Transcribing…")
-                case "error": return qsTr("Something went wrong")
-                default: return qsTr("Ready")
+            spacing: 8
+
+            Label {
+                font.pixelSize: 20
+                color: root.listening ? pal.accent : pal.text
+                text: {
+                    switch (root.dictationState) {
+                    case "listening": return qsTr("Listening…")
+                    case "transcribing": return qsTr("Transcribing…")
+                    case "error": return qsTr("Something went wrong")
+                    default: return qsTr("Ready")
+                    }
+                }
+            }
+
+            // Explicit badge while a cloud engine is selected (roadmap S3-6).
+            Rectangle {
+                visible: root.dictation && root.dictation.isCloud
+                radius: height / 2
+                color: pal.accent
+                implicitWidth: cloudBadge.implicitWidth + 14
+                implicitHeight: cloudBadge.implicitHeight + 4
+                Label {
+                    id: cloudBadge
+                    anchors.centerIn: parent
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: pal.onAccent
+                    text: qsTr("cloud")
                 }
             }
         }
@@ -198,6 +219,44 @@ ApplicationWindow {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Label {
+                color: pal.textMuted
+                text: qsTr("Engine")
+            }
+
+            ComboBox {
+                id: engineBox
+                Layout.fillWidth: true
+                textRole: "label"
+                valueRole: "value"
+                model: {
+                    var items = [{
+                        label: qsTr("Local — private, on this computer"),
+                        value: "local"
+                    }]
+                    var cp = (typeof cloudProviders !== "undefined" && cloudProviders)
+                             ? cloudProviders.providers : []
+                    for (var i = 0; i < cp.length; i++) {
+                        if (cp[i].hasKey)
+                            items.push({ label: cp[i].name + " (" + qsTr("cloud") + ")",
+                                         value: cp[i].id })
+                    }
+                    return items
+                }
+                function sync() {
+                    var idx = indexOfValue(settingsService ? settingsService.engine : "local")
+                    currentIndex = idx >= 0 ? idx : 0
+                }
+                Component.onCompleted: sync()
+                onModelChanged: sync()
+                onActivated: if (settingsService) settingsService.engine = currentValue
+            }
+        }
+
         Label {
             Layout.fillWidth: true
             elide: Text.ElideRight
@@ -272,6 +331,118 @@ ApplicationWindow {
             Button {
                 text: qsTr("Cloud providers…")
                 onClicked: cloudDialog.open()
+            }
+
+            Button {
+                text: qsTr("Usage…")
+                onClicked: {
+                    if (typeof usageController !== "undefined" && usageController)
+                        usageController.refresh()
+                    usageDialog.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: usageDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 620)
+        height: Math.min(parent.height - 48, 480)
+        title: qsTr("Usage & costs")
+        standardButtons: Dialog.Close
+
+        readonly property var uc:
+            (typeof usageController !== "undefined" && usageController) ? usageController : null
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Switch {
+                    text: qsTr("Track usage (local only)")
+                    checked: settingsService ? settingsService.usageTrackingEnabled : false
+                    onToggled: if (settingsService) settingsService.usageTrackingEnabled = checked
+                }
+                Item { Layout.fillWidth: true }
+                Label { color: pal.textMuted; text: qsTr("Currency") }
+                ComboBox {
+                    id: currencyBox
+                    model: ["USD", "SEK", "EUR"]
+                    function sync() {
+                        currentIndex = Math.max(0, model.indexOf(
+                            settingsService ? settingsService.displayCurrency : "USD"))
+                    }
+                    Component.onCompleted: sync()
+                    onActivated: if (settingsService) settingsService.displayCurrency = currentText
+                }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: usageDialog.uc ? usageDialog.uc.rows : []
+                delegate: RowLayout {
+                    width: ListView.view.width
+                    spacing: 8
+                    Label {
+                        color: pal.textMuted; font.pixelSize: 12
+                        text: modelData.day
+                    }
+                    Label {
+                        color: pal.text
+                        text: modelData.provider + " / " + modelData.model
+                        elide: Text.ElideMiddle
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        color: pal.textMuted; font.pixelSize: 12
+                        text: qsTr("%1 min").arg(modelData.minutes)
+                    }
+                    Label {
+                        color: pal.text
+                        text: (modelData.exact ? "" : "≈ ") + modelData.cost
+                        visible: modelData.cost.length > 0
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                font.bold: true
+                color: pal.text
+                visible: usageDialog.uc && usageDialog.uc.totalText.length > 0
+                text: usageDialog.uc
+                      ? qsTr("Total: %1").arg(usageDialog.uc.totalText)
+                        + (usageDialog.uc.rateNote.length > 0
+                           ? "  (" + qsTr("rate date: %1").arg(usageDialog.uc.rateNote) + ")"
+                           : "")
+                      : ""
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+                color: pal.textMuted
+                text: usageDialog.uc
+                      ? usageDialog.uc.pricingDisclaimer
+                        + " " + qsTr("Pricing snapshot: %1.").arg(usageDialog.uc.pricingSnapshot)
+                        + " " + qsTr("Rates by frankfurter.dev (ECB) with open.er-api.com as fallback.")
+                      : ""
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Delete all usage data")
+                onClicked: if (usageDialog.uc) usageDialog.uc.purge()
             }
         }
     }

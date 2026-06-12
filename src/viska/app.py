@@ -24,6 +24,8 @@ from viska.core.onboarding import OnboardingController
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
+from viska.core.usage.controller import UsageController
+from viska.core.usage.tracker import UsageTracker
 from viska.dbusapi import ViskaDBusService, register_dbus
 from viska.tray import TrayIcon
 
@@ -48,7 +50,11 @@ class ViskaShell:
         self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
         self.micTester = MicTester(parent=app)
-        self.dictation = DictationService(self.controller, self.settings, parent=app)
+        self.usage_tracker = UsageTracker()
+        app.aboutToQuit.connect(self.usage_tracker.close)
+        self.dictation = DictationService(
+            self.controller, self.settings, tracker=self.usage_tracker, parent=app
+        )
         self.dictation.notifier = self._notify
         app.aboutToQuit.connect(self.dictation.shutdown)
         self.onboarding = OnboardingController(
@@ -84,6 +90,8 @@ class ViskaShell:
         context.setContextProperty("outputRouter", self.router)
         self.cloud = CloudProvidersController(parent=app)
         context.setContextProperty("cloudProviders", self.cloud)
+        self.usage = UsageController(self.settings, self.usage_tracker, parent=app)
+        context.setContextProperty("usageController", self.usage)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

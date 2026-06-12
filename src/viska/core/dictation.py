@@ -39,15 +39,17 @@ class DictationService(QObject):
         self,
         controller: AppController,
         settings: SettingsService,
+        tracker: Any = None,  # UsageTracker; writes only when the user opted in
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
         self._settings = settings
+        self._tracker = tracker
         self._cues = CuePlayer(self)
         self._recorder: Any = None
         self._engine: Any = None
-        self._engine_key: tuple[str, int] | None = None
+        self._engine_key: tuple[str, ...] | None = None
         self._vad: Any = None
         self._frames: Any = None
         self._autostop: Any = None
@@ -56,6 +58,14 @@ class DictationService(QObject):
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
         settings.modelIdChanged.connect(lambda _: self.modelStatusChanged.emit())
+        settings.engineChanged.connect(self._on_engine_setting_changed)
+
+    def _on_engine_setting_changed(self, _engine_id: str) -> None:
+        if self._engine is not None:
+            self._engine.unload()
+            self._engine = None
+            self._engine_key = None
+        self.modelStatusChanged.emit()
 
     def _set_level(self, level: float) -> None:
         self._level = level
@@ -78,10 +88,20 @@ class DictationService(QObject):
         )
 
     def _get_model_name(self) -> str:
+        engine_id = self._settings.engine_value()
+        if engine_id != "local":
+            from viska.core.engines.cloud import CLOUD_ENGINES
+
+            cls = CLOUD_ENGINES.get(engine_id)
+            return f"{cls.name} — {cls.default_model}" if cls else ""
         model = self.current_model()
         return model.name if model is not None else ""
 
+    def _get_is_cloud(self) -> bool:
+        return self._settings.engine_value() != "local"
+
     modelName = Property(str, _get_model_name, notify=modelStatusChanged)
+    isCloud = Property(bool, _get_is_cloud, notify=modelStatusChanged)
 
     @Slot()
     def refreshModelStatus(self) -> None:
@@ -100,8 +120,7 @@ class DictationService(QObject):
     def startListening(self) -> None:
         if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
             return
-        model = self.current_model()
-        if model is None:
+        if self._settings.engine_value() == "local" and self.current_model() is None:
             self._controller.fail()
             self.errorOccurred.emit(
                 self.tr("No speech model installed"),
@@ -168,8 +187,8 @@ class DictationService(QObject):
         if utterance.size < MIN_UTTERANCE_SECONDS * 16_000:
             self._controller.reset()  # too short to mean anything
             return
-        model = self.current_model()
-        if model is None:
+        model = self.current_model() if self._settings.engine_value() == "local" else None
+        if self._settings.engine_value() == "local" and model is None:
             self._controller.reset()
             return
         self._controller.startTranscribing()
@@ -180,9 +199,13 @@ class DictationService(QObject):
 
     # -- transcription (worker thread) ------------------------------------
 
-    def _ensure_engine(self, model: CatalogModel) -> Any:
+    def _ensure_engine(self, model: CatalogModel | None) -> Any:
+        engine_id = self._settings.engine_value()
+        if engine_id != "local":
+            return self._ensure_cloud_engine(engine_id)
+        assert model is not None  # guarded in stopListening
         threads = self._settings.stt_threads_value()
-        key = (model.id, threads)
+        key: tuple[str, ...] = ("local", model.id, str(threads))
         if self._engine is not None and self._engine_key == key:
             return self._engine
         if self._engine is not None:
@@ -197,7 +220,36 @@ class DictationService(QObject):
         self._engine_key = key
         return engine
 
-    def _transcribe(self, audio: Any, model: CatalogModel) -> None:
+    def _ensure_cloud_engine(self, engine_id: str) -> Any:
+        from viska.core import secrets
+        from viska.core.engines.base import EngineUnavailable
+        from viska.core.engines.cloud import CLOUD_ENGINES
+
+        key: tuple[str, ...] = ("cloud", engine_id)
+        if self._engine is not None and self._engine_key == key:
+            return self._engine
+        if self._engine is not None:
+            self._engine.unload()
+            self._engine = None
+        cls = CLOUD_ENGINES.get(engine_id)
+        if cls is None:
+            raise EngineUnavailable(
+                f"unknown engine: {engine_id}",
+                hint=self.tr("Pick an engine in the selector."),
+            )
+        api_key = secrets.get_key(engine_id)
+        if not api_key:
+            raise EngineUnavailable(
+                f"no API key stored for {cls.name}",
+                hint=self.tr("Add one under Cloud providers."),
+            )
+        engine = cls(api_key)
+        engine.load()
+        self._engine = engine
+        self._engine_key = key
+        return engine
+
+    def _transcribe(self, audio: Any, model: CatalogModel | None) -> None:
         try:
             engine = self._ensure_engine(model)
             parts: list[str] = []
@@ -210,10 +262,27 @@ class DictationService(QObject):
 
             language = cast(str, self._settings.languageHint)
             result = engine.transcribe(audio, language=language, on_segment=on_segment)
+            self._record_usage(engine, model, audio)
             self._workDone.emit(result.text, "", "")
         except Exception as exc:
             hint = getattr(exc, "hint", "")
             self._workDone.emit("", str(exc), hint)
+
+    def _record_usage(self, engine: Any, model: CatalogModel | None, audio: Any) -> None:
+        if self._tracker is None or not self._settings.usage_tracking_enabled_value():
+            return
+        try:
+            usage = getattr(engine, "last_usage", None)
+            if usage is not None:  # cloud: provider-reported numbers
+                self._tracker.record(
+                    usage.provider, usage.model, usage.audio_ms,
+                    usage.tokens_in, usage.tokens_out, usage.cost_uusd,
+                )
+            else:
+                model_id = model.id if model is not None else "unknown"
+                self._tracker.record("local", model_id, audio_ms=int(audio.size / 16))
+        except Exception:
+            pass  # stats must never break dictation
 
     # -- back on the GUI thread -------------------------------------------
 

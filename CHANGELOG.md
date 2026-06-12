@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Usage tracking + dashboard (S3-3/S3-5): opt-in local SQLite tracker (audio seconds,
+  tokens, exact provider-reported costs per provider/model/day) with a dashboard dialog:
+  per-day rows, estimates marked with ≈, total in USD/SEK/EUR with the rate date shown,
+  pricing-snapshot disclaimer, and a delete-all button. Pricing lives in
+  `pricing.json` as integer µUSD (user-overridable via `pricing.user.json`).
+- Currency (S3-4): frankfurter.dev (ECB) primary, open.er-api.com fallback, daily cache,
+  stale-cache marking when offline; conversion is display-only.
+- Engine selector + cloud dictation (S3-6): pick Local or any cloud provider with a
+  stored key directly in the main window; an explicit "cloud"/"moln" badge shows while
+  a cloud engine is selected. The dictation pipeline builds the cloud engine on demand
+  (key from the keyring), reuses it between utterances, unloads on switch, and feeds
+  the usage tracker when tracking is on.
 - Secrets + provider UI (S3-2): API keys live only in the system keyring (KWallet /
   Secret Service / macOS Keychain via `keyring`); the Cloud providers dialog stores,
   replaces, removes and tests keys per provider (async "test connection" with result
