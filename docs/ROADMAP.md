@@ -64,7 +64,7 @@ Status: `[ ]` pending · `[x]` done
 
 ## M3 — Cloud STT + cost tracking (v0.4.0)
 
-- [ ] S3-1 Cloud engine framework: OpenAI-compatible base class (serves Groq, OpenAI,
+- [x] S3-1 Cloud engine framework: OpenAI-compatible base class (serves Groq, OpenAI,
       OpenRouter with base-URL swap) + per-provider adapters (Deepgram, ElevenLabs, Mistral,
       xAI, Gemini), timeouts, retries, upload size limits.
 - [ ] S3-2 Secrets via `keyring` (KWallet / Secret Service / macOS Keychain) + provider

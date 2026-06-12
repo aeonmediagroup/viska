@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Cloud engine framework (S3-1): one OpenAI-compatible code path serves Groq, OpenAI and
+  OpenRouter via base-URL swap; dedicated adapters for Deepgram, ElevenLabs, Mistral,
+  xAI (own /v1/stt endpoint) and Gemini (token-priced generateContent). Shared plumbing:
+  PCM16 WAV encoding, retries with backoff on transport errors/5xx, 25 MB upload guard,
+  auth-failure hints, per-request usage capture (audio ms, tokens, and OpenRouter's
+  exact `usage.cost` converted to integer µUSD). Cloud engines run only on explicit
+  user selection.
 - Onboarding v2 (S2-5): the wizard gains a system-setup page summarising hotkey and
   injection status, and the system dialog shows the full injection ladder live plus a
   "try it here" field that sends a test phrase through the output router after a short
