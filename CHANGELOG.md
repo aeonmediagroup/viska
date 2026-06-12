@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translation (enforced by a test), auto-selection from the session locale, manual
   override in the main window, live retranslation of QML and tray. `.qm` files compile
   on demand from the committed `.ts` sources.
+- CI (S0-6): the workflow installs the Qt system libraries PySide6 needs on the Ubuntu
+  runners; the full gate is verified locally on Python 3.11 and 3.13. (The Actions run
+  itself is pending a GitHub remote.)
 - D-Bus + CLI (S0-5): session-bus service `se.idealvision.viska` exporting
   Toggle/StartListening/StopListening/ShowSettings, the State property and the
   StateChanged signal; CLI verbs `viska --toggle | --start | --stop | --settings` reach

@@ -22,6 +22,8 @@ Status: `[ ]` pending · `[x]` done
       This is also the GNOME-<48 hotkey fallback (bind a system shortcut to the CLI).
       (Bus round-trip rechecked in the M0 VM checklist — macOS has no session bus.)
 - [ ] S0-6 CI green on GitHub Actions (ruff, mypy, pytest with `QT_QPA_PLATFORM=offscreen`).
+      (Workflow ready, gate green locally on 3.11 + 3.13; blocked on a GitHub remote —
+      no `gh` CLI and no remote configured on the dev machine.)
 
 ## M1 — Local dictation in-app (v0.2.0)
 
