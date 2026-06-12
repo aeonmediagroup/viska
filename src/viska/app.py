@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from viska import APP_ID, __version__
 from viska.core.i18n import TranslationManager
 from viska.core.ipc import SingleInstance
+from viska.core.mictest import MicTester
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
@@ -39,10 +40,12 @@ class ViskaShell:
         self.controller = AppController(parent=app)
         self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
+        self.micTester = MicTester(parent=app)
         context = self.engine.rootContext()
         context.setContextProperty("appController", self.controller)
         context.setContextProperty("settingsService", self.settings)
         context.setContextProperty("theme", self.theme)
+        context.setContextProperty("micTester", self.micTester)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

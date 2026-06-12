@@ -30,6 +30,20 @@ class Settings:
     schema_version: int = 1
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
+    audio_device: str = "default"  # input device name, "default" = system default
+
+
+def _accepted(default: object, value: object) -> object | None:
+    """Exact-type check (bool is not int here); ints promote to float fields."""
+    if isinstance(default, bool):
+        return value if type(value) is bool else None
+    if isinstance(default, int):
+        return value if type(value) is int else None
+    if isinstance(default, float):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        return None
+    return value if type(value) is type(default) else None
 
 
 def _coerced(raw: dict[str, object]) -> Settings:
@@ -37,10 +51,9 @@ def _coerced(raw: dict[str, object]) -> Settings:
     defaults = Settings()
     settings = Settings()
     for field in fields(Settings):
-        value = raw.get(field.name)
-        if not isinstance(value, type(getattr(defaults, field.name))):
-            continue
-        setattr(settings, field.name, value)
+        value = _accepted(getattr(defaults, field.name), raw.get(field.name))
+        if value is not None:
+            setattr(settings, field.name, value)
     if settings.theme not in THEMES:
         settings.theme = defaults.theme
     if settings.language not in UI_LANGUAGES:
@@ -59,6 +72,7 @@ class SettingsService(QObject):
 
     languageChanged = Signal(str)
     themeChanged = Signal(str)
+    audioDeviceChanged = Signal(str)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -115,5 +129,16 @@ class SettingsService(QObject):
         self.save()
         self.themeChanged.emit(value)
 
+    def _get_audio_device(self) -> str:
+        return self._settings.audio_device
+
+    def _set_audio_device(self, value: str) -> None:
+        if not value or value == self._settings.audio_device:
+            return
+        self._settings.audio_device = value
+        self.save()
+        self.audioDeviceChanged.emit(value)
+
     language = Property(str, _get_language, _set_language, notify=languageChanged)
     theme = Property(str, _get_theme, _set_theme, notify=themeChanged)
+    audioDevice = Property(str, _get_audio_device, _set_audio_device, notify=audioDeviceChanged)

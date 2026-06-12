@@ -31,6 +31,7 @@ src/viska/
     theme.py        scheme resolution (settings + style hints + kdeglobals), palette
     i18n.py         QTranslator lifecycle, locale resolution, .ts→.qm on-demand compile
     audio.py        sounddevice capture, resample to 16 kHz mono, level meter
+    mictest.py      QML-facing mic-test controller (lazy [stt] import, status surfacing)
     vad.py          Silero ONNX VAD + amplitude fallback
     settings.py     dataclass schema ↔ JSON, change signals
     secrets.py      keyring wrapper (get/set/delete per provider)

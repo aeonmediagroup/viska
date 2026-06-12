@@ -65,6 +65,15 @@ ApplicationWindow {
             text: qsTr("Speech engines arrive in milestone M1.")
         }
 
+        Button {
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("Test microphone…")
+            onClicked: {
+                if (typeof micTester !== "undefined" && micTester) micTester.refresh()
+                micDialog.open()
+            }
+        }
+
         Item { Layout.fillHeight: true }
 
         GridLayout {
@@ -115,6 +124,71 @@ ApplicationWindow {
                 Component.onCompleted: sync()
                 onModelChanged: sync()  // retranslation rebuilds the model
                 onActivated: if (settingsService) settingsService.language = currentValue
+            }
+        }
+    }
+
+    Dialog {
+        id: micDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 420)
+        title: qsTr("Test your microphone")
+        standardButtons: Dialog.Close
+        onClosed: if (typeof micTester !== "undefined" && micTester) micTester.stop()
+
+        readonly property bool micReady:
+            typeof micTester !== "undefined" && micTester && micTester.available
+        readonly property bool micActive:
+            typeof micTester !== "undefined" && micTester && micTester.active
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: micDialog.micReady ? pal.textMuted : pal.danger
+                text: micDialog.micReady
+                    ? qsTr("Speak — the bar should move.")
+                    : (typeof micTester !== "undefined" && micTester ? micTester.status : "")
+            }
+
+            ComboBox {
+                id: deviceBox
+                Layout.fillWidth: true
+                enabled: micDialog.micReady && !micDialog.micActive
+                textRole: "name"
+                model: typeof micTester !== "undefined" && micTester ? micTester.devices : []
+                function sync() {
+                    if (!settingsService || count === 0) return
+                    for (var i = 0; i < count; i++) {
+                        if (model[i].name === settingsService.audioDevice) {
+                            currentIndex = i
+                            return
+                        }
+                    }
+                    currentIndex = 0
+                }
+                Component.onCompleted: sync()
+                onModelChanged: sync()
+                onActivated: if (settingsService) settingsService.audioDevice = currentText
+            }
+
+            ProgressBar {
+                Layout.fillWidth: true
+                from: 0; to: 1
+                value: typeof micTester !== "undefined" && micTester ? micTester.level : 0
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignHCenter
+                enabled: micDialog.micReady
+                text: micDialog.micActive ? qsTr("Stop test") : qsTr("Start test")
+                onClicked: micDialog.micActive
+                    ? micTester.stop()
+                    : micTester.start(deviceBox.currentText || "default")
             }
         }
     }

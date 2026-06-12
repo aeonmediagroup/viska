@@ -27,7 +27,7 @@ Status: `[ ]` pending · `[x]` done
 
 ## M1 — Local dictation in-app (v0.2.0)
 
-- [ ] S1-1 Audio capture via sounddevice/PortAudio: device picker, 16 kHz mono pipeline with
+- [x] S1-1 Audio capture via sounddevice/PortAudio: device picker, 16 kHz mono pipeline with
       resampling, live level-meter signal, "test your microphone" dialog.
 - [ ] S1-2 VAD: Silero ONNX (optional `[vad]` extra) with amplitude-threshold fallback;
       configurable silence auto-stop.

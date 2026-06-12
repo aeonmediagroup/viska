@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Audio capture (S1-1): sounddevice/PortAudio recorder with device picker, 16 kHz mono
+  pipeline with resampling, live level meter and a "test your microphone" dialog. The
+  audio stack is the optional `[stt]` extra; without it (or without a microphone) the
+  dialog explains why instead of crashing. Audio is processed in memory only.
+
 - Project bootstrap: roadmap (M0–M5 toward 1.0), architecture and research documentation,
   GPL-3.0 license, Python package scaffold with `viska` entrypoint, CI workflow.
 - App shell (S0-1): Qt Quick main window, system tray icon with state menu (app degrades

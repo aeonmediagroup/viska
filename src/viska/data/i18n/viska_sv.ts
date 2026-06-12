@@ -2,6 +2,14 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="sv_SE">
 <context>
+    <name>AudioRecorder</name>
+    <message>
+        <location filename="../../core/audio.py" line="149"/>
+        <source>No microphone found</source>
+        <translation>Ingen mikrofon hittades</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <location filename="../../ui/Main.qml" line="12"/>
@@ -44,34 +52,59 @@
         <translation>Taligenkänningsmotorerna kommer i milstolpe M1.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="78"/>
+        <location filename="../../ui/Main.qml" line="70"/>
+        <source>Test microphone…</source>
+        <translation>Testa mikrofonen…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="87"/>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="86"/>
+        <location filename="../../ui/Main.qml" line="95"/>
         <source>Follow system</source>
         <translation>Följ systemet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="87"/>
+        <location filename="../../ui/Main.qml" line="96"/>
         <source>Light</source>
         <translation>Ljust</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="88"/>
+        <location filename="../../ui/Main.qml" line="97"/>
         <source>Dark</source>
         <translation>Mörkt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="100"/>
+        <location filename="../../ui/Main.qml" line="109"/>
         <source>Language</source>
         <translation>Språk</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="108"/>
+        <location filename="../../ui/Main.qml" line="117"/>
         <source>System default</source>
         <translation>Systemets standard</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="136"/>
+        <source>Test your microphone</source>
+        <translation>Testa din mikrofon</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="154"/>
+        <source>Speak — the bar should move.</source>
+        <translation>Tala — mätaren ska röra sig.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="188"/>
+        <source>Stop test</source>
+        <translation>Stoppa testet</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="188"/>
+        <source>Start test</source>
+        <translation>Starta testet</translation>
     </message>
 </context>
 <context>
