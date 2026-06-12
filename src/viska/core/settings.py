@@ -24,6 +24,8 @@ UI_LANGUAGES = ("system", "en", "sv")
 
 OUTPUT_MODES = ("type", "clipboard", "both", "in_app")
 
+DISPLAY_CURRENCIES = ("USD", "SEK", "EUR")
+
 
 @dataclass
 class Settings:
@@ -49,6 +51,9 @@ class Settings:
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
     evdev_modifier: str = "ctrl"  # double-tap / hold-PTT modifier
     output_mode: str = "type"  # one of OUTPUT_MODES
+    engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
+    usage_tracking_enabled: bool = False  # opt-in, local SQLite only
+    display_currency: str = "USD"  # USD | SEK | EUR (display only)
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -78,6 +83,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.language = defaults.language
     if settings.output_mode not in OUTPUT_MODES:
         settings.output_mode = defaults.output_mode
+    if settings.display_currency not in DISPLAY_CURRENCIES:
+        settings.display_currency = defaults.display_currency
     settings.schema_version = defaults.schema_version
     return settings
 
@@ -103,6 +110,9 @@ class SettingsService(QObject):
     silenceAutostopChanged = Signal(float)
     evdevEnabledChanged = Signal(bool)
     outputModeChanged = Signal(str)
+    engineChanged = Signal(str)
+    usageTrackingChanged = Signal(bool)
+    displayCurrencyChanged = Signal(str)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -240,6 +250,21 @@ class SettingsService(QObject):
         self.save()
         self.outputModeChanged.emit(value)
 
+    _get_engine, _set_engine = _make_str("engine", "engineChanged")
+    _get_usage_tracking, _set_usage_tracking = _make_bool(
+        "usage_tracking_enabled", "usageTrackingChanged"
+    )
+
+    def _get_display_currency(self) -> str:
+        return self._settings.display_currency
+
+    def _set_display_currency(self, value: str) -> None:
+        if value not in DISPLAY_CURRENCIES or value == self._settings.display_currency:
+            return
+        self._settings.display_currency = value
+        self.save()
+        self.displayCurrencyChanged.emit(value)
+
     def _get_silence_autostop(self) -> float:
         return self._settings.silence_autostop_seconds
 
@@ -271,6 +296,13 @@ class SettingsService(QObject):
         bool, _get_evdev_enabled, _set_evdev_enabled, notify=evdevEnabledChanged
     )
     outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
+    engine = Property(str, _get_engine, _set_engine, notify=engineChanged)
+    usageTrackingEnabled = Property(
+        bool, _get_usage_tracking, _set_usage_tracking, notify=usageTrackingChanged
+    )
+    displayCurrency = Property(
+        str, _get_display_currency, _set_display_currency, notify=displayCurrencyChanged
+    )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
     )

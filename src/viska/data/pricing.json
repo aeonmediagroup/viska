@@ -1,0 +1,33 @@
+{
+  "snapshot": "2026-06-12",
+  "disclaimer": "Estimates only — prices change; verify against the provider's pricing page.",
+  "comment": "All amounts are integer micro-USD (1 USD = 1000000). audio_uusd_per_hour applies to audio seconds; uusd_per_mtok_* apply to token counts.",
+  "providers": {
+    "groq": {
+      "whisper-large-v3-turbo": { "audio_uusd_per_hour": 40000 },
+      "whisper-large-v3": { "audio_uusd_per_hour": 111000 }
+    },
+    "openai": {
+      "gpt-4o-mini-transcribe": { "audio_uusd_per_hour": 180000 },
+      "whisper-1": { "audio_uusd_per_hour": 360000 },
+      "gpt-4o-transcribe": { "audio_uusd_per_hour": 360000 }
+    },
+    "openrouter": {},
+    "deepgram": {
+      "nova-3": { "audio_uusd_per_hour": 260000 }
+    },
+    "elevenlabs": {
+      "scribe_v2": { "audio_uusd_per_hour": 220000 }
+    },
+    "mistral": {
+      "voxtral-mini-transcribe-2": { "audio_uusd_per_hour": 180000 }
+    },
+    "xai": {
+      "grok-stt": { "audio_uusd_per_hour": 100000 }
+    },
+    "gemini": {
+      "gemini-2.5-flash-lite": { "uusd_per_mtok_in": 100000, "uusd_per_mtok_out": 400000 }
+    },
+    "local": {}
+  }
+}

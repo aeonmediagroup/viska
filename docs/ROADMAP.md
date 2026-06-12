@@ -69,10 +69,10 @@ Status: `[ ]` pending · `[x]` done
       xAI, Gemini), timeouts, retries, upload size limits.
 - [x] S3-2 Secrets via `keyring` (KWallet / Secret Service / macOS Keychain) + provider
       settings UI with "test connection".
-- [ ] S3-3 Usage tracker (opt-in): SQLite; audio seconds + tokens per provider/model/day.
+- [x] S3-3 Usage tracker (opt-in): SQLite; audio seconds + tokens per provider/model/day.
       Bundled `pricing.json` (snapshot 2026-06-12, user-editable, "estimates only"
       disclaimer).
-- [ ] S3-4 Currency: frankfurter.dev primary, open.er-api.com fallback, daily cache, rate
+- [x] S3-4 Currency: frankfurter.dev primary, open.er-api.com fallback, daily cache, rate
       date always shown; USD / SEK / EUR selector.
 - [ ] S3-5 Usage dashboard: per provider/model/period, estimated cost in chosen currency.
 - [ ] S3-6 Local/cloud engine selector in the main UI with an explicit "moln" badge while a
