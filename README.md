@@ -2,7 +2,13 @@
 
 > *Viska* (Swedish: "to whisper") — system-wide speech-to-text for Linux, built KDE Plasma-first.
 
-**Status: pre-alpha.** Planning and scaffolding stage — nothing runnable yet. See [docs/ROADMAP.md](docs/ROADMAP.md) for the path to 1.0.
+**Status: pre-alpha, moving fast.** In-app dictation works (M0–M1 done): Qt Quick app
+with tray, onboarding that downloads a verified model, whisper.cpp transcription with
+live partials, Swedish + English UI. System-wide hotkeys and text injection (M2) are
+code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+> **Terminal tip:** when Viska falls back to the clipboard, terminals usually paste with
+> **Ctrl+Shift+V**, not Ctrl+V.
 
 ## What Viska will be
 

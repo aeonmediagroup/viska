@@ -286,6 +286,42 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 10
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    color: pal.text
+                    text: qsTr("Output mode")
+                }
+                ComboBox {
+                    id: outputModeBox
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Type into the focused window"), value: "type" },
+                        { label: qsTr("Clipboard only"), value: "clipboard" },
+                        { label: qsTr("Type and copy"), value: "both" },
+                        { label: qsTr("In-app only"), value: "in_app" }
+                    ]
+                    function sync() {
+                        currentIndex = indexOfValue(
+                            settingsService ? settingsService.outputMode : "type")
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated: if (settingsService) settingsService.outputMode = currentValue
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
+            }
+
             Label {
                 font.bold: true
                 color: pal.text

@@ -57,7 +57,7 @@ Status: `[ ]` pending · `[x]` done
       ydotool (daemon probe; clipboard-paste path for non-ASCII) → IBus `commit_text` engine
       (Unicode-correct path on KDE Wayland) → wtype (wlroots) → xdotool (X11) → clipboard +
       notification. Per-backend live status + setup guidance in settings.
-- [ ] S2-4 Output modes: type into focused window / clipboard only / both / in-app only.
+- [x] S2-4 Output modes: type into focused window / clipboard only / both / in-app only.
       Terminal awareness note (Ctrl+Shift+V) in docs and notification.
 - [ ] S2-5 Onboarding v2: hotkey + injection setup checks with a live "try it here" field.
 - [ ] S2-6 Full E2E pass on Kubuntu VM, Wayland and X11, per docs/TESTING.md.
