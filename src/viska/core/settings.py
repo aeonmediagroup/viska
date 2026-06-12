@@ -101,6 +101,8 @@ class SettingsService(QObject):
     onboardingDoneChanged = Signal(bool)
     vadEnabledChanged = Signal(bool)
     silenceAutostopChanged = Signal(float)
+    evdevEnabledChanged = Signal(bool)
+    outputModeChanged = Signal(str)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -226,6 +228,17 @@ class SettingsService(QObject):
         "onboarding_done", "onboardingDoneChanged"
     )
     _get_vad_enabled, _set_vad_enabled = _make_bool("vad_enabled", "vadEnabledChanged")
+    _get_evdev_enabled, _set_evdev_enabled = _make_bool("evdev_enabled", "evdevEnabledChanged")
+
+    def _get_output_mode(self) -> str:
+        return self._settings.output_mode
+
+    def _set_output_mode(self, value: str) -> None:
+        if value not in OUTPUT_MODES or value == self._settings.output_mode:
+            return
+        self._settings.output_mode = value
+        self.save()
+        self.outputModeChanged.emit(value)
 
     def _get_silence_autostop(self) -> float:
         return self._settings.silence_autostop_seconds
@@ -254,6 +267,10 @@ class SettingsService(QObject):
         bool, _get_onboarding_done, _set_onboarding_done, notify=onboardingDoneChanged
     )
     vadEnabled = Property(bool, _get_vad_enabled, _set_vad_enabled, notify=vadEnabledChanged)
+    evdevEnabled = Property(
+        bool, _get_evdev_enabled, _set_evdev_enabled, notify=evdevEnabledChanged
+    )
+    outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
     )

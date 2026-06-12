@@ -111,7 +111,7 @@
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="225"/>
-        <location filename="../../ui/Main.qml" line="325"/>
+        <location filename="../../ui/Main.qml" line="457"/>
         <source>Follow system</source>
         <translation>Följ systemet</translation>
     </message>
@@ -136,79 +136,143 @@
         <translation>Systemets standard</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="291"/>
+        <location filename="../../ui/Main.qml" line="268"/>
+        <source>System-wide setup…</source>
+        <translation>Systembred installation…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="279"/>
+        <source>System-wide dictation</source>
+        <translation>Systembred diktering</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="292"/>
+        <source>Global hotkeys</source>
+        <translation>Globala snabbtangenter</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="310"/>
+        <source>active</source>
+        <translation>aktiv</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="330"/>
+        <source>Double-tap modifier hotkey (advanced)</source>
+        <translation>Dubbeltryck på modifierartangent (avancerat)</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="343"/>
+        <source>Re-check</source>
+        <translation>Kontrollera igen</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="355"/>
+        <source>Read keyboard input directly?</source>
+        <translation>Läsa tangentbordet direkt?</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="365"/>
+        <source>The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.</source>
+        <translation>Dubbeltryckssnabbtangenten läser råa tangentbordshändelser från /dev/input — tekniskt sett samma förmåga som en keylogger. Viska reagerar bara på den valda modifierartangenten och slänger allt annat, men att aktivera detta innebär att du litar på det påståendet; källkoden är öppen för granskning.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="372"/>
+        <source>It also requires your user to be in the &apos;input&apos; group:</source>
+        <translation>Det kräver också att din användare är med i gruppen &apos;input&apos;:</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="387"/>
+        <source>I understand — enable</source>
+        <translation>Jag förstår — aktivera</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="423"/>
         <source>Welcome to Viska</source>
         <translation>Välkommen till Viska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="305"/>
+        <location filename="../../ui/Main.qml" line="437"/>
         <source>Which language should Viska use?</source>
         <translation>Vilket språk ska Viska använda?</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="342"/>
+        <location filename="../../ui/Main.qml" line="474"/>
         <source>Recommended for your computer (%1 GB RAM):</source>
         <translation>Rekommenderas för din dator (%1 GB RAM):</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="352"/>
+        <location filename="../../ui/Main.qml" line="484"/>
         <source>%1 — %2 MB download</source>
         <translation>%1 — %2 MB nedladdning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="381"/>
+        <location filename="../../ui/Main.qml" line="513"/>
         <source>Try again</source>
         <translation>Försök igen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="381"/>
+        <location filename="../../ui/Main.qml" line="513"/>
         <source>Download</source>
         <translation>Ladda ner</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="387"/>
+        <location filename="../../ui/Main.qml" line="394"/>
+        <location filename="../../ui/Main.qml" line="519"/>
         <source>Cancel</source>
         <translation>Avbryt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="392"/>
+        <location filename="../../ui/Main.qml" line="524"/>
         <source>Next</source>
         <translation>Nästa</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="405"/>
+        <location filename="../../ui/Main.qml" line="537"/>
         <source>All set! Press the round button and speak — press it again to stop. Your words appear in the editor.</source>
         <translation>Allt klart! Tryck på den runda knappen och tala — tryck igen för att stoppa. Dina ord visas i editorn.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="409"/>
+        <location filename="../../ui/Main.qml" line="541"/>
         <source>Start dictating</source>
         <translation>Börja diktera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="421"/>
+        <location filename="../../ui/Main.qml" line="553"/>
         <source>Back</source>
         <translation>Tillbaka</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="437"/>
+        <location filename="../../ui/Main.qml" line="569"/>
         <source>Test your microphone</source>
         <translation>Testa din mikrofon</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="455"/>
+        <location filename="../../ui/Main.qml" line="587"/>
         <source>Speak — the bar should move.</source>
         <translation>Tala — mätaren ska röra sig.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="489"/>
+        <location filename="../../ui/Main.qml" line="621"/>
         <source>Stop test</source>
         <translation>Stoppa testet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="489"/>
+        <location filename="../../ui/Main.qml" line="621"/>
         <source>Start test</source>
         <translation>Starta testet</translation>
+    </message>
+</context>
+<context>
+    <name>PortalHotkeyBackend</name>
+    <message>
+        <location filename="../../core/hotkeys/portal.py" line="93"/>
+        <source>Toggle dictation</source>
+        <translation>Växla diktering</translation>
+    </message>
+    <message>
+        <location filename="../../core/hotkeys/portal.py" line="97"/>
+        <source>Push to talk</source>
+        <translation>Tryck för att tala</translation>
     </message>
 </context>
 <context>

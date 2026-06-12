@@ -57,6 +57,8 @@ class ViskaShell:
         if self.settings.hotkeys_enabled_value():
             self.hotkeys.start()  # statuses surface in the UI either way
         app.aboutToQuit.connect(self.hotkeys.stop)
+        # Consent toggled in the UI → re-run the ladder with/without evdev.
+        self.settings.evdevEnabledChanged.connect(lambda _on: self.hotkeys.restart())
         # A model downloaded in the wizard becomes selectable immediately.
         self.onboarding.stateChanged.connect(
             lambda _state: self.dictation.refreshModelStatus()
@@ -68,6 +70,7 @@ class ViskaShell:
         context.setContextProperty("micTester", self.micTester)
         context.setContextProperty("dictationService", self.dictation)
         context.setContextProperty("onboarding", self.onboarding)
+        context.setContextProperty("hotkeyManager", self.hotkeys)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

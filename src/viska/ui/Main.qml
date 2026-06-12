@@ -263,6 +263,138 @@ ApplicationWindow {
                     micDialog.open()
                 }
             }
+
+            Button {
+                text: qsTr("System-wide setup…")
+                onClicked: systemDialog.open()
+            }
+        }
+    }
+
+    Dialog {
+        id: systemDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 520)
+        title: qsTr("System-wide dictation")
+        standardButtons: Dialog.Close
+
+        readonly property var hk:
+            (typeof hotkeyManager !== "undefined" && hotkeyManager) ? hotkeyManager : null
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Label {
+                font.bold: true
+                color: pal.text
+                text: qsTr("Global hotkeys")
+            }
+
+            Repeater {
+                model: systemDialog.hk ? systemDialog.hk.statusList : []
+                delegate: ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    RowLayout {
+                        spacing: 8
+                        Rectangle {
+                            width: 10; height: 10; radius: 5
+                            color: modelData.state === "ready" ? "#2e7d32"
+                                 : modelData.state === "degraded" ? "#f9a825" : pal.danger
+                        }
+                        Label {
+                            color: pal.text
+                            text: modelData.name
+                                  + (modelData.active === "yes" ? " — " + qsTr("active") : "")
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 18
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: modelData.detail
+                              + (modelData.fixHint ? "\n" + modelData.fixHint : "")
+                        visible: text.length > 0
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Switch {
+                    id: evdevSwitch
+                    text: qsTr("Double-tap modifier hotkey (advanced)")
+                    checked: settingsService ? settingsService.evdevEnabled : false
+                    onToggled: {
+                        if (checked && settingsService && !settingsService.evdevEnabled) {
+                            checked = false
+                            evdevConsent.open()
+                        } else if (!checked && settingsService) {
+                            settingsService.evdevEnabled = false
+                        }
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Re-check")
+                    onClicked: if (systemDialog.hk) systemDialog.hk.restart()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: evdevConsent
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 520)
+        title: qsTr("Read keyboard input directly?")
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                text: qsTr("The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("It also requires your user to be in the 'input' group:")
+            }
+
+            TextArea {
+                Layout.fillWidth: true
+                readOnly: true
+                font.family: "monospace"
+                font.pixelSize: 12
+                text: "sudo usermod -aG input $USER\n# log out and back in — or try without re-login:\nsg input -c viska"
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+                Button {
+                    text: qsTr("I understand — enable")
+                    onClicked: {
+                        if (settingsService) settingsService.evdevEnabled = true
+                        evdevConsent.close()
+                    }
+                }
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: evdevConsent.close()
+                }
+            }
         }
     }
 

@@ -111,7 +111,7 @@
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="225"/>
-        <location filename="../../ui/Main.qml" line="325"/>
+        <location filename="../../ui/Main.qml" line="457"/>
         <source>Follow system</source>
         <translation type="unfinished"></translation>
     </message>
@@ -136,78 +136,142 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="291"/>
-        <source>Welcome to Viska</source>
+        <location filename="../../ui/Main.qml" line="268"/>
+        <source>System-wide setup…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="305"/>
-        <source>Which language should Viska use?</source>
+        <location filename="../../ui/Main.qml" line="279"/>
+        <source>System-wide dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="342"/>
-        <source>Recommended for your computer (%1 GB RAM):</source>
+        <location filename="../../ui/Main.qml" line="292"/>
+        <source>Global hotkeys</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="352"/>
-        <source>%1 — %2 MB download</source>
+        <location filename="../../ui/Main.qml" line="310"/>
+        <source>active</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="381"/>
-        <source>Try again</source>
+        <location filename="../../ui/Main.qml" line="330"/>
+        <source>Double-tap modifier hotkey (advanced)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="381"/>
-        <source>Download</source>
+        <location filename="../../ui/Main.qml" line="343"/>
+        <source>Re-check</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="355"/>
+        <source>Read keyboard input directly?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="365"/>
+        <source>The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="372"/>
+        <source>It also requires your user to be in the &apos;input&apos; group:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="387"/>
-        <source>Cancel</source>
+        <source>I understand — enable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="392"/>
-        <source>Next</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../ui/Main.qml" line="405"/>
-        <source>All set! Press the round button and speak — press it again to stop. Your words appear in the editor.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../ui/Main.qml" line="409"/>
-        <source>Start dictating</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../ui/Main.qml" line="421"/>
-        <source>Back</source>
+        <location filename="../../ui/Main.qml" line="423"/>
+        <source>Welcome to Viska</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="437"/>
+        <source>Which language should Viska use?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="474"/>
+        <source>Recommended for your computer (%1 GB RAM):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="484"/>
+        <source>%1 — %2 MB download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="513"/>
+        <source>Try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="513"/>
+        <source>Download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="394"/>
+        <location filename="../../ui/Main.qml" line="519"/>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="524"/>
+        <source>Next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="537"/>
+        <source>All set! Press the round button and speak — press it again to stop. Your words appear in the editor.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="541"/>
+        <source>Start dictating</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="553"/>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="569"/>
         <source>Test your microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="455"/>
+        <location filename="../../ui/Main.qml" line="587"/>
         <source>Speak — the bar should move.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="489"/>
+        <location filename="../../ui/Main.qml" line="621"/>
         <source>Stop test</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="489"/>
+        <location filename="../../ui/Main.qml" line="621"/>
         <source>Start test</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PortalHotkeyBackend</name>
+    <message>
+        <location filename="../../core/hotkeys/portal.py" line="93"/>
+        <source>Toggle dictation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/hotkeys/portal.py" line="97"/>
+        <source>Push to talk</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

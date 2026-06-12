@@ -7,7 +7,7 @@ the settings UI regardless of which backend won.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.hotkeys.base import HotkeyBackend
 from viska.core.hotkeys.evdev import EvdevHotkeyBackend
@@ -69,6 +69,17 @@ class HotkeyManager(QObject):
         if self._active is not None:
             self._active.stop()
             self._active = None
+
+    @Slot()
+    def restart(self) -> None:
+        """Re-probe and re-pick — bound to the UI's re-check button."""
+        if self._settings.hotkeys_enabled_value():
+            self.start()
+
+    def _get_status_list(self) -> list[dict[str, str]]:
+        return self.statuses()
+
+    statusList = Property("QVariantList", _get_status_list, notify=statusesChanged)  # type: ignore[arg-type]
 
     def statuses(self) -> list[dict[str, str]]:
         """For the settings/onboarding UI."""
