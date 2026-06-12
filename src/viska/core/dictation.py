@@ -211,10 +211,16 @@ class DictationService(QObject):
         if self._engine is not None:
             self._engine.unload()
             self._engine = None
-        from viska.core.engines.whispercpp import WhisperCppEngine
-
         directory = models_dir(self._settings.models_dir_value())
-        engine = WhisperCppEngine(model_path(model, directory), threads=threads)
+        path = model_path(model, directory)
+        if model.engine == "fasterwhisper":
+            from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+            engine: Any = FasterWhisperEngine(path, threads=threads)
+        else:
+            from viska.core.engines.whispercpp import WhisperCppEngine
+
+            engine = WhisperCppEngine(path, threads=threads)
         engine.load()
         self._engine = engine
         self._engine_key = key

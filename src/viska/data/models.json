@@ -6,143 +6,294 @@
       "name": "KB-Whisper Tiny (svenska)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["sv"],
+      "languages": [
+        "sv"
+      ],
       "tier": "tiny",
       "recommended": false,
       "url": "https://huggingface.co/KBLab/kb-whisper-tiny/resolve/76d796af43a50fa34321efa562c9b9887a187463/ggml-model-q5_0.bin",
       "sha256": "98d46b7d23e5528d006e8a42e29eb0cb39b44bed94e1329f10f57d1fd15c658b",
       "size_bytes": 29875738,
-      "license": { "id": "Apache-2.0", "url": "https://huggingface.co/KBLab/kb-whisper-tiny" }
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-tiny"
+      }
     },
     {
       "id": "kb-whisper-base-ggml-q5",
       "name": "KB-Whisper Base (svenska)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["sv"],
+      "languages": [
+        "sv"
+      ],
       "tier": "base",
       "recommended": false,
       "url": "https://huggingface.co/KBLab/kb-whisper-base/resolve/1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38/ggml-model-q5_0.bin",
       "sha256": "aead29b356bca8840e72a8dc2286e2d69e6702639751a1e60cb3c8eacefec546",
       "size_bytes": 55295450,
-      "license": { "id": "Apache-2.0", "url": "https://huggingface.co/KBLab/kb-whisper-base" }
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-base"
+      }
     },
     {
       "id": "kb-whisper-small-ggml-q5",
       "name": "KB-Whisper Small (svenska)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["sv"],
+      "languages": [
+        "sv"
+      ],
       "tier": "small",
       "recommended": true,
       "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/3564d61a42fc210ceaa55a22a96dd64478959c78/ggml-model-q5_0.bin",
       "sha256": "6768836a51abc902e420c613153e6d418c90ea2774e913274d02ab23170225b7",
       "size_bytes": 175209680,
-      "license": { "id": "Apache-2.0", "url": "https://huggingface.co/KBLab/kb-whisper-small" }
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-small"
+      }
     },
     {
       "id": "kb-whisper-medium-ggml-q5",
       "name": "KB-Whisper Medium (svenska)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["sv"],
+      "languages": [
+        "sv"
+      ],
       "tier": "medium",
       "recommended": false,
       "url": "https://huggingface.co/KBLab/kb-whisper-medium/resolve/0abe10b9d7f75d0902656e5c06c5c4d549604dc5/ggml-model-q5_0.bin",
       "sha256": "7f8762e0ade9e0073674c0d5acae942a0b1ea98add9baa008ee89c94eaba43d0",
       "size_bytes": 539212484,
-      "license": { "id": "Apache-2.0", "url": "https://huggingface.co/KBLab/kb-whisper-medium" }
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-medium"
+      }
     },
     {
       "id": "kb-whisper-large-ggml-q5",
       "name": "KB-Whisper Large (svenska)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["sv"],
+      "languages": [
+        "sv"
+      ],
       "tier": "large",
       "recommended": false,
       "url": "https://huggingface.co/KBLab/kb-whisper-large/resolve/d5d5984b4d8f7c4847a8ea203f1976285fb28300/ggml-model-q5_0.bin",
       "sha256": "6d2863812d7410322bb7d8647a5c7260761300fa946714c9ed66d22bb30bcb19",
       "size_bytes": 1081140203,
-      "license": { "id": "Apache-2.0", "url": "https://huggingface.co/KBLab/kb-whisper-large" }
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-large"
+      }
     },
     {
       "id": "whisper-tiny-ggml-q5",
       "name": "Whisper Tiny (multilingual)",
       "engine": "whispercpp",
       "format": "ggml-q5_1",
-      "languages": ["multi"],
+      "languages": [
+        "multi"
+      ],
       "tier": "tiny",
       "recommended": false,
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin",
       "sha256": "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
       "size_bytes": 32152673,
-      "license": { "id": "MIT", "url": "https://huggingface.co/ggerganov/whisper.cpp" }
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      }
     },
     {
       "id": "whisper-base-ggml-q5",
       "name": "Whisper Base (multilingual)",
       "engine": "whispercpp",
       "format": "ggml-q5_1",
-      "languages": ["multi"],
+      "languages": [
+        "multi"
+      ],
       "tier": "base",
       "recommended": false,
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin",
       "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
       "size_bytes": 59707625,
-      "license": { "id": "MIT", "url": "https://huggingface.co/ggerganov/whisper.cpp" }
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      }
     },
     {
       "id": "whisper-small-ggml-q5",
       "name": "Whisper Small (multilingual)",
       "engine": "whispercpp",
       "format": "ggml-q5_1",
-      "languages": ["multi"],
+      "languages": [
+        "multi"
+      ],
       "tier": "small",
       "recommended": false,
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
       "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
       "size_bytes": 190085487,
-      "license": { "id": "MIT", "url": "https://huggingface.co/ggerganov/whisper.cpp" }
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      }
     },
     {
       "id": "whisper-medium-ggml-q5",
       "name": "Whisper Medium (multilingual)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["multi"],
+      "languages": [
+        "multi"
+      ],
       "tier": "medium",
       "recommended": false,
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium-q5_0.bin",
       "sha256": "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f",
       "size_bytes": 539212467,
-      "license": { "id": "MIT", "url": "https://huggingface.co/ggerganov/whisper.cpp" }
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      }
     },
     {
       "id": "whisper-large-v3-turbo-ggml-q5",
       "name": "Whisper Large v3 Turbo (multilingual)",
       "engine": "whispercpp",
       "format": "ggml-q5_0",
-      "languages": ["multi"],
+      "languages": [
+        "multi"
+      ],
       "tier": "large",
       "recommended": false,
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
       "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
       "size_bytes": 574041195,
-      "license": { "id": "MIT", "url": "https://huggingface.co/ggerganov/whisper.cpp" }
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      }
     },
     {
       "id": "distil-large-v3-ggml",
       "name": "Distil-Whisper Large v3 (English)",
       "engine": "whispercpp",
       "format": "ggml",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "tier": "large",
       "recommended": false,
       "url": "https://huggingface.co/distil-whisper/distil-large-v3-ggml/resolve/0d78dd96ed9fc152325f63b53788fec3b43de031/ggml-distil-large-v3.bin",
       "sha256": "2883a11b90fb10ed592d826edeaee7d2929bf1ab985109fe9e1e7b4d2b69a298",
       "size_bytes": 1519521155,
-      "license": { "id": "MIT", "url": "https://huggingface.co/distil-whisper/distil-large-v3-ggml" }
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/distil-whisper/distil-large-v3-ggml"
+      }
+    },
+    {
+      "id": "kb-whisper-tiny-ct2",
+      "name": "KB-Whisper Tiny CT2 (svenska, faster-whisper)",
+      "engine": "fasterwhisper",
+      "format": "ct2-fp16",
+      "languages": [
+        "sv"
+      ],
+      "tier": "tiny",
+      "recommended": false,
+      "url": "https://huggingface.co/KBLab/kb-whisper-tiny",
+      "files": [
+        {
+          "name": "model.bin",
+          "url": "https://huggingface.co/KBLab/kb-whisper-tiny/resolve/76d796af43a50fa34321efa562c9b9887a187463/model.bin",
+          "sha256": "6edbc6036ceb79f12c30c5c5c2290383eac7a0bfec0be3163c480e79b26b16b9",
+          "size_bytes": 75538384
+        },
+        {
+          "name": "config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-tiny/resolve/76d796af43a50fa34321efa562c9b9887a187463/config.json",
+          "sha256": "274338b88f0e0763cb0214ced0b8af30826970d466571e0dc921f6fa1338aaf4",
+          "size_bytes": 3562
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-tiny/resolve/76d796af43a50fa34321efa562c9b9887a187463/tokenizer.json",
+          "sha256": "b2eda7f36f7ca45f3be94a568f1623453b4246083013dfe5db3fe43b9b35dd1b",
+          "size_bytes": 3931232
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-tiny/resolve/76d796af43a50fa34321efa562c9b9887a187463/vocabulary.json",
+          "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47",
+          "size_bytes": 1068103
+        },
+        {
+          "name": "preprocessor_config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-tiny/resolve/76d796af43a50fa34321efa562c9b9887a187463/preprocessor_config.json",
+          "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+          "size_bytes": 339
+        }
+      ],
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-tiny"
+      }
+    },
+    {
+      "id": "kb-whisper-small-ct2",
+      "name": "KB-Whisper Small CT2 (svenska, faster-whisper)",
+      "engine": "fasterwhisper",
+      "format": "ct2-fp16",
+      "languages": [
+        "sv"
+      ],
+      "tier": "small",
+      "recommended": false,
+      "url": "https://huggingface.co/KBLab/kb-whisper-small",
+      "files": [
+        {
+          "name": "model.bin",
+          "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/3564d61a42fc210ceaa55a22a96dd64478959c78/model.bin",
+          "sha256": "58bf16e6878108f898c4db7983d0f4ec01c4891500f7a2b3a2c9ce98b3c0029d",
+          "size_bytes": 483547016
+        },
+        {
+          "name": "config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/3564d61a42fc210ceaa55a22a96dd64478959c78/config.json",
+          "sha256": "140db3a6a718f234e0b6ddbd12841fde9180b97b8689840601d4f4acc8c1d4e1",
+          "size_bytes": 3690
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/3564d61a42fc210ceaa55a22a96dd64478959c78/tokenizer.json",
+          "sha256": "b2eda7f36f7ca45f3be94a568f1623453b4246083013dfe5db3fe43b9b35dd1b",
+          "size_bytes": 3931232
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/3564d61a42fc210ceaa55a22a96dd64478959c78/vocabulary.json",
+          "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47",
+          "size_bytes": 1068103
+        },
+        {
+          "name": "preprocessor_config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-small/resolve/3564d61a42fc210ceaa55a22a96dd64478959c78/preprocessor_config.json",
+          "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+          "size_bytes": 339
+        }
+      ],
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-small"
+      }
     }
   ]
 }

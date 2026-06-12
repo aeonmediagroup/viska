@@ -92,8 +92,8 @@ Status: `[ ]` pending · `[x]` done
 
 ## M5 — Packaging & polish → 1.0
 
-- [ ] S5-1 faster-whisper as optional second engine (`[ct2]` extra) reusing kb-whisper CT2
-      catalog entries.
+- [x] S5-1 faster-whisper as optional second engine (`[ct2]` extra) reusing kb-whisper CT2
+      catalog entries. (tiny + small CT2 pinned; more tiers are catalog changes, D9.)
 - [ ] S5-2 Flatpak manifest (portal-first inside the sandbox; document ydotool socket
       caveat) + deb for Ubuntu/Kubuntu. AUR later.
 - [x] S5-3 History panel (opt-in, retention setting, purge button).

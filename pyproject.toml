@@ -68,7 +68,10 @@ warn_redundant_casts = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["sounddevice", "pywhispercpp.*", "onnxruntime", "pynput", "pynput.*", "evdev"]
+module = [
+    "sounddevice", "pywhispercpp.*", "onnxruntime", "pynput", "pynput.*", "evdev",
+    "faster_whisper",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

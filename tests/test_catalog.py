@@ -45,13 +45,21 @@ class TestBundledCatalog:
         catalog = load_catalog(user_path=tmp_path / "none.json")
         ids = [m.id for m in catalog.models]
         assert len(ids) == len(set(ids))
+
+        def assert_pinned(url: str, sha256: str) -> None:
+            assert url.startswith("https://huggingface.co/")
+            assert "/resolve/" in url  # commit-pinned, not a branch ref
+            assert "main" not in url.split("/resolve/")[1].split("/")[0]
+            assert len(sha256) == 64
+
         for m in catalog.models:
-            assert m.url.startswith("https://huggingface.co/")
-            assert "/resolve/" in m.url  # commit-pinned, not a branch ref
-            assert "main" not in m.url.split("/resolve/")[1].split("/")[0]
-            assert len(m.sha256) == 64
             assert m.size_bytes > 1_000_000
             assert m.license.id in ("Apache-2.0", "MIT")
+            if m.files:
+                for f in m.files:
+                    assert_pinned(f.url, f.sha256)
+            else:
+                assert_pinned(m.url, m.sha256)
 
     def test_swedish_default_is_kb_whisper_small(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")
@@ -150,3 +158,40 @@ class TestRegistry:
     def test_installed_models_listing(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")
         assert installed_models(catalog, tmp_path) == ()
+
+
+class TestMultiFileModels:
+    def test_bundled_ct2_entries_valid(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        assert not catalog.problems
+        ct2 = catalog.by_id("kb-whisper-tiny-ct2")
+        assert ct2 is not None
+        assert ct2.engine == "fasterwhisper"
+        assert len(ct2.files) == 5
+        assert ct2.size_bytes == sum(f.size_bytes for f in ct2.files)
+        names = {f.name for f in ct2.files}
+        assert {"model.bin", "config.json", "tokenizer.json"} <= names
+
+    def test_multifile_model_path_is_directory(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        ct2 = catalog.by_id("kb-whisper-tiny-ct2")
+        assert model_path(ct2, tmp_path) == tmp_path / "kb-whisper-tiny-ct2"
+
+    def test_multifile_install_check(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        ct2 = catalog.by_id("kb-whisper-tiny-ct2")
+        assert not is_installed(ct2, tmp_path)
+        target = model_path(ct2, tmp_path)
+        target.mkdir()
+        for f in ct2.files:
+            (target / f.name).write_bytes(b"x" * f.size_bytes if f.size_bytes < 10000 else b"")
+        # big files written empty → size mismatch → not installed
+        assert not is_installed(ct2, tmp_path)
+
+    def test_invalid_file_entry_rejected(self) -> None:
+        result = _parse_model({
+            "id": "x", "languages": ["sv"], "license": {"id": "MIT"},
+            "files": [{"name": "a/b.bin", "url": "https://x/a", "sha256": "0" * 64,
+                       "size_bytes": 1}],
+        })
+        assert isinstance(result, str) and "plain filename" in result

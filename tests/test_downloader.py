@@ -193,3 +193,45 @@ def test_model_path_suffix_rules(tmp_path: Path) -> None:
     zipped = make_model("https://x/m.zip", unpack=True)
     assert model_path(plain, tmp_path).suffix == ".bin"
     assert model_path(zipped, tmp_path).suffix == ".bin"
+
+
+class TestMultiFileDownload:
+    def test_all_files_fetched_and_verified(self, manager, tmp_path, qtbot) -> None:
+        import hashlib as h
+
+        from viska.core.models.catalog import CatalogFile, CatalogModel, ModelLicense
+
+        payloads = {"model.bin": b"weights" * 100, "config.json": b"{}"}
+        RangeHandler.content = b""  # unused; per-path serving below
+
+        class MultiHandler(RangeHandler):
+            def do_GET(self):  # noqa: N802
+                name = self.path.rsplit("/", 1)[-1]
+                body = payloads[name]
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), MultiHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{httpd.server_port}"
+        try:
+            model = CatalogModel(
+                id="multi", name="Multi", engine="fasterwhisper", format="ct2",
+                languages=("sv",), tier="tiny", recommended=False,
+                url=base, sha256="", size_bytes=sum(len(v) for v in payloads.values()),
+                license=ModelLicense("MIT", ""),
+                files=tuple(
+                    CatalogFile(n, f"{base}/{n}", h.sha256(v).hexdigest(), len(v))
+                    for n, v in payloads.items()
+                ),
+            )
+            with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+                manager.enqueue(model)
+            target = model_path(model, tmp_path)
+            assert (target / "model.bin").read_bytes() == payloads["model.bin"]
+            assert (target / "config.json").read_bytes() == payloads["config.json"]
+            assert is_installed(model, tmp_path)
+        finally:
+            httpd.shutdown()
