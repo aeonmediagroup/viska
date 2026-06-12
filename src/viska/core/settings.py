@@ -138,6 +138,10 @@ class SettingsService(QObject):
     historyRetentionChanged = Signal(int)
     activeLanguageChanged = Signal(str)
     languageModelsChanged = Signal()
+    hotkeysEnabledChanged = Signal(bool)
+    hotkeyToggleChanged = Signal(str)
+    hotkeyPttChanged = Signal(str)
+    evdevModifierChanged = Signal(str)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -322,6 +326,21 @@ class SettingsService(QObject):
     )
     _get_vad_enabled, _set_vad_enabled = _make_bool("vad_enabled", "vadEnabledChanged")
     _get_evdev_enabled, _set_evdev_enabled = _make_bool("evdev_enabled", "evdevEnabledChanged")
+    _get_hotkeys_enabled, _set_hotkeys_enabled = _make_bool(
+        "hotkeys_enabled", "hotkeysEnabledChanged"
+    )
+    _get_hotkey_toggle, _set_hotkey_toggle = _make_str("hotkey_toggle", "hotkeyToggleChanged")
+    _get_hotkey_ptt, _set_hotkey_ptt = _make_str("hotkey_ptt", "hotkeyPttChanged")
+
+    def _get_evdev_modifier(self) -> str:
+        return self._settings.evdev_modifier
+
+    def _set_evdev_modifier(self, value: str) -> None:
+        if value not in ("ctrl", "alt", "shift") or value == self._settings.evdev_modifier:
+            return
+        self._settings.evdev_modifier = value
+        self.save()
+        self.evdevModifierChanged.emit(value)
 
     def _get_output_mode(self) -> str:
         return self._settings.output_mode
@@ -411,6 +430,15 @@ class SettingsService(QObject):
     vadEnabled = Property(bool, _get_vad_enabled, _set_vad_enabled, notify=vadEnabledChanged)
     evdevEnabled = Property(
         bool, _get_evdev_enabled, _set_evdev_enabled, notify=evdevEnabledChanged
+    )
+    hotkeysEnabled = Property(
+        bool, _get_hotkeys_enabled, _set_hotkeys_enabled, notify=hotkeysEnabledChanged
+    )
+    hotkeyToggle = Property(str, _get_hotkey_toggle, _set_hotkey_toggle,
+                            notify=hotkeyToggleChanged)
+    hotkeyPtt = Property(str, _get_hotkey_ptt, _set_hotkey_ptt, notify=hotkeyPttChanged)
+    evdevModifier = Property(
+        str, _get_evdev_modifier, _set_evdev_modifier, notify=evdevModifierChanged
     )
     outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
     engine = Property(str, _get_engine, _set_engine, notify=engineChanged)

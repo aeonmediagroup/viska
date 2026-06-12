@@ -30,14 +30,24 @@ class HotkeyManager(QObject):
     ) -> None:
         super().__init__(parent)
         self._settings = settings
-        toggle = settings.hotkey_toggle_value()
-        ptt = settings.hotkey_ptt_value()
-        self._backends: list[HotkeyBackend] = backends if backends is not None else [
+        self._custom = backends is not None
+        self._backends: list[HotkeyBackend] = (
+            backends if backends is not None else self._build_defaults()
+        )
+        self._active: HotkeyBackend | None = None
+        self._connect_backends()
+
+    def _build_defaults(self) -> list[HotkeyBackend]:
+        """Built fresh on every start() so combo edits in Settings apply."""
+        toggle = self._settings.hotkey_toggle_value()
+        ptt = self._settings.hotkey_ptt_value()
+        return [
             PortalHotkeyBackend(_portal_trigger(toggle), _portal_trigger(ptt), parent=self),
             X11HotkeyBackend(toggle, ptt, parent=self),
-            EvdevHotkeyBackend(settings.evdev_modifier_value(), parent=self),
+            EvdevHotkeyBackend(self._settings.evdev_modifier_value(), parent=self),
         ]
-        self._active: HotkeyBackend | None = None
+
+    def _connect_backends(self) -> None:
         for backend in self._backends:
             backend.toggleRequested.connect(self.toggleRequested)
             backend.pttPressed.connect(self.pttPressed)
@@ -63,6 +73,12 @@ class HotkeyManager(QObject):
 
         log = logging.getLogger("viska.hotkeys")
         self.stop()
+        if not self._custom:
+            for backend in self._backends:
+                backend.stop()
+                backend.deleteLater()
+            self._backends = self._build_defaults()
+            self._connect_backends()
         for backend in self._backends:
             if backend.id == "evdev" and not self._settings.evdev_enabled_value():
                 continue  # opt-in only, behind the consent screen

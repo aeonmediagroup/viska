@@ -86,8 +86,14 @@ class ViskaShell:
         if self.settings.hotkeys_enabled_value():
             self.hotkeys.start()  # statuses surface in the UI either way
         app.aboutToQuit.connect(self.hotkeys.stop)
-        # Consent toggled in the UI → re-run the ladder with/without evdev.
+        # Any hotkey config change in Settings → re-run the ladder.
         self.settings.evdevEnabledChanged.connect(lambda _on: self.hotkeys.restart())
+        self.settings.evdevModifierChanged.connect(lambda _m: self.hotkeys.restart())
+        self.settings.hotkeyToggleChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.hotkeyPttChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.hotkeysEnabledChanged.connect(
+            lambda on: self.hotkeys.restart() if on else self.hotkeys.stop()
+        )
 
         self.injection = InjectionLadder(default_ladder_backends(self._notify), parent=app)
         self.injection.probe_all()

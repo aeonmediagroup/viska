@@ -315,3 +315,35 @@ class TestDownloadIndicatorFromState:
         sv_rows = [r for r in controller._get_rows() if r["group"] == "sv"]
         assert sv_rows[0]["recommended"] is True
         manager.shutdown()
+
+
+class TestHotkeySettingsRebuild:
+    """Combo edits in Settings must reach the backends on restart."""
+
+    def test_hotkey_properties_persist(self, qapp, tmp_path) -> None:
+        s = SettingsService(tmp_path / "config.json")
+        s.hotkeyToggle = "ctrl+alt+x"
+        s.hotkeyPtt = "ctrl+space"
+        s.evdevModifier = "alt"
+        s2 = SettingsService(tmp_path / "config.json")
+        assert s2.hotkey_toggle_value() == "ctrl+alt+x"
+        assert s2.hotkey_ptt_value() == "ctrl+space"
+        assert s2.evdev_modifier_value() == "alt"
+
+    def test_evdev_modifier_validated(self, qapp, tmp_path) -> None:
+        s = SettingsService(tmp_path / "config.json")
+        s.evdevModifier = "banana"
+        assert s.evdev_modifier_value() == "ctrl"
+
+    def test_restart_rebuilds_default_backends_with_new_combos(
+        self, qapp, tmp_path
+    ) -> None:
+        from viska.core.hotkeys.x11 import parse_combo
+
+        s = SettingsService(tmp_path / "config.json")
+        manager = HotkeyManager(s)  # default ladder
+        s.hotkeyToggle = "ctrl+alt+x"
+        manager.restart()  # never raises on macOS; rebuilds backends
+        x11 = next(b for b in manager.backends if b.id == "x11")
+        assert x11._toggle == parse_combo("ctrl+alt+x")
+        manager.stop()

@@ -29,6 +29,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
   `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
 
+### Added (0.5.5 — hotkey settings + big everyday controls)
+
+- **Hotkeys are finally configurable in the app**: Settings → Hotkeys has the global
+  on/off switch, editable combos for toggle (default Ctrl+Alt+D) and push-to-talk
+  (default Ctrl+Alt+Space — hold to speak, release to transcribe and deliver), and the
+  VocaLinux-style double-tap option with key choice (Ctrl/Alt/Shift, Ctrl default)
+  behind its consent screen. Changes re-probe the backend ladder immediately.
+- **Big everyday controls at the top**: a large SV⇄EN language switcher (rotates
+  between your primary models per language — set those under Models → Active models),
+  plus large copy-all and clear buttons flanking the record button. The small
+  bottom-row controls remain.
+
 ### Added (0.5.4 — brand color + proofreading workflow)
 
 - **Viska mint**: a unique brand color (#14a06e light / #3ddc97 dark) across the app

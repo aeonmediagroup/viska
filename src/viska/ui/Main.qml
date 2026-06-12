@@ -164,12 +164,83 @@ ApplicationWindow {
             }
         }
 
-        // Record button with a state ring
-        Item {
-            id: recordButton
+        // Big everyday controls: language switch, copy, record, clear
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            width: 92
-            height: 92
+            spacing: 26
+
+            // Big language switcher — rotates between the mapped languages
+            Rectangle {
+                id: bigLanguageChip
+                width: 64
+                height: 48
+                radius: 24
+                color: pal.accent
+                Layout.alignment: Qt.AlignVCenter
+
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 0
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        font.bold: true
+                        font.pixelSize: 17
+                        color: pal.onAccent
+                        text: settingsService
+                              ? settingsService.activeLanguage.toUpperCase() : "SV"
+                    }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        font.pixelSize: 9
+                        color: pal.onAccent
+                        opacity: 0.8
+                        text: "⇄ " + (settingsService
+                              ? (settingsService.activeLanguage === "sv" ? "EN" : "SV")
+                              : "EN")
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    hoverEnabled: true
+                    onClicked: root.toggleLanguage()
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("Dictation language — click to switch (Ctrl+L)")
+                }
+            }
+
+            // Big copy-all
+            Rectangle {
+                width: 52
+                height: 52
+                radius: 26
+                color: pal.surface
+                border.color: pal.border
+                opacity: editor.length > 0 ? 1.0 : 0.4
+                Layout.alignment: Qt.AlignVCenter
+
+                Label {
+                    anchors.centerIn: parent
+                    font.pixelSize: 22
+                    text: "📋"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: editor.length > 0
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    hoverEnabled: true
+                    onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("Copy all text")
+                }
+            }
+
+            // Record button with a state ring
+            Item {
+                id: recordButton
+                width: 92
+                height: 92
 
             Rectangle {
                 id: ring
@@ -218,6 +289,36 @@ ApplicationWindow {
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: root.dictation.toggle()
             }
+            }
+
+            // Big clear
+            Rectangle {
+                width: 52
+                height: 52
+                radius: 26
+                color: pal.surface
+                border.color: pal.border
+                opacity: editor.length > 0 ? 1.0 : 0.4
+                Layout.alignment: Qt.AlignVCenter
+
+                Label {
+                    anchors.centerIn: parent
+                    font.pixelSize: 22
+                    text: "🗑"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: editor.length > 0
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    hoverEnabled: true
+                    onClicked: editor.clear()
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("Clear the editor")
+                }
+            }
+
+            // Symmetry spacer matching the language chip width
+            Item { width: 64; height: 1 }
         }
 
         Label {
@@ -517,6 +618,94 @@ ApplicationWindow {
                     onModelChanged: sync()  // retranslation rebuilds the model
                     onActivated: if (settingsService) settingsService.language = currentValue
                 }
+            }
+
+            Label {
+                font.bold: true
+                color: pal.accent
+                text: qsTr("Hotkeys")
+            }
+
+            Switch {
+                text: qsTr("Global hotkeys (work while other windows have focus)")
+                checked: settingsService ? settingsService.hotkeysEnabled : true
+                onToggled: if (settingsService) settingsService.hotkeysEnabled = checked
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 10
+
+                Label { color: pal.textMuted; text: qsTr("Toggle dictation") }
+                TextField {
+                    Layout.fillWidth: true
+                    text: settingsService ? settingsService.hotkeyToggle : "ctrl+alt+d"
+                    onEditingFinished:
+                        if (settingsService) settingsService.hotkeyToggle = text
+                }
+
+                Label { color: pal.textMuted; text: qsTr("Push-to-talk") }
+                TextField {
+                    Layout.fillWidth: true
+                    text: settingsService ? settingsService.hotkeyPtt : "ctrl+alt+space"
+                    onEditingFinished:
+                        if (settingsService) settingsService.hotkeyPtt = text
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("Push-to-talk: hold the combo and speak — releasing it transcribes and delivers the text automatically.")
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Switch {
+                    id: settingsEvdevSwitch
+                    text: qsTr("Double-tap to dictate (VocaLinux style)")
+                    checked: settingsService ? settingsService.evdevEnabled : false
+                    onToggled: {
+                        if (checked && settingsService && !settingsService.evdevEnabled) {
+                            checked = false
+                            evdevConsent.open()
+                        } else if (!checked && settingsService) {
+                            settingsService.evdevEnabled = false
+                        }
+                    }
+                }
+                Label { color: pal.textMuted; text: qsTr("Key") }
+                ComboBox {
+                    textRole: "label"
+                    valueRole: "value"
+                    enabled: settingsService ? settingsService.evdevEnabled : false
+                    model: [
+                        { label: "Ctrl", value: "ctrl" },
+                        { label: "Alt", value: "alt" },
+                        { label: "Shift", value: "shift" }
+                    ]
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.evdevModifier : "ctrl"))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated:
+                        if (settingsService) settingsService.evdevModifier = currentValue
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("Double-tap the key to start, double-tap again to stop. Backend status and fix hints live under System-wide dictation below.")
             }
 
             Label {
