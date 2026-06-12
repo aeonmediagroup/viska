@@ -58,7 +58,8 @@ src/viska/
       x11.py        pynput grab
     inject/
       base.py       ladder orchestration, probes, fallback + upward recovery
-      ydotool.py    ibus.py  wtype.py  xdotool.py  clipboard.py
+      backends.py   ydotool, IBus (VM bring-up), wtype, xdotool, clipboard rungs
+      router.py     output modes: type / clipboard / both / in-app
     proofread/
       base.py       ProofreadProvider ABC, levels, prompt assembly
       ollama.py  openrouter.py  openai.py  anthropic.py

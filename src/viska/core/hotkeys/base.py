@@ -11,31 +11,18 @@ from __future__ import annotations
 import enum
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Signal
+
+from viska.core.status import UNPROBED, BackendStatus
+
+__all__ = ["BackendStatus", "Capability", "HotkeyBackend", "UNPROBED", "session_type"]
 
 
 class Capability(enum.Flag):
     TOGGLE = enum.auto()
     PUSH_TO_TALK = enum.auto()
     DOUBLE_TAP = enum.auto()
-
-
-@dataclass(frozen=True)
-class BackendStatus:
-    """ready | degraded | unavailable(reason, fix_hint) — D? error philosophy."""
-
-    state: str  # "ready" | "degraded" | "unavailable"
-    detail: str = ""
-    fix_hint: str = ""
-
-    @property
-    def usable(self) -> bool:
-        return self.state in ("ready", "degraded")
-
-
-UNPROBED = BackendStatus("unavailable", "not probed yet")
 
 
 def session_type(env: Mapping[str, str] | None = None) -> str:

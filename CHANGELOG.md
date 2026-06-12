@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Injection ladder + output modes (S2-3/S2-4, code complete — VM verification pending):
+  ydotool (ASCII typed directly, non-ASCII via clipboard + synthetic Ctrl+V) → IBus
+  (engine arrives with the VM bring-up) → wtype (wlroots only) → xdotool (X11 only) →
+  clipboard + notification. Startup probes, runtime fallback with status demotion and
+  upward recovery after a cool-down. Output modes: type into the focused window /
+  clipboard only / both / in-app only; failed typing falls back to the clipboard with a
+  notification that also covers the terminal Ctrl+Shift+V caveat — dictated text is
+  never lost silently.
 - Hotkey backends (S2-1/S2-2, code complete — Kubuntu VM verification pending): portal
   GlobalShortcuts (toggle + push-to-talk via Activated/Deactivated), X11 pynput grab,
   and the opt-in evdev backend with purity-checked double-tap (a foreign key between

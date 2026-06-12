@@ -14,6 +14,9 @@ from viska import APP_ID, __version__
 from viska.core.dictation import DictationService
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
+from viska.core.inject.backends import default_ladder_backends
+from viska.core.inject.base import InjectionLadder
+from viska.core.inject.router import OutputRouter
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
 from viska.core.onboarding import OnboardingController
@@ -59,6 +62,11 @@ class ViskaShell:
         app.aboutToQuit.connect(self.hotkeys.stop)
         # Consent toggled in the UI → re-run the ladder with/without evdev.
         self.settings.evdevEnabledChanged.connect(lambda _on: self.hotkeys.restart())
+
+        self.injection = InjectionLadder(default_ladder_backends(self._notify), parent=app)
+        self.injection.probe_all()
+        self.router = OutputRouter(self.settings, self.injection, self._notify, parent=app)
+        self.dictation.finalText.connect(self.router.deliver)
         # A model downloaded in the wizard becomes selectable immediately.
         self.onboarding.stateChanged.connect(
             lambda _state: self.dictation.refreshModelStatus()
