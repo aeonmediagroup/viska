@@ -1,38 +1,37 @@
 # Debian/Ubuntu packaging (S5-2)
 
-Built and verified on the Kubuntu VM (not on the macOS dev machine).
-
-Approach: a native `.deb` that installs the wheel into a private virtualenv
-under `/opt/viska` (PySide6 from PyPI — the distro Qt bindings lag too far),
-plus the desktop file and metainfo from `packaging/`.
+`build_deb.py` builds an **Architecture: all** package with no dpkg tooling
+required (pure Python — works on the macOS dev machine too):
 
 ```sh
-# on the VM / CI:
-python3 -m build --wheel
-./packaging/deb/build-deb.sh dist/viska-*.whl
+uv build --wheel          # or: python3 -m build --wheel
+python3 packaging/deb/build_deb.py dist/viska-*.whl
+# → dist/viska_<version>_all.deb
 ```
 
-`control` template:
+How the package works:
 
-```
-Package: viska
-Version: <from pyproject>
-Architecture: amd64
-Maintainer: Ideal Vision <info@aeonmedia.se>
-Depends: python3 (>= 3.11), libportaudio2, xdg-desktop-portal
-Recommends: ydotool, ibus, pipewire
-Section: sound
-Priority: optional
-Homepage: https://github.com/aeonmediagroup/viska
-Description: System-wide speech-to-text dictation
- Dictate into any focused window with local Whisper models.
- Swedish-first (KBLab kb-whisper), cloud strictly opt-in, no telemetry.
+- Ships the pure-Python wheel + desktop file, AppStream metainfo and icon.
+- `postinst` creates `/opt/viska/venv` and installs the wheel with the
+  `[stt,vad,linux]` extras from PyPI (PySide6, pywhispercpp, sounddevice,
+  onnxruntime, evdev, pynput) — **installation needs internet** and pulls a
+  few hundred MB. The distro Qt bindings lag too far behind, hence PyPI.
+- `/usr/bin/viska` is a thin wrapper around the venv entrypoint.
+- `postrm` removes the venv on uninstall/purge.
+
+Install on the target machine:
+
+```sh
+sudo apt install ./viska_*_all.deb
 ```
 
 Notes:
 
 - `libportaudio2` backs the sounddevice wheel; `xdg-desktop-portal` provides
-  GlobalShortcuts on Plasma 6 / GNOME 48+.
-- `ydotool` is only Recommends: the injection ladder degrades to IBus or the
-  clipboard without it, and the app explains how to enable `ydotoold`.
-- AUR comes later (roadmap: "AUR later").
+  GlobalShortcuts on Plasma 6 / GNOME 48+ (Recommends).
+- `ydotool`/`ibus` are Recommends only: the injection ladder degrades to the
+  clipboard without them and the app explains how to enable each rung.
+- If pywhispercpp has no wheel for the target arch, pip builds it from source:
+  `sudo apt install build-essential cmake` first.
+- AUR comes later (roadmap: "AUR later"); Flatpak manifest lives in
+  `packaging/flatpak/` for the Flathub route.

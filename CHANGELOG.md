@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   closed, and blind toggles confirm with a notification. Freshly downloaded models
   auto-fill empty language slots.
 
+- Installable deb (S5-2): `packaging/deb/build_deb.py` builds an Architecture:all
+  package with no dpkg tooling (pure Python, runs on the macOS dev box). It ships the
+  wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
+  `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
+
 ### Fixed
 
 - The `models/` gitignore pattern (meant for runtime artifacts) silently excluded the

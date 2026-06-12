@@ -95,8 +95,9 @@ Status: `[ ]` pending · `[x]` done
 - [x] S5-1 faster-whisper as optional second engine (`[ct2]` extra) reusing kb-whisper CT2
       catalog entries. (tiny + small CT2 pinned; more tiers are catalog changes, D9.)
 - [ ] S5-2 Flatpak manifest (portal-first inside the sandbox; document ydotool socket
-      caveat) + deb for Ubuntu/Kubuntu. AUR later. (Manifest + deb plan authored in
-      packaging/; build verification happens on the VM.)
+      caveat) + deb for Ubuntu/Kubuntu. AUR later. (Manifest authored; deb builds via
+      packaging/deb/build_deb.py and structure-verified — install pass on Kubuntu and
+      the Flatpak build remain before ticking.)
 - [x] S5-3 History panel (opt-in, retention setting, purge button).
 - [ ] S5-4 GNOME path QA: portal quirks, CLI shortcut fallback documented; Ubuntu GNOME
       Wayland + X11 test pass.
