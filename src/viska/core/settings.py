@@ -31,6 +31,8 @@ class Settings:
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
+    vad_enabled: bool = True  # Silero when available, amplitude fallback otherwise
+    silence_autostop_seconds: float = 2.0  # 0 disables silence auto-stop
 
 
 def _accepted(default: object, value: object) -> object | None:

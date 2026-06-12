@@ -29,7 +29,7 @@ Status: `[ ]` pending · `[x]` done
 
 - [x] S1-1 Audio capture via sounddevice/PortAudio: device picker, 16 kHz mono pipeline with
       resampling, live level-meter signal, "test your microphone" dialog.
-- [ ] S1-2 VAD: Silero ONNX (optional `[vad]` extra) with amplitude-threshold fallback;
+- [x] S1-2 VAD: Silero ONNX (optional `[vad]` extra) with amplitude-threshold fallback;
       configurable silence auto-stop.
 - [ ] S1-3 `STTEngine` ABC + whisper.cpp engine (pywhispercpp): load/unload lifecycle,
       language hint, thread count, non-speech-token filtering.

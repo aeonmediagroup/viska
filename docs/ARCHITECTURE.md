@@ -32,7 +32,7 @@ src/viska/
     i18n.py         QTranslator lifecycle, locale resolution, .ts→.qm on-demand compile
     audio.py        sounddevice capture, resample to 16 kHz mono, level meter
     mictest.py      QML-facing mic-test controller (lazy [stt] import, status surfacing)
-    vad.py          Silero ONNX VAD + amplitude fallback
+    vad.py          Silero ONNX VAD + amplitude fallback, frame buffer, silence auto-stop
     settings.py     dataclass schema ↔ JSON, change signals
     secrets.py      keyring wrapper (get/set/delete per provider)
     engines/

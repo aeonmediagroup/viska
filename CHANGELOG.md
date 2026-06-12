@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- VAD (S1-2): Silero ONNX (v5.1.2, pinned sha256) through the optional `[vad]` extra with
+  an amplitude-threshold fallback that always works; configurable silence auto-stop that
+  never fires before the user has started speaking.
 - Audio capture (S1-1): sounddevice/PortAudio recorder with device picker, 16 kHz mono
   pipeline with resampling, live level meter and a "test your microphone" dialog. The
   audio stack is the optional `[stt]` extra; without it (or without a microphone) the

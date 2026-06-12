@@ -1,0 +1,157 @@
+"""Voice activity detection: Silero ONNX with an amplitude fallback.
+
+Silero runs only when onnxruntime (the [vad] extra) and the model file
+are present; otherwise a plain RMS threshold takes over. Both backends
+consume 512-sample frames at 16 kHz. SilenceAutoStop turns per-frame
+speech decisions into a "stop now" verdict once the user has spoken and
+then gone quiet for the configured time.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from pathlib import Path
+
+import numpy as np
+import platformdirs
+
+FRAME_SAMPLES = 512  # Silero v5 frame size @ 16 kHz (32 ms)
+FRAME_SECONDS = FRAME_SAMPLES / 16_000
+
+# Pinned for the download manager (S1-5): v5.1.2, MIT license.
+SILERO_URL = (
+    "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/"
+    "src/silero_vad/data/silero_vad.onnx"
+)
+SILERO_SHA256 = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
+SILERO_SIZE = 2_327_524
+
+
+def silero_model_path() -> Path:
+    return Path(platformdirs.user_data_dir("viska")) / "vad" / "silero_vad.onnx"
+
+
+class VadBackend(ABC):
+    """Per-frame speech probability; stateful backends reset between utterances."""
+
+    name: str = "base"
+
+    def reset(self) -> None:  # noqa: B027 — optional hook, stateless backends skip it
+        pass
+
+    @abstractmethod
+    def prob(self, frame: np.ndarray) -> float:
+        """Speech probability 0..1 for one 512-sample 16 kHz frame."""
+
+
+class AmplitudeVad(VadBackend):
+    """RMS threshold — always available, no dependencies."""
+
+    name = "amplitude"
+
+    def __init__(self, threshold: float = 0.015) -> None:
+        self._threshold = threshold
+
+    def prob(self, frame: np.ndarray) -> float:
+        if frame.size == 0:
+            return 0.0
+        rms = float(np.sqrt(np.mean(np.square(frame, dtype=np.float64))))
+        return 1.0 if rms >= self._threshold else 0.0
+
+
+class SileroVad(VadBackend):
+    """Silero VAD v5 via onnxruntime."""
+
+    name = "silero"
+
+    def __init__(self, model_path: Path | None = None) -> None:
+        import onnxruntime
+
+        path = model_path or silero_model_path()
+        options = onnxruntime.SessionOptions()
+        options.inter_op_num_threads = 1
+        options.intra_op_num_threads = 1
+        self._session = onnxruntime.InferenceSession(
+            str(path), options, providers=["CPUExecutionProvider"]
+        )
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+
+    def reset(self) -> None:
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+
+    def prob(self, frame: np.ndarray) -> float:
+        if frame.size != FRAME_SAMPLES:
+            raise ValueError(f"Silero expects {FRAME_SAMPLES}-sample frames, got {frame.size}")
+        output, self._state = self._session.run(
+            None,
+            {
+                "input": frame.reshape(1, -1).astype(np.float32),
+                "state": self._state,
+                "sr": np.array(16_000, dtype=np.int64),
+            },
+        )
+        return float(output[0, 0])
+
+
+def create_vad(prefer_silero: bool = True) -> VadBackend:
+    """Best available backend; never raises."""
+    if prefer_silero and silero_model_path().exists():
+        try:
+            return SileroVad()
+        except Exception:
+            pass  # onnxruntime missing or model unreadable → fallback
+    return AmplitudeVad()
+
+
+class FrameBuffer:
+    """Rechunk arbitrary capture blocks into fixed VAD frames."""
+
+    def __init__(self, frame_samples: int = FRAME_SAMPLES) -> None:
+        self._size = frame_samples
+        self._rest = np.zeros(0, dtype=np.float32)
+
+    def push(self, block: np.ndarray) -> Iterator[np.ndarray]:
+        data = np.concatenate([self._rest, block.astype(np.float32, copy=False)])
+        n_full = data.size // self._size
+        for i in range(n_full):
+            yield data[i * self._size : (i + 1) * self._size]
+        self._rest = data[n_full * self._size :]
+
+    def reset(self) -> None:
+        self._rest = np.zeros(0, dtype=np.float32)
+
+
+class SilenceAutoStop:
+    """Stop once the user has spoken and then been silent for the limit.
+
+    silence_seconds <= 0 disables auto-stop entirely.
+    """
+
+    def __init__(
+        self,
+        silence_seconds: float,
+        frame_seconds: float = FRAME_SECONDS,
+        speech_prob_threshold: float = 0.5,
+    ) -> None:
+        self._limit = silence_seconds
+        self._frame_s = frame_seconds
+        self._threshold = speech_prob_threshold
+        self.reset()
+
+    def reset(self) -> None:
+        self._heard_speech = False
+        self._silence_s = 0.0
+
+    def feed(self, speech_prob: float) -> bool:
+        """Feed one frame's probability; True means auto-stop now."""
+        if self._limit <= 0:
+            return False
+        if speech_prob >= self._threshold:
+            self._heard_speech = True
+            self._silence_s = 0.0
+            return False
+        if not self._heard_speech:
+            return False
+        self._silence_s += self._frame_s
+        return self._silence_s >= self._limit
