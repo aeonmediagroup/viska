@@ -38,17 +38,31 @@ ApplicationWindow {
     palette.highlightedText: pal.onAccent
     palette.placeholderText: pal.textMuted
 
+    function appendToEditor(text) {
+        if (text.length === 0) return
+        var existing = editor.text
+        if (existing.length > 0 && !existing.endsWith(" ") && !existing.endsWith("\n"))
+            editor.insert(editor.length, " ")
+        editor.insert(editor.length, text)
+    }
+
     Connections {
         target: root.dictation
         function onPartialText(text) { root.partial = text }
         function onFinalText(text) {
-            if (text.length > 0) {
-                var existing = editor.text
-                if (existing.length > 0 && !existing.endsWith(" ") && !existing.endsWith("\n"))
-                    editor.insert(editor.length, " ")
-                editor.insert(editor.length, text)
-            }
             root.partial = ""
+            if (text.length === 0) return
+            var autoLevel = settingsService ? settingsService.autoProofreadLevel : "off"
+            var pc = (typeof proofreadController !== "undefined" && proofreadController)
+                     ? proofreadController : null
+            if (autoLevel !== "off" && pc && !pc.busy) {
+                // Auto mode proofs the dictated chunk before it enters the editor.
+                proofreadDialog.mode = "auto"
+                proofreadDialog.original = text
+                proofreadDialog.startRequest(text, autoLevel)
+            } else {
+                root.appendToEditor(text)
+            }
         }
         function onErrorOccurred(message, hint) {
             root.lastError = hint.length > 0 ? message + " — " + hint : message
@@ -212,6 +226,29 @@ ApplicationWindow {
                 onClicked: editor.undo()
             }
             Item { Layout.fillWidth: true }
+            ComboBox {
+                id: levelBox
+                textRole: "label"
+                valueRole: "value"
+                model: [
+                    { label: qsTr("Light", "proofread level"), value: "light" },
+                    { label: qsTr("Standard"), value: "standard" },
+                    { label: qsTr("Rewrite"), value: "rewrite" }
+                ]
+                currentIndex: 1
+            }
+            Button {
+                readonly property var pc:
+                    (typeof proofreadController !== "undefined" && proofreadController)
+                    ? proofreadController : null
+                text: qsTr("Proofread")
+                enabled: editor.length > 0 && pc && !pc.busy
+                onClicked: {
+                    proofreadDialog.mode = "manual"
+                    proofreadDialog.original = editor.text
+                    proofreadDialog.startRequest(editor.text, levelBox.currentValue)
+                }
+            }
             CheckBox {
                 text: qsTr("Auto-copy")
                 checked: settingsService ? settingsService.autoCopy : false
@@ -1008,6 +1045,153 @@ ApplicationWindow {
                 Label {
                     color: pal.textMuted
                     text: (onboardingOverlay.step + 1) + " / 4"
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: proofreadDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 600)
+        height: Math.min(parent.height - 48, 460)
+        title: qsTr("Proofread preview")
+        closePolicy: Popup.NoAutoClose
+
+        property string mode: "manual"  // manual = replace editor; auto = insert chunk
+        property string original: ""
+        property string corrected: ""
+        property string diffHtml: ""
+        property string streamText: ""
+        property string errorText: ""
+
+        readonly property var pc:
+            (typeof proofreadController !== "undefined" && proofreadController)
+            ? proofreadController : null
+
+        function startRequest(text, level) {
+            corrected = ""; diffHtml = ""; streamText = ""; errorText = ""
+            open()
+            if (pc) pc.request(text, level)
+        }
+
+        Connections {
+            target: proofreadDialog.pc
+            function onPreviewChunk(text) { proofreadDialog.streamText = text }
+            function onPreviewReady(original, corrected, diffHtml) {
+                proofreadDialog.corrected = corrected
+                proofreadDialog.diffHtml = diffHtml
+            }
+            function onFailed(message, hint) {
+                proofreadDialog.errorText =
+                    hint.length > 0 ? message + " — " + hint : message
+            }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label { color: pal.textMuted; text: qsTr("Provider") }
+                ComboBox {
+                    id: proofProviderBox
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Ollama (local)"), value: "ollama" },
+                        { label: "OpenRouter", value: "openrouter" },
+                        { label: "OpenAI", value: "openai" },
+                        { label: "Anthropic", value: "anthropic" }
+                    ]
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.proofreadProvider : "ollama"))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated:
+                        if (settingsService) settingsService.proofreadProvider = currentValue
+                }
+                Item { Layout.fillWidth: true }
+                Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
+                ComboBox {
+                    id: autoLevelBox
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Off"), value: "off" },
+                        { label: qsTr("Light", "proofread level"), value: "light" },
+                        { label: qsTr("Standard"), value: "standard" },
+                        { label: qsTr("Rewrite"), value: "rewrite" }
+                    ]
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.autoProofreadLevel : "off"))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated:
+                        if (settingsService) settingsService.autoProofreadLevel = currentValue
+                }
+            }
+
+            BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                running: proofreadDialog.pc && proofreadDialog.pc.busy
+                visible: running && proofreadDialog.streamText.length === 0
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.danger
+                visible: proofreadDialog.errorText.length > 0
+                text: proofreadDialog.errorText
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                Label {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    textFormat: proofreadDialog.diffHtml.length > 0
+                                ? Text.RichText : Text.PlainText
+                    color: pal.text
+                    // Stream plain text while working; show the diff when done.
+                    text: proofreadDialog.diffHtml.length > 0
+                          ? proofreadDialog.diffHtml
+                          : proofreadDialog.streamText
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+                Button {
+                    text: qsTr("Accept")
+                    enabled: proofreadDialog.corrected.length > 0
+                    onClicked: {
+                        if (proofreadDialog.mode === "manual")
+                            editor.text = proofreadDialog.corrected
+                        else
+                            root.appendToEditor(proofreadDialog.corrected)
+                        proofreadDialog.close()
+                    }
+                }
+                Button {
+                    text: qsTr("Reject")
+                    onClicked: {
+                        // Auto mode must not lose the dictation: insert the original.
+                        if (proofreadDialog.mode === "auto")
+                            root.appendToEditor(proofreadDialog.original)
+                        proofreadDialog.close()
+                    }
                 }
             }
         }

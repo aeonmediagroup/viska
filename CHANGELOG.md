@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Proofreading (M4, S4-1–S4-5): Ollama is the local default (gemma3, no key, no cloud);
+  OpenRouter, OpenAI and Anthropic ride the same provider interface with keys from the
+  keyring. Three levels — Light (spelling+punctuation), Standard (grammar+fluency),
+  Rewrite (clarity+intent) — with bundled English and Swedish prompts, temperature 0 and
+  a minimal-edit instruction. Responses stream live into the preview; the result shows
+  as a word-level diff with accept/reject before anything touches the editor. Optional
+  auto-proofread-after-dictation per level (rejecting keeps the raw dictation). Token
+  usage and exact OpenRouter costs flow into the opt-in usage tracker.
 - Usage tracking + dashboard (S3-3/S3-5): opt-in local SQLite tracker (audio seconds,
   tokens, exact provider-reported costs per provider/model/day) with a dashboard dialog:
   per-day rows, estimates marked with ≈, total in USD/SEK/EUR with the rate date shown,

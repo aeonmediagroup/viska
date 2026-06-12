@@ -21,6 +21,7 @@ from viska.core.inject.router import OutputRouter
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
 from viska.core.onboarding import OnboardingController
+from viska.core.proofread.controller import ProofreadController
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
@@ -92,6 +93,13 @@ class ViskaShell:
         context.setContextProperty("cloudProviders", self.cloud)
         self.usage = UsageController(self.settings, self.usage_tracker, parent=app)
         context.setContextProperty("usageController", self.usage)
+        self.proofread = ProofreadController(
+            self.settings,
+            tracker=self.usage_tracker,
+            ui_language=self.translations.current,
+            parent=app,
+        )
+        context.setContextProperty("proofreadController", self.proofread)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

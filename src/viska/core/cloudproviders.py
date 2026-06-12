@@ -19,7 +19,27 @@ EngineFactory = Callable[[str, str], Any]  # (provider, key) -> engine
 
 
 def _default_factory(provider: str, key: str) -> Any:
-    return CLOUD_ENGINES[provider](key)
+    if provider in CLOUD_ENGINES:
+        return CLOUD_ENGINES[provider](key)
+    from viska.core.proofread import PROOFREAD_PROVIDERS
+
+    return _ProofreadTestShim(PROOFREAD_PROVIDERS[provider](api_key=key))
+
+
+class _ProofreadTestShim:
+    """Adapts a proofread provider to the engine test interface."""
+
+    def __init__(self, provider: Any) -> None:
+        self._provider = provider
+
+    def load(self) -> None:
+        pass
+
+    def unload(self) -> None:
+        self._provider.close()
+
+    def test_connection(self) -> tuple[bool, str]:
+        return self._provider.test_connection()
 
 
 class CloudProvidersController(QObject):
@@ -36,14 +56,27 @@ class CloudProvidersController(QObject):
         self._factory = engine_factory or _default_factory
         self._available, self._backend_name = secrets.keyring_available()
 
+    def _key_consumers(self) -> dict[str, tuple[str, str]]:
+        """provider id → (display name, default model). STT + proofread-only."""
+        consumers = {
+            pid: (cls.name, cls.default_model) for pid, cls in CLOUD_ENGINES.items()
+        }
+        from viska.core.proofread import PROOFREAD_PROVIDERS
+
+        proofread_label = self.tr("proofreading")
+        for pid, cls in PROOFREAD_PROVIDERS.items():
+            if cls.requires_key and pid not in consumers:
+                consumers[pid] = (f"{cls.name} ({proofread_label})", cls.default_model)
+        return consumers
+
     def _get_providers(self) -> list[dict[str, object]]:
         rows = []
-        for provider_id, cls in CLOUD_ENGINES.items():
+        for provider_id, (name, model) in self._key_consumers().items():
             rows.append(
                 {
                     "id": provider_id,
-                    "name": cls.name,
-                    "model": cls.default_model,
+                    "name": name,
+                    "model": model,
                     "hasKey": bool(secrets.get_key(provider_id)),
                 }
             )
@@ -62,7 +95,7 @@ class CloudProvidersController(QObject):
 
     @Slot(str, str)
     def setKey(self, provider: str, key: str) -> None:
-        if provider in CLOUD_ENGINES and key.strip():
+        if provider in self._key_consumers() and key.strip():
             secrets.set_key(provider, key.strip())
             self.providersChanged.emit()
 

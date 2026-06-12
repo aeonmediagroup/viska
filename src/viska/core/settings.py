@@ -54,6 +54,9 @@ class Settings:
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
+    proofread_provider: str = "ollama"  # local default; cloud is opt-in
+    proofread_model: str = ""  # "" = the provider's default model
+    proofread_auto_level: str = "off"  # off | light | standard | rewrite
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -113,6 +116,8 @@ class SettingsService(QObject):
     engineChanged = Signal(str)
     usageTrackingChanged = Signal(bool)
     displayCurrencyChanged = Signal(str)
+    proofreadProviderChanged = Signal(str)
+    proofreadAutoLevelChanged = Signal(str)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -150,6 +155,16 @@ class SettingsService(QObject):
 
     def engine_value(self) -> str:
         return self._settings.engine
+
+    def proofread_provider_value(self) -> str:
+        return self._settings.proofread_provider
+
+    def proofread_model_value(self) -> str:
+        return self._settings.proofread_model
+
+    def proofread_prompt_language(self) -> str:
+        # The transcript language drives the prompt language when explicit.
+        return self._settings.language_hint
 
     def _load(self) -> Settings:
         try:
@@ -257,6 +272,12 @@ class SettingsService(QObject):
         self.outputModeChanged.emit(value)
 
     _get_engine, _set_engine = _make_str("engine", "engineChanged")
+    _get_proofread_provider, _set_proofread_provider = _make_str(
+        "proofread_provider", "proofreadProviderChanged"
+    )
+    _get_proofread_auto, _set_proofread_auto = _make_str(
+        "proofread_auto_level", "proofreadAutoLevelChanged"
+    )
     _get_usage_tracking, _set_usage_tracking = _make_bool(
         "usage_tracking_enabled", "usageTrackingChanged"
     )
@@ -308,6 +329,12 @@ class SettingsService(QObject):
     )
     displayCurrency = Property(
         str, _get_display_currency, _set_display_currency, notify=displayCurrencyChanged
+    )
+    proofreadProvider = Property(
+        str, _get_proofread_provider, _set_proofread_provider, notify=proofreadProviderChanged
+    )
+    autoProofreadLevel = Property(
+        str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
     )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged

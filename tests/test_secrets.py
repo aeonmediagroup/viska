@@ -73,7 +73,8 @@ class TestProvidersController:
         secrets_mod.set_key("groq", "x")
         controller = CloudProvidersController()
         rows = {row["id"]: row for row in controller._get_providers()}
-        assert set(rows) == set(CLOUD_ENGINES)
+        # STT providers + proofread-only key consumers (Anthropic)
+        assert set(rows) == set(CLOUD_ENGINES) | {"anthropic"}
         assert rows["groq"]["hasKey"] is True
         assert rows["openai"]["hasKey"] is False
 

@@ -80,15 +80,15 @@ Status: `[ ]` pending · `[x]` done
 
 ## M4 — Proofreading (v0.5.0)
 
-- [ ] S4-1 `ProofreadProvider` ABC: Ollama (local default, gemma3) + OpenRouter + OpenAI +
+- [x] S4-1 `ProofreadProvider` ABC: Ollama (local default, gemma3) + OpenRouter + OpenAI +
       Anthropic.
-- [ ] S4-2 Three levels with bundled en+sv prompts: **Light** (spelling + punctuation),
+- [x] S4-2 Three levels with bundled en+sv prompts: **Light** (spelling + punctuation),
       **Standard** (grammar + fluency), **Rewrite** (clarify, fill in intent). Temperature 0,
       minimal-edit instruction, output language = input language.
-- [ ] S4-3 Diff preview with accept/reject before the editor text is replaced; optional
+- [x] S4-3 Diff preview with accept/reject before the editor text is replaced; optional
       auto-proofread-after-dictation per level.
-- [ ] S4-4 Proofread token usage flows into the usage tracker.
-- [ ] S4-5 Streaming responses into the preview for latency UX.
+- [x] S4-4 Proofread token usage flows into the usage tracker.
+- [x] S4-5 Streaming responses into the preview for latency UX.
 
 ## M5 — Packaging & polish → 1.0
 
