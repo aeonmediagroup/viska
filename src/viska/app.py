@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from viska import APP_ID, __version__
 from viska.core.cloudproviders import CloudProvidersController
 from viska.core.dictation import DictationService
+from viska.core.history import HistoryController
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
 from viska.core.inject.backends import default_ladder_backends
@@ -100,6 +101,12 @@ class ViskaShell:
             parent=app,
         )
         context.setContextProperty("proofreadController", self.proofread)
+        self.history = HistoryController(self.settings, parent=app)
+        app.aboutToQuit.connect(self.history.close)
+        self.dictation.finalText.connect(
+            lambda text: self.history.record(text, self.dictation._get_model_name())
+        )
+        context.setContextProperty("historyController", self.history)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

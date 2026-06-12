@@ -96,7 +96,7 @@ Status: `[ ]` pending · `[x]` done
       catalog entries.
 - [ ] S5-2 Flatpak manifest (portal-first inside the sandbox; document ydotool socket
       caveat) + deb for Ubuntu/Kubuntu. AUR later.
-- [ ] S5-3 History panel (opt-in, retention setting, purge button).
+- [x] S5-3 History panel (opt-in, retention setting, purge button).
 - [ ] S5-4 GNOME path QA: portal quirks, CLI shortcut fallback documented; Ubuntu GNOME
       Wayland + X11 test pass.
 - [ ] S5-5 Accessibility + keyboard navigation pass; sound design polish.

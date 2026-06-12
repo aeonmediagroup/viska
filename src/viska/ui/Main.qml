@@ -378,6 +378,91 @@ ApplicationWindow {
                     usageDialog.open()
                 }
             }
+
+            Button {
+                text: qsTr("History…")
+                onClicked: {
+                    if (typeof historyController !== "undefined" && historyController)
+                        historyController.refresh()
+                    historyDialog.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: historyDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 600)
+        height: Math.min(parent.height - 48, 460)
+        title: qsTr("Dictation history")
+        standardButtons: Dialog.Close
+
+        readonly property var hc:
+            (typeof historyController !== "undefined" && historyController)
+            ? historyController : null
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Switch {
+                    text: qsTr("Keep history (stored only on this computer)")
+                    checked: settingsService ? settingsService.historyEnabled : false
+                    onToggled: if (settingsService) settingsService.historyEnabled = checked
+                }
+                Item { Layout.fillWidth: true }
+                Label { color: pal.textMuted; text: qsTr("Keep for") }
+                SpinBox {
+                    from: 1; to: 365
+                    value: settingsService ? settingsService.historyRetentionDays : 30
+                    onValueModified:
+                        if (settingsService) settingsService.historyRetentionDays = value
+                }
+                Label { color: pal.textMuted; text: qsTr("days") }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: historyDialog.hc ? historyDialog.hc.rows : []
+                delegate: ColumnLayout {
+                    width: ListView.view.width
+                    spacing: 2
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            font.pixelSize: 11
+                            color: pal.textMuted
+                            text: modelData.ts + " · " + modelData.source
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            text: qsTr("Insert")
+                            flat: true
+                            onClicked: root.appendToEditor(modelData.text)
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.text
+                        text: modelData.text
+                    }
+                }
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Delete all history")
+                onClicked: if (historyDialog.hc) historyDialog.hc.purge()
+            }
         }
     }
 

@@ -57,6 +57,8 @@ class Settings:
     proofread_provider: str = "ollama"  # local default; cloud is opt-in
     proofread_model: str = ""  # "" = the provider's default model
     proofread_auto_level: str = "off"  # off | light | standard | rewrite
+    history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
+    history_retention_days: int = 30
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -118,6 +120,8 @@ class SettingsService(QObject):
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
+    historyEnabledChanged = Signal(bool)
+    historyRetentionChanged = Signal(int)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -165,6 +169,12 @@ class SettingsService(QObject):
     def proofread_prompt_language(self) -> str:
         # The transcript language drives the prompt language when explicit.
         return self._settings.language_hint
+
+    def history_enabled_value(self) -> bool:
+        return self._settings.history_enabled
+
+    def history_retention_days_value(self) -> int:
+        return self._settings.history_retention_days
 
     def _load(self) -> Settings:
         try:
@@ -278,6 +288,20 @@ class SettingsService(QObject):
     _get_proofread_auto, _set_proofread_auto = _make_str(
         "proofread_auto_level", "proofreadAutoLevelChanged"
     )
+    _get_history_enabled, _set_history_enabled = _make_bool(
+        "history_enabled", "historyEnabledChanged"
+    )
+
+    def _get_history_retention(self) -> int:
+        return self._settings.history_retention_days
+
+    def _set_history_retention(self, value: int) -> None:
+        clamped = max(1, int(value))
+        if clamped == self._settings.history_retention_days:
+            return
+        self._settings.history_retention_days = clamped
+        self.save()
+        self.historyRetentionChanged.emit(clamped)
     _get_usage_tracking, _set_usage_tracking = _make_bool(
         "usage_tracking_enabled", "usageTrackingChanged"
     )
@@ -335,6 +359,12 @@ class SettingsService(QObject):
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
+    )
+    historyEnabled = Property(
+        bool, _get_history_enabled, _set_history_enabled, notify=historyEnabledChanged
+    )
+    historyRetentionDays = Property(
+        int, _get_history_retention, _set_history_retention, notify=historyRetentionChanged
     )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
