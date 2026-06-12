@@ -45,7 +45,7 @@ dev = [
 ]
 
 [project.scripts]
-viska = "viska.app:main"
+viska = "viska.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/aeonmediagroup/viska"

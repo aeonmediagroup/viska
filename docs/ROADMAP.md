@@ -17,9 +17,10 @@ Status: `[ ]` pending · `[x]` done
       color scheme when running under Plasma.
 - [x] S0-4 i18n plumbing: QTranslator + `.ts` workflow (English source, complete Swedish),
       auto-select from locale, manual override in settings.
-- [ ] S0-5 D-Bus service `se.idealvision.viska` (QtDBus) + CLI verbs
+- [x] S0-5 D-Bus service `se.idealvision.viska` (QtDBus) + CLI verbs
       `viska --toggle | --start | --stop | --settings` that talk to the running instance.
       This is also the GNOME-<48 hotkey fallback (bind a system shortcut to the CLI).
+      (Bus round-trip rechecked in the M0 VM checklist — macOS has no session bus.)
 - [ ] S0-6 CI green on GitHub Actions (ruff, mypy, pytest with `QT_QPA_PLATFORM=offscreen`).
 
 ## M1 — Local dictation in-app (v0.2.0)

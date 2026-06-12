@@ -1,0 +1,56 @@
+"""S0-5: CLI verbs — parsing and delivery to the running instance."""
+
+import uuid
+
+import pytest
+
+from viska import cli
+from viska.core.ipc import SingleInstance
+
+
+class TestParser:
+    @pytest.mark.parametrize("verb", cli.VERBS)
+    def test_each_verb_flag(self, verb) -> None:
+        args = cli.build_parser().parse_args([f"--{verb}"])
+        assert cli.picked_verb(args) == verb
+
+    def test_no_flags_means_run_gui(self) -> None:
+        args = cli.build_parser().parse_args([])
+        assert cli.picked_verb(args) is None
+
+    def test_verbs_are_mutually_exclusive(self, capsys) -> None:
+        with pytest.raises(SystemExit) as excinfo:
+            cli.build_parser().parse_args(["--toggle", "--stop"])
+        assert excinfo.value.code == 2
+
+    def test_version_flag(self, capsys) -> None:
+        with pytest.raises(SystemExit) as excinfo:
+            cli.build_parser().parse_args(["--version"])
+        assert excinfo.value.code == 0
+        assert "viska" in capsys.readouterr().out
+
+
+class TestDelivery:
+    def test_verb_reaches_primary_via_local_socket(self, qapp, qtbot) -> None:
+        name = f"viska-test-{uuid.uuid4().hex}"
+        primary = SingleInstance(name)
+        try:
+            assert primary.acquire()
+            with qtbot.waitSignal(primary.verbReceived, timeout=2000) as blocker:
+                assert cli.deliver_verb("toggle", socket_name=name)
+            assert blocker.args == ["toggle"]
+        finally:
+            primary.release()
+
+    def test_delivery_fails_without_instance(self, qapp) -> None:
+        assert not cli.deliver_verb("toggle", socket_name=f"viska-test-{uuid.uuid4().hex}")
+
+
+class TestMain:
+    def test_verb_exit_codes(self, qapp, monkeypatch, capsys) -> None:
+        monkeypatch.setattr(cli, "deliver_verb", lambda verb, socket_name=None: True)
+        assert cli.main(["--toggle"]) == 0
+
+        monkeypatch.setattr(cli, "deliver_verb", lambda verb, socket_name=None: False)
+        assert cli.main(["--stop"]) == 1
+        assert "no running instance" in capsys.readouterr().err

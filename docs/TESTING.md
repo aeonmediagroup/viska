@@ -43,6 +43,15 @@ Those are Linux-only and are verified on the Kubuntu VM before their roadmap box
 Standard test phrase (covers Swedish characters):
 **"Åsa äter en räksmörgås på fjärde våningen — fungerar Viska?"**
 
+### App shell (M0)
+- [ ] CLI verbs against a running instance: `viska --toggle | --start | --stop | --settings`;
+      D-Bus path verified with `dbus-send --session --dest=se.idealvision.viska \
+      /se/idealvision/viska se.idealvision.viska.Toggle`
+- [ ] Second `viska` launch focuses the running window (no second instance)
+- [ ] Tray menu follows the dictation state; icon contrast OK in dark and light
+- [ ] Plasma sv_SE locale → Swedish UI automatically; manual override to English works
+- [ ] Theme follows the KDE color scheme incl. accent color; dark/light/system switch live
+
 ### Dictation core (M1)
 - [ ] Download kb-whisper-tiny from the catalog; progress, cancel, resume, checksum pass
 - [ ] Dictate the test phrase in-app (sv), then in English; partials visible; auto-copy works

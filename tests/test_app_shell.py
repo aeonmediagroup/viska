@@ -97,6 +97,28 @@ class TestShell:
         shell.handleVerb("focus")
         assert window.isVisible()
 
+    def test_dictation_verbs_drive_controller(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.handleVerb("toggle")
+        assert shell.controller.app_state is AppState.LISTENING
+        shell.handleVerb("stop")
+        assert shell.controller.app_state is AppState.IDLE
+        shell.handleVerb("start")
+        assert shell.controller.app_state is AppState.LISTENING
+        shell.handleVerb("stop")
+
+    def test_settings_verb_shows_window(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        window = shell.window
+        assert window is not None
+        window.hide()
+        shell.handleVerb("settings")
+        assert window.isVisible()
+
+    def test_dbus_status_is_surfaced(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        assert shell.dbus_status.detail
+
 
 class TestTray:
     def test_menu_follows_state(self, qapp) -> None:

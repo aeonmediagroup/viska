@@ -16,6 +16,7 @@ from viska.core.ipc import SingleInstance
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
+from viska.dbusapi import ViskaDBusService, register_dbus
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
@@ -56,6 +57,12 @@ class ViskaShell:
         app.setQuitOnLastWindowClosed(self.tray is None)
         self.translations.languageChanged.connect(self._onLanguageChanged)
 
+        self.dbus = ViskaDBusService(self.controller, show_settings=self.focusWindow, parent=app)
+        self.dbus_status = register_dbus(self.dbus)
+        if not self.dbus_status.available:
+            # Not fatal: CLI verbs fall back to the local socket channel.
+            print(f"viska: D-Bus service unavailable: {self.dbus_status.detail}", file=sys.stderr)
+
     def _onLanguageChanged(self) -> None:
         self.engine.retranslate()
         if self.tray is not None:
@@ -78,8 +85,15 @@ class ViskaShell:
         window.requestActivate()
 
     def handleVerb(self, verb: str) -> None:
-        if verb == "focus":
+        if verb in ("focus", "settings"):
+            # A dedicated settings view arrives with M1; focus the window for now.
             self.focusWindow()
+        elif verb == "toggle":
+            self.controller.toggle()
+        elif verb == "start":
+            self.controller.startListening()
+        elif verb == "stop":
+            self.controller.stopListening()
 
 
 def main(argv: list[str] | None = None) -> int:

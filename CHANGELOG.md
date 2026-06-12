@@ -25,3 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translation (enforced by a test), auto-selection from the session locale, manual
   override in the main window, live retranslation of QML and tray. `.qm` files compile
   on demand from the committed `.ts` sources.
+- D-Bus + CLI (S0-5): session-bus service `se.idealvision.viska` exporting
+  Toggle/StartListening/StopListening/ShowSettings, the State property and the
+  StateChanged signal; CLI verbs `viska --toggle | --start | --stop | --settings` reach
+  the running instance via D-Bus with a local-socket fallback (also the GNOME-<48 hotkey
+  path). A missing session bus degrades gracefully and is reported, never fatal.
