@@ -33,10 +33,10 @@ Status: `[ ]` pending · `[x]` done
       configurable silence auto-stop.
 - [x] S1-3 `STTEngine` ABC + whisper.cpp engine (pywhispercpp): load/unload lifecycle,
       language hint, thread count, non-speech-token filtering.
-- [ ] S1-4 Model catalog v1 (`src/viska/data/models.json`): KBLab kb-whisper sv tiers
+- [x] S1-4 Model catalog v1 (`src/viska/data/models.json`): KBLab kb-whisper sv tiers
       (GGML q5_0: 30–1081 MB) + multilingual Whisper tiny→large-v3-turbo + distil-large-v3
       (en). Every entry pinned: exact URL, sha256, byte size, license. Schema in
-      docs/ARCHITECTURE.md.
+      docs/ARCHITECTURE.md. (Note: distil-large-v3 GGML exists only unquantized, 1.5 GB.)
 - [ ] S1-5 Download manager: queue with progress + cancel, HTTP Range resume, checksum
       verify, unpack, register as selectable; storage in XDG data dir with override setting.
 - [ ] S1-6 Dictation workspace UI: record button with state ring, live partial text, editor

@@ -14,7 +14,7 @@ from viska.core.engines.base import (
 )
 
 TINY_MODEL = (
-    Path(platformdirs.user_data_dir("viska")) / "models" / "kb-whisper-tiny-q5_0.bin"
+    Path(platformdirs.user_data_dir("viska")) / "models" / "kb-whisper-tiny-ggml-q5.bin"
 )
 
 

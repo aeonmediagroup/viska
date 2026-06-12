@@ -33,6 +33,10 @@ class Settings:
     audio_device: str = "default"  # input device name, "default" = system default
     vad_enabled: bool = True  # Silero when available, amplitude fallback otherwise
     silence_autostop_seconds: float = 2.0  # 0 disables silence auto-stop
+    model_id: str = ""  # selected catalog model; "" = best installed/recommended
+    models_dir: str = ""  # storage override; "" = XDG data dir
+    language_hint: str = "auto"  # transcription language, "auto" = detect
+    stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
 
 
 def _accepted(default: object, value: object) -> object | None:

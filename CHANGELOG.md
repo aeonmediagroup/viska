@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Model catalog v1 (S1-4): `src/viska/data/models.json` with 11 pinned entries — KBLab
+  kb-whisper tiny→large (GGML q5_0, Apache-2.0, Swedish; small is the recommended
+  default) plus multilingual Whisper tiny→large-v3-turbo and distil-large-v3 (en, MIT).
+  Every entry pins a commit URL, sha256, byte size and license, all fetched from the
+  Hugging Face API on 2026-06-12. `models.user.json` in the XDG config dir merges over
+  the bundled catalog by id; invalid entries are reported, never fatal.
 - STT engines (S1-3): `STTEngine` ABC (load/unload lifecycle, language hint, streaming
   segment callback) and the whisper.cpp engine via pywhispercpp with thread-count control
   and central non-speech-token filtering. Verified end-to-end against kb-whisper-tiny

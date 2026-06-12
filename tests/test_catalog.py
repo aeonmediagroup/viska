@@ -1,0 +1,152 @@
+"""S1-4: model catalog — bundled integrity, user merge, registry checks."""
+
+import hashlib
+import json
+from pathlib import Path
+
+from viska.core.models.catalog import (
+    CatalogModel,
+    ModelLicense,
+    _parse_model,
+    load_catalog,
+)
+from viska.core.models.registry import (
+    installed_models,
+    is_installed,
+    model_path,
+    models_dir,
+    verify_checksum,
+)
+
+
+def small_model(tmp_path: Path, content: bytes = b"weights") -> CatalogModel:
+    return CatalogModel(
+        id="test-model",
+        name="Test",
+        engine="whispercpp",
+        format="ggml",
+        languages=("sv",),
+        tier="tiny",
+        recommended=False,
+        url="https://example.org/test.bin",
+        sha256=hashlib.sha256(content).hexdigest(),
+        size_bytes=len(content),
+        license=ModelLicense("MIT", ""),
+    )
+
+
+class TestBundledCatalog:
+    def test_loads_without_problems(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        assert not catalog.problems
+        assert len(catalog.models) >= 11
+
+    def test_every_entry_is_fully_pinned(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        ids = [m.id for m in catalog.models]
+        assert len(ids) == len(set(ids))
+        for m in catalog.models:
+            assert m.url.startswith("https://huggingface.co/")
+            assert "/resolve/" in m.url  # commit-pinned, not a branch ref
+            assert "main" not in m.url.split("/resolve/")[1].split("/")[0]
+            assert len(m.sha256) == 64
+            assert m.size_bytes > 1_000_000
+            assert m.license.id in ("Apache-2.0", "MIT")
+
+    def test_swedish_default_is_kb_whisper_small(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        recommended = [m for m in catalog.models if m.recommended]
+        assert [m.id for m in recommended] == ["kb-whisper-small-ggml-q5"]
+        assert recommended[0].supports_language("sv")
+
+    def test_language_filter(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        sv = catalog.for_language("sv")
+        assert all(m.supports_language("sv") for m in sv)
+        assert any("kb-whisper" in m.id for m in sv)
+        assert any(m.languages == ("multi",) for m in sv)  # multilingual counts
+
+
+class TestUserMerge:
+    def test_user_entry_overrides_and_adds(self, tmp_path) -> None:
+        user = tmp_path / "models.user.json"
+        user.write_text(json.dumps({
+            "version": 1,
+            "models": [
+                {
+                    "id": "kb-whisper-small-ggml-q5",
+                    "name": "My patched small",
+                    "languages": ["sv"],
+                    "url": "https://example.org/own.bin",
+                    "sha256": "0" * 64,
+                    "size_bytes": 5,
+                    "license": {"id": "MIT"},
+                },
+                {
+                    "id": "my-own-model",
+                    "languages": ["sv"],
+                    "url": "https://example.org/mine.bin",
+                    "sha256": "1" * 64,
+                    "size_bytes": 5,
+                    "license": {"id": "MIT"},
+                },
+            ],
+        }))
+        catalog = load_catalog(user_path=user)
+        patched = catalog.by_id("kb-whisper-small-ggml-q5")
+        assert patched is not None and patched.name == "My patched small"
+        assert catalog.by_id("my-own-model") is not None
+
+    def test_invalid_user_entries_reported_not_fatal(self, tmp_path) -> None:
+        user = tmp_path / "models.user.json"
+        user.write_text(json.dumps({"models": [
+            {"id": "bad", "url": "http://insecure", "sha256": "xyz",
+             "size_bytes": -1, "languages": ["sv"], "license": {"id": "MIT"}},
+        ]}))
+        catalog = load_catalog(user_path=user)
+        assert catalog.by_id("bad") is None
+        assert catalog.problems
+
+    def test_corrupt_user_file_reported(self, tmp_path) -> None:
+        user = tmp_path / "models.user.json"
+        user.write_text("{nope")
+        catalog = load_catalog(user_path=user)
+        assert catalog.models  # bundled still there
+        assert any("unreadable" in p for p in catalog.problems)
+
+
+class TestParseValidation:
+    def test_missing_field(self) -> None:
+        assert isinstance(_parse_model({"id": "x", "languages": ["sv"]}), str)
+
+    def test_bad_sha(self) -> None:
+        result = _parse_model({
+            "id": "x", "url": "https://a/b", "sha256": "short",
+            "size_bytes": 1, "languages": ["sv"], "license": {"id": "MIT"},
+        })
+        assert isinstance(result, str) and "sha256" in result
+
+
+class TestRegistry:
+    def test_models_dir_override(self, tmp_path) -> None:
+        assert models_dir(str(tmp_path)) == tmp_path
+        assert models_dir().name == "models"
+
+    def test_install_check_by_size(self, tmp_path) -> None:
+        model = small_model(tmp_path)
+        assert not is_installed(model, tmp_path)
+        model_path(model, tmp_path).write_bytes(b"weights")
+        assert is_installed(model, tmp_path)
+        model_path(model, tmp_path).write_bytes(b"wrong size!")
+        assert not is_installed(model, tmp_path)
+
+    def test_checksum_verify(self, tmp_path) -> None:
+        model = small_model(tmp_path)
+        model_path(model, tmp_path).write_bytes(b"weights")
+        assert verify_checksum(model, tmp_path)
+        model_path(model, tmp_path).write_bytes(b"tampere")
+        assert not verify_checksum(model, tmp_path)
+
+    def test_installed_models_listing(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        assert installed_models(catalog, tmp_path) == ()
