@@ -1,0 +1,149 @@
+"""QML-facing model management: curated list, download/remove, GPU status.
+
+The single Models dialog is where users see the curated catalog (grouped
+by language), watch download progress and assign models to languages —
+no Hugging Face navigation required (S5-7).
+"""
+
+from __future__ import annotations
+
+import shutil
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+from viska.core.gpu import detect_gpu
+from viska.core.models.catalog import CatalogModel, load_catalog
+from viska.core.models.downloader import DownloadManager
+from viska.core.models.registry import is_installed, model_path, models_dir, sidecar_path
+from viska.core.settings import SettingsService
+
+
+def _group(model: CatalogModel) -> str:
+    if model.languages == ("multi",):
+        return "multi"
+    return model.languages[0] if len(model.languages) == 1 else "multi"
+
+
+def auto_assign_language(settings: SettingsService, model: CatalogModel) -> None:
+    """Fill empty language slots with a freshly installed model (S5-8)."""
+    for code in ("sv", "en"):
+        if not settings.language_model_for(code) and model.supports_language(code):
+            settings.set_language_model(code, model.id)
+
+
+class ModelsController(QObject):
+    rowsChanged = Signal()
+
+    def __init__(
+        self,
+        settings: SettingsService,
+        downloads: DownloadManager,
+        ui_language: str = "en",
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._settings = settings
+        self._downloads = downloads
+        self._ui_language = ui_language
+        self._catalog = load_catalog()
+        self._progress: dict[str, float] = {}  # model id → 0..1 while downloading
+        self._states: dict[str, str] = {}
+        downloads.progressChanged.connect(self._on_progress)
+        downloads.stateChanged.connect(self._on_state)
+        downloads.downloadFinished.connect(self._on_finished)
+        downloads.downloadFailed.connect(lambda _id, _err: self.refresh())
+
+    def _on_finished(self, model_id: str) -> None:
+        model = self._catalog.by_id(model_id)
+        if model is not None:
+            auto_assign_language(self._settings, model)
+        self.refresh()
+
+    def _dir(self):
+        return models_dir(self._settings.models_dir_value())
+
+    # -- download plumbing -------------------------------------------------
+
+    def _on_progress(self, model_id: str, received: int, total: int) -> None:
+        self._progress[model_id] = received / total if total else 0.0
+        self.rowsChanged.emit()
+
+    def _on_state(self, model_id: str, state: str, detail: str) -> None:
+        self._states[model_id] = f"{state}: {detail}" if detail else state
+        if state in ("done", "failed", "canceled"):
+            self._progress.pop(model_id, None)
+        self.rowsChanged.emit()
+
+    @Slot(str)
+    def download(self, model_id: str) -> None:
+        model = self._catalog.by_id(model_id)
+        if model is not None and not is_installed(model, self._dir()):
+            self._downloads.enqueue(model)
+
+    @Slot(str)
+    def cancel(self, model_id: str) -> None:
+        self._downloads.cancel(model_id)
+
+    @Slot(str)
+    def remove(self, model_id: str) -> None:
+        model = self._catalog.by_id(model_id)
+        if model is None:
+            return
+        target = model_path(model, self._dir())
+        try:
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink(missing_ok=True)
+            sidecar_path(model, self._dir()).unlink(missing_ok=True)
+        except OSError:
+            pass
+        self.refresh()
+
+    @Slot()
+    def refresh(self) -> None:
+        self.rowsChanged.emit()
+
+    # -- QML data -----------------------------------------------------------
+
+    def _get_rows(self) -> list[dict[str, Any]]:
+        directory = self._dir()
+        rows: list[dict[str, Any]] = []
+        for model in self._catalog.models:
+            downloading = model.id in self._progress
+            rows.append(
+                {
+                    "id": model.id,
+                    "name": model.name,
+                    "group": _group(model),
+                    "blurb": model.blurb_for(self._ui_language),
+                    "sizeMb": round(model.size_bytes / 1e6),
+                    "recommended": model.recommended,
+                    "gpu": model.engine == "fasterwhisper",
+                    "installed": is_installed(model, directory),
+                    "downloading": downloading,
+                    "progress": self._progress.get(model.id, 0.0),
+                    "state": self._states.get(model.id, ""),
+                }
+            )
+        # Swedish first, then English, then multilingual; small before large.
+        order = {"sv": 0, "en": 1, "multi": 2}
+        rows.sort(key=lambda r: (order.get(r["group"], 3), r["sizeMb"]))
+        return rows
+
+    rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]
+
+    def _get_gpu_summary(self) -> str:
+        status = detect_gpu()
+        if status.kind == "cuda":
+            return self.tr("NVIDIA GPU detected: %1").replace("%1", status.detail)
+        if status.kind == "vulkan":
+            return self.tr("Vulkan GPU detected — %1").replace("%1", status.fix_hint)
+        return status.detail + (f" — {status.fix_hint}" if status.fix_hint else "")
+
+    def _get_gpu_kind(self) -> str:
+        return detect_gpu().kind
+
+    gpuSummary = Property(str, _get_gpu_summary, constant=True)
+    gpuKind = Property(str, _get_gpu_kind, constant=True)

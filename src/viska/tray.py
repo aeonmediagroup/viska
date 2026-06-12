@@ -22,8 +22,14 @@ _STATE_COLORS = {
 }
 
 
-def make_tray_icon(state: AppState) -> QIcon:
-    """Paint a simple state-colored badge until real artwork lands (M5)."""
+# Endonyms on purpose — "Svenska" stays "Svenska" in every UI language.
+LANGUAGE_NAMES = {"sv": "Svenska", "en": "English"}
+
+
+def make_tray_icon(state: AppState, label: str = "V") -> QIcon:
+    """State-colored badge; the label shows the active dictation language
+    ("SV"/"EN") so the wrong-language mistake is visible straight from the
+    system tray, window open or not (S5-8)."""
     size = 64
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -35,9 +41,10 @@ def make_tray_icon(state: AppState) -> QIcon:
     painter.setPen(QColor("white"))
     font = QFont()
     font.setBold(True)
-    font.setPixelSize(36)
+    # Two letters must stay legible at panel sizes (22 px) — go bold + tight.
+    font.setPixelSize(36 if len(label) <= 1 else 28)
     painter.setFont(font)
-    painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, "V")
+    painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, label.upper())
     painter.end()
     return QIcon(pixmap)
 
@@ -52,11 +59,13 @@ class TrayIcon(QSystemTrayIcon):
         self,
         controller: AppController,
         actions: Any = None,  # toggle() provider: DictationService in the app
+        settings: Any = None,  # SettingsService enables the language indicator
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
         self._actions = actions if actions is not None else controller
+        self._settings = settings
 
         menu = QMenu()
         self._state_action = QAction(menu)
@@ -66,6 +75,12 @@ class TrayIcon(QSystemTrayIcon):
         self._toggle_action = QAction(menu)
         self._toggle_action.triggered.connect(self._actions.toggle)
         menu.addAction(self._toggle_action)
+        self._language_action = QAction(menu)
+        self._language_action.triggered.connect(self._toggle_language)
+        self._language_action.setVisible(settings is not None)
+        menu.addAction(self._language_action)
+        if settings is not None:
+            settings.activeLanguageChanged.connect(lambda _c: self._sync())
         self._show_action = QAction(menu)
         self._show_action.triggered.connect(self.showWindowRequested)
         menu.addAction(self._show_action)
@@ -95,11 +110,34 @@ class TrayIcon(QSystemTrayIcon):
         }
         return labels[state]
 
+    def _active_language(self) -> str:
+        if self._settings is None:
+            return ""
+        return self._settings.active_language_value()
+
+    def _other_language(self) -> str:
+        return "en" if self._active_language() == "sv" else "sv"
+
+    def _toggle_language(self) -> None:
+        if self._settings is not None:
+            self._settings.setProperty("activeLanguage", self._other_language())
+
     def _sync(self) -> None:
         state = self._controller.app_state
-        self.setIcon(make_tray_icon(state))
+        code = self._active_language()
+        self.setIcon(make_tray_icon(state, code.upper() if code else "V"))
         label = self._state_label(state)
-        self.setToolTip(self.tr("Viska — %1").replace("%1", label))
+        tooltip = self.tr("Viska — %1").replace("%1", label)
+        if code:
+            language_name = LANGUAGE_NAMES.get(code, code.upper())
+            tooltip += f" · {language_name}"
+            self._language_action.setText(
+                self.tr("Language: %1 — switch to %2")
+                .replace("%1", language_name)
+                .replace("%2", LANGUAGE_NAMES.get(self._other_language(),
+                                                  self._other_language().upper()))
+            )
+        self.setToolTip(tooltip)
         self._state_action.setText(label)
         if state is AppState.LISTENING:
             self._toggle_action.setText(self.tr("Stop dictation"))

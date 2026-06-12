@@ -27,10 +27,20 @@ ApplicationWindow {
     property string partial: ""
     property string lastError: ""
 
+    function toggleLanguage() {
+        if (!settingsService) return
+        settingsService.activeLanguage =
+            settingsService.activeLanguage === "sv" ? "en" : "sv"
+    }
+
     // Keyboard access to the core loop (S5-5 groundwork).
     Shortcut {
         sequence: "Ctrl+D"
         onActivated: if (root.dictation && !root.transcribing) root.dictation.toggle()
+    }
+    Shortcut {
+        sequence: "Ctrl+L"
+        onActivated: root.toggleLanguage()
     }
     Shortcut {
         sequence: "Ctrl+Shift+C"
@@ -316,14 +326,46 @@ ApplicationWindow {
             }
         }
 
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            elide: Text.ElideRight
-            color: root.dictation && root.dictation.modelName.length > 0
-                   ? pal.textMuted : pal.danger
-            text: root.dictation && root.dictation.modelName.length > 0
-                  ? qsTr("Model: %1").arg(root.dictation.modelName)
-                  : qsTr("No speech model installed yet — run the setup guide.")
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                color: root.dictation && root.dictation.modelName.length > 0
+                       ? pal.textMuted : pal.danger
+                text: root.dictation && root.dictation.modelName.length > 0
+                      ? qsTr("Model: %1").arg(root.dictation.modelName)
+                      : qsTr("No speech model installed yet — run the setup guide.")
+            }
+
+            // Always-visible dictation-language chip, bottom right (S5-8).
+            Rectangle {
+                id: languageChip
+                radius: height / 2
+                color: pal.accent
+                implicitWidth: chipLabel.implicitWidth + 20
+                implicitHeight: chipLabel.implicitHeight + 8
+
+                Label {
+                    id: chipLabel
+                    anchors.centerIn: parent
+                    font.bold: true
+                    color: pal.onAccent
+                    text: settingsService
+                          ? settingsService.activeLanguage.toUpperCase() : "SV"
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    hoverEnabled: true
+                    onClicked: root.toggleLanguage()
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("Dictation language — click to switch (Ctrl+L)")
+                }
+            }
         }
 
         RowLayout {
@@ -407,6 +449,205 @@ ApplicationWindow {
                     if (typeof historyController !== "undefined" && historyController)
                         historyController.refresh()
                     historyDialog.open()
+                }
+            }
+
+            Button {
+                text: qsTr("Models…")
+                onClicked: {
+                    if (typeof modelsController !== "undefined" && modelsController)
+                        modelsController.refresh()
+                    modelsDialog.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: modelsDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 640)
+        height: Math.min(parent.height - 48, 520)
+        title: qsTr("Speech models")
+        standardButtons: Dialog.Close
+
+        readonly property var mc:
+            (typeof modelsController !== "undefined" && modelsController)
+            ? modelsController : null
+
+        function groupTitle(group) {
+            if (group === "sv") return qsTr("Svenska — specialist models")
+            if (group === "en") return qsTr("English — specialist models")
+            return qsTr("Multilingual")
+        }
+
+        function installedFor(code) {
+            var result = [{ label: qsTr("Automatic"), value: "" }]
+            var rows = mc ? mc.rows : []
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i].installed && (rows[i].group === code || rows[i].group === "multi"))
+                    result.push({ label: rows[i].name, value: rows[i].id })
+            }
+            return result
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: modelsDialog.mc && modelsDialog.mc.gpuKind === "cuda"
+                       ? "#2e7d32" : pal.textMuted
+                text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
+            }
+
+            // Language → model mapping (S5-8)
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 8
+
+                Label { color: pal.textMuted; text: qsTr("Model for Svenska") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: modelsDialog.installedFor("sv")
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.languageModelFor("sv") : ""))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated: if (settingsService)
+                        settingsService.setLanguageModel("sv", currentValue)
+                }
+
+                Label { color: pal.textMuted; text: qsTr("Model for English") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: modelsDialog.installedFor("en")
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.languageModelFor("en") : ""))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated: if (settingsService)
+                        settingsService.setLanguageModel("en", currentValue)
+                }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 10
+                model: modelsDialog.mc ? modelsDialog.mc.rows : []
+
+                section.property: "group"
+                section.delegate: Label {
+                    width: ListView.view.width
+                    topPadding: 8
+                    font.bold: true
+                    color: pal.accent
+                    text: modelsDialog.groupTitle(section)
+                }
+
+                delegate: ColumnLayout {
+                    width: ListView.view.width
+                    spacing: 2
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Label {
+                            font.bold: true
+                            color: pal.text
+                            text: modelData.name
+                        }
+                        Rectangle {
+                            visible: modelData.recommended
+                            radius: height / 2
+                            color: pal.accent
+                            implicitWidth: recBadge.implicitWidth + 10
+                            implicitHeight: recBadge.implicitHeight + 2
+                            Label {
+                                id: recBadge
+                                anchors.centerIn: parent
+                                font.pixelSize: 10
+                                color: pal.onAccent
+                                text: qsTr("Recommended")
+                            }
+                        }
+                        Rectangle {
+                            visible: modelData.gpu
+                            radius: height / 2
+                            color: "#2e7d32"
+                            implicitWidth: gpuBadge.implicitWidth + 10
+                            implicitHeight: gpuBadge.implicitHeight + 2
+                            Label {
+                                id: gpuBadge
+                                anchors.centerIn: parent
+                                font.pixelSize: 10
+                                color: "white"
+                                text: "GPU"
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Label {
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            text: qsTr("%1 MB").arg(modelData.sizeMb)
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        visible: modelData.blurb.length > 0
+                        text: modelData.blurb
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        ProgressBar {
+                            Layout.fillWidth: true
+                            visible: modelData.downloading
+                            from: 0; to: 1
+                            value: modelData.progress
+                        }
+                        Label {
+                            visible: modelData.installed
+                            color: "#2e7d32"
+                            text: qsTr("✓ Installed")
+                        }
+                        Item { Layout.fillWidth: true; visible: !modelData.downloading }
+                        Button {
+                            visible: !modelData.installed && !modelData.downloading
+                            text: qsTr("Download")
+                            onClicked: modelsDialog.mc.download(modelData.id)
+                        }
+                        Button {
+                            visible: modelData.downloading
+                            text: qsTr("Cancel")
+                            onClicked: modelsDialog.mc.cancel(modelData.id)
+                        }
+                        Button {
+                            visible: modelData.installed && !modelData.downloading
+                            text: qsTr("Remove")
+                            onClicked: modelsDialog.mc.remove(modelData.id)
+                        }
+                    }
                 }
             }
         }

@@ -1,0 +1,174 @@
+"""S5-7: GPU detection, engine device plumbing, models controller."""
+
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+from test_downloader import CONTENT, RangeHandler, make_model
+
+import viska.core.gpu as gpu_mod
+from viska.core.gpu import GpuStatus, detect_gpu
+from viska.core.models.catalog import load_catalog
+from viska.core.models.controller import ModelsController, auto_assign_language
+from viska.core.models.downloader import DownloadManager
+from viska.core.models.registry import is_installed, model_path
+from viska.core.onboarding import recommend_model
+from viska.core.settings import SettingsService
+
+
+class TestGpuDetection:
+    def test_never_raises_and_caches(self) -> None:
+        detect_gpu.cache_clear()
+        status = detect_gpu()
+        assert status.kind in ("cuda", "vulkan", "none")
+        assert detect_gpu() is status  # cached
+
+    def test_no_tools_means_none_with_hint(self, monkeypatch) -> None:
+        monkeypatch.setattr(gpu_mod.shutil, "which", lambda _: None)
+        status = gpu_mod._detect()
+        assert status.kind == "none"
+        assert "cuda" in status.fix_hint.lower() or "NVIDIA" in status.fix_hint
+
+    def test_nvidia_smi_detected(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            gpu_mod.shutil, "which",
+            lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None,
+        )
+        monkeypatch.setattr(gpu_mod, "_run_ok", lambda cmd: (True, "GeForce RTX 4070"))
+        status = gpu_mod._detect()
+        assert status.kind == "cuda"
+        assert "4070" in status.detail
+
+
+class TestEngineDevice:
+    def test_auto_resolves_cpu_without_gpu(self, monkeypatch, tmp_path) -> None:
+        pytest.importorskip("numpy")
+        from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+        monkeypatch.setattr(
+            "viska.core.gpu.detect_gpu", lambda: GpuStatus("none")
+        )
+        engine = FasterWhisperEngine(tmp_path, device="auto")
+        assert engine._resolve_device() == ("cpu", "auto")
+
+    def test_auto_resolves_cuda_with_gpu(self, monkeypatch, tmp_path) -> None:
+        pytest.importorskip("numpy")
+        from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+        monkeypatch.setattr(
+            "viska.core.gpu.detect_gpu", lambda: GpuStatus("cuda", "RTX")
+        )
+        engine = FasterWhisperEngine(tmp_path, device="auto")
+        assert engine._resolve_device() == ("cuda", "int8_float16")
+
+    def test_explicit_cpu_wins(self, tmp_path) -> None:
+        pytest.importorskip("numpy")
+        from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+        engine = FasterWhisperEngine(tmp_path, device="cpu")
+        assert engine._resolve_device() == ("cpu", "auto")
+
+
+class TestRecommendationDeviceAware:
+    def test_cuda_swedish_gets_ct2(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        model = recommend_model(catalog, 16, "sv", gpu_kind="cuda")
+        assert model is not None and model.id == "kb-whisper-small-ct2"
+
+    def test_cpu_swedish_gets_ggml(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        model = recommend_model(catalog, 16, "sv", gpu_kind="none")
+        assert model is not None and model.id == "kb-whisper-small-ggml-q5"
+
+
+class TestCatalogCuration:
+    def test_english_specialist_models_exist(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        for mid in ("whisper-tiny-en-ggml-q5", "whisper-base-en-ggml-q5",
+                    "whisper-small-en-ggml-q5"):
+            model = catalog.by_id(mid)
+            assert model is not None and model.languages == ("en",)
+
+    def test_every_model_has_both_blurbs(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        for model in catalog.models:
+            assert model.blurb_for("en"), model.id
+            assert model.blurb_for("sv"), model.id
+
+    def test_blurb_falls_back_to_english(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        model = catalog.models[0]
+        assert model.blurb_for("de") == model.blurb_for("en")
+
+
+@pytest.fixture
+def models_env(qapp, tmp_path, monkeypatch):
+    RangeHandler.content = CONTENT
+    RangeHandler.honor_range = True
+    RangeHandler.slow = False
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{httpd.server_port}/model.bin"
+    fake = make_model(url, model_id="ui-model")
+
+    import viska.core.models.controller as controller_mod
+
+    class FakeCatalog:
+        models = (fake,)
+
+        def by_id(self, mid):
+            return fake if mid == "ui-model" else None
+
+    monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+    settings = SettingsService(tmp_path / "config.json")
+    settings.setProperty("models_dir", "")  # default; dir comes from manager below
+    monkeypatch.setattr(controller_mod, "models_dir", lambda override="": tmp_path)
+    manager = DownloadManager(tmp_path)
+    controller = ModelsController(settings, manager)
+    yield controller, settings, fake, tmp_path
+    manager.shutdown()
+    httpd.shutdown()
+
+
+class TestModelsController:
+    def test_download_updates_rows_and_automaps(self, models_env, qtbot) -> None:
+        controller, settings, fake, tmp_path = models_env
+        rows = controller._get_rows()
+        assert rows[0]["installed"] is False
+        with qtbot.waitSignal(
+            controller.rowsChanged, timeout=15000,
+            check_params_cb=lambda *a: controller._get_rows()[0]["installed"],
+        ):
+            controller.download("ui-model")
+        assert is_installed(fake, tmp_path)
+        # sv model auto-assigned to the empty sv slot
+        assert settings.language_model_for("sv") == "ui-model"
+
+    def test_remove_uninstalls(self, models_env, qtbot) -> None:
+        controller, settings, fake, tmp_path = models_env
+        model_path(fake, tmp_path).write_bytes(CONTENT)
+        assert controller._get_rows()[0]["installed"]
+        controller.remove("ui-model")
+        assert not controller._get_rows()[0]["installed"]
+
+    def test_gpu_summary_present(self, models_env) -> None:
+        controller, *_ = models_env
+        assert controller.gpuKind in ("cuda", "vulkan", "none")
+        assert controller.gpuSummary
+
+
+class TestAutoAssign:
+    def test_multilingual_fills_both_empty_slots(self, qapp, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        settings = SettingsService(tmp_path / "config.json")
+        multi = catalog.by_id("whisper-small-ggml-q5")
+        auto_assign_language(settings, multi)
+        assert settings.language_model_for("sv") == "whisper-small-ggml-q5"
+        assert settings.language_model_for("en") == "whisper-small-ggml-q5"
+
+    def test_existing_mapping_untouched(self, qapp, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        settings = SettingsService(tmp_path / "config.json")
+        settings.set_language_model("sv", "kb-whisper-small-ggml-q5")
+        auto_assign_language(settings, catalog.by_id("kb-whisper-tiny-ggml-q5"))
+        assert settings.language_model_for("sv") == "kb-whisper-small-ggml-q5"

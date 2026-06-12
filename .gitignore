@@ -19,9 +19,10 @@ htmlcov/
 .env
 .env.local
 
-# Runtime artifacts (models live in XDG data dir, not the repo)
-models/
-data/runtime/
+# Runtime artifacts (models live in XDG data dir, not the repo).
+# Root-anchored on purpose: src/viska/core/models/ is source code.
+/models/
+/data/runtime/
 
 # Compiled Qt translations (built from .ts sources)
 *.qm

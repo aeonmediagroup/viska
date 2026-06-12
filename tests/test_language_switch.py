@@ -1,0 +1,127 @@
+"""S5-8: language switching — mapping resolution, settings, tray indicator."""
+
+import pytest
+
+np = pytest.importorskip("numpy")
+
+from test_dictation import FAKE_MODEL, FakeEngine, FakeRecorder  # noqa: E402
+
+import viska.core.dictation as dictation_mod  # noqa: E402
+from viska.core.dictation import DictationService  # noqa: E402
+from viska.core.models.catalog import CatalogModel, ModelLicense  # noqa: E402
+from viska.core.settings import SettingsService  # noqa: E402
+from viska.core.state import AppController  # noqa: E402
+from viska.tray import TrayIcon, make_tray_icon  # noqa: E402
+
+SV_MODEL = FAKE_MODEL  # languages=("sv",), id "fake-model"
+EN_MODEL = CatalogModel(
+    id="fake-en", name="Fake EN", engine="whispercpp", format="ggml",
+    languages=("en",), tier="tiny", recommended=False,
+    url="https://example.org/en.bin", sha256="1" * 64, size_bytes=1,
+    license=ModelLicense("MIT", ""),
+)
+
+
+class FakeCatalog:
+    def __init__(self, models):
+        self.models = tuple(models)
+
+    def by_id(self, mid):
+        return next((m for m in self.models if m.id == mid), None)
+
+
+@pytest.fixture
+def mapped_service(qapp, tmp_path, monkeypatch):
+    import viska.core.engines.whispercpp as wcpp
+
+    FakeEngine.instances = []
+    FakeEngine.fail_with = None
+    monkeypatch.setattr(wcpp, "WhisperCppEngine", FakeEngine)
+    catalog = FakeCatalog([SV_MODEL, EN_MODEL])
+    monkeypatch.setattr(dictation_mod, "load_catalog", lambda: catalog)
+    monkeypatch.setattr(dictation_mod, "is_installed", lambda m, d: True)
+    monkeypatch.setattr(dictation_mod, "select_model", lambda *a, **kw: SV_MODEL)
+
+    settings = SettingsService(tmp_path / "config.json")
+    settings.vadEnabled = False
+    settings.set_language_model("sv", "fake-model")
+    settings.set_language_model("en", "fake-en")
+    controller = AppController()
+    svc = DictationService(controller, settings)
+    svc._recorder = FakeRecorder()
+    yield svc, controller, settings
+    svc.shutdown()
+
+
+class TestMappingResolution:
+    def test_active_language_picks_mapped_model(self, mapped_service) -> None:
+        svc, _, settings = mapped_service
+        assert settings.activeLanguage == "sv"
+        assert svc.current_model().id == "fake-model"
+        settings.activeLanguage = "en"
+        assert svc.current_model().id == "fake-en"
+
+    def test_transcription_language_follows_toggle(self, mapped_service, qtbot) -> None:
+        svc, controller, settings = mapped_service
+        settings.activeLanguage = "en"
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert FakeEngine.instances[-1].language == "en"
+
+    def test_explicit_hint_overrides_toggle(self, mapped_service) -> None:
+        svc, _, settings = mapped_service
+        settings.languageHint = "de"
+        assert svc.transcription_language() == "de"
+        settings.languageHint = "auto"
+        assert svc.transcription_language() == "sv"
+
+    def test_model_status_signal_on_switch(self, mapped_service, qtbot) -> None:
+        svc, _, settings = mapped_service
+        with qtbot.waitSignal(svc.modelStatusChanged, timeout=1000):
+            settings.activeLanguage = "en"
+
+
+class TestSettingsMapping:
+    def test_mapping_persists(self, qapp, tmp_path) -> None:
+        first = SettingsService(tmp_path / "config.json")
+        first.set_language_model("sv", "model-a")
+        first.activeLanguage = "en"
+        second = SettingsService(tmp_path / "config.json")
+        assert second.language_model_for("sv") == "model-a"
+        assert second.activeLanguage == "en"
+
+    def test_bad_mapping_json_rejected(self, qapp, tmp_path) -> None:
+        import json
+
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"language_models": {"sv": 5}}))
+        assert SettingsService(path).language_model_for("sv") == ""
+
+    def test_clearing_a_slot(self, qapp, tmp_path) -> None:
+        s = SettingsService(tmp_path / "config.json")
+        s.set_language_model("sv", "x")
+        s.set_language_model("sv", "")
+        assert s.language_model_for("sv") == ""
+
+
+class TestTrayIndicator:
+    def test_icon_renders_language_codes(self, qapp) -> None:
+        from viska.core.state import AppState
+
+        for code in ("SV", "EN"):
+            assert not make_tray_icon(AppState.IDLE, code).isNull()
+
+    def test_menu_toggle_and_tooltip(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        tray = TrayIcon(AppController(), settings=settings)
+        assert "Svenska" in tray.toolTip()
+        texts = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
+        assert any("Svenska" in t and "English" in t for t in texts)
+        tray._toggle_language()
+        assert settings.activeLanguage == "en"
+        assert "English" in tray.toolTip()
+
+    def test_without_settings_keeps_v_badge(self, qapp) -> None:
+        tray = TrayIcon(AppController())
+        assert "·" not in tray.toolTip()

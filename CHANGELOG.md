@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Curated Models view + GPU support (S5-7): a Models dialog groups the catalog by
+  language (Swedish specialists first) with plain-language blurbs in English and
+  Swedish, size, Recommended/GPU badges, download with progress/cancel, and remove.
+  Three English-specialist models (whisper tiny.en/base.en/small.en, pinned) join the
+  catalog. GPU detection picks NVIDIA (CUDA) automatically for faster-whisper via the
+  new `[cuda]` extra — any CUDA failure falls back to CPU silently — and surfaces the
+  Vulkan source-build instructions for AMD/Intel. Onboarding recommends the GPU-ready
+  CT2 format on NVIDIA machines.
+- Language switching (S5-8): a language→model map (generic underneath, sv/en in the
+  UI) drives both model choice and transcription language. Toggle via the footer chip
+  (bottom right), Ctrl+L, or the tray menu; the tray icon itself now shows SV/EN in
+  the state color so the active dictation language is visible even with the window
+  closed, and blind toggles confirm with a notification. Freshly downloaded models
+  auto-fill empty language slots.
+
+### Fixed
+
+- The `models/` gitignore pattern (meant for runtime artifacts) silently excluded the
+  entire `src/viska/core/models/` package from git — catalog, downloader and registry
+  were never committed. The pattern is now root-anchored and the package is tracked;
+  ruff (which respects gitignore) lints it for the first time.
+
 - faster-whisper engine (S5-1): optional `[ct2]` extra with kb-whisper tiny + small CT2
   catalog entries; the catalog/downloader/registry now handle multi-file (directory)
   models with per-file pinning. Verified end-to-end against kb-whisper-tiny CT2.

@@ -124,10 +124,13 @@ class TestTray:
     def test_menu_follows_state(self, qapp) -> None:
         controller = AppController()
         tray = TrayIcon(controller)
-        actions = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
+        # the language action is hidden without a settings service
+        actions = [a.text() for a in tray.contextMenu().actions()
+                   if not a.isSeparator() and a.isVisible()]
         assert actions == ["Idle", "Start dictation", "Show window", "Quit"]
         controller.startListening()
-        actions = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
+        actions = [a.text() for a in tray.contextMenu().actions()
+                   if not a.isSeparator() and a.isVisible()]
         assert actions == ["Listening", "Stop dictation", "Show window", "Quit"]
 
     def test_icon_renders_per_state(self, qapp) -> None:

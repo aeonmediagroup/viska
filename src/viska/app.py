@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
@@ -21,6 +21,9 @@ from viska.core.inject.base import InjectionLadder
 from viska.core.inject.router import OutputRouter
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
+from viska.core.models.controller import ModelsController
+from viska.core.models.downloader import DownloadManager
+from viska.core.models.registry import models_dir
 from viska.core.onboarding import OnboardingController
 from viska.core.proofread.controller import ProofreadController
 from viska.core.settings import SettingsService
@@ -59,8 +62,19 @@ class ViskaShell:
         )
         self.dictation.notifier = self._notify
         app.aboutToQuit.connect(self.dictation.shutdown)
+        self.downloads = DownloadManager(
+            models_dir(self.settings.models_dir_value()), parent=app
+        )
+        app.aboutToQuit.connect(self.downloads.shutdown)
         self.onboarding = OnboardingController(
-            self.settings, ui_language=self.translations.current, parent=app
+            self.settings,
+            downloads=self.downloads,
+            ui_language=self.translations.current,
+            parent=app,
+        )
+        self.models = ModelsController(
+            self.settings, self.downloads,
+            ui_language=self.translations.current, parent=app,
         )
         self.hotkeys = HotkeyManager(self.settings, parent=app)
         self.hotkeys.toggleRequested.connect(self.dictation.toggle)
@@ -87,6 +101,7 @@ class ViskaShell:
         context.setContextProperty("micTester", self.micTester)
         context.setContextProperty("dictationService", self.dictation)
         context.setContextProperty("onboarding", self.onboarding)
+        context.setContextProperty("modelsController", self.models)
         context.setContextProperty("hotkeyManager", self.hotkeys)
         context.setContextProperty("injectionLadder", self.injection)
         context.setContextProperty("outputRouter", self.router)
@@ -101,6 +116,8 @@ class ViskaShell:
             parent=app,
         )
         context.setContextProperty("proofreadController", self.proofread)
+        # Confirm blind language toggles (tray/shortcut) when the window is hidden.
+        self.settings.activeLanguageChanged.connect(self._onLanguageSwitched)
         self.history = HistoryController(self.settings, parent=app)
         app.aboutToQuit.connect(self.history.close)
         self.dictation.finalText.connect(
@@ -113,7 +130,10 @@ class ViskaShell:
 
         self.tray: TrayIcon | None = None
         if with_tray and QSystemTrayIcon.isSystemTrayAvailable():
-            self.tray = TrayIcon(self.controller, actions=self.dictation, parent=app)
+            self.tray = TrayIcon(
+                self.controller, actions=self.dictation, settings=self.settings,
+                parent=app,
+            )
             self.tray.showWindowRequested.connect(self.focusWindow)
             self.tray.quitRequested.connect(app.quit)
             self.tray.show()
@@ -143,6 +163,16 @@ class ViskaShell:
             return  # the user is looking at the app already
         if self.tray is not None:
             self.tray.showMessage(title, body)
+
+    def _onLanguageSwitched(self, code: str) -> None:
+        from viska.tray import LANGUAGE_NAMES
+
+        if not self.settings.notifications_enabled_value():
+            return
+        name = LANGUAGE_NAMES.get(code, code.upper())
+        self._notify(
+            QCoreApplication.translate("Shell", "Dictation language"), name
+        )
 
     @property
     def window(self) -> QQuickWindow | None:

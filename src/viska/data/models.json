@@ -17,6 +17,10 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-tiny"
+      },
+      "blurb": {
+        "en": "Tiny Swedish model from the National Library — runs anywhere, 30 MB.",
+        "sv": "Minsta svenska modellen från Kungliga biblioteket — kör överallt, 30 MB."
       }
     },
     {
@@ -35,6 +39,10 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-base"
+      },
+      "blurb": {
+        "en": "Small Swedish model with clearly better accuracy than tiny.",
+        "sv": "Liten svensk modell med klart bättre träffsäkerhet än tiny."
       }
     },
     {
@@ -53,6 +61,10 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-small"
+      },
+      "blurb": {
+        "en": "The Swedish default — beats vanilla Whisper large-v3 on Swedish at 175 MB.",
+        "sv": "Svenska standardvalet — slår vanliga Whisper large-v3 på svenska, 175 MB."
       }
     },
     {
@@ -71,6 +83,10 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-medium"
+      },
+      "blurb": {
+        "en": "High-accuracy Swedish for stronger machines (16 GB RAM recommended).",
+        "sv": "Svensk modell med hög träffsäkerhet för starkare datorer (16 GB RAM rekommenderas)."
       }
     },
     {
@@ -89,6 +105,10 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-large"
+      },
+      "blurb": {
+        "en": "Best Swedish accuracy available — heavy, ~4 GB RAM while running.",
+        "sv": "Bästa svenska träffsäkerheten som finns — tung, ~4 GB RAM under körning."
       }
     },
     {
@@ -107,6 +127,10 @@
       "license": {
         "id": "MIT",
         "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Fastest multilingual model; accuracy is rough outside English.",
+        "sv": "Snabbaste flerspråkiga modellen; träffsäkerheten är skakig utanför engelska."
       }
     },
     {
@@ -125,6 +149,10 @@
       "license": {
         "id": "MIT",
         "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Small multilingual all-rounder.",
+        "sv": "Liten flerspråkig allroundmodell."
       }
     },
     {
@@ -143,6 +171,10 @@
       "license": {
         "id": "MIT",
         "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Balanced multilingual choice for ~100 languages.",
+        "sv": "Balanserat flerspråkigt val för ~100 språk."
       }
     },
     {
@@ -161,6 +193,10 @@
       "license": {
         "id": "MIT",
         "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Strong multilingual accuracy; needs a capable CPU.",
+        "sv": "Stark flerspråkig träffsäkerhet; kräver en kapabel CPU."
       }
     },
     {
@@ -179,6 +215,10 @@
       "license": {
         "id": "MIT",
         "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "The multilingual sweet spot — near large-v3 accuracy at 574 MB.",
+        "sv": "Flerspråkiga guldläget — nära large-v3 i träffsäkerhet på 574 MB."
       }
     },
     {
@@ -197,6 +237,10 @@
       "license": {
         "id": "MIT",
         "url": "https://huggingface.co/distil-whisper/distil-large-v3-ggml"
+      },
+      "blurb": {
+        "en": "Top-tier English accuracy, distilled for speed — 1.5 GB.",
+        "sv": "Engelsk träffsäkerhet i toppklass, destillerad för fart — 1,5 GB."
       }
     },
     {
@@ -245,6 +289,10 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-tiny"
+      },
+      "blurb": {
+        "en": "Swedish tiny for faster-whisper — the GPU-ready format (NVIDIA + [cuda]).",
+        "sv": "Svensk tiny för faster-whisper — GPU-redo format (NVIDIA + [cuda])."
       }
     },
     {
@@ -293,6 +341,76 @@
       "license": {
         "id": "Apache-2.0",
         "url": "https://huggingface.co/KBLab/kb-whisper-small"
+      },
+      "blurb": {
+        "en": "Swedish default in the GPU-ready CT2 format — pick this with an NVIDIA card.",
+        "sv": "Svenska standardvalet i GPU-redo CT2-format — välj denna med NVIDIA-kort."
+      }
+    },
+    {
+      "id": "whisper-tiny-en-ggml-q5",
+      "name": "Whisper Tiny EN (English)",
+      "engine": "whispercpp",
+      "format": "ggml-q5_1",
+      "languages": [
+        "en"
+      ],
+      "tier": "tiny",
+      "recommended": false,
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en-q5_1.bin",
+      "sha256": "c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b",
+      "size_bytes": 32166155,
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Fastest English model — fine for quick notes on weak hardware.",
+        "sv": "Snabbaste engelska modellen — duger för snabba anteckningar på svag hårdvara."
+      }
+    },
+    {
+      "id": "whisper-base-en-ggml-q5",
+      "name": "Whisper Base EN (English)",
+      "engine": "whispercpp",
+      "format": "ggml-q5_1",
+      "languages": [
+        "en"
+      ],
+      "tier": "base",
+      "recommended": false,
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en-q5_1.bin",
+      "sha256": "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f",
+      "size_bytes": 59721011,
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Good English accuracy at minimal size — solid laptop default.",
+        "sv": "Bra engelsk träffsäkerhet i minimal storlek — bra standardval på laptop."
+      }
+    },
+    {
+      "id": "whisper-small-en-ggml-q5",
+      "name": "Whisper Small EN (English)",
+      "engine": "whispercpp",
+      "format": "ggml-q5_1",
+      "languages": [
+        "en"
+      ],
+      "tier": "small",
+      "recommended": false,
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin",
+      "sha256": "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30",
+      "size_bytes": 190098681,
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Best everyday English model — recommended if you have 8 GB RAM.",
+        "sv": "Bästa engelska vardagsmodellen — rekommenderas med 8 GB RAM."
       }
     }
   ]

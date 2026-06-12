@@ -103,7 +103,8 @@ class TestTranslationManager:
         try:
             settings.language = "sv"
             tray.retranslate()
-            texts = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
+            texts = [a.text() for a in tray.contextMenu().actions()
+                     if not a.isSeparator() and a.isVisible()]
             assert texts == ["Vilar", "Starta diktering", "Visa fönstret", "Avsluta"]
         finally:
             settings.language = "en"

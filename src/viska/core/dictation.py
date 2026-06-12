@@ -16,7 +16,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from viska.core.models.catalog import CatalogModel, load_catalog
-from viska.core.models.registry import model_path, models_dir, select_model
+from viska.core.models.registry import is_installed, model_path, models_dir, select_model
 from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
 from viska.core.state import AppController, AppState
@@ -59,6 +59,8 @@ class DictationService(QObject):
         self._workDone.connect(self._on_work_done)
         settings.modelIdChanged.connect(lambda _: self.modelStatusChanged.emit())
         settings.engineChanged.connect(self._on_engine_setting_changed)
+        settings.activeLanguageChanged.connect(lambda _: self.modelStatusChanged.emit())
+        settings.languageModelsChanged.connect(self.modelStatusChanged)
 
     def _on_engine_setting_changed(self, _engine_id: str) -> None:
         if self._engine is not None:
@@ -80,12 +82,28 @@ class DictationService(QObject):
 
     def current_model(self) -> CatalogModel | None:
         directory = models_dir(self._settings.models_dir_value())
+        catalog = load_catalog()
+        # The language→model mapping wins (S5-8): the active language picks
+        # its assigned model when it is installed.
+        active = self._settings.active_language_value()
+        mapped_id = self._settings.language_model_for(active)
+        if mapped_id:
+            mapped = catalog.by_id(mapped_id)
+            if mapped is not None and is_installed(mapped, directory):
+                return mapped
         return select_model(
-            load_catalog(),
+            catalog,
             directory,
             preferred_id=cast(str, self._settings.modelId),
-            language_hint=cast(str, self._settings.languageHint),
+            language_hint=active or cast(str, self._settings.languageHint),
         )
+
+    def transcription_language(self) -> str:
+        """The hint sent to engines: explicit override beats the toggle."""
+        hint = cast(str, self._settings.languageHint)
+        if hint not in ("", "auto"):
+            return hint
+        return self._settings.active_language_value() or "auto"
 
     def _get_model_name(self) -> str:
         engine_id = self._settings.engine_value()
@@ -205,7 +223,8 @@ class DictationService(QObject):
             return self._ensure_cloud_engine(engine_id)
         assert model is not None  # guarded in stopListening
         threads = self._settings.stt_threads_value()
-        key: tuple[str, ...] = ("local", model.id, str(threads))
+        device = self._settings.stt_device_value()
+        key: tuple[str, ...] = ("local", model.id, str(threads), device)
         if self._engine is not None and self._engine_key == key:
             return self._engine
         if self._engine is not None:
@@ -216,7 +235,7 @@ class DictationService(QObject):
         if model.engine == "fasterwhisper":
             from viska.core.engines.fasterwhisper import FasterWhisperEngine
 
-            engine: Any = FasterWhisperEngine(path, threads=threads)
+            engine: Any = FasterWhisperEngine(path, threads=threads, device=device)
         else:
             from viska.core.engines.whispercpp import WhisperCppEngine
 
@@ -266,7 +285,7 @@ class DictationService(QObject):
 
                 self.partialText.emit(strip_non_speech(" ".join(parts)))
 
-            language = cast(str, self._settings.languageHint)
+            language = self.transcription_language()
             result = engine.transcribe(audio, language=language, on_segment=on_segment)
             self._record_usage(engine, model, audio)
             self._workDone.emit(result.text, "", "")

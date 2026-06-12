@@ -16,9 +16,17 @@ from viska.core.settings import SettingsService
 from viska.core.sysinfo import system_ram_gb
 
 
-def recommend_model(catalog: Catalog, ram_gb: float, ui_language: str) -> CatalogModel | None:
+def recommend_model(
+    catalog: Catalog, ram_gb: float, ui_language: str, gpu_kind: str = ""
+) -> CatalogModel | None:
+    if gpu_kind == "":
+        from viska.core.gpu import detect_gpu
+
+        gpu_kind = detect_gpu().kind
     if ui_language == "sv":
-        if ram_gb < 4:
+        if gpu_kind == "cuda" and ram_gb >= 8:
+            tier = "kb-whisper-small-ct2"  # GPU-ready format for NVIDIA
+        elif ram_gb < 4:
             tier = "kb-whisper-tiny-ggml-q5"
         elif ram_gb < 8:
             tier = "kb-whisper-base-ggml-q5"
@@ -107,6 +115,10 @@ class OnboardingController(QObject):
         if state == DONE:
             self._progress = 1.0
             self.progressChanged.emit()
+            if self._recommended is not None:
+                from viska.core.models.controller import auto_assign_language
+
+                auto_assign_language(self._settings, self._recommended)
             self._set_state("done")
         elif state == FAILED:
             self._error = detail

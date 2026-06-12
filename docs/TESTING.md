@@ -70,6 +70,17 @@ Targets: Kate, Firefox (textarea), Konsole (expect Ctrl+Shift+V note), LibreOffi
 - [ ] All backends unavailable → clipboard fallback + notification, text not lost
 - [ ] Viska's own window focused → no self-injection loop
 
+### Models & GPU (S5-7) — needs NVIDIA hardware for the CUDA row
+- [ ] Models dialog: download kb-whisper-small-ct2 on an NVIDIA box; `nvidia-smi` shows
+      GPU usage during transcription; pulling the [cuda] libs missing → clean CPU fallback
+- [ ] Vulkan hint shown on AMD; source-built pywhispercpp picks up the GPU
+- [ ] Tray icon SV/EN letters legible at panel size (22 px), dark and light panels
+
+### Language switching (S5-8)
+- [ ] Ctrl+L + footer chip + tray menu all toggle; tray icon letter follows instantly
+- [ ] Blind toggle (window closed) shows the confirmation notification
+- [ ] sv phrase transcribed by the sv-mapped model, en phrase by the en-mapped model
+
 ### Cloud + costs (M3)
 - [ ] Groq key via keyring (KWallet on Plasma); test-connection button
 - [ ] Cloud dictation shows "moln" badge; usage row appears with µUSD cost

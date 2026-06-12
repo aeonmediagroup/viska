@@ -46,10 +46,12 @@ src/viska/
       cloud/
         compat.py   OpenAI-compatible base (OpenAI, Groq, OpenRouter via base_url)
         deepgram.py elevenlabs.py mistral.py xai.py gemini.py
+    gpu.py          GPU detection: CUDA (nvidia-smi) / Vulkan probe, cached
     models/
-      catalog.py    load + merge bundled & user catalogs, schema validation
-      downloader.py queue, progress, Range resume, sha256 verify, unpack
+      catalog.py    load + merge bundled & user catalogs, schema validation, blurbs
+      downloader.py queue, progress, Range resume, sha256 verify, unpack, multi-file
       registry.py   installed models, storage paths (XDG data dir)
+      controller.py QML-facing Models view: curated list, download/remove, GPU status
     hotkeys/
       base.py       HotkeyBackend base + capability flags (toggle/ptt/double-tap)
       manager.py    probe ladder, runs the best backend, statuses for the UI

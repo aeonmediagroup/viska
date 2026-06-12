@@ -1,0 +1,103 @@
+"""Installed models: storage paths in the XDG data dir, install checks."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import platformdirs
+
+from viska.core.models.catalog import Catalog, CatalogModel
+
+
+def models_dir(override: str = "") -> Path:
+    """Storage location; the setting `models_dir` overrides the XDG default."""
+    if override:
+        return Path(override).expanduser()
+    return Path(platformdirs.user_data_dir("viska")) / "models"
+
+
+def model_path(model: CatalogModel, directory: Path) -> Path:
+    if model.files:
+        return directory / model.id  # multi-file models live in a directory
+    if model.unpack:
+        return directory / f"{model.id}.bin"
+    suffix = Path(model.url).suffix or ".bin"
+    return directory / f"{model.id}{suffix}"
+
+
+def sidecar_path(model: CatalogModel, directory: Path) -> Path:
+    """Install record for unpacked models (extracted size differs from the pin)."""
+    return directory / f"{model.id}.installed.json"
+
+
+def record_install(model: CatalogModel, directory: Path) -> None:
+    path = model_path(model, directory)
+    sidecar_path(model, directory).write_text(
+        json.dumps({"size": path.stat().st_size}), encoding="utf-8"
+    )
+
+
+def is_installed(model: CatalogModel, directory: Path) -> bool:
+    """Cheap check: file exists with the pinned size (hash is verified on download)."""
+    path = model_path(model, directory)
+    if model.files:
+        try:
+            return all(
+                (path / f.name).stat().st_size == f.size_bytes for f in model.files
+            )
+        except OSError:
+            return False
+    try:
+        actual = path.stat().st_size
+    except OSError:
+        return False
+    if not model.unpack:
+        return actual == model.size_bytes
+    try:
+        recorded = json.loads(sidecar_path(model, directory).read_text(encoding="utf-8"))
+        return actual == recorded.get("size")
+    except (OSError, json.JSONDecodeError):
+        return False
+
+
+def installed_models(catalog: Catalog, directory: Path) -> tuple[CatalogModel, ...]:
+    return tuple(m for m in catalog.models if is_installed(m, directory))
+
+
+def select_model(
+    catalog: Catalog,
+    directory: Path,
+    preferred_id: str = "",
+    language_hint: str = "auto",
+) -> CatalogModel | None:
+    """The model to dictate with: explicit choice → recommended → best installed."""
+    if preferred_id:
+        preferred = catalog.by_id(preferred_id)
+        if preferred is not None and is_installed(preferred, directory):
+            return preferred
+    installed = installed_models(catalog, directory)
+    if not installed:
+        return None
+    recommended = [m for m in installed if m.recommended]
+    if recommended:
+        return recommended[0]
+    if language_hint not in ("", "auto"):
+        matching = [m for m in installed if m.supports_language(language_hint)]
+        if matching:
+            return max(matching, key=lambda m: m.size_bytes)
+    return max(installed, key=lambda m: m.size_bytes)
+
+
+def verify_checksum(model: CatalogModel, directory: Path) -> bool:
+    """Full sha256 verification (slow on big files; used after download)."""
+    path = model_path(model, directory)
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as fh:
+            while chunk := fh.read(1 << 20):
+                digest.update(chunk)
+        return digest.hexdigest() == model.sha256
+    except OSError:
+        return False

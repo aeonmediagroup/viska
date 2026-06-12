@@ -35,6 +35,11 @@ stt = [
     "numpy>=1.26",
 ]
 ct2 = ["faster-whisper>=1.2"]
+cuda = [
+    "faster-whisper>=1.2",
+    "nvidia-cublas-cu12; platform_system == 'Linux'",
+    "nvidia-cudnn-cu12==9.*; platform_system == 'Linux'",
+]
 vad = ["onnxruntime>=1.18"]
 linux = ["evdev>=1.7", "pynput>=1.7"]
 dev = [

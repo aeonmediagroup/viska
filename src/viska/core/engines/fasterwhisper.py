@@ -25,10 +25,21 @@ class FasterWhisperEngine(STTEngine):
     id = "fasterwhisper"
     name = "faster-whisper"
 
-    def __init__(self, model_dir: Path, threads: int = 0) -> None:
+    def __init__(self, model_dir: Path, threads: int = 0, device: str = "auto") -> None:
         self._model_dir = model_dir
         self._threads = threads
+        self._device = device
         self._model: Any = None
+
+    def _resolve_device(self) -> tuple[str, str]:
+        """(device, compute_type): the [cuda] extra unlocks NVIDIA (S5-7)."""
+        device = self._device
+        if device == "auto":
+            from viska.core.gpu import detect_gpu
+
+            device = "cuda" if detect_gpu().kind == "cuda" else "cpu"
+        compute = "int8_float16" if device == "cuda" else "auto"
+        return device, compute
 
     @property
     def is_loaded(self) -> bool:
@@ -49,10 +60,23 @@ class FasterWhisperEngine(STTEngine):
                 f"faster-whisper is not installed: {exc}",
                 hint='Install the CT2 extra: pip install "viska[ct2]"',
             ) from exc
-        kwargs: dict[str, Any] = {"device": "cpu", "compute_type": "auto"}
-        if self._threads > 0:
+        device, compute = self._resolve_device()
+        kwargs: dict[str, Any] = {"device": device, "compute_type": compute}
+        if self._threads > 0 and device == "cpu":
             kwargs["cpu_threads"] = self._threads
-        self._model = WhisperModel(str(self._model_dir), **kwargs)
+        try:
+            self._model = WhisperModel(str(self._model_dir), **kwargs)
+        except Exception as exc:
+            if device != "cpu":
+                # Missing CUDA libs/driver trouble must never block dictation.
+                self._model = WhisperModel(
+                    str(self._model_dir), device="cpu", compute_type="auto"
+                )
+            else:
+                raise EngineUnavailable(
+                    f"faster-whisper failed to load: {exc}",
+                    hint="Re-download the model from the Models page.",
+                ) from exc
 
     def unload(self) -> None:
         self._model = None

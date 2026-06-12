@@ -11,11 +11,11 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 import platformdirs
-from PySide6.QtCore import Property, QObject, Signal
+from PySide6.QtCore import Property, QObject, Signal, Slot
 
 THEMES = ("system", "light", "dark")
 
@@ -41,6 +41,7 @@ class Settings:
     models_dir: str = ""  # storage override; "" = XDG data dir
     language_hint: str = "auto"  # transcription language, "auto" = detect
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
+    stt_device: str = "auto"  # auto | cpu | cuda (auto = cuda when detected)
     auto_copy: bool = False  # copy the transcript to the clipboard automatically
     sound_cues: bool = True  # start/stop/error beeps
     notifications_enabled: bool = True  # transcript-ready notification via the tray
@@ -59,6 +60,8 @@ class Settings:
     proofread_auto_level: str = "off"  # off | light | standard | rewrite
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
     history_retention_days: int = 30
+    language_models: dict[str, str] = field(default_factory=dict)  # lang code → model id
+    active_language: str = "sv"  # the dictation language the toggle switches (S5-8)
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -71,6 +74,12 @@ def _accepted(default: object, value: object) -> object | None:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return float(value)
         return None
+    if isinstance(default, dict):
+        if isinstance(value, dict) and all(
+            isinstance(k, str) and isinstance(v, str) for k, v in value.items()
+        ):
+            return dict(value)
+        return None
     return value if type(value) is type(default) else None
 
 
@@ -78,10 +87,10 @@ def _coerced(raw: dict[str, object]) -> Settings:
     """Build Settings from untrusted JSON: bad types/values fall back per field."""
     defaults = Settings()
     settings = Settings()
-    for field in fields(Settings):
-        value = _accepted(getattr(defaults, field.name), raw.get(field.name))
+    for spec in fields(Settings):
+        value = _accepted(getattr(defaults, spec.name), raw.get(spec.name))
         if value is not None:
-            setattr(settings, field.name, value)
+            setattr(settings, spec.name, value)
     if settings.theme not in THEMES:
         settings.theme = defaults.theme
     if settings.language not in UI_LANGUAGES:
@@ -90,6 +99,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.output_mode = defaults.output_mode
     if settings.display_currency not in DISPLAY_CURRENCIES:
         settings.display_currency = defaults.display_currency
+    if settings.stt_device not in ("auto", "cpu", "cuda"):
+        settings.stt_device = defaults.stt_device
     settings.schema_version = defaults.schema_version
     return settings
 
@@ -122,6 +133,8 @@ class SettingsService(QObject):
     proofreadAutoLevelChanged = Signal(str)
     historyEnabledChanged = Signal(bool)
     historyRetentionChanged = Signal(int)
+    activeLanguageChanged = Signal(str)
+    languageModelsChanged = Signal()
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -138,6 +151,9 @@ class SettingsService(QObject):
 
     def stt_threads_value(self) -> int:
         return self._settings.stt_threads
+
+    def stt_device_value(self) -> str:
+        return self._settings.stt_device
 
     def hotkeys_enabled_value(self) -> bool:
         return self._settings.hotkeys_enabled
@@ -170,11 +186,44 @@ class SettingsService(QObject):
         # The transcript language drives the prompt language when explicit.
         return self._settings.language_hint
 
+    def notifications_enabled_value(self) -> bool:
+        return self._settings.notifications_enabled
+
     def history_enabled_value(self) -> bool:
         return self._settings.history_enabled
 
     def history_retention_days_value(self) -> int:
         return self._settings.history_retention_days
+
+    # -- language → model mapping (S5-8) ---------------------------------
+
+    def active_language_value(self) -> str:
+        return self._settings.active_language
+
+    def language_model_for(self, code: str) -> str:
+        return self._settings.language_models.get(code, "")
+
+    @Slot(str, result=str)
+    def languageModelFor(self, code: str) -> str:
+        return self.language_model_for(code)
+
+    @Slot(str, str)
+    def setLanguageModel(self, code: str, model_id: str) -> None:
+        self.set_language_model(code, model_id)
+
+    def set_language_model(self, code: str, model_id: str) -> None:
+        """model_id "" clears the slot."""
+        current = self._settings.language_models
+        if model_id:
+            if current.get(code) == model_id:
+                return
+            current[code] = model_id
+        elif code in current:
+            del current[code]
+        else:
+            return
+        self.save()
+        self.languageModelsChanged.emit()
 
     def _load(self) -> Settings:
         try:
@@ -365,6 +414,20 @@ class SettingsService(QObject):
     )
     historyRetentionDays = Property(
         int, _get_history_retention, _set_history_retention, notify=historyRetentionChanged
+    )
+
+    def _get_active_language(self) -> str:
+        return self._settings.active_language
+
+    def _set_active_language(self, value: str) -> None:
+        if not value or value == self._settings.active_language:
+            return
+        self._settings.active_language = value
+        self.save()
+        self.activeLanguageChanged.emit(value)
+
+    activeLanguage = Property(
+        str, _get_active_language, _set_active_language, notify=activeLanguageChanged
     )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged

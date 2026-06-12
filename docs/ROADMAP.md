@@ -104,6 +104,16 @@ Status: `[ ]` pending · `[x]` done
 - [ ] S5-6 README screenshots/demo, release checklist, tag v1.0.0. (Checklist authored
       in docs/RELEASE.md; screenshots + tag await the VM pass.)
 
+- [x] S5-7 Curated Models view + GPU support: grouped catalog with plain-language
+      blurbs (Swedish specialists first), download/remove with progress, GPU detection;
+      NVIDIA via faster-whisper + `[cuda]` extra (auto device, CPU fallback on any CUDA
+      failure), AMD/Intel via documented Vulkan source build of whisper.cpp.
+      (CUDA runtime pass on real NVIDIA hardware pending — see docs/TESTING.md.)
+- [x] S5-8 Language switching: language→model mapping (sv/en UI, generic underneath),
+      footer chip + Ctrl+L toggle, tray icon shows SV/EN with state color (visible even
+      with the window closed), tray menu switch, notification on blind toggles,
+      auto-mapping of freshly downloaded models. (Tray legibility re-check on Plasma VM.)
+
 ## Parked (post-1.0)
 
 - XDG RemoteDesktop portal + libei injection backend (the sanctioned path; Plasma ≥ 6.1).
