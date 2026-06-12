@@ -5,18 +5,33 @@ show up in System Settings. Activated/Deactivated pairs give us real
 push-to-talk. GNOME supports it from 48 and is known flaky — the CLI
 fallback (`viska --toggle` on a system shortcut) always remains.
 
-Verified on the Kubuntu VM only; macOS has no session bus.
+Field-tested on KDE Wayland (first Kubuntu run): everything here is
+defensive. start() never raises — any portal trouble becomes an
+unavailable status with the CLI fallback hint, and the app keeps
+starting. PySide6's D-Bus marshalling of the a(sa{sv}) shortcuts list
+is the fragile part; it is attempted via QDBusArgument and failure
+degrades cleanly.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any
 
-from PySide6.QtCore import QObject
-from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+from PySide6.QtCore import SLOT as QT_SLOT
+from PySide6.QtCore import QMetaType, QObject, Slot
+from PySide6.QtDBus import (
+    QDBusArgument,
+    QDBusConnection,
+    QDBusInterface,
+    QDBusMessage,
+    QDBusObjectPath,
+)
 
 from viska.core.hotkeys.base import BackendStatus, Capability, HotkeyBackend, session_type
+
+log = logging.getLogger("viska.hotkeys.portal")
 
 PORTAL_SERVICE = "org.freedesktop.portal.Desktop"
 PORTAL_PATH = "/org/freedesktop/portal/desktop"
@@ -24,6 +39,8 @@ PORTAL_IFACE = "org.freedesktop.portal.GlobalShortcuts"
 
 TOGGLE_ID = "toggle-dictation"
 PTT_ID = "push-to-talk"
+
+CLI_HINT = "Bind a system shortcut to `viska --toggle` as a fallback."
 
 
 class PortalHotkeyBackend(HotkeyBackend):
@@ -44,27 +61,41 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._bus: QDBusConnection | None = None
 
     def probe(self) -> BackendStatus:
-        bus = QDBusConnection.sessionBus()
-        if not bus.isConnected():
-            status = BackendStatus(
-                "unavailable", "no D-Bus session bus", "Run inside a desktop session."
-            )
-        else:
-            iface = QDBusInterface(PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, bus)
-            version = iface.property("version") if iface.isValid() else None
-            if version:
-                status = BackendStatus("ready", f"portal v{version}")
-            else:
+        try:
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
                 status = BackendStatus(
-                    "unavailable",
-                    "GlobalShortcuts portal not provided",
-                    "Plasma 6 or GNOME 48+ provide it; otherwise bind a system "
-                    "shortcut to `viska --toggle`.",
+                    "unavailable", "no D-Bus session bus", "Run inside a desktop session."
                 )
+            else:
+                iface = QDBusInterface(PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, bus)
+                version = iface.property("version") if iface.isValid() else None
+                if version:
+                    status = BackendStatus("ready", f"portal v{version}")
+                else:
+                    status = BackendStatus(
+                        "unavailable",
+                        "GlobalShortcuts portal not provided",
+                        "Plasma 6 or GNOME 48+ provide it; otherwise " + CLI_HINT,
+                    )
+        except Exception as exc:
+            status = BackendStatus("unavailable", f"portal probe failed: {exc}", CLI_HINT)
         self._set_status(status)
         return status
 
     def start(self) -> bool:
+        """Never raises: portal trouble degrades to a status + CLI hint."""
+        try:
+            return self._start()
+        except Exception as exc:
+            log.warning("portal backend failed to start: %s", exc)
+            self._set_status(
+                BackendStatus("unavailable", f"portal error: {exc}", CLI_HINT)
+            )
+            self.stop()
+            return False
+
+    def _start(self) -> bool:
         if not self.probe().usable:
             return False
         bus = QDBusConnection.sessionBus()
@@ -81,56 +112,114 @@ class PortalHotkeyBackend(HotkeyBackend):
         )
         if reply.type() == QDBusMessage.MessageType.ErrorMessage:
             self._set_status(
-                BackendStatus("unavailable", f"CreateSession failed: {reply.errorMessage()}")
+                BackendStatus(
+                    "unavailable",
+                    f"CreateSession failed: {reply.errorMessage()}",
+                    CLI_HINT,
+                )
             )
             return False
-        # The bind dialog appears once; Plasma remembers the consent.
-        iface.call(
-            "BindShortcuts",
-            self._session_handle,
-            [
-                (TOGGLE_ID, {
-                    "description": self.tr("Toggle dictation"),
-                    "preferred_trigger": self._toggle_trigger,
-                }),
-                (PTT_ID, {
-                    "description": self.tr("Push to talk"),
-                    "preferred_trigger": self._ptt_trigger,
-                }),
-            ],
-            "",  # parent window
-            {"handle_token": "viska_bind"},
+
+        # Receiver+SLOT form: the Python-callable overload does not exist in
+        # all PySide6 builds (TypeError on the first Kubuntu run).
+        connected = bus.connect(
+            PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated",
+            self, QT_SLOT("onActivated(QDBusMessage)").encode(),
+        ) and bus.connect(
+            PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated",
+            self, QT_SLOT("onDeactivated(QDBusMessage)").encode(),
         )
-        # PySide6 accepts a Python callable here; the stubs only know the
-        # QObject+SLOT overloads.
-        bus.connect(
-            PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated", self._on_activated
-        )  # type: ignore[call-overload]
-        bus.connect(
-            PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated", self._on_deactivated
-        )  # type: ignore[call-overload]
+        if not connected:
+            self._set_status(
+                BackendStatus("unavailable", "could not connect portal signals", CLI_HINT)
+            )
+            return False
+
+        if not self._bind_shortcuts(iface):
+            self._set_status(
+                BackendStatus(
+                    "unavailable",
+                    "BindShortcuts failed (PySide6 D-Bus marshalling)",
+                    CLI_HINT,
+                )
+            )
+            self.stop()
+            return False
+        self._set_status(BackendStatus("ready", "portal session active"))
         return True
+
+    def _bind_shortcuts(self, iface: QDBusInterface) -> bool:
+        """Build the a(sa{sv}) shortcuts argument; False on any trouble."""
+        try:
+            entries = [
+                (TOGGLE_ID, self.tr("Toggle dictation"), self._toggle_trigger),
+                (PTT_ID, self.tr("Push to talk"), self._ptt_trigger),
+            ]
+            shortcuts = QDBusArgument()
+            shortcuts.beginArray(QMetaType.Type.UnknownType.value)
+            for shortcut_id, description, trigger in entries:
+                shortcuts.beginStructure()
+                shortcuts.add(shortcut_id)  # type: ignore[attr-defined]
+                shortcuts.beginMap(
+                    QMetaType.Type.QString.value, QMetaType.Type.QVariant.value
+                )
+                for key, value in (
+                    ("description", description),
+                    ("preferred_trigger", trigger),
+                ):
+                    shortcuts.beginMapEntry()
+                    shortcuts.add(key)  # type: ignore[attr-defined]
+                    shortcuts.add(value)  # type: ignore[attr-defined]
+                    shortcuts.endMapEntry()
+                shortcuts.endMap()
+                shortcuts.endStructure()
+            shortcuts.endArray()
+
+            assert self._session_handle is not None  # set in _start()
+            reply = iface.call(
+                "BindShortcuts",
+                QDBusObjectPath(self._session_handle),
+                shortcuts,
+                "",  # parent window
+                {"handle_token": "viska_bind"},
+            )
+            if reply.type() == QDBusMessage.MessageType.ErrorMessage:
+                log.warning("BindShortcuts error: %s", reply.errorMessage())
+                return False
+            return True
+        except Exception as exc:
+            log.warning("BindShortcuts marshalling failed: %s", exc)
+            return False
 
     def stop(self) -> None:
         if self._bus is not None:
-            self._bus.disconnect(
-                PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated", self._on_activated
-            )  # type: ignore[call-overload]
-            self._bus.disconnect(
-                PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated", self._on_deactivated
-            )  # type: ignore[call-overload]
+            try:
+                self._bus.disconnect(
+                    PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated",
+                    self, QT_SLOT("onActivated(QDBusMessage)").encode(),
+                )
+                self._bus.disconnect(
+                    PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated",
+                    self, QT_SLOT("onDeactivated(QDBusMessage)").encode(),
+                )
+            except Exception:
+                pass
             self._bus = None
         self._session_handle = None
 
-    # Portal signal payload: (session_handle: o, shortcut_id: s, timestamp: t, options: a{sv})
-    def _on_activated(self, *args: Any) -> None:
+    # Portal signal payload: (session_handle o, shortcut_id s, timestamp t, options a{sv})
+    @Slot(QDBusMessage)
+    def onActivated(self, message: QDBusMessage) -> None:
+        args: list[Any] = message.arguments()
         shortcut_id = str(args[1]) if len(args) > 1 else ""
         if shortcut_id == TOGGLE_ID:
             self.toggleRequested.emit()
         elif shortcut_id == PTT_ID:
             self.pttPressed.emit()
 
-    def _on_deactivated(self, *args: Any) -> None:
+    @Slot(QDBusMessage)
+    def onDeactivated(self, message: QDBusMessage) -> None:
+        args: list[Any] = message.arguments()
         shortcut_id = str(args[1]) if len(args) > 1 else ""
         if shortcut_id == PTT_ID:
             self.pttReleased.emit()

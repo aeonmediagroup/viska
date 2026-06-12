@@ -53,15 +53,33 @@ class HotkeyManager(QObject):
         return self._active
 
     def start(self) -> bool:
-        """Probe in ladder order and start the first usable backend."""
+        """Probe in ladder order and start the first usable backend.
+
+        Backends promise not to raise, but a broken one must still never
+        take the app down (learned on the first Kubuntu run) — every
+        probe/start is fenced and failures just continue down the ladder.
+        """
+        import logging
+
+        log = logging.getLogger("viska.hotkeys")
         self.stop()
         for backend in self._backends:
             if backend.id == "evdev" and not self._settings.evdev_enabled_value():
                 continue  # opt-in only, behind the consent screen
-            if backend.probe().usable and backend.start():
-                self._active = backend
-                self.statusesChanged.emit()
-                return True
+            try:
+                if backend.probe().usable and backend.start():
+                    self._active = backend
+                    log.info("hotkeys active via %s", backend.id)
+                    self.statusesChanged.emit()
+                    return True
+                log.info("hotkey backend %s: %s", backend.id, backend.status.detail)
+            except Exception as exc:
+                log.warning("hotkey backend %s crashed: %s", backend.id, exc)
+                backend.mark_failed(
+                    f"crashed: {exc}",
+                    "This is a bug worth reporting — the app continues without it.",
+                )
+        log.info("no hotkey backend available — use `viska --toggle` bindings")
         self.statusesChanged.emit()
         return False
 

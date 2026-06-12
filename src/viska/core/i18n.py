@@ -16,12 +16,14 @@ itself.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import cast
 
+import platformdirs
 from PySide6.QtCore import QCoreApplication, QLocale, QObject, QTranslator, Signal
 
 from viska.core.settings import SettingsService
@@ -31,11 +33,25 @@ SOURCE_LANGUAGE = "en"
 I18N_DIR = Path(__file__).parent.parent / "data" / "i18n"
 
 
+def qm_output_dir(i18n_dir: Path | None = None) -> Path:
+    """Where compiled .qm files go: next to the .ts in a dev checkout, but
+    system installs (/opt/viska, root-owned) are not writable — those
+    compile into the user cache instead. (Found on the first Kubuntu
+    install: silent compile failure left the UI untranslated.)"""
+    source = I18N_DIR if i18n_dir is None else i18n_dir
+    if os.access(source, os.W_OK):
+        return source
+    return Path(platformdirs.user_cache_dir("viska")) / "i18n"
+
+
 def available_languages(i18n_dir: Path | None = None) -> set[str]:
-    """The source language plus every bundled .qm."""
+    """The source language plus every compiled .qm (package or cache dir)."""
     directory = I18N_DIR if i18n_dir is None else i18n_dir
-    bundled = {p.stem.removeprefix("viska_") for p in directory.glob("viska_*.qm")}
-    return {SOURCE_LANGUAGE, *bundled}
+    found = {p.stem.removeprefix("viska_") for p in directory.glob("viska_*.qm")}
+    out_dir = qm_output_dir(directory)
+    if out_dir != directory and out_dir.exists():
+        found |= {p.stem.removeprefix("viska_") for p in out_dir.glob("viska_*.qm")}
+    return {SOURCE_LANGUAGE, *found}
 
 
 def _find_lrelease() -> str | None:
@@ -48,23 +64,31 @@ def _find_lrelease() -> str | None:
 
 
 def compile_translations(i18n_dir: Path | None = None) -> bool:
-    """Compile any missing or stale .qm next to its .ts; True if all are usable."""
+    """Compile any missing or stale .qm from its .ts; True if all are usable.
+
+    Output lands in qm_output_dir() — the package dir when writable,
+    otherwise the user cache."""
     directory = I18N_DIR if i18n_dir is None else i18n_dir
+    out_dir = qm_output_dir(directory)
     all_usable = True
     for ts in directory.glob("viska_*.ts"):
         if ts.stem == f"viska_{SOURCE_LANGUAGE}":
             continue  # the source language needs no .qm
-        qm = ts.with_suffix(".qm")
+        qm = out_dir / f"{ts.stem}.qm"
         if qm.exists() and qm.stat().st_mtime >= ts.stat().st_mtime:
             continue
         lrelease = _find_lrelease()
         if lrelease is None:
             all_usable = qm.exists() and all_usable
             continue
-        result = subprocess.run(  # noqa: S603 — fixed binary, repo-controlled args
-            [lrelease, str(ts), "-qm", str(qm)], capture_output=True, check=False
-        )
-        all_usable = (result.returncode == 0 or qm.exists()) and all_usable
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            result = subprocess.run(  # noqa: S603 — fixed binary, repo-controlled args
+                [lrelease, str(ts), "-qm", str(qm)], capture_output=True, check=False
+            )
+            all_usable = (result.returncode == 0 or qm.exists()) and all_usable
+        except OSError:
+            all_usable = qm.exists() and all_usable
     return all_usable
 
 
@@ -121,7 +145,10 @@ class TranslationManager(QObject):
             self._translator = None
         if code != SOURCE_LANGUAGE:
             translator = QTranslator(self)
-            if translator.load(f"viska_{code}", str(self._dir)):
+            loaded = translator.load(f"viska_{code}", str(qm_output_dir(self._dir)))
+            if not loaded:
+                loaded = translator.load(f"viska_{code}", str(self._dir))
+            if loaded:
                 self._app.installTranslator(translator)
                 self._translator = translator
             else:

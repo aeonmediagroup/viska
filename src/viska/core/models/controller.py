@@ -48,6 +48,7 @@ class ModelsController(QObject):
         self._ui_language = ui_language
         self._catalog = load_catalog()
         self._progress: dict[str, float] = {}  # model id → 0..1 while downloading
+        self._progress_pct: dict[str, int] = {}  # throttle: emit on whole-% change
         self._states: dict[str, str] = {}
         downloads.progressChanged.connect(self._on_progress)
         downloads.stateChanged.connect(self._on_state)
@@ -66,6 +67,12 @@ class ModelsController(QObject):
     # -- download plumbing -------------------------------------------------
 
     def _on_progress(self, model_id: str, received: int, total: int) -> None:
+        # Throttle: per-chunk emits rebuilt the whole QML model thousands of
+        # times for big files and froze the indicator (Kubuntu field test).
+        percent = int(received * 100 / total) if total else 0
+        if self._progress_pct.get(model_id) == percent:
+            return
+        self._progress_pct[model_id] = percent
         self._progress[model_id] = received / total if total else 0.0
         self.rowsChanged.emit()
 
@@ -73,6 +80,7 @@ class ModelsController(QObject):
         self._states[model_id] = f"{state}: {detail}" if detail else state
         if state in ("done", "failed", "canceled"):
             self._progress.pop(model_id, None)
+            self._progress_pct.pop(model_id, None)
         self.rowsChanged.emit()
 
     @Slot(str)
@@ -125,6 +133,9 @@ class ModelsController(QObject):
                     "downloading": downloading,
                     "progress": self._progress.get(model.id, 0.0),
                     "state": self._states.get(model.id, ""),
+                    "failed": self._states.get(model.id, "").startswith(
+                        ("failed", "canceled")
+                    ),
                 }
             )
         # Swedish first, then English, then multilingual; small before large.

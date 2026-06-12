@@ -56,6 +56,10 @@ class HotkeyBackend(QObject):
             self._status = status
             self.statusChanged.emit()
 
+    def mark_failed(self, detail: str, fix_hint: str = "") -> None:
+        """Used by the manager when a backend raised despite the contract."""
+        self._set_status(BackendStatus("unavailable", detail, fix_hint))
+
     def probe(self) -> BackendStatus:
         """Cheap availability check; must never raise."""
         raise NotImplementedError

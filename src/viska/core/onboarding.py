@@ -106,7 +106,11 @@ class OnboardingController(QObject):
     def _on_progress(self, model_id: str, received: int, total: int) -> None:
         if self._recommended is None or model_id != self._recommended.id:
             return
-        self._progress = received / total if total else 0.0
+        progress = received / total if total else 0.0
+        # Throttle to whole-percent steps — per-chunk emits flooded the UI.
+        if int(progress * 100) == int(self._progress * 100):
+            return
+        self._progress = progress
         self.progressChanged.emit()
 
     def _on_state(self, model_id: str, state: str, detail: str) -> None:

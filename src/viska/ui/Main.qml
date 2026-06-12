@@ -110,8 +110,8 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 10
+        anchors.margins: 24
+        spacing: 14
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -368,9 +368,69 @@ ApplicationWindow {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: pal.border
+        }
+
+        // Tool row: plain verbs, generous spacing (field feedback: the
+        // dotted button pile read as clutter).
+        Flow {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 10
+
+            Button {
+                flat: true
+                text: qsTr("Models")
+                onClicked: {
+                    if (typeof modelsController !== "undefined" && modelsController)
+                        modelsController.refresh()
+                    modelsDialog.open()
+                }
+            }
+            Button {
+                flat: true
+                text: qsTr("Microphone")
+                onClicked: {
+                    if (typeof micTester !== "undefined" && micTester) micTester.refresh()
+                    micDialog.open()
+                }
+            }
+            Button {
+                flat: true
+                text: qsTr("System")
+                onClicked: systemDialog.open()
+            }
+            Button {
+                flat: true
+                text: qsTr("Cloud")
+                onClicked: cloudDialog.open()
+            }
+            Button {
+                flat: true
+                text: qsTr("Usage")
+                onClicked: {
+                    if (typeof usageController !== "undefined" && usageController)
+                        usageController.refresh()
+                    usageDialog.open()
+                }
+            }
+            Button {
+                flat: true
+                text: qsTr("History")
+                onClicked: {
+                    if (typeof historyController !== "undefined" && historyController)
+                        historyController.refresh()
+                    historyDialog.open()
+                }
+            }
+        }
+
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 8
+            spacing: 10
 
             Label {
                 color: pal.textMuted
@@ -414,51 +474,6 @@ ApplicationWindow {
                 Component.onCompleted: sync()
                 onModelChanged: sync()  // retranslation rebuilds the model
                 onActivated: if (settingsService) settingsService.language = currentValue
-            }
-
-            Button {
-                text: qsTr("Test microphone…")
-                onClicked: {
-                    if (typeof micTester !== "undefined" && micTester) micTester.refresh()
-                    micDialog.open()
-                }
-            }
-
-            Button {
-                text: qsTr("System-wide setup…")
-                onClicked: systemDialog.open()
-            }
-
-            Button {
-                text: qsTr("Cloud providers…")
-                onClicked: cloudDialog.open()
-            }
-
-            Button {
-                text: qsTr("Usage…")
-                onClicked: {
-                    if (typeof usageController !== "undefined" && usageController)
-                        usageController.refresh()
-                    usageDialog.open()
-                }
-            }
-
-            Button {
-                text: qsTr("History…")
-                onClicked: {
-                    if (typeof historyController !== "undefined" && historyController)
-                        historyController.refresh()
-                    historyDialog.open()
-                }
-            }
-
-            Button {
-                text: qsTr("Models…")
-                onClicked: {
-                    if (typeof modelsController !== "undefined" && modelsController)
-                        modelsController.refresh()
-                    modelsDialog.open()
-                }
             }
         }
     }
@@ -627,6 +642,12 @@ ApplicationWindow {
                             value: modelData.progress
                         }
                         Label {
+                            visible: modelData.downloading
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            text: Math.round(modelData.progress * 100) + " %"
+                        }
+                        Label {
                             visible: modelData.installed
                             color: "#2e7d32"
                             text: qsTr("✓ Installed")
@@ -634,7 +655,7 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true; visible: !modelData.downloading }
                         Button {
                             visible: !modelData.installed && !modelData.downloading
-                            text: qsTr("Download")
+                            text: modelData.failed ? qsTr("Try again") : qsTr("Download")
                             onClicked: modelsDialog.mc.download(modelData.id)
                         }
                         Button {
@@ -647,6 +668,16 @@ ApplicationWindow {
                             text: qsTr("Remove")
                             onClicked: modelsDialog.mc.remove(modelData.id)
                         }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.danger
+                        visible: modelData.failed
+                        // failures used to be invisible — "nothing happens"
+                        text: modelData.state
                     }
                 }
             }

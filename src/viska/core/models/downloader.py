@@ -10,6 +10,7 @@ place — a mismatch deletes the file and fails loudly.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import threading
 import zipfile
@@ -23,6 +24,8 @@ from PySide6.QtCore import QObject, Signal
 
 from viska.core.models.catalog import CatalogModel
 from viska.core.models.registry import model_path, record_install
+
+log = logging.getLogger("viska.downloads")
 
 CHUNK_BYTES = 256 * 1024
 TIMEOUT = httpx.Timeout(30.0, connect=15.0)
@@ -75,6 +78,8 @@ class DownloadManager(QObject):
                 return False
             self._tasks[model.id] = _Task(model)
             self._queue.append(model.id)
+            log.info("enqueued %s (%d bytes from %s)", model.id, model.size_bytes,
+                     model.url or "multi-file")
             if self._worker is None or not self._worker.is_alive():
                 self._worker = threading.Thread(
                     target=self._run, name="viska-downloads", daemon=True
@@ -122,6 +127,10 @@ class DownloadManager(QObject):
     def _finish(self, model_id: str, state: str, detail: str) -> None:
         with self._cv:
             self._tasks.pop(model_id, None)
+        if state == FAILED:
+            log.error("download %s failed: %s", model_id, detail)
+        else:
+            log.info("download %s: %s", model_id, state)
         self.stateChanged.emit(model_id, state, detail)
         if state == DONE:
             self.downloadFinished.emit(model_id)

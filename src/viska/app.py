@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
@@ -35,6 +37,7 @@ from viska.dbusapi import ViskaDBusService, register_dbus
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
+APP_ICON = Path(__file__).parent / "data" / "icons" / "viska.png"
 
 
 class ViskaShell:
@@ -203,6 +206,10 @@ class ViskaShell:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from viska.core.log import setup_logging
+
+    log_path = setup_logging()
+    logging.getLogger("viska").info("Viska %s starting (log: %s)", __version__, log_path)
     args = sys.argv if argv is None else [sys.argv[0], *argv]
     app = QApplication(args)
     app.setApplicationName("viska")
@@ -210,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationVersion(__version__)
     app.setOrganizationDomain("idealvision.se")
     app.setDesktopFileName(APP_ID)
+    if APP_ICON.exists():
+        app.setWindowIcon(QIcon(str(APP_ICON)))
 
     guard = SingleInstance(parent=app)
     if not guard.acquire():

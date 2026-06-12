@@ -1,0 +1,214 @@
+"""Regression tests for the first Kubuntu field test (0.5.1).
+
+Three classes of bug: a crashing hotkey backend took the app down,
+read-only installs silently lost the Swedish translation, and download
+progress/failures were invisible.
+"""
+
+import os
+import stat
+
+import pytest
+from test_i18n import MINI_TS
+
+import viska.core.i18n as i18n_mod
+from viska.core.hotkeys.base import BackendStatus, HotkeyBackend
+from viska.core.hotkeys.manager import HotkeyManager
+from viska.core.hotkeys.portal import PortalHotkeyBackend
+from viska.core.i18n import TranslationManager, compile_translations, qm_output_dir
+from viska.core.settings import SettingsService
+
+
+class ExplodingBackend(HotkeyBackend):
+    id = "exploding"
+    name = "Exploding"
+
+    def __init__(self, explode_in: str, parent=None) -> None:
+        super().__init__(parent)
+        self._explode_in = explode_in
+
+    def probe(self) -> BackendStatus:
+        if self._explode_in == "probe":
+            raise RuntimeError("boom in probe")
+        status = BackendStatus("ready", "fake")
+        self._set_status(status)
+        return status
+
+    def start(self) -> bool:
+        raise RuntimeError("boom in start")
+
+    def stop(self) -> None:
+        pass
+
+
+class WorkingBackend(HotkeyBackend):
+    id = "working"
+    name = "Working"
+
+    def probe(self) -> BackendStatus:
+        status = BackendStatus("ready", "ok")
+        self._set_status(status)
+        return status
+
+    def start(self) -> bool:
+        return True
+
+    def stop(self) -> None:
+        pass
+
+
+class TestHotkeyCrashResilience:
+    """The portal backend crashed the whole app on KDE Wayland — never again."""
+
+    def test_exploding_probe_does_not_stop_the_ladder(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        exploding = ExplodingBackend("probe")
+        working = WorkingBackend()
+        manager = HotkeyManager(settings, backends=[exploding, working])
+        assert manager.start()
+        assert manager.active_backend is working
+        assert exploding.status.state == "unavailable"
+        assert "crashed" in exploding.status.detail
+
+    def test_exploding_start_does_not_stop_the_ladder(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        manager = HotkeyManager(
+            settings, backends=[ExplodingBackend("start"), WorkingBackend()]
+        )
+        assert manager.start()
+
+    def test_all_exploding_means_no_hotkeys_but_no_crash(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        manager = HotkeyManager(settings, backends=[ExplodingBackend("start")])
+        assert not manager.start()
+
+    def test_portal_start_never_raises_here(self, qapp) -> None:
+        backend = PortalHotkeyBackend()
+        assert backend.start() is False  # no bus on macOS — and no exception
+        assert backend.status.state == "unavailable"
+
+
+class TestReadOnlyInstallTranslations:
+    """/opt/viska is root-owned: .qm must compile into the user cache."""
+
+    def test_qm_output_falls_back_to_cache(self, tmp_path, monkeypatch) -> None:
+        src = tmp_path / "i18n"
+        src.mkdir()
+        (src / "viska_sv.ts").write_text(MINI_TS)
+        cache = tmp_path / "cache"
+        monkeypatch.setattr(
+            i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache)
+        )
+        src.chmod(stat.S_IRUSR | stat.S_IXUSR)  # read-only, like /opt/viska
+        try:
+            assert qm_output_dir(src) == cache / "i18n"
+            assert compile_translations(src)
+            assert (cache / "i18n" / "viska_sv.qm").exists()
+        finally:
+            src.chmod(0o755)
+
+    def test_manager_loads_qm_from_cache(self, qapp, tmp_path, monkeypatch) -> None:
+        from PySide6.QtCore import QCoreApplication
+
+        src = tmp_path / "i18n"
+        src.mkdir()
+        (src / "viska_sv.ts").write_text(MINI_TS)
+        cache = tmp_path / "cache"
+        monkeypatch.setattr(
+            i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache)
+        )
+        src.chmod(stat.S_IRUSR | stat.S_IXUSR)
+        try:
+            settings = SettingsService(tmp_path / "config.json")
+            settings.language = "sv"
+            manager = TranslationManager(settings, qapp, i18n_dir=src)
+            try:
+                assert manager.current == "sv"
+                assert QCoreApplication.translate("X", "Hello") == "Hej"
+            finally:
+                settings.language = "en"
+        finally:
+            src.chmod(0o755)
+
+    def test_writable_dir_keeps_qm_next_to_ts(self, tmp_path) -> None:
+        src = tmp_path / "i18n"
+        src.mkdir()
+        assert qm_output_dir(src) == src
+
+
+class TestProgressThrottle:
+    """Per-chunk emits rebuilt the QML model thousands of times."""
+
+    def test_same_percent_does_not_emit(self, qapp, tmp_path, monkeypatch) -> None:
+        from test_downloader import make_model
+
+        import viska.core.models.controller as controller_mod
+        from viska.core.models.controller import ModelsController
+        from viska.core.models.downloader import DownloadManager
+
+        fake = make_model("https://example.org/m.bin", model_id="m")
+
+        class FakeCatalog:
+            models = (fake,)
+
+            def by_id(self, mid):
+                return fake
+
+        monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        emits = []
+        controller.rowsChanged.connect(lambda: emits.append(1))
+
+        total = fake.size_bytes
+        controller._on_progress("m", 1, total)          # 0 %
+        controller._on_progress("m", 2, total)          # still 0 % → no emit
+        controller._on_progress("m", total // 2, total) # 50 %
+        controller._on_progress("m", total // 2 + 1, total)  # still 50 %
+        assert len(emits) == 2
+        manager.shutdown()
+
+    def test_failure_is_visible_in_rows(self, qapp, tmp_path, monkeypatch) -> None:
+        from test_downloader import make_model
+
+        import viska.core.models.controller as controller_mod
+        from viska.core.models.controller import ModelsController
+        from viska.core.models.downloader import DownloadManager
+
+        fake = make_model("https://example.org/m.bin", model_id="m")
+
+        class FakeCatalog:
+            models = (fake,)
+
+            def by_id(self, mid):
+                return fake
+
+        monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        controller._on_state("m", "failed", "sha256 mismatch — downloaded file deleted")
+        row = controller._get_rows()[0]
+        assert row["failed"] is True
+        assert "sha256" in row["state"]
+        manager.shutdown()
+
+
+def test_logging_setup_is_idempotent(tmp_path, monkeypatch) -> None:
+    import viska.core.log as log_mod
+
+    monkeypatch.setattr(
+        log_mod.platformdirs, "user_state_dir", lambda app: str(tmp_path / "state")
+    )
+    path1 = log_mod.setup_logging()
+    path2 = log_mod.setup_logging()
+    assert path1 == path2
+    assert path1 is not None and path1.parent.exists()
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root can write anywhere")
+def test_app_icon_is_bundled() -> None:
+    from viska.app import APP_ICON
+
+    assert APP_ICON.exists()

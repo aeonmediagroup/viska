@@ -29,6 +29,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
   `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
 
+### Fixed (0.5.1 — first Kubuntu field test)
+
+- **Portal hotkey crash on KDE Wayland**: the GlobalShortcuts backend used a
+  QDBusConnection.connect overload that does not exist in PySide6 (now the
+  receiver+SLOT form) and passed plain Python structures to BindShortcuts (now built
+  via QDBusArgument, with failure degrading to an unavailable status + the
+  `viska --toggle` hint). HotkeyManager additionally fences every backend probe/start —
+  a crashing backend can never take the app down again.
+- **Swedish translation missing on system installs**: `.qm` files compile on demand,
+  but `/opt/viska` is root-owned so the compile failed silently. Compiled translations
+  now land in the user cache dir when the package dir is read-only.
+- **Invisible download progress/failures**: per-chunk progress signals rebuilt the
+  whole Models list thousands of times (frozen indicator) — now throttled to whole
+  percents with a visible % label; failed/canceled states render in the dialog with
+  a Try again button; and the app finally logs (stderr + rotating file in
+  `~/.local/state/viska/viska.log`), including download failures and hotkey ladder
+  decisions.
+- UI polish from field feedback: real application/window icon (bundled), larger
+  margins, and a cleaner footer toolbar (flat buttons, no "…" pile).
+
 ### Fixed
 
 - The `models/` gitignore pattern (meant for runtime artifacts) silently excluded the
