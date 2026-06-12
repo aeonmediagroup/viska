@@ -239,6 +239,11 @@ def main(argv: list[str] | None = None) -> int:
     app.setDesktopFileName(APP_ID)
     if APP_ICON.exists():
         app.setWindowIcon(QIcon(str(APP_ICON)))
+    # One point up across the board — the default reads too small on
+    # Linux desktops (field feedback: "too tiny UI").
+    font = app.font()
+    font.setPointSize(font.pointSize() + 1)
+    app.setFont(font)
 
     guard = SingleInstance(parent=app)
     if not guard.acquire():

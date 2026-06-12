@@ -19,26 +19,30 @@ from PySide6.QtGui import QGuiApplication
 
 from viska.core.settings import SettingsService
 
+# Viska's brand color is mint green — distinctive in the tray and panels
+# (deliberately NOT overridden by the desktop accent color).
 PALETTES: dict[str, dict[str, str]] = {
     "light": {
-        "window": "#f5f5f7",
+        "window": "#f4f7f5",
         "surface": "#ffffff",
-        "border": "#d9d9de",
-        "text": "#1b1b1f",
-        "textMuted": "#5f6168",
-        "accent": "#1d99f3",
+        "surfaceElevated": "#ffffff",
+        "border": "#d5dcd8",
+        "text": "#1a1f1c",
+        "textMuted": "#5c655f",
+        "accent": "#14a06e",
         "onAccent": "#ffffff",
         "danger": "#b00020",
     },
     "dark": {
-        "window": "#1b1e20",
-        "surface": "#25282b",
-        "border": "#3a3e43",
-        "text": "#e6e6e9",
-        "textMuted": "#9a9da3",
-        "accent": "#1d99f3",
-        "onAccent": "#ffffff",
-        "danger": "#cf6679",
+        "window": "#1a1e1c",
+        "surface": "#242a27",
+        "surfaceElevated": "#2d3531",
+        "border": "#3c4540",
+        "text": "#e6eae8",
+        "textMuted": "#9aa49e",
+        "accent": "#3ddc97",
+        "onAccent": "#0a2e1f",
+        "danger": "#ef7a85",
     },
 }
 
@@ -158,10 +162,9 @@ class ThemeController(QObject):
         return self._scheme
 
     def _get_palette(self) -> dict[str, str]:
-        palette = dict(PALETTES[self._scheme])
-        if self._kde and self._kde.accent:
-            palette["accent"] = self._kde.accent
-        return palette
+        # kdeglobals still decides light/dark, but the accent stays Viska
+        # mint — the brand color must be recognizable everywhere.
+        return dict(PALETTES[self._scheme])
 
     effectiveScheme = Property(str, _get_effective_scheme, notify=effectiveSchemeChanged)
     palette = Property("QVariantMap", _get_palette, notify=paletteChanged)  # type: ignore[arg-type]

@@ -55,9 +55,10 @@ class Settings:
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
-    proofread_provider: str = "ollama"  # local default; cloud is opt-in
+    proofread_cloud_provider: str = "openrouter"  # the cloud quick-button target
     proofread_model: str = ""  # "" = the provider's default model
-    proofread_auto_level: str = "off"  # off | light | standard | rewrite
+    proofread_auto_level: str = "off"  # off | light | standard | rewrite (uses Ollama)
+    proofread_custom_prompt: str = ""  # "" = the bundled prompt for the level
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
     history_retention_days: int = 30
     language_models: dict[str, str] = field(default_factory=dict)  # lang code → model id
@@ -132,6 +133,7 @@ class SettingsService(QObject):
     proofreadProviderChanged = Signal(str)
     proofreadModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
+    proofreadCustomPromptChanged = Signal(str)
     historyEnabledChanged = Signal(bool)
     historyRetentionChanged = Signal(int)
     activeLanguageChanged = Signal(str)
@@ -177,11 +179,11 @@ class SettingsService(QObject):
     def engine_value(self) -> str:
         return self._settings.engine
 
-    def proofread_provider_value(self) -> str:
-        return self._settings.proofread_provider
-
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
+
+    def proofread_custom_prompt_value(self) -> str:
+        return self._settings.proofread_custom_prompt
 
     def proofread_prompt_language(self) -> str:
         # The transcript language drives the prompt language when explicit.
@@ -332,8 +334,11 @@ class SettingsService(QObject):
         self.outputModeChanged.emit(value)
 
     _get_engine, _set_engine = _make_str("engine", "engineChanged")
-    _get_proofread_provider, _set_proofread_provider = _make_str(
-        "proofread_provider", "proofreadProviderChanged"
+    _get_proofread_cloud, _set_proofread_cloud = _make_str(
+        "proofread_cloud_provider", "proofreadProviderChanged"
+    )
+    _get_custom_prompt_raw, _set_custom_prompt_raw = _make_str(
+        "proofread_custom_prompt", "proofreadCustomPromptChanged"
     )
 
     def _get_proofread_model(self) -> str:
@@ -415,11 +420,15 @@ class SettingsService(QObject):
     displayCurrency = Property(
         str, _get_display_currency, _set_display_currency, notify=displayCurrencyChanged
     )
-    proofreadProvider = Property(
-        str, _get_proofread_provider, _set_proofread_provider, notify=proofreadProviderChanged
+    proofreadCloudProvider = Property(
+        str, _get_proofread_cloud, _set_proofread_cloud, notify=proofreadProviderChanged
     )
     proofreadModel = Property(
         str, _get_proofread_model, _set_proofread_model, notify=proofreadModelChanged
+    )
+    proofreadCustomPrompt = Property(
+        str, _get_custom_prompt_raw, _set_custom_prompt_raw,
+        notify=proofreadCustomPromptChanged,
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged

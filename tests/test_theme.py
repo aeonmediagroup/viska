@@ -87,12 +87,13 @@ class TestKdePickup:
         kdeglobals.write_text("BackgroundNormal=1,2,3\n")
         assert read_kde_color_scheme(kdeglobals) == KdeColorScheme()
 
-    def test_accent_overrides_palette(self, qapp, tmp_path) -> None:
+    def test_kde_accent_does_not_override_brand_color(self, qapp, tmp_path) -> None:
+        """The Viska mint accent must stay recognizable on every desktop."""
         theme = ThemeController(
             settings_with_theme(tmp_path, "dark"),
             kde=KdeColorScheme(accent="#3daee9"),
         )
-        assert theme.palette["accent"] == "#3daee9"
+        assert theme.palette["accent"] == PALETTES["dark"]["accent"]
         assert theme.palette["window"] == PALETTES["dark"]["window"]
 
 

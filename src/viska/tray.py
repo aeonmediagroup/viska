@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from viska.core.state import AppController, AppState
 
 _STATE_COLORS = {
-    AppState.IDLE: "#607d8b",
+    AppState.IDLE: "#14a06e",  # Viska mint — the recognizable brand badge
     AppState.LISTENING: "#d32f2f",
     AppState.TRANSCRIBING: "#f9a825",
     AppState.ERROR: "#b00020",

@@ -67,10 +67,11 @@ class ProofreadController(QObject):
         return hint if hint in ("en", "sv") else self._ui_language
 
     @Slot(str, str)
-    def request(self, text: str, level: str) -> None:
+    @Slot(str, str, str)
+    def request(self, text: str, level: str, provider_id: str = "ollama") -> None:
+        """provider_id: "ollama" for the privacy button, a cloud id otherwise."""
         if self._busy or not text.strip():
             return
-        provider_id = self._settings.proofread_provider_value()
         try:
             provider = self._factory(provider_id)
         except PermissionError as exc:
@@ -81,12 +82,14 @@ class ProofreadController(QObject):
             return
         self._set_busy(True)
         prompt_language = self._prompt_language()
+        custom_prompt = self._settings.proofread_custom_prompt_value()
 
         def run() -> None:
             try:
                 result = provider.proofread(
                     text, level, prompt_language,
                     on_chunk=self.previewChunk.emit,
+                    system_override=custom_prompt,
                 )
                 self._record_usage(provider_id, provider, result)
                 self._workDone.emit(text, result.text, "", "")
@@ -96,6 +99,16 @@ class ProofreadController(QObject):
                 provider.close()
 
         threading.Thread(target=run, name="viska-proofread", daemon=True).start()
+
+    @Slot(str, result=str)
+    def promptPreview(self, level: str) -> str:
+        """The bundled prompt for a level — shown in the Settings editor."""
+        from viska.core.proofread.base import load_prompt
+
+        try:
+            return load_prompt(level, self._prompt_language())
+        except Exception:
+            return ""
 
     def _record_usage(self, provider_id: str, provider: Any, result: Any) -> None:
         if self._tracker is None or not self._settings.usage_tracking_enabled_value():

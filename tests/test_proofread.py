@@ -132,9 +132,13 @@ class FakeProvider:
     model = "fake-model"
     fail = False
 
-    def proofread(self, text, level, prompt_language, on_chunk=None):
+    def __init__(self):
+        self.seen_override = None
+
+    def proofread(self, text, level, prompt_language, on_chunk=None, system_override=""):
         if self.fail:
             raise ProofreadError("boom", hint="fix")
+        self.seen_override = system_override
         if on_chunk:
             on_chunk("Korrigerad")
         return ProofreadResult("Korrigerad text", tokens_in=10, tokens_out=2)
@@ -150,9 +154,17 @@ class TestController:
         tracker = UsageTracker(tmp_path / "usage.db")
         provider = FakeProvider()
         provider.fail = fail
+        self.requested_providers = []
+
+        def factory(pid):
+            self.requested_providers.append(pid)
+            return provider
+
         controller = ProofreadController(
-            settings, tracker=tracker, provider_factory=lambda pid: provider
+            settings, tracker=tracker, provider_factory=factory
         )
+        self.settings = settings
+        self.provider = provider
         return controller, tracker
 
     def test_full_flow_with_diff_and_usage(self, qapp, tmp_path, qtbot) -> None:
@@ -166,6 +178,28 @@ class TestController:
         assert rows and rows[0].provider == "ollama"
         assert rows[0].model == "proofread:fake-model"
         assert rows[0].tokens_in == 10
+        tracker.close()
+
+    def test_provider_override_routes_to_cloud(self, qapp, tmp_path, qtbot) -> None:
+        controller, tracker = self.make(qapp, tmp_path)
+        with qtbot.waitSignal(controller.previewReady, timeout=5000):
+            controller.request("text", "standard", "anthropic")
+        assert self.requested_providers == ["anthropic"]
+        assert tracker.daily_summary()[0].provider == "anthropic"
+        tracker.close()
+
+    def test_custom_prompt_reaches_provider(self, qapp, tmp_path, qtbot) -> None:
+        controller, tracker = self.make(qapp, tmp_path)
+        self.settings.proofreadCustomPrompt = "Gör texten formell."
+        with qtbot.waitSignal(controller.previewReady, timeout=5000):
+            controller.request("text", "light")
+        assert self.provider.seen_override == "Gör texten formell."
+        tracker.close()
+
+    def test_prompt_preview_returns_bundled_prompt(self, qapp, tmp_path) -> None:
+        controller, tracker = self.make(qapp, tmp_path)
+        preview = controller.promptPreview("standard")
+        assert len(preview) > 50
         tracker.close()
 
     def test_failure_surfaces_hint(self, qapp, tmp_path, qtbot) -> None:

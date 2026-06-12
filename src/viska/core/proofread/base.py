@@ -82,10 +82,13 @@ class ProofreadProvider:
         level: str,
         prompt_language: str = "en",
         on_chunk: ChunkCallback | None = None,
+        system_override: str = "",
     ) -> ProofreadResult:
+        """system_override replaces the bundled level prompt when non-empty
+        (the user's custom prompt from Settings)."""
         if not text.strip():
             return ProofreadResult(text="")
-        system = load_prompt(level, prompt_language)
+        system = system_override.strip() or load_prompt(level, prompt_language)
         return self._request(system, text, on_chunk)
 
     def _request(

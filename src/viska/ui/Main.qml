@@ -19,13 +19,28 @@ ApplicationWindow {
     readonly property var dictation:
         (typeof dictationService !== "undefined" && dictationService) ? dictationService : null
     readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
-        "window": "#f5f5f7", "surface": "#ffffff", "border": "#d9d9de",
-        "text": "#1b1b1f", "textMuted": "#5f6168", "accent": "#1d99f3",
-        "onAccent": "#ffffff", "danger": "#b00020"
+        "window": "#f4f7f5", "surface": "#ffffff", "surfaceElevated": "#ffffff",
+        "border": "#d5dcd8", "text": "#1a1f1c", "textMuted": "#5c655f",
+        "accent": "#14a06e", "onAccent": "#ffffff", "danger": "#b00020"
     })
 
     property string partial: ""
     property string lastError: ""
+
+    // Shared dialog look: elevated card on a dimmed backdrop — plain
+    // dialogs blended into the window and read as clutter (field feedback).
+    component ViskaDialog: Dialog {
+        modal: true
+        anchors.centerIn: parent
+        padding: 20
+        Overlay.modal: Rectangle { color: "#99000000" }
+        background: Rectangle {
+            radius: 12
+            color: root.pal.surfaceElevated || root.pal.surface
+            border.color: root.pal.border
+            border.width: 1
+        }
+    }
 
     function toggleLanguage() {
         if (!settingsService) return
@@ -88,10 +103,11 @@ ApplicationWindow {
             var pc = (typeof proofreadController !== "undefined" && proofreadController)
                      ? proofreadController : null
             if (autoLevel !== "off" && pc && !pc.busy) {
-                // Auto mode proofs the dictated chunk before it enters the editor.
+                // Auto mode proofs the dictated chunk before it enters the
+                // editor — always locally (privacy default).
                 proofreadDialog.mode = "auto"
                 proofreadDialog.original = text
-                proofreadDialog.startRequest(text, autoLevel)
+                proofreadDialog.startRequest(text, autoLevel, "ollama")
             } else {
                 root.appendToEditor(text)
             }
@@ -283,12 +299,30 @@ ApplicationWindow {
                 readonly property var pc:
                     (typeof proofreadController !== "undefined" && proofreadController)
                     ? proofreadController : null
-                text: qsTr("Proofread")
+                text: qsTr("Proofread locally")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Ollama on this computer — nothing leaves the machine")
                 enabled: editor.length > 0 && pc && !pc.busy
                 onClicked: {
                     proofreadDialog.mode = "manual"
                     proofreadDialog.original = editor.text
-                    proofreadDialog.startRequest(editor.text, levelBox.currentValue)
+                    proofreadDialog.startRequest(editor.text, levelBox.currentValue, "ollama")
+                }
+            }
+            Button {
+                readonly property var pc:
+                    (typeof proofreadController !== "undefined" && proofreadController)
+                    ? proofreadController : null
+                text: qsTr("Cloud proofread")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Sends the text to the cloud provider chosen in Settings")
+                enabled: editor.length > 0 && pc && !pc.busy
+                onClicked: {
+                    proofreadDialog.mode = "manual"
+                    proofreadDialog.original = editor.text
+                    proofreadDialog.startRequest(editor.text, levelBox.currentValue,
+                        settingsService ? settingsService.proofreadCloudProvider
+                                        : "openrouter")
                 }
             }
             CheckBox {
@@ -422,10 +456,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: settingsDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 520)
         title: qsTr("Settings")
         standardButtons: Dialog.Close
@@ -499,25 +531,24 @@ ApplicationWindow {
                 columnSpacing: 10
                 rowSpacing: 10
 
-                Label { color: pal.textMuted; text: qsTr("Provider") }
+                Label { color: pal.textMuted; text: qsTr("Cloud provider") }
                 ComboBox {
                     Layout.fillWidth: true
                     textRole: "label"
                     valueRole: "value"
                     model: [
-                        { label: qsTr("Ollama (local)"), value: "ollama" },
                         { label: "OpenRouter", value: "openrouter" },
                         { label: "OpenAI", value: "openai" },
                         { label: "Anthropic", value: "anthropic" }
                     ]
                     function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.proofreadProvider : "ollama"))
+                        currentIndex = Math.max(0, indexOfValue(settingsService
+                            ? settingsService.proofreadCloudProvider : "openrouter"))
                     }
                     Component.onCompleted: sync()
                     onModelChanged: sync()
-                    onActivated:
-                        if (settingsService) settingsService.proofreadProvider = currentValue
+                    onActivated: if (settingsService)
+                        settingsService.proofreadCloudProvider = currentValue
                 }
 
                 Label { color: pal.textMuted; text: qsTr("Model") }
@@ -548,6 +579,61 @@ ApplicationWindow {
                     onModelChanged: sync()
                     onActivated:
                         if (settingsService) settingsService.autoProofreadLevel = currentValue
+                }
+            }
+
+            // Prompt editor: see the bundled prompt per level, override freely.
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("Prompt sent to the model (the level picker in the main window chooses among the bundled prompts; writing here overrides them all):")
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 110
+                radius: 6
+                color: pal.surface
+                border.color: pal.border
+
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    TextArea {
+                        id: customPromptArea
+                        wrapMode: TextArea.Wrap
+                        font.pixelSize: 12
+                        background: null
+                        placeholderText:
+                            (typeof proofreadController !== "undefined" && proofreadController)
+                            ? proofreadController.promptPreview(levelBox.currentValue)
+                            : ""
+                        text: settingsService ? settingsService.proofreadCustomPrompt : ""
+                        onEditingFinished: if (settingsService)
+                            settingsService.proofreadCustomPrompt = text
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    font.pixelSize: 11
+                    color: customPromptArea.text.length > 0 ? pal.accent : pal.textMuted
+                    text: customPromptArea.text.length > 0
+                          ? qsTr("Custom prompt active")
+                          : qsTr("Using the bundled prompt for the chosen level")
+                }
+                Button {
+                    visible: customPromptArea.text.length > 0
+                    text: qsTr("Reset to bundled prompt")
+                    onClicked: {
+                        customPromptArea.text = ""
+                        if (settingsService) settingsService.proofreadCustomPrompt = ""
+                    }
                 }
             }
 
@@ -603,10 +689,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: modelsDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 640)
         height: Math.min(parent.height - 48, 520)
         title: qsTr("Speech models")
@@ -837,10 +921,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: historyDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 600)
         height: Math.min(parent.height - 48, 460)
         title: qsTr("Dictation history")
@@ -913,10 +995,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: usageDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 620)
         height: Math.min(parent.height - 48, 480)
         title: qsTr("Usage & costs")
@@ -1016,10 +1096,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: cloudDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 560)
         height: Math.min(parent.height - 48, 480)
         title: qsTr("Cloud providers")
@@ -1130,10 +1208,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: systemDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 520)
         title: qsTr("System-wide dictation")
         standardButtons: Dialog.Close
@@ -1319,10 +1395,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: evdevConsent
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 520)
         title: qsTr("Read keyboard input directly?")
 
@@ -1582,10 +1656,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: proofreadDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 600)
         height: Math.min(parent.height - 48, 460)
         title: qsTr("Proofread preview")
@@ -1602,10 +1674,10 @@ ApplicationWindow {
             (typeof proofreadController !== "undefined" && proofreadController)
             ? proofreadController : null
 
-        function startRequest(text, level) {
+        function startRequest(text, level, provider) {
             corrected = ""; diffHtml = ""; streamText = ""; errorText = ""
             open()
-            if (pc) pc.request(text, level)
+            if (pc) pc.request(text, level, provider || "ollama")
         }
 
         Connections {
@@ -1683,10 +1755,8 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    ViskaDialog {
         id: micDialog
-        modal: true
-        anchors.centerIn: parent
         width: Math.min(parent.width - 48, 420)
         title: qsTr("Test your microphone")
         standardButtons: Dialog.Close

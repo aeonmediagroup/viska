@@ -29,6 +29,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
   `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
 
+### Added (0.5.4 — brand color + proofreading workflow)
+
+- **Viska mint**: a unique brand color (#14a06e light / #3ddc97 dark) across the app
+  icon, tray badge, record button, chips and accents — instantly recognizable in the
+  system tray. The desktop accent color no longer overrides it.
+- **Local vs cloud proofreading per take**: two quick buttons — "Proofread locally"
+  (Ollama, nothing leaves the machine) and "Cloud proofread" (the provider chosen in
+  Settings: OpenRouter/OpenAI/Anthropic) — pick per dictation based on sensitivity.
+  Auto-proofread-after-dictation always runs locally.
+- **Prompt editor**: Settings → Proofreading shows the actual prompt sent to the model
+  (the bundled Light/Standard/Rewrite prompts double as the predefined dropdown) and a
+  free-text override with a reset button. Custom prompts flow to every provider.
+- Dialog overhaul: all dialogs share an elevated rounded card on a dimmed backdrop
+  (they used to blend into the window), the base font is one point larger, and
+  paddings grew throughout — addressing the "too tight, too tiny" field feedback.
+
 ### Fixed (0.5.3 — third field round)
 
 - **Transcribed text appeared twice when dictating in-app**: the output router typed
