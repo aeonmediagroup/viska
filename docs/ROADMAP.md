@@ -31,7 +31,7 @@ Status: `[ ]` pending · `[x]` done
       resampling, live level-meter signal, "test your microphone" dialog.
 - [x] S1-2 VAD: Silero ONNX (optional `[vad]` extra) with amplitude-threshold fallback;
       configurable silence auto-stop.
-- [ ] S1-3 `STTEngine` ABC + whisper.cpp engine (pywhispercpp): load/unload lifecycle,
+- [x] S1-3 `STTEngine` ABC + whisper.cpp engine (pywhispercpp): load/unload lifecycle,
       language hint, thread count, non-speech-token filtering.
 - [ ] S1-4 Model catalog v1 (`src/viska/data/models.json`): KBLab kb-whisper sv tiers
       (GGML q5_0: 30–1081 MB) + multilingual Whisper tiny→large-v3-turbo + distil-large-v3

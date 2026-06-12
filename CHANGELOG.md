@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- STT engines (S1-3): `STTEngine` ABC (load/unload lifecycle, language hint, streaming
+  segment callback) and the whisper.cpp engine via pywhispercpp with thread-count control
+  and central non-speech-token filtering. Verified end-to-end against kb-whisper-tiny
+  with a Swedish test phrase.
 - VAD (S1-2): Silero ONNX (v5.1.2, pinned sha256) through the optional `[vad]` extra with
   an amplitude-threshold fallback that always works; configurable silence auto-stop that
   never fires before the user has started speaking.
