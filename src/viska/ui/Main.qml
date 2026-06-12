@@ -281,6 +281,8 @@ ApplicationWindow {
 
         readonly property var hk:
             (typeof hotkeyManager !== "undefined" && hotkeyManager) ? hotkeyManager : null
+        readonly property var inj:
+            (typeof injectionLadder !== "undefined" && injectionLadder) ? injectionLadder : null
 
         ColumnLayout {
             anchors.fill: parent
@@ -377,7 +379,82 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Button {
                     text: qsTr("Re-check")
-                    onClicked: if (systemDialog.hk) systemDialog.hk.restart()
+                    onClicked: {
+                        if (systemDialog.hk) systemDialog.hk.restart()
+                        if (systemDialog.inj) systemDialog.inj.probe_all()
+                    }
+                }
+            }
+
+            Label {
+                font.bold: true
+                color: pal.text
+                text: qsTr("Text injection")
+            }
+
+            Repeater {
+                model: systemDialog.inj ? systemDialog.inj.statusList : []
+                delegate: RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Rectangle {
+                        width: 10; height: 10; radius: 5
+                        color: modelData.state === "ready" ? "#2e7d32"
+                             : modelData.state === "degraded" ? "#f9a825" : pal.danger
+                    }
+                    Label { color: pal.text; text: modelData.name }
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: modelData.detail
+                    }
+                }
+            }
+
+            // Live "try it here": click, focus stays here, the text should land below.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                TextField {
+                    id: tryItField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Try it here — injected text should appear in this field")
+                }
+                Button {
+                    text: qsTr("Inject test text")
+                    onClicked: {
+                        tryItField.forceActiveFocus()
+                        tryItTimer.start()
+                    }
+                }
+            }
+
+            Timer {
+                id: tryItTimer
+                interval: 1200  // give focus a moment to settle, like a real target window
+                onTriggered: {
+                    if (typeof outputRouter !== "undefined" && outputRouter)
+                        outputRouter.deliver("Viska test 123 åäö")
+                }
+            }
+
+            Label {
+                id: tryItResult
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                visible: text.length > 0
+                Connections {
+                    target: (typeof outputRouter !== "undefined" && outputRouter)
+                            ? outputRouter : null
+                    function onDelivered(mode, backendId) {
+                        tryItResult.text = backendId.length > 0
+                            ? qsTr("Delivered via %1 (%2)").arg(mode).arg(backendId)
+                            : qsTr("Delivered via %1").arg(mode)
+                    }
                 }
             }
         }
@@ -563,7 +640,56 @@ ApplicationWindow {
                     }
                 }
 
-                // Step 3: first dictation
+                // Step 3: system-wide setup check (details in the system dialog)
+                ColumnLayout {
+                    spacing: 12
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: qsTr("System-wide dictation needs a global hotkey and a way to type into other windows. Current status:")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.text
+                        text: {
+                            var hk = (typeof hotkeyManager !== "undefined" && hotkeyManager)
+                                     ? hotkeyManager.statusList : []
+                            for (var i = 0; i < hk.length; i++)
+                                if (hk[i].active === "yes")
+                                    return qsTr("Hotkeys: %1 is active").arg(hk[i].name)
+                            return qsTr("Hotkeys: none available — bind a system shortcut to `viska --toggle` instead")
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.text
+                        text: {
+                            var inj = (typeof injectionLadder !== "undefined" && injectionLadder)
+                                      ? injectionLadder.statusList : []
+                            for (var i = 0; i < inj.length; i++)
+                                if (inj[i].state !== "unavailable")
+                                    return qsTr("Typing into windows: via %1").arg(inj[i].name)
+                            return qsTr("Typing into windows: unavailable")
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("You can test and fix all of this later under “System-wide setup…”.")
+                    }
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Next")
+                        onClicked: onboardingOverlay.step = 3
+                    }
+                }
+
+                // Step 4: first dictation
                 ColumnLayout {
                     spacing: 12
                     Label {
@@ -591,7 +717,7 @@ ApplicationWindow {
                 }
                 Label {
                     color: pal.textMuted
-                    text: (onboardingOverlay.step + 1) + " / 3"
+                    text: (onboardingOverlay.step + 1) + " / 4"
                 }
             }
         }

@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from PySide6.QtCore import Property, QObject, Signal
+from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.status import UNPROBED, BackendStatus
 
@@ -59,6 +59,7 @@ class InjectionLadder(QObject):
     def backends(self) -> list[InjectorBackend]:
         return list(self._backends)
 
+    @Slot()
     def probe_all(self) -> None:
         for backend in self._backends:
             backend.last_probe = time.monotonic()

@@ -79,6 +79,8 @@ class ViskaShell:
         context.setContextProperty("dictationService", self.dictation)
         context.setContextProperty("onboarding", self.onboarding)
         context.setContextProperty("hotkeyManager", self.hotkeys)
+        context.setContextProperty("injectionLadder", self.injection)
+        context.setContextProperty("outputRouter", self.router)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

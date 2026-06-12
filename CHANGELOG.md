@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Onboarding v2 (S2-5): the wizard gains a system-setup page summarising hotkey and
+  injection status, and the system dialog shows the full injection ladder live plus a
+  "try it here" field that sends a test phrase through the output router after a short
+  focus delay.
 - Injection ladder + output modes (S2-3/S2-4, code complete — VM verification pending):
   ydotool (ASCII typed directly, non-ASCII via clipboard + synthetic Ctrl+V) → IBus
   (engine arrives with the VM bring-up) → wtype (wlroots only) → xdotool (X11 only) →
