@@ -87,21 +87,18 @@ class TestBackends:
         rungs = default_ladder_backends()
         assert rungs[-1].id == "clipboard"
 
-    def test_ydotool_ascii_types_directly(self, qapp, monkeypatch, tmp_path) -> None:
+    def test_ydotool_always_pastes_via_clipboard(self, qapp, monkeypatch) -> None:
+        """`ydotool type` assumes US layout: "I'm" → "Iäm", "?" → "_" on a
+        Swedish keyboard. Every delivery must go clipboard + Ctrl+V."""
         commands = []
         monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
         backend = YdotoolBackend()
-        assert backend.inject("hello world")
-        assert commands[0][:2] == ["ydotool", "type"]
-        assert commands[0][-1] == "hello world"
-
-    def test_ydotool_non_ascii_uses_clipboard_paste(self, qapp, monkeypatch) -> None:
-        commands = []
-        monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
-        backend = YdotoolBackend()
-        assert backend.inject("räksmörgås")
-        assert QGuiApplication.clipboard().text() == "räksmörgås"
-        assert commands[0][:2] == ["ydotool", "key"]
+        for text in ("hello world?", "I'm here", "räksmörgås"):
+            commands.clear()
+            assert backend.inject(text)
+            assert QGuiApplication.clipboard().text() == text
+            assert commands[0][:2] == ["ydotool", "key"]
+            assert not any(c[:2] == ["ydotool", "type"] for c in commands)
 
     def test_ydotool_probe_reports_missing_daemon(self, qapp, monkeypatch, tmp_path) -> None:
         monkeypatch.setattr(backends_mod.shutil, "which", lambda _: "/usr/bin/ydotool")

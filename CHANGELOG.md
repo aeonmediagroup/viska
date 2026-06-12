@@ -29,6 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
   `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
 
+### Fixed (0.5.6 — Swedish-layout injection corruption + double-tap behavior)
+
+- **Garbled characters when typing into other windows** ("I'm" became "Iäm",
+  "?" became "_"): `ydotool type` emits raw keycodes that assume a US keyboard
+  layout. ydotool delivery now always goes clipboard + synthetic Ctrl+V — the only
+  layout-independent path. The transcription itself was always correct.
+- **Single Ctrl press stopped a double-tap recording**: the bare-modifier hold
+  detector listened on the same key, so holding Ctrl ≥0.25 s armed push-to-talk and
+  its release stopped dictation. The evdev backend is double-tap only now: double-tap
+  starts, double-tap stops, regardless of which window has focus.
+- Default push-to-talk combo is now **Ctrl+Shift+Space** (existing installs keep
+  their saved combo — change it under Settings → Hotkeys).
+
 ### Added (0.5.5 — hotkey settings + big everyday controls)
 
 - **Hotkeys are finally configurable in the app**: Settings → Hotkeys has the global

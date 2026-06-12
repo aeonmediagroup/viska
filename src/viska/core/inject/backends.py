@@ -74,10 +74,11 @@ class YdotoolBackend(InjectorBackend):
         return BackendStatus("ready", "ydotoold socket present")
 
     def inject(self, text: str) -> bool:
-        if text.isascii():
-            return _run(["ydotool", "type", "--key-delay", "2", "--", text])
-        # Non-ASCII: ydotool typing mangles it → clipboard + synthetic Ctrl+V.
-        # No clipboard restore: there is no race-free way on Wayland.
+        # Always clipboard + synthetic Ctrl+V. `ydotool type` emits raw
+        # keycodes that assume a US layout — on a Swedish layout "I'm"
+        # became "Iäm" and "?" became "_" (field bug). Pasting is the only
+        # layout-independent path. No clipboard restore: there is no
+        # race-free way on Wayland.
         if not set_clipboard(text):
             return False
         chord = [

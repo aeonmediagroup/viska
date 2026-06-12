@@ -48,7 +48,7 @@ class Settings:
     onboarding_done: bool = False  # first-run wizard completed
     hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
     hotkey_toggle: str = "ctrl+alt+d"
-    hotkey_ptt: str = "ctrl+alt+space"
+    hotkey_ptt: str = "ctrl+shift+space"
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
     evdev_modifier: str = "ctrl"  # double-tap / hold-PTT modifier
     output_mode: str = "type"  # one of OUTPUT_MODES

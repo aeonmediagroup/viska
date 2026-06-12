@@ -649,7 +649,7 @@ ApplicationWindow {
                 Label { color: pal.textMuted; text: qsTr("Push-to-talk") }
                 TextField {
                     Layout.fillWidth: true
-                    text: settingsService ? settingsService.hotkeyPtt : "ctrl+alt+space"
+                    text: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
                     onEditingFinished:
                         if (settingsService) settingsService.hotkeyPtt = text
                 }

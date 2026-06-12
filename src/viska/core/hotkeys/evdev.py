@@ -125,9 +125,15 @@ class HoldDetector:
 
 
 class EvdevHotkeyBackend(HotkeyBackend):
+    """Double-tap only. The bare-modifier HoldDetector is deliberately NOT
+    wired in: it listened on the same modifier, so a slowish single press
+    armed PTT and its release stopped the recording (field feedback:
+    "single tap stops it"). Double-tap starts, double-tap stops — focus-
+    independent, including over Viska's own window."""
+
     id = "evdev"
     name = "evdev (raw input)"
-    capabilities = Capability.DOUBLE_TAP | Capability.PUSH_TO_TALK
+    capabilities = Capability.DOUBLE_TAP
 
     def __init__(self, modifier: str = "ctrl", parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -197,7 +203,6 @@ class EvdevHotkeyBackend(HotkeyBackend):
         import evdev
 
         double_tap = DoubleTapDetector("mod")
-        hold = HoldDetector("mod")
         mod_codes = self._modifier_keycodes()
 
         def open_devices() -> dict[Any, Any]:
@@ -216,9 +221,6 @@ class EvdevHotkeyBackend(HotkeyBackend):
         while not self._stop_event.is_set():
             ready, _, _ = select.select(list(devices), [], [], 0.05)
             now = time.monotonic()
-            verdict = hold.tick(now)
-            if verdict == "press":
-                self.pttPressed.emit()
             for fd in ready:
                 dev = devices[fd]
                 try:
@@ -231,11 +233,6 @@ class EvdevHotkeyBackend(HotkeyBackend):
                         pressed = event.value == 1
                         if double_tap.feed(key, pressed, now):
                             self.toggleRequested.emit()
-                        ptt = hold.feed(key, pressed, now)
-                        if ptt == "press":
-                            self.pttPressed.emit()
-                        elif ptt == "release":
-                            self.pttReleased.emit()
                 except OSError:
                     # SYN_DROPPED storms / unplugged device → drop and rescan.
                     devices.pop(fd, None)
