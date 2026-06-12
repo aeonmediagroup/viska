@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
-EXTRAS = "stt,vad,linux"
+EXTRAS = "stt,vad"  # required; the [linux] extra is best-effort in postinst
 
 CONTROL_TEMPLATE = """\
 Package: viska
@@ -29,7 +29,7 @@ Version: {version}
 Architecture: all
 Maintainer: Ideal Vision <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
-Depends: python3 (>= 3.11), python3-venv, libportaudio2
+Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2
 Recommends: xdg-desktop-portal, ydotool, ibus, pipewire
 Section: sound
 Priority: optional
@@ -52,6 +52,10 @@ case "$1" in
     python3 -m venv --clear /opt/viska/venv
     /opt/viska/venv/bin/pip install --upgrade pip
     /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[{EXTRAS}]"
+    # evdev/pynput power the opt-in double-tap hotkey; they compile C and
+    # must never block the install (first VM run: missing Python.h).
+    /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[linux]" \\
+      || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
     echo "Viska: installed. Start it with 'viska' or from the application menu."
     ;;
 esac
