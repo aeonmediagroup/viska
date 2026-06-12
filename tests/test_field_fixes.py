@@ -212,3 +212,26 @@ def test_app_icon_is_bundled() -> None:
     from viska.app import APP_ICON
 
     assert APP_ICON.exists()
+
+
+class TestCuePlayerTeardown:
+    """QtMultimedia/PipeWire segfaulted when effects died at interpreter exit."""
+
+    def test_shutdown_clears_and_blocks_new_effects(self, qapp) -> None:
+        from viska.core.sounds import CuePlayer
+
+        player = CuePlayer()
+        player.shutdown()
+        assert player._effects == {}
+        assert player._broken is True
+        player.play("start")  # must be a silent no-op after shutdown
+        assert player._effects == {}
+
+    def test_dictation_shutdown_kills_the_cues(self, qapp, tmp_path) -> None:
+        from viska.core.dictation import DictationService
+        from viska.core.settings import SettingsService
+        from viska.core.state import AppController
+
+        svc = DictationService(AppController(), SettingsService(tmp_path / "c.json"))
+        svc.shutdown()
+        assert svc._cues._broken is True

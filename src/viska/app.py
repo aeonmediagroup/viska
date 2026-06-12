@@ -217,15 +217,13 @@ def main(argv: list[str] | None = None) -> int:
     log_path = setup_logging()
     logging.getLogger("viska").info("Viska %s starting (log: %s)", __version__, log_path)
 
-    # Native Breeze controls under Plasma (qqc2-desktop-style); Qt falls
-    # back to Basic with our custom palette when the style is missing.
+    # Fusion ships with Qt, looks far better than Basic and respects our
+    # palette. (org.kde.desktop cannot load into the PyPI PySide6 build —
+    # different Qt binary than the distro's — so it is not attempted.)
     if not os.environ.get("QT_QUICK_CONTROLS_STYLE"):
-        from viska.core.theme import is_plasma
+        from PySide6.QtQuickControls2 import QQuickStyle
 
-        if is_plasma():
-            from PySide6.QtQuickControls2 import QQuickStyle
-
-            QQuickStyle.setStyle("org.kde.desktop")
+        QQuickStyle.setStyle("Fusion")
 
     args = sys.argv if argv is None else [sys.argv[0], *argv]
     app = QApplication(args)
@@ -243,10 +241,23 @@ def main(argv: list[str] | None = None) -> int:
         guard.send("focus")
         return 0
 
-    shell = ViskaShell(app)
+    try:
+        shell = ViskaShell(app)
+    except Exception:
+        logging.getLogger("viska").exception("startup failed")
+        return 1
     guard.verbReceived.connect(shell.handleVerb)
     app.aboutToQuit.connect(guard.release)
-    return app.exec()
+    code = app.exec()
+
+    # Tear the application down NOW, while Python is fully alive. Leaving
+    # it to the interpreter-exit cleanup crashed in QtMultimedia/PipeWire
+    # on Kubuntu (segfault inside the QApplication destructor).
+    import gc
+
+    del shell, guard, app
+    gc.collect()
+    return code
 
 
 if __name__ == "__main__":

@@ -337,3 +337,4 @@ class DictationService(QObject):
         if self._engine is not None:
             self._engine.unload()
             self._engine = None
+        self._cues.shutdown()  # QtMultimedia must die before the app does

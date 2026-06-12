@@ -29,6 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wheel + desktop integration; postinst creates `/opt/viska/venv` and installs the
   `[stt,vad,linux]` extras from PyPI. App icon added (also used by the desktop file).
 
+### Fixed (0.5.2 — exit segfault)
+
+- **Coredump on every exit (KDE Wayland/PipeWire)**: QtMultimedia's PipeWire engine
+  segfaulted in `pw_stream_disconnect` when the QApplication destructor ran during
+  interpreter-exit cleanup. The sound-cue effects are now destroyed on aboutToQuit and
+  `main()` tears the QApplication down explicitly while Python is fully alive. Startup
+  failures are also fenced and logged instead of cascading into the same teardown path.
+- The Quick Controls style is now Fusion everywhere (ships with Qt, respects our
+  palette); `org.kde.desktop` cannot load into the PyPI PySide6 build and is no longer
+  attempted.
+
 ### Fixed (0.5.1 — first Kubuntu field test)
 
 - **Portal hotkey crash on KDE Wayland**: the GlobalShortcuts backend used a

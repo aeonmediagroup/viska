@@ -39,3 +39,20 @@ class CuePlayer(QObject):
             effect.play()
         except Exception:
             self._broken = True  # don't retry a dead backend every utterance
+
+    def shutdown(self) -> None:
+        """Destroy the effects while the app is still healthy.
+
+        QtMultimedia's PipeWire engine segfaults when QSoundEffect objects
+        are torn down inside the QApplication destructor at interpreter
+        exit (Kubuntu coredump: pw_stream_disconnect in ~QRtAudioEngine).
+        Dropping them here, on aboutToQuit, avoids that path.
+        """
+        for effect in self._effects.values():
+            try:
+                effect.stop()
+                effect.setParent(None)
+            except Exception:
+                pass
+        self._effects.clear()
+        self._broken = True  # no new effects after shutdown
