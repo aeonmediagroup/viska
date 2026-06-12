@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Onboarding v1 (S1-7): first-run wizard — pick the UI language, get a model
+  recommendation from detected RAM + language (kb-whisper-small is the Swedish default),
+  download it with live progress/cancel/retry, then start the first dictation.
 - Dictation workspace (S1-6): record button with a level-reactive state ring, live
   partial text while transcribing, editor with copy/cut/clear/undo, auto-copy-to-
   clipboard option, start/stop/error audio cues and a transcript-ready notification when

@@ -15,6 +15,7 @@ from viska.core.dictation import DictationService
 from viska.core.i18n import TranslationManager
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
+from viska.core.onboarding import OnboardingController
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
@@ -45,12 +46,20 @@ class ViskaShell:
         self.dictation = DictationService(self.controller, self.settings, parent=app)
         self.dictation.notifier = self._notify
         app.aboutToQuit.connect(self.dictation.shutdown)
+        self.onboarding = OnboardingController(
+            self.settings, ui_language=self.translations.current, parent=app
+        )
+        # A model downloaded in the wizard becomes selectable immediately.
+        self.onboarding.stateChanged.connect(
+            lambda _state: self.dictation.refreshModelStatus()
+        )
         context = self.engine.rootContext()
         context.setContextProperty("appController", self.controller)
         context.setContextProperty("settingsService", self.settings)
         context.setContextProperty("theme", self.theme)
         context.setContextProperty("micTester", self.micTester)
         context.setContextProperty("dictationService", self.dictation)
+        context.setContextProperty("onboarding", self.onboarding)
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")

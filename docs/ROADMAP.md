@@ -41,7 +41,7 @@ Status: `[ ]` pending · `[x]` done
       verify, unpack, register as selectable; storage in XDG data dir with override setting.
 - [x] S1-6 Dictation workspace UI: record button with state ring, live partial text, editor
       with copy/cut/clear/undo, auto-copy-to-clipboard option, audio cues + notifications.
-- [ ] S1-7 Onboarding v1: pick UI language → recommend a model from RAM + language
+- [x] S1-7 Onboarding v1: pick UI language → recommend a model from RAM + language
       (kb-whisper-small as Swedish default) → download with progress → first dictation.
 
 ## M2 — System-wide dictation (v0.3.0)

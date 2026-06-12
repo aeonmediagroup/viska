@@ -266,6 +266,169 @@ ApplicationWindow {
         }
     }
 
+    // First-run wizard: language → recommended model download → first dictation.
+    Rectangle {
+        id: onboardingOverlay
+        anchors.fill: parent
+        color: pal.window
+        z: 10
+        visible: settingsService ? !settingsService.onboardingDone : false
+
+        readonly property var ob:
+            (typeof onboarding !== "undefined" && onboarding) ? onboarding : null
+        property int step: 0
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 64, 460)
+            spacing: 18
+
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                font.pixelSize: 26
+                font.bold: true
+                color: pal.text
+                text: qsTr("Welcome to Viska")
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                currentIndex: onboardingOverlay.step
+
+                // Step 1: UI language
+                ColumnLayout {
+                    spacing: 12
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: qsTr("Which language should Viska use?")
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 8
+                        Button {
+                            text: "Svenska"
+                            onClicked: {
+                                if (onboardingOverlay.ob) onboardingOverlay.ob.chooseLanguage("sv")
+                                onboardingOverlay.step = 1
+                            }
+                        }
+                        Button {
+                            text: "English"
+                            onClicked: {
+                                if (onboardingOverlay.ob) onboardingOverlay.ob.chooseLanguage("en")
+                                onboardingOverlay.step = 1
+                            }
+                        }
+                        Button {
+                            text: qsTr("Follow system")
+                            onClicked: {
+                                if (onboardingOverlay.ob) onboardingOverlay.ob.chooseLanguage("system")
+                                onboardingOverlay.step = 1
+                            }
+                        }
+                    }
+                }
+
+                // Step 2: recommended model + download
+                ColumnLayout {
+                    spacing: 12
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: onboardingOverlay.ob
+                            ? qsTr("Recommended for your computer (%1 GB RAM):")
+                                  .arg(onboardingOverlay.ob.ramGb)
+                            : ""
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.bold: true
+                        color: pal.text
+                        text: onboardingOverlay.ob
+                            ? qsTr("%1 — %2 MB download")
+                                  .arg(onboardingOverlay.ob.recommendedModelName)
+                                  .arg(onboardingOverlay.ob.recommendedSizeMb)
+                            : ""
+                    }
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        from: 0; to: 1
+                        value: onboardingOverlay.ob ? onboardingOverlay.ob.progress : 0
+                        visible: onboardingOverlay.ob
+                                 && onboardingOverlay.ob.downloadState === "downloading"
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.danger
+                        visible: onboardingOverlay.ob
+                                 && onboardingOverlay.ob.downloadState === "failed"
+                        text: onboardingOverlay.ob ? onboardingOverlay.ob.errorDetail : ""
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 8
+                        Button {
+                            visible: !onboardingOverlay.ob
+                                     || onboardingOverlay.ob.downloadState !== "downloading"
+                            enabled: onboardingOverlay.ob && !onboardingOverlay.ob.modelInstalled
+                            text: onboardingOverlay.ob
+                                  && onboardingOverlay.ob.downloadState === "failed"
+                                  ? qsTr("Try again") : qsTr("Download")
+                            onClicked: onboardingOverlay.ob.startDownload()
+                        }
+                        Button {
+                            visible: onboardingOverlay.ob
+                                     && onboardingOverlay.ob.downloadState === "downloading"
+                            text: qsTr("Cancel")
+                            onClicked: onboardingOverlay.ob.cancelDownload()
+                        }
+                        Button {
+                            enabled: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
+                            text: qsTr("Next")
+                            onClicked: onboardingOverlay.step = 2
+                        }
+                    }
+                }
+
+                // Step 3: first dictation
+                ColumnLayout {
+                    spacing: 12
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: qsTr("All set! Press the round button and speak — press it again to stop. Your words appear in the editor.")
+                    }
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Start dictating")
+                        onClicked: if (onboardingOverlay.ob) onboardingOverlay.ob.finish()
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+                Button {
+                    flat: true
+                    visible: onboardingOverlay.step > 0
+                    text: qsTr("Back")
+                    onClicked: onboardingOverlay.step -= 1
+                }
+                Label {
+                    color: pal.textMuted
+                    text: (onboardingOverlay.step + 1) + " / 3"
+                }
+            }
+        }
+    }
+
     Dialog {
         id: micDialog
         modal: true

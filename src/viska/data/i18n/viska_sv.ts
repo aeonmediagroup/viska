@@ -111,6 +111,7 @@
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="225"/>
+        <location filename="../../ui/Main.qml" line="325"/>
         <source>Follow system</source>
         <translation>Följ systemet</translation>
     </message>
@@ -135,22 +136,77 @@
         <translation>Systemets standard</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="274"/>
+        <location filename="../../ui/Main.qml" line="291"/>
+        <source>Welcome to Viska</source>
+        <translation>Välkommen till Viska</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="305"/>
+        <source>Which language should Viska use?</source>
+        <translation>Vilket språk ska Viska använda?</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="342"/>
+        <source>Recommended for your computer (%1 GB RAM):</source>
+        <translation>Rekommenderas för din dator (%1 GB RAM):</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="352"/>
+        <source>%1 — %2 MB download</source>
+        <translation>%1 — %2 MB nedladdning</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="381"/>
+        <source>Try again</source>
+        <translation>Försök igen</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="381"/>
+        <source>Download</source>
+        <translation>Ladda ner</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="387"/>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="392"/>
+        <source>Next</source>
+        <translation>Nästa</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="405"/>
+        <source>All set! Press the round button and speak — press it again to stop. Your words appear in the editor.</source>
+        <translation>Allt klart! Tryck på den runda knappen och tala — tryck igen för att stoppa. Dina ord visas i editorn.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="409"/>
+        <source>Start dictating</source>
+        <translation>Börja diktera</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="421"/>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="437"/>
         <source>Test your microphone</source>
         <translation>Testa din mikrofon</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="292"/>
+        <location filename="../../ui/Main.qml" line="455"/>
         <source>Speak — the bar should move.</source>
         <translation>Tala — mätaren ska röra sig.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="326"/>
+        <location filename="../../ui/Main.qml" line="489"/>
         <source>Stop test</source>
         <translation>Stoppa testet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="326"/>
+        <location filename="../../ui/Main.qml" line="489"/>
         <source>Start test</source>
         <translation>Starta testet</translation>
     </message>

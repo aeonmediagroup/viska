@@ -36,6 +36,8 @@ src/viska/
     settings.py     dataclass schema ↔ JSON, change signals
     dictation.py    pipeline orchestration: recorder → VAD → engine → text signals
     sounds.py       start/stop/error cues via QtMultimedia (optional, degrades silent)
+    onboarding.py   first-run wizard: RAM+language → model recommendation → download
+    sysinfo.py      system probes (RAM) for recommendations
     secrets.py      keyring wrapper (get/set/delete per provider)
     engines/
       base.py       STTEngine ABC: load(), transcribe(audio, lang) → segments, unload()
