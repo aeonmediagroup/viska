@@ -149,6 +149,8 @@ class TestManager:
             backend.toggleRequested.emit()
         with qtbot.waitSignal(manager.pttPressed):
             backend.pttPressed.emit()
+        with qtbot.waitSignal(manager.pttReleased):
+            backend.pttReleased.emit()
 
     def test_default_ladder_probes_gracefully_on_macos(self, qapp, tmp_path) -> None:
         """No portal, no X11, evdev not opted in — never raises, never active."""

@@ -59,6 +59,7 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._ptt_trigger = ptt_trigger
         self._session_handle: str | None = None
         self._bus: QDBusConnection | None = None
+        self._connected_slots: dict[str, bytes] = {}
 
     def probe(self) -> BackendStatus:
         try:
@@ -154,6 +155,7 @@ class PortalHotkeyBackend(HotkeyBackend):
                 if bus.connect(
                     PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name, self, slot
                 ):
+                    self._connected_slots[name] = slot
                     return True
             except Exception as exc:
                 log.debug("connect %s with %r failed: %s", name, slot, exc)
@@ -205,17 +207,24 @@ class PortalHotkeyBackend(HotkeyBackend):
     def stop(self) -> None:
         if self._bus is not None:
             try:
+                activated = self._connected_slots.get(
+                    "Activated", QT_SLOT("onActivated(QDBusMessage)").encode()
+                )
+                deactivated = self._connected_slots.get(
+                    "Deactivated", QT_SLOT("onDeactivated(QDBusMessage)").encode()
+                )
                 self._bus.disconnect(
                     PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated",
-                    self, QT_SLOT("onActivated(QDBusMessage)").encode(),
+                    self, activated,
                 )
                 self._bus.disconnect(
                     PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated",
-                    self, QT_SLOT("onDeactivated(QDBusMessage)").encode(),
+                    self, deactivated,
                 )
             except Exception:
                 pass
             self._bus = None
+        self._connected_slots.clear()
         self._session_handle = None
 
     # Portal signal payload: (session_handle o, shortcut_id s, timestamp t, options a{sv})

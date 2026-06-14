@@ -133,6 +133,10 @@ ApplicationWindow {
         editor.insert(editor.length, text)
     }
 
+    function dialogWidth(maxWidth) {
+        return Math.min(root.width - 32, maxWidth)
+    }
+
     Connections {
         target: root.dictation
         function onPartialText(text) { root.partial = text }
@@ -290,10 +294,35 @@ ApplicationWindow {
                 border.width: 4
                 border.color: root.listening ? pal.danger
                             : root.transcribing ? pal.accent : pal.border
+                opacity: root.listening ? 0.88 : 1.0
                 // The ring breathes with the input level while listening.
                 scale: root.listening && root.dictation
-                       ? 1.0 + Math.min(0.12, root.dictation.level * 0.25) : 1.0
-                Behavior on scale { NumberAnimation { duration: 60 } }
+                       ? 1.0 + Math.min(0.13, 0.025 + root.dictation.level * 0.28) : 1.0
+                Behavior on scale { NumberAnimation { duration: 80 } }
+            }
+
+            Item {
+                id: recordingOrbit
+                anchors.fill: parent
+                visible: root.listening
+                opacity: 0.42
+
+                Rectangle {
+                    width: 7
+                    height: 7
+                    radius: 3.5
+                    color: pal.danger
+                    x: Math.round((parent.width - width) / 2)
+                    y: 3
+                }
+
+                RotationAnimation on rotation {
+                    running: root.listening
+                    loops: Animation.Infinite
+                    from: 0
+                    to: 360
+                    duration: 2600
+                }
             }
 
             Rectangle {
@@ -600,7 +629,7 @@ ApplicationWindow {
     ViskaDialog {
         id: settingsDialog
         objectName: "settingsDialog"
-        width: Math.min(parent.width - 48, 520)
+        width: root.dialogWidth(720)
         title: qsTr("Settings")
         standardButtons: Dialog.Close
 
@@ -622,7 +651,7 @@ ApplicationWindow {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: 2
+                    columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
 
@@ -670,6 +699,51 @@ ApplicationWindow {
                 Label {
                     font.bold: true
                     color: pal.accent
+                    text: qsTr("Dictation")
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width < 560 ? 1 : 2
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Switch {
+                        Layout.fillWidth: true
+                        text: qsTr("Beep on start and stop")
+                        checked: settingsService ? settingsService.soundCues : true
+                        onToggled: if (settingsService) settingsService.soundCues = checked
+                    }
+
+                    Item { Layout.fillWidth: true; visible: parent.columns > 1 }
+
+                    Label { color: pal.textMuted; text: qsTr("Silence auto-stop") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Off — stop with button or hotkey"), value: 0 },
+                            { label: qsTr("1 second"), value: 1 },
+                            { label: qsTr("2 seconds"), value: 2 },
+                            { label: qsTr("4 seconds"), value: 4 }
+                        ]
+                        function sync() {
+                            var seconds = settingsService
+                                ? settingsService.silenceAutostopSeconds : 0
+                            var idx = indexOfValue(seconds)
+                            currentIndex = idx >= 0 ? idx : 0
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.silenceAutostopSeconds = currentValue
+                    }
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.accent
                     text: qsTr("Hotkeys")
                 }
 
@@ -681,7 +755,7 @@ ApplicationWindow {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: 2
+                    columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
 
@@ -707,10 +781,10 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("Push-to-talk: hold the combo and speak — releasing it transcribes and delivers the text automatically.")
+                    text: qsTr("Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.")
                 }
 
-                RowLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 10
                     Switch {
@@ -726,24 +800,28 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Label { color: pal.textMuted; text: qsTr("Key") }
-                    ComboBox {
-                        textRole: "label"
-                        valueRole: "value"
-                        enabled: settingsService ? settingsService.evdevEnabled : false
-                        model: [
-                            { label: "Ctrl", value: "ctrl" },
-                            { label: "Alt", value: "alt" },
-                            { label: "Shift", value: "shift" }
-                        ]
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.evdevModifier : "ctrl"))
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { color: pal.textMuted; text: qsTr("Key") }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            textRole: "label"
+                            valueRole: "value"
+                            enabled: settingsService ? settingsService.evdevEnabled : false
+                            model: [
+                                { label: "Ctrl", value: "ctrl" },
+                                { label: "Alt", value: "alt" },
+                                { label: "Shift", value: "shift" }
+                            ]
+                            function sync() {
+                                currentIndex = Math.max(0, indexOfValue(
+                                    settingsService ? settingsService.evdevModifier : "ctrl"))
+                            }
+                            Component.onCompleted: sync()
+                            onModelChanged: sync()
+                            onActivated:
+                                if (settingsService) settingsService.evdevModifier = currentValue
                         }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        onActivated:
-                            if (settingsService) settingsService.evdevModifier = currentValue
                     }
                 }
 
@@ -763,7 +841,7 @@ ApplicationWindow {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: 2
+                    columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
 
@@ -890,7 +968,7 @@ ApplicationWindow {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: 2
+                    columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 8
 
@@ -1458,7 +1536,7 @@ ApplicationWindow {
     ViskaDialog {
         id: systemDialog
         objectName: "systemDialog"
-        width: Math.min(parent.width - 48, 520)
+        width: root.dialogWidth(720)
         title: qsTr("System-wide dictation")
         standardButtons: Dialog.Close
 
@@ -1550,7 +1628,7 @@ ApplicationWindow {
                     }
                 }
 
-                RowLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
                     Switch {
                         id: evdevSwitch
@@ -1565,8 +1643,8 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Item { Layout.fillWidth: true }
                     Button {
+                        Layout.alignment: Qt.AlignRight
                         text: qsTr("Re-check")
                         onClicked: {
                             if (systemDialog.hk) systemDialog.hk.restart()
@@ -1914,8 +1992,8 @@ ApplicationWindow {
 
     ViskaDialog {
         id: proofreadDialog
-        width: Math.min(parent.width - 48, 600)
-        height: Math.min(parent.height - 48, 460)
+        width: root.dialogWidth(840)
+        height: Math.min(parent.height - 32, 620)
         title: qsTr("Proofread preview")
         closePolicy: Popup.NoAutoClose
 
@@ -1951,12 +2029,24 @@ ApplicationWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 8
+            spacing: 12
 
-            BusyIndicator {
-                Layout.alignment: Qt.AlignHCenter
-                running: proofreadDialog.pc && proofreadDialog.pc.busy
-                visible: running && proofreadDialog.streamText.length === 0
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                BusyIndicator {
+                    width: 22
+                    height: 22
+                    running: proofreadDialog.pc && proofreadDialog.pc.busy
+                    visible: running
+                }
+                Label {
+                    Layout.fillWidth: true
+                    color: pal.textMuted
+                    text: proofreadDialog.pc && proofreadDialog.pc.busy
+                          ? qsTr("Proofreading…")
+                          : qsTr("Review changes")
+                }
             }
 
             Label {
@@ -1967,28 +2057,46 @@ ApplicationWindow {
                 text: proofreadDialog.errorText
             }
 
-            ScrollView {
+            Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                radius: 8
+                color: pal.surface
+                border.color: pal.border
+                border.width: 1
 
-                Label {
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    textFormat: proofreadDialog.diffHtml.length > 0
-                                ? Text.RichText : Text.PlainText
-                    color: pal.text
-                    // Stream plain text while working; show the diff when done.
-                    text: proofreadDialog.diffHtml.length > 0
-                          ? proofreadDialog.diffHtml
-                          : proofreadDialog.streamText
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    clip: true
+
+                    TextArea {
+                        id: proofreadPreview
+                        width: parent.width
+                        readOnly: true
+                        selectByMouse: true
+                        persistentSelection: true
+                        wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                        textFormat: proofreadDialog.diffHtml.length > 0
+                                    ? TextEdit.RichText : TextEdit.PlainText
+                        color: pal.text
+                        font.pixelSize: 15
+                        background: null
+                        // Stream plain text while working; show the diff when done.
+                        text: proofreadDialog.diffHtml.length > 0
+                              ? proofreadDialog.diffHtml
+                              : proofreadDialog.streamText
+                    }
                 }
             }
 
             RowLayout {
-                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
                 spacing: 8
+                Item { Layout.fillWidth: true }
                 Button {
                     text: qsTr("Accept")
+                    highlighted: true
                     enabled: proofreadDialog.corrected.length > 0
                     onClicked: {
                         if (proofreadDialog.mode === "manual")

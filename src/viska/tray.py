@@ -14,13 +14,12 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from viska.core.state import AppController, AppState
 
-# Two colors only (field feedback: the amber "transcribing" badge read as
-# an unexplained warning): mint = not recording, red = recording. The red
-# pulses between these two shades while listening.
+# Mint = idle, red = recording, amber = transcribing. The red pulses
+# between two shades while listening.
 _STATE_COLORS = {
     AppState.IDLE: "#14a06e",  # Viska mint — the recognizable brand badge
     AppState.LISTENING: "#d32f2f",
-    AppState.TRANSCRIBING: "#14a06e",
+    AppState.TRANSCRIBING: "#f9a825",
     AppState.ERROR: "#b00020",
 }
 _LISTENING_PULSE = ("#d32f2f", "#ff6659")

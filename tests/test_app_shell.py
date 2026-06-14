@@ -119,6 +119,23 @@ class TestShell:
         shell = make_shell(qapp, tmp_path)
         assert shell.dbus_status.detail
 
+    def test_shutdown_destroys_qml_before_app_teardown(self, qapp, tmp_path) -> None:
+        import shiboken6
+
+        shell = make_shell(qapp, tmp_path)
+        engine = shell.engine
+        window = shell.window
+        assert window is not None
+        assert shiboken6.isValid(engine)
+        assert shiboken6.isValid(window)
+
+        shell.shutdown()
+        shell.shutdown()  # idempotent: aboutToQuit + post-exec can both call it
+
+        assert shell.window is None
+        assert not shiboken6.isValid(window)
+        assert not shiboken6.isValid(engine)
+
 
 class TestTray:
     def test_menu_follows_state(self, qapp) -> None:

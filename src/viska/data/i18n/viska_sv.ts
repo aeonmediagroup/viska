@@ -448,6 +448,41 @@
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="672"/>
+        <source>Dictation</source>
+        <translation>Diktering</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="684"/>
+        <source>Beep on start and stop</source>
+        <translation>Ljudsignal vid start och stopp</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="690"/>
+        <source>Silence auto-stop</source>
+        <translation>Autostopp vid tystnad</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="696"/>
+        <source>Off — stop with button or hotkey</source>
+        <translation>Av — stoppa med knapp eller snabbtangent</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="697"/>
+        <source>1 second</source>
+        <translation>1 sekund</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="698"/>
+        <source>2 seconds</source>
+        <translation>2 sekunder</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="699"/>
+        <source>4 seconds</source>
+        <translation>4 sekunder</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="672"/>
         <source>Hotkeys</source>
         <translation>Snabbtangenter</translation>
     </message>
@@ -470,6 +505,11 @@
         <location filename="../../ui/Main.qml" line="709"/>
         <source>Push-to-talk: hold the combo and speak — releasing it transcribes and delivers the text automatically.</source>
         <translation>Tryck-och-tala: håll kombinationen och tala — när du släpper transkriberas och levereras texten automatiskt.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="762"/>
+        <source>Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.</source>
+        <translation>Tryck-och-tala med nedhållen tangent fungerar via portal- eller X11-backenden. Evdev-backenden är endast dubbeltryck.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="717"/>
@@ -741,6 +781,16 @@
         <location filename="../../ui/Main.qml" line="1915"/>
         <source>Proofread preview</source>
         <translation>Förhandsvisning av korrektur</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2037"/>
+        <source>Proofreading…</source>
+        <translation>Korrekturläser…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2038"/>
+        <source>Review changes</source>
+        <translation>Granska ändringar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="807"/>

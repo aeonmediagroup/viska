@@ -6,7 +6,7 @@ import logging
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QTimer, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl
 from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -51,6 +51,7 @@ class ViskaShell:
         with_tray: bool = True,
     ) -> None:
         self._app = app
+        self._shutdown_started = False
         self.settings = settings or SettingsService(parent=app)
         # Install the translator before any QML loads or tray strings render.
         self.translations = TranslationManager(self.settings, app, parent=app)
@@ -59,16 +60,13 @@ class ViskaShell:
         self.engine = QQmlApplicationEngine(parent=app)
         self.micTester = MicTester(parent=app)
         self.usage_tracker = UsageTracker()
-        app.aboutToQuit.connect(self.usage_tracker.close)
         self.dictation = DictationService(
             self.controller, self.settings, tracker=self.usage_tracker, parent=app
         )
         self.dictation.notifier = self._notify
-        app.aboutToQuit.connect(self.dictation.shutdown)
         self.downloads = DownloadManager(
             models_dir(self.settings.models_dir_value()), parent=app
         )
-        app.aboutToQuit.connect(self.downloads.shutdown)
         self.onboarding = OnboardingController(
             self.settings,
             downloads=self.downloads,
@@ -85,7 +83,6 @@ class ViskaShell:
         self.hotkeys.pttReleased.connect(self.dictation.stopListening)
         if self.settings.hotkeys_enabled_value():
             self.hotkeys.start()  # statuses surface in the UI either way
-        app.aboutToQuit.connect(self.hotkeys.stop)
         # Any hotkey config change in Settings → re-run the ladder.
         self.settings.evdevEnabledChanged.connect(lambda _on: self.hotkeys.restart())
         self.settings.evdevModifierChanged.connect(lambda _m: self.hotkeys.restart())
@@ -129,7 +126,6 @@ class ViskaShell:
         # Confirm blind language toggles (tray/shortcut) when the window is hidden.
         self.settings.activeLanguageChanged.connect(self._onLanguageSwitched)
         self.history = HistoryController(self.settings, parent=app)
-        app.aboutToQuit.connect(self.history.close)
         self.dictation.finalText.connect(
             lambda text: self.history.record(text, self.dictation._get_model_name())
         )
@@ -165,6 +161,7 @@ class ViskaShell:
         if not self.dbus_status.available:
             # Not fatal: CLI verbs fall back to the local socket channel.
             print(f"viska: D-Bus service unavailable: {self.dbus_status.detail}", file=sys.stderr)
+        app.aboutToQuit.connect(self.shutdown)
 
     def _onLanguageChanged(self) -> None:
         self.engine.retranslate()
@@ -194,6 +191,8 @@ class ViskaShell:
 
     @property
     def window(self) -> QQuickWindow | None:
+        if self._shutdown_started:
+            return None
         roots = self.engine.rootObjects()
         if not roots:
             return None
@@ -218,6 +217,40 @@ class ViskaShell:
             self.dictation.startListening()
         elif verb == "stop":
             self.dictation.stopListening()
+
+    def shutdown(self) -> None:
+        """Release QML and backend resources before QApplication destruction.
+
+        PySide's interpreter-exit cleanup can otherwise destroy the app, QML
+        root and context objects in an unsafe order. A field coredump on 0.5.8
+        showed QQuickTextInput reacting to QObject destruction while
+        QCoreApplication was already being torn down.
+        """
+        if self._shutdown_started:
+            return
+        self._shutdown_started = True
+        self.hotkeys.stop()
+        self._destroy_qml()
+        if self.tray is not None:
+            self.tray.hide()
+            self.tray.deleteLater()
+            self.tray = None
+        self.dictation.shutdown()
+        self.downloads.shutdown()
+        self.history.close()
+        self.usage_tracker.close()
+
+    def _destroy_qml(self) -> None:
+        for root in list(self.engine.rootObjects()):
+            if isinstance(root, QQuickWindow):
+                root.hide()
+                root.close()
+            root.deleteLater()
+        self.engine.clearSingletons()
+        self.engine.clearComponentCache()
+        self.engine.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        self._app.processEvents()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -286,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     guard.verbReceived.connect(shell.handleVerb)
     app.aboutToQuit.connect(guard.release)
     code = app.exec()
+    shell.shutdown()
 
     # Tear the application down NOW, while Python is fully alive. Leaving
     # it to the interpreter-exit cleanup crashed in QtMultimedia/PipeWire

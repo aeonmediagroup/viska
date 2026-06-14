@@ -31,12 +31,12 @@ DISPLAY_CURRENCIES = ("USD", "SEK", "EUR")
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 1
+    schema_version: int = 2
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
     vad_enabled: bool = True  # Silero when available, amplitude fallback otherwise
-    silence_autostop_seconds: float = 2.0  # 0 disables silence auto-stop
+    silence_autostop_seconds: float = 0.0  # 0 = stop only when the user stops recording
     model_id: str = ""  # selected catalog model; "" = best installed/recommended
     models_dir: str = ""  # storage override; "" = XDG data dir
     language_hint: str = "auto"  # transcription language, "auto" = detect
@@ -89,6 +89,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
     """Build Settings from untrusted JSON: bad types/values fall back per field."""
     defaults = Settings()
     settings = Settings()
+    raw_schema = raw.get("schema_version", 1)
     for spec in fields(Settings):
         value = _accepted(getattr(defaults, spec.name), raw.get(spec.name))
         if value is not None:
@@ -103,6 +104,12 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.display_currency = defaults.display_currency
     if settings.stt_device not in ("auto", "cpu", "cuda"):
         settings.stt_device = defaults.stt_device
+    if (
+        isinstance(raw_schema, int)
+        and raw_schema < 2
+        and raw.get("silence_autostop_seconds") in (None, 2, 2.0)
+    ):
+        settings.silence_autostop_seconds = defaults.silence_autostop_seconds
     settings.schema_version = defaults.schema_version
     return settings
 

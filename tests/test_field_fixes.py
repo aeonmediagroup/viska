@@ -7,6 +7,7 @@ progress/failures were invisible.
 
 import os
 import stat
+import wave
 
 import pytest
 from PySide6.QtCore import QObject
@@ -218,6 +219,39 @@ def test_app_icon_is_bundled() -> None:
 class TestCuePlayerTeardown:
     """QtMultimedia/PipeWire segfaulted when effects died at interpreter exit."""
 
+    def test_system_player_is_preferred(self, qapp, monkeypatch) -> None:
+        import viska.core.sounds as sounds_mod
+        from viska.core.sounds import CuePlayer
+
+        calls: list[list[str]] = []
+        monkeypatch.setattr(
+            sounds_mod.shutil,
+            "which",
+            lambda command: "/usr/bin/pw-play" if command == "pw-play" else None,
+        )
+        monkeypatch.setattr(
+            sounds_mod.subprocess,
+            "Popen",
+            lambda args, **_kw: calls.append(args),
+        )
+        player = CuePlayer()
+        player.play("start")
+        assert calls == [["/usr/bin/pw-play", str(sounds_mod.SOUNDS_DIR / "start.wav")]]
+
+    def test_recording_cues_are_audible_length(self) -> None:
+        from viska.core.sounds import SOUNDS_DIR
+
+        for name in ("start.wav", "stop.wav"):
+            with wave.open(str(SOUNDS_DIR / name), "rb") as cue:
+                duration = cue.getnframes() / cue.getframerate()
+                frames = cue.readframes(cue.getnframes())
+                peak = max(
+                    abs(int.from_bytes(frames[i:i + 2], "little", signed=True))
+                    for i in range(0, len(frames), 2)
+                ) / 32767
+                assert 0.35 <= duration <= 0.7
+                assert 0.08 <= peak <= 0.25
+
     def test_shutdown_clears_and_blocks_new_effects(self, qapp) -> None:
         from viska.core.sounds import CuePlayer
 
@@ -403,14 +437,14 @@ class TestEvdevDeviceSync:
 
 
 class TestTrayRecordingColors:
-    """Round 7: amber "transcribing" badge read as an unexplained warning.
-    Mint when not recording, pulsing red while recording."""
+    """Round 8: transcribing is visible again without pulsing the mic badge."""
 
-    def test_transcribing_is_mint_not_amber(self) -> None:
+    def test_transcribing_is_amber_not_idle(self) -> None:
         from viska.core.state import AppState
         from viska.tray import _STATE_COLORS
 
-        assert _STATE_COLORS[AppState.TRANSCRIBING] == _STATE_COLORS[AppState.IDLE]
+        assert _STATE_COLORS[AppState.TRANSCRIBING] == "#f9a825"
+        assert _STATE_COLORS[AppState.TRANSCRIBING] != _STATE_COLORS[AppState.IDLE]
 
     def test_pulse_runs_only_while_listening(self, qapp) -> None:
         from viska.core.state import AppController
