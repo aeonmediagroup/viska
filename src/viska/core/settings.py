@@ -149,6 +149,7 @@ class SettingsService(QObject):
     historyRetentionChanged = Signal(int)
     activeLanguageChanged = Signal(str)
     languageModelsChanged = Signal()
+    sttDeviceChanged = Signal(str)
     hotkeysEnabledChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
@@ -438,6 +439,16 @@ class SettingsService(QObject):
         self.save()
         self.silenceAutostopChanged.emit(clamped)
 
+    def _get_stt_device(self) -> str:
+        return self._settings.stt_device
+
+    def _set_stt_device(self, value: str) -> None:
+        if value not in ("auto", "cpu", "cuda") or value == self._settings.stt_device:
+            return
+        self._settings.stt_device = value
+        self.save()
+        self.sttDeviceChanged.emit(value)
+
     language = Property(str, _get_language, _set_language, notify=languageChanged)
     theme = Property(str, _get_theme, _set_theme, notify=themeChanged)
     audioDevice = Property(str, _get_audio_device, _set_audio_device, notify=audioDeviceChanged)
@@ -513,6 +524,7 @@ class SettingsService(QObject):
     activeLanguage = Property(
         str, _get_active_language, _set_active_language, notify=activeLanguageChanged
     )
+    sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
     )

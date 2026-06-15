@@ -61,11 +61,15 @@ class TestBundledCatalog:
             else:
                 assert_pinned(m.url, m.sha256)
 
-    def test_swedish_default_is_kb_whisper_small(self, tmp_path) -> None:
+    def test_recommended_models_are_curated_per_language(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")
         recommended = [m for m in catalog.models if m.recommended]
-        assert [m.id for m in recommended] == ["kb-whisper-small-ggml-q5"]
+        assert [m.id for m in recommended] == [
+            "kb-whisper-small-ggml-q5",
+            "whisper-small-en-ggml-q5",
+        ]
         assert recommended[0].supports_language("sv")
+        assert recommended[1].supports_language("en")
 
     def test_language_filter(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")

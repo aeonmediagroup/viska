@@ -578,6 +578,36 @@
         <translation>gemma3, gemma4:e2b eller gemma4:e4b</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="1076"/>
+        <source>Acceleration</source>
+        <translation>Acceleration</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1088"/>
+        <source>Transcription device</source>
+        <translation>Transkriberingsenhet</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1095"/>
+        <source>Auto — use NVIDIA CUDA when available</source>
+        <translation>Auto — använd NVIDIA CUDA när det finns</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1096"/>
+        <source>CPU only</source>
+        <translation>Endast CPU</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1097"/>
+        <source>NVIDIA CUDA</source>
+        <translation>NVIDIA CUDA</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1118"/>
+        <source>CPU works on all supported machines and is the safe fallback. NVIDIA CUDA is used by faster-whisper models when CUDA is available. AMD Radeon and Intel GPUs can only accelerate local Whisper through a Vulkan-enabled whisper.cpp/pywhispercpp build; otherwise Viska uses CPU for those models.</source>
+        <translation>CPU fungerar på alla datorer som stöds och är den säkra fallbacken. NVIDIA CUDA används av faster-whisper-modeller när CUDA finns. AMD Radeon- och Intel-GPU:er kan bara accelerera lokal Whisper via en Vulkan-aktiverad whisper.cpp/pywhispercpp-byggning; annars använder Viska CPU för de modellerna.</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1151"/>
         <source>Bundled prompt for the proofread level currently selected in the main window:</source>
         <translation>Inbyggd prompt för korrekturläsningsnivån som just nu är vald i huvudfönstret:</translation>

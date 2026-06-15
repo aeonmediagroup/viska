@@ -400,7 +400,7 @@
         "en"
       ],
       "tier": "small",
-      "recommended": false,
+      "recommended": true,
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin",
       "sha256": "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30",
       "size_bytes": 190098681,

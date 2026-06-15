@@ -27,9 +27,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Models, History, Help, About and Settings now live under one menu button so
+  the main window footer is less crowded.
+- The Models dialog shows immediate queued/downloading/verifying status for
+  downloads, including an indeterminate progress bar before byte progress arrives.
+- Settings now expose local transcription acceleration control: Auto, CPU only,
+  or NVIDIA CUDA, with clearer notes about CPU fallback and AMD/Intel Vulkan builds.
+- Whisper Small EN is now marked as the recommended English local model.
 - Dialogs are movable (drag the title bar), re-center on every open, never
   exceed the window height, and got roomier padding; the Settings and
   System-wide dictation dialogs scroll instead of clipping their content.
+- Proofreading settings show the full bundled prompt in a wrapped, scrollable
+  preview instead of hiding it in a placeholder line.
 - Proofreading settings now have two clearly labelled model fields: "Local
   model (Ollama)" used by the Local button and "Cloud model" used by the Cloud
   button — one shared field meant a cloud model name broke local proofreading.

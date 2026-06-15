@@ -1072,6 +1072,46 @@ ApplicationWindow {
                 Label {
                     font.bold: true
                     color: pal.accent
+                    text: qsTr("Acceleration")
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width < 560 ? 1 : 2
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Label { color: pal.textMuted; text: qsTr("Transcription device") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Auto — use NVIDIA CUDA when available"), value: "auto" },
+                            { label: qsTr("CPU only"), value: "cpu" },
+                            { label: qsTr("NVIDIA CUDA"), value: "cuda" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.sttDevice : "auto"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService) settingsService.sttDevice = currentValue
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("CPU works on all supported machines and is the safe fallback. NVIDIA CUDA is used by faster-whisper models when CUDA is available. AMD Radeon and Intel GPUs can only accelerate local Whisper through a Vulkan-enabled whisper.cpp/pywhispercpp build; otherwise Viska uses CPU for those models.")
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.accent
                     text: qsTr("Proofreading")
                 }
 

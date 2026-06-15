@@ -30,10 +30,12 @@ class TestPersistence:
         first.theme = "dark"
         first.language = "sv"
         first.welcomeSeen = True
+        first.sttDevice = "cpu"
         second = service(tmp_path)
         assert second.theme == "dark"
         assert second.language == "sv"
         assert second.welcomeSeen is True
+        assert second.sttDevice == "cpu"
 
     def test_file_is_valid_sorted_json(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
@@ -75,6 +77,12 @@ class TestValidation:
         s = service(tmp_path)
         s.theme = "neon"
         assert s.theme == "system"
+        assert not s.path.exists()
+
+    def test_stt_device_rejects_unknown_values(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        s.sttDevice = "banana"
+        assert s.sttDevice == "auto"
         assert not s.path.exists()
 
 
