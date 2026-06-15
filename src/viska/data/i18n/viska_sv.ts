@@ -558,6 +558,66 @@
         <translation>Integritetsnotis: lokal diktering och lokal korrekturläsning stannar på den här datorn. Molnfunktioner är valfria och kräver din egen leverantörskonfiguration.</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="620"/>
+        <source>Menu</source>
+        <translation>Meny</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="780"/>
+        <source>Proofread locally uses Ollama. Configure the local Ollama model in Settings under Proofreading, for example gemma3, gemma4:e2b or gemma4:e4b. Cloud proofreading uses the selected cloud provider and should only be used for text you are comfortable sending there.</source>
+        <translation>Korrekturläs lokalt använder Ollama. Konfigurera den lokala Ollama-modellen i Inställningar under Korrekturläsning, till exempel gemma3, gemma4:e2b eller gemma4:e4b. Molnkorrektur använder den valda molnleverantören och bör bara användas för text du är bekväm med att skicka dit.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1069"/>
+        <source>Double-tap the key to start, double-tap again to stop. If you just added your user to the input group, log out and back in before testing. Backend status and fix hints live under System-wide dictation below.</source>
+        <translation>Dubbeltryck på tangenten för att starta och dubbeltryck igen för att stoppa. Om du precis lade till användaren i input-gruppen behöver du logga ut och in igen innan du testar. Backendstatus och åtgärdstips finns under Systembred diktering nedan.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1080"/>
+        <source>gemma3, gemma4:e2b or gemma4:e4b</source>
+        <translation>gemma3, gemma4:e2b eller gemma4:e4b</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1151"/>
+        <source>Bundled prompt for the proofread level currently selected in the main window:</source>
+        <translation>Inbyggd prompt för korrekturläsningsnivån som just nu är vald i huvudfönstret:</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1184"/>
+        <source>Write a custom prompt here only if you want to override the bundled prompts for all levels:</source>
+        <translation>Skriv en egen prompt här bara om du vill ersätta de inbyggda prompterna för alla nivåer:</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1202"/>
+        <source>Optional custom proofreading prompt</source>
+        <translation>Valfri egen korrekturprompt</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1295"/>
+        <source>Queued</source>
+        <translation>Köad</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1299"/>
+        <source>Downloading %1%</source>
+        <translation>Laddar ner %1%</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1300"/>
+        <source>Downloading…</source>
+        <translation>Laddar ner…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1302"/>
+        <source>Verifying download…</source>
+        <translation>Verifierar nedladdning…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2024"/>
+        <source>It also requires your current login session to be in the 'input' group. After adding the group, log out and back in before testing. You can also run the sg command below as a temporary test without a full logout.</source>
+        <translation>Det kräver också att din aktuella inloggningssession är med i gruppen 'input'. Efter att du lagt till gruppen ska du logga ut och in igen innan du testar. Du kan också köra sg-kommandot nedan som ett tillfälligt test utan full utloggning.</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="619"/>
         <source>Appearance</source>
         <translation>Utseende</translation>

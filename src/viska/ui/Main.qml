@@ -612,44 +612,52 @@ ApplicationWindow {
             color: pal.border
         }
 
-        // Everyday tools only — everything else lives in Settings
-        // (field feedback: the button pile read as clutter).
+        // Keep the main surface calm; secondary tools live in one menu.
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: 10
 
             Button {
+                id: mainMenuButton
                 flat: true
-                text: qsTr("Models")
-                onClicked: {
-                    if (typeof modelsController !== "undefined" && modelsController)
-                        modelsController.refresh()
-                    modelsDialog.open()
+                text: qsTr("Menu")
+                onClicked: mainMenu.open()
+
+                Menu {
+                    id: mainMenu
+                    y: -height
+
+                    MenuItem {
+                        text: qsTr("Models")
+                        onTriggered: {
+                            if (typeof modelsController !== "undefined" && modelsController)
+                                modelsController.refresh()
+                            modelsDialog.open()
+                        }
+                    }
+                    MenuItem {
+                        text: qsTr("History")
+                        onTriggered: {
+                            if (typeof historyController !== "undefined" && historyController)
+                                historyController.refresh()
+                            historyDialog.open()
+                        }
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: qsTr("Help")
+                        onTriggered: helpDialog.open()
+                    }
+                    MenuItem {
+                        text: qsTr("About")
+                        onTriggered: aboutDialog.open()
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: qsTr("Settings")
+                        onTriggered: settingsDialog.open()
+                    }
                 }
-            }
-            Button {
-                flat: true
-                text: qsTr("History")
-                onClicked: {
-                    if (typeof historyController !== "undefined" && historyController)
-                        historyController.refresh()
-                    historyDialog.open()
-                }
-            }
-            Button {
-                flat: true
-                text: qsTr("Help")
-                onClicked: helpDialog.open()
-            }
-            Button {
-                flat: true
-                text: qsTr("About")
-                onClicked: aboutDialog.open()
-            }
-            Button {
-                flat: true
-                text: qsTr("Settings")
-                onClicked: settingsDialog.open()
             }
         }
     }
@@ -777,7 +785,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
-                    text: qsTr("Proofread locally uses Ollama. Configure the local Ollama model in Settings under Proofreading. Cloud proofreading uses the selected cloud provider and should only be used for text you are comfortable sending there.")
+                    text: qsTr("Proofread locally uses Ollama. Configure the local Ollama model in Settings under Proofreading, for example gemma3, gemma4:e2b or gemma4:e4b. Cloud proofreading uses the selected cloud provider and should only be used for text you are comfortable sending there.")
                 }
 
                 Label {
@@ -1058,7 +1066,7 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("Double-tap the key to start, double-tap again to stop. Backend status and fix hints live under System-wide dictation below.")
+                    text: qsTr("Double-tap the key to start, double-tap again to stop. If you just added your user to the input group, log out and back in before testing. Backend status and fix hints live under System-wide dictation below.")
                 }
 
                 Label {
@@ -1076,7 +1084,7 @@ ApplicationWindow {
                     Label { color: pal.textMuted; text: qsTr("Local model (Ollama)") }
                     TextField {
                         Layout.fillWidth: true
-                        placeholderText: qsTr("gemma3 — used by the Local button")
+                        placeholderText: qsTr("gemma3, gemma4:e2b or gemma4:e4b")
                         text: settingsService ? settingsService.proofreadLocalModel : ""
                         onEditingFinished:
                             if (settingsService) settingsService.proofreadLocalModel = text
@@ -1133,18 +1141,53 @@ ApplicationWindow {
                     }
                 }
 
-                // Prompt editor: see the bundled prompt per level, override freely.
+                // Prompt preview + editor: the bundled prompt must be readable
+                // without relying on a single-line placeholder.
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("Prompt sent to the model (the level picker in the main window chooses among the bundled prompts; writing here overrides them all):")
+                    text: qsTr("Bundled prompt for the proofread level currently selected in the main window:")
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 110
+                    Layout.preferredHeight: 150
+                    radius: 6
+                    color: pal.surface
+                    border.color: pal.border
+
+                    ScrollView {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        contentWidth: availableWidth
+                        TextArea {
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextArea.Wrap
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            background: null
+                            text: (typeof proofreadController !== "undefined"
+                                   && proofreadController)
+                                  ? proofreadController.promptPreview(levelBox.currentValue)
+                                  : ""
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Write a custom prompt here only if you want to override the bundled prompts for all levels:")
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 120
                     radius: 6
                     color: pal.surface
                     border.color: pal.border
@@ -1157,10 +1200,7 @@ ApplicationWindow {
                             wrapMode: TextArea.Wrap
                             font.pixelSize: 12
                             background: null
-                            placeholderText:
-                                (typeof proofreadController !== "undefined" && proofreadController)
-                                ? proofreadController.promptPreview(levelBox.currentValue)
-                                : ""
+                            placeholderText: qsTr("Optional custom proofreading prompt")
                             text: settingsService ? settingsService.proofreadCustomPrompt : ""
                             onEditingFinished: if (settingsService)
                                 settingsService.proofreadCustomPrompt = text
@@ -1267,6 +1307,25 @@ ApplicationWindow {
                     result.push({ label: rows[i].name, value: rows[i].id })
             }
             return result
+        }
+
+        function downloadPhase(row) {
+            if (!row || !row.state)
+                return ""
+            return String(row.state).split(":")[0]
+        }
+
+        function downloadStatus(row) {
+            var phase = downloadPhase(row)
+            if (phase === "queued")
+                return qsTr("Queued")
+            if (phase === "downloading")
+                return row.progress > 0
+                    ? qsTr("Downloading %1%").arg(Math.round(row.progress * 100))
+                    : qsTr("Downloading…")
+            if (phase === "verifying")
+                return qsTr("Verifying download…")
+            return row.state || ""
         }
 
         ColumnLayout {
@@ -1415,47 +1474,64 @@ ApplicationWindow {
                             text: modelData.blurb
                         }
 
-                        RowLayout {
+                        ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: modelData.downloading
+
+                                BusyIndicator {
+                                    running: modelData.downloading
+                                    implicitWidth: 18
+                                    implicitHeight: 18
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    font.pixelSize: 12
+                                    color: pal.textMuted
+                                    text: modelsDialog.downloadStatus(modelData)
+                                }
+                            }
 
                             ProgressBar {
                                 Layout.fillWidth: true
                                 visible: modelData.downloading
                                 from: 0; to: 1
-                                // Indeterminate until the first bytes land.
-                                indeterminate: modelData.progress === 0
+                                indeterminate: modelData.progress <= 0
+                                               || modelsDialog.downloadPhase(modelData) !== "downloading"
                                 value: modelData.progress
                             }
-                            Label {
-                                visible: modelData.downloading && modelData.progress > 0
-                                font.pixelSize: 12
-                                color: pal.textMuted
-                                text: Math.round(modelData.progress * 100) + " %"
-                            }
-                            Label {
-                                visible: modelData.installed && !modelData.downloading
-                                color: "#2e7d32"
-                                text: qsTr("✓ Installed")
-                            }
-                            Item {
+
+                            RowLayout {
                                 Layout.fillWidth: true
-                                visible: !modelData.downloading
-                            }
-                            Button {
-                                visible: !modelData.installed && !modelData.downloading
-                                text: modelData.failed ? qsTr("Try again") : qsTr("Download")
-                                onClicked: modelsDialog.mc.download(modelData.id)
-                            }
-                            Button {
-                                visible: modelData.downloading
-                                text: qsTr("Cancel")
-                                onClicked: modelsDialog.mc.cancel(modelData.id)
-                            }
-                            Button {
-                                visible: modelData.installed && !modelData.downloading
-                                text: qsTr("Remove")
-                                onClicked: modelsDialog.mc.remove(modelData.id)
+                                spacing: 8
+
+                                Label {
+                                    visible: modelData.installed && !modelData.downloading
+                                    color: "#2e7d32"
+                                    text: qsTr("✓ Installed")
+                                }
+                                Item {
+                                    Layout.fillWidth: true
+                                    visible: !modelData.downloading
+                                }
+                                Button {
+                                    visible: !modelData.installed && !modelData.downloading
+                                    text: modelData.failed ? qsTr("Try again") : qsTr("Download")
+                                    onClicked: modelsDialog.mc.download(modelData.id)
+                                }
+                                Button {
+                                    visible: modelData.downloading
+                                    text: qsTr("Cancel")
+                                    onClicked: modelsDialog.mc.cancel(modelData.id)
+                                }
+                                Button {
+                                    visible: modelData.installed && !modelData.downloading
+                                    text: qsTr("Remove")
+                                    onClicked: modelsDialog.mc.remove(modelData.id)
+                                }
                             }
                         }
 
@@ -1977,7 +2053,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pal.textMuted
-                text: qsTr("It also requires your user to be in the 'input' group:")
+                text: qsTr("It also requires your current login session to be in the 'input' group. After adding the group, log out and back in before testing. You can also run the sg command below as a temporary test without a full logout.")
             }
 
             TextArea {
@@ -1985,7 +2061,7 @@ ApplicationWindow {
                 readOnly: true
                 font.family: "monospace"
                 font.pixelSize: 12
-                text: "sudo usermod -aG input $USER\n# log out and back in — or try without re-login:\nsg input -c viska"
+                text: "sudo usermod -aG input $USER\n# then log out and back in before normal use\n# quick test without a full logout:\nsg input -c viska"
             }
 
             RowLayout {
