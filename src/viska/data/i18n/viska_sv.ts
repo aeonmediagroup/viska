@@ -436,10 +436,126 @@
         <translation>Historik</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="600"/>
+        <location filename="../../ui/Main.qml" line="686"/>
+        <source>Help</source>
+        <translation>Hjälp</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="606"/>
+        <source>About</source>
+        <translation>Om</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="594"/>
         <location filename="../../ui/Main.qml" line="603"/>
         <source>Settings</source>
         <translation>Inställningar</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="629"/>
+        <source>Viska is ready. Record with the round button or your configured hotkey, then stop recording when you want the text transcribed.</source>
+        <translation>Viska är redo. Spela in med den runda knappen eller din konfigurerade snabbtangent och stoppa sedan inspelningen när du vill att texten ska transkriberas.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="637"/>
+        <source>Local models keep dictation private on this computer. Cloud engines are optional and only used when you select one.</source>
+        <translation>Lokala modeller håller dikteringen privat på den här datorn. Molnmotorer är valfria och används bara när du väljer en.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="645"/>
+        <source>Open Help any time for setup notes, proofreading tips and shortcuts.</source>
+        <translation>Öppna Hjälp när som helst för installationsnoteringar, korrekturtips och snabbtangenter.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="654"/>
+        <source>Open Help</source>
+        <translation>Öppna hjälp</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="663"/>
+        <source>Get started</source>
+        <translation>Kom igång</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="703"/>
+        <source>How dictation works</source>
+        <translation>Så fungerar diktering</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="711"/>
+        <source>Choose an engine and model, press the round record button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
+        <translation>Välj en motor och modell, tryck på den runda inspelningsknappen, tala och stoppa sedan inspelningen. Som standard fortsätter Viska att lyssna tills du stoppar manuellt, så pauser startar inte transkribering om du inte aktiverar automatiskt stopp vid tystnad.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="719"/>
+        <source>Output and hotkeys</source>
+        <translation>Utmatning och snabbtangenter</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="727"/>
+        <source>Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.</source>
+        <translation>Använd Inställningar för att välja om text ska skrivas i det aktiva fönstret, kopieras till urklipp, både och, eller stanna i appen. På KDE Plasma och Wayland kan systembreda genvägar kräva portalinställningen som visas under Systembred installation.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="735"/>
+        <source>Local and cloud models</source>
+        <translation>Lokala modeller och molnmodeller</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="743"/>
+        <source>Local Whisper models run on this computer. Optional cloud providers such as Deepgram, OpenAI, OpenRouter, xAI, Gemini and Mistral can be configured from Cloud providers when you want their models inside the same desktop workflow.</source>
+        <translation>Lokala Whisper-modeller körs på den här datorn. Valfria molnleverantörer som Deepgram, OpenAI, OpenRouter, xAI, Gemini och Mistral kan konfigureras från Molnleverantörer när du vill använda deras modeller i samma skrivbordsflöde.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="751"/>
+        <source>Proofreading</source>
+        <translation>Korrekturläsning</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="759"/>
+        <source>Proofread locally uses Ollama. Configure the local Ollama model in Settings under Proofreading. Cloud proofreading uses the selected cloud provider and should only be used for text you are comfortable sending there.</source>
+        <translation>Korrekturläs lokalt använder Ollama. Konfigurera den lokala Ollama-modellen i Inställningar under Korrekturläsning. Molnkorrektur använder den valda molnleverantören och bör bara användas för text du är bekväm med att skicka dit.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="767"/>
+        <source>Tips</source>
+        <translation>Tips</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="775"/>
+        <source>Keep silence auto-stop off for longer dictation. Test your microphone before long sessions. If direct typing is blocked in a terminal or secure field, use clipboard output instead.</source>
+        <translation>Ha automatiskt stopp vid tystnad avstängt för längre diktering. Testa mikrofonen före långa pass. Om direkt inskrivning blockeras i en terminal eller ett säkert fält, använd urklippsutmatning i stället.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="785"/>
+        <source>About Viska</source>
+        <translation>Om Viska</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="799"/>
+        <source>Viska %1</source>
+        <translation>Viska %1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="809"/>
+        <source>Linux-first speech-to-text for local Whisper models and optional cloud engines.</source>
+        <translation>Tal-till-text för Linux först, med lokala Whisper-modeller och valfria molnmotorer.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="820"/>
+        <source>Website: &lt;a href=&quot;https://getviska.app/&quot;&gt;getviska.app&lt;/a&gt;</source>
+        <translation>Webbplats: &lt;a href=&quot;https://getviska.app/&quot;&gt;getviska.app&lt;/a&gt;</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="831"/>
+        <source>Built by &lt;a href=&quot;https://aeonmedia.group/&quot;&gt;Aeon Media Group&lt;/a&gt;.</source>
+        <translation>Byggd av &lt;a href=&quot;https://aeonmedia.group/&quot;&gt;Aeon Media Group&lt;/a&gt;.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="839"/>
+        <source>Privacy note: local dictation and local proofreading stay on this computer. Cloud features are optional and require your own provider configuration.</source>
+        <translation>Integritetsnotis: lokal diktering och lokal korrekturläsning stannar på den här datorn. Molnfunktioner är valfria och kräver din egen leverantörskonfiguration.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="619"/>

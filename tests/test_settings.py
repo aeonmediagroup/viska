@@ -16,6 +16,7 @@ class TestDefaults:
         assert s.language == "system"
         assert s.theme == "system"
         assert s.silenceAutostopSeconds == 0.0
+        assert s.welcomeSeen is False
 
     def test_default_path_is_viska_config_json(self) -> None:
         path = default_config_path()
@@ -28,9 +29,11 @@ class TestPersistence:
         first = service(tmp_path)
         first.theme = "dark"
         first.language = "sv"
+        first.welcomeSeen = True
         second = service(tmp_path)
         assert second.theme == "dark"
         assert second.language == "sv"
+        assert second.welcomeSeen is True
 
     def test_file_is_valid_sorted_json(self, qapp, tmp_path) -> None:
         s = service(tmp_path)

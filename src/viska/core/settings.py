@@ -46,6 +46,7 @@ class Settings:
     sound_cues: bool = True  # start/stop/error beeps
     notifications_enabled: bool = True  # transcript-ready notification via the tray
     onboarding_done: bool = False  # first-run wizard completed
+    welcome_seen: bool = False  # first-run welcome dialog acknowledged
     hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
     hotkey_toggle: str = "ctrl+alt+d"
     hotkey_ptt: str = "ctrl+shift+space"
@@ -131,6 +132,7 @@ class SettingsService(QObject):
     soundCuesChanged = Signal(bool)
     notificationsEnabledChanged = Signal(bool)
     onboardingDoneChanged = Signal(bool)
+    welcomeSeenChanged = Signal(bool)
     vadEnabledChanged = Signal(bool)
     silenceAutostopChanged = Signal(float)
     evdevEnabledChanged = Signal(bool)
@@ -336,6 +338,7 @@ class SettingsService(QObject):
     _get_onboarding_done, _set_onboarding_done = _make_bool(
         "onboarding_done", "onboardingDoneChanged"
     )
+    _get_welcome_seen, _set_welcome_seen = _make_bool("welcome_seen", "welcomeSeenChanged")
     _get_vad_enabled, _set_vad_enabled = _make_bool("vad_enabled", "vadEnabledChanged")
     _get_evdev_enabled, _set_evdev_enabled = _make_bool("evdev_enabled", "evdevEnabledChanged")
     _get_hotkeys_enabled, _set_hotkeys_enabled = _make_bool(
@@ -450,6 +453,8 @@ class SettingsService(QObject):
     onboardingDone = Property(
         bool, _get_onboarding_done, _set_onboarding_done, notify=onboardingDoneChanged
     )
+    welcomeSeen = Property(bool, _get_welcome_seen, _set_welcome_seen,
+                           notify=welcomeSeenChanged)
     vadEnabled = Property(bool, _get_vad_enabled, _set_vad_enabled, notify=vadEnabledChanged)
     evdevEnabled = Property(
         bool, _get_evdev_enabled, _set_evdev_enabled, notify=evdevEnabledChanged

@@ -137,6 +137,16 @@ ApplicationWindow {
         return Math.min(root.width - 32, maxWidth)
     }
 
+    function maybeShowWelcome() {
+        if (!settingsService || !settingsService.onboardingDone || settingsService.welcomeSeen)
+            return
+        if (welcomeDialog.opened)
+            return
+        welcomeDialog.open()
+    }
+
+    Component.onCompleted: Qt.callLater(root.maybeShowWelcome)
+
     Connections {
         target: root.dictation
         function onPartialText(text) { root.partial = text }
@@ -165,6 +175,14 @@ ApplicationWindow {
         target: appController
         function onStateChanged(state) {
             if (state === "listening") { root.lastError = ""; root.partial = "" }
+        }
+    }
+
+    Connections {
+        target: settingsService
+        function onOnboardingDoneChanged(done) {
+            if (done)
+                Qt.callLater(root.maybeShowWelcome)
         }
     }
 
@@ -620,8 +638,218 @@ ApplicationWindow {
             }
             Button {
                 flat: true
+                text: qsTr("Help")
+                onClicked: helpDialog.open()
+            }
+            Button {
+                flat: true
+                text: qsTr("About")
+                onClicked: aboutDialog.open()
+            }
+            Button {
+                flat: true
                 text: qsTr("Settings")
                 onClicked: settingsDialog.open()
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: welcomeDialog
+        objectName: "welcomeDialog"
+        width: root.dialogWidth(640)
+        title: qsTr("Welcome to Viska")
+        standardButtons: Dialog.Close
+        onClosed: {
+            if (settingsService && !settingsService.welcomeSeen)
+                settingsService.welcomeSeen = true
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 14
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                font.pixelSize: 15
+                text: qsTr("Viska is ready. Record with the round button or your configured hotkey, then stop recording when you want the text transcribed.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("Local models keep dictation private on this computer. Cloud engines are optional and only used when you select one.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("Open Help any time for setup notes, proofreading tips and shortcuts.")
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 8
+                Button {
+                    text: qsTr("Open Help")
+                    onClicked: {
+                        welcomeDialog.close()
+                        helpDialog.open()
+                    }
+                }
+                Button {
+                    highlighted: true
+                    text: qsTr("Get started")
+                    onClicked: welcomeDialog.close()
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: helpDialog
+        objectName: "helpDialog"
+        width: root.dialogWidth(780)
+        height: Math.min(parent.height - 32, 620)
+        title: qsTr("Help")
+        standardButtons: Dialog.Close
+
+        ScrollView {
+            id: helpScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+
+            ColumnLayout {
+                width: helpScroll.availableWidth
+                spacing: 14
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("How dictation works")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Choose an engine and model, press the round record button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Output and hotkeys")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Local and cloud models")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Local Whisper models run on this computer. Optional cloud providers such as Deepgram, OpenAI, OpenRouter, xAI, Gemini and Mistral can be configured from Cloud providers when you want their models inside the same desktop workflow.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Proofreading")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Proofread locally uses Ollama. Configure the local Ollama model in Settings under Proofreading. Cloud proofreading uses the selected cloud provider and should only be used for text you are comfortable sending there.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Tips")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Keep silence auto-stop off for longer dictation. Test your microphone before long sessions. If direct typing is blocked in a terminal or secure field, use clipboard output instead.")
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: aboutDialog
+        objectName: "aboutDialog"
+        width: root.dialogWidth(620)
+        title: qsTr("About Viska")
+        standardButtons: Dialog.Close
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                font.pixelSize: 16
+                font.bold: true
+                text: typeof appVersion !== "undefined"
+                      ? qsTr("Viska %1").arg(appVersion)
+                      : qsTr("Viska")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("Linux-first speech-to-text for local Whisper models and optional cloud engines.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.RichText
+                color: pal.textMuted
+                linkColor: pal.accent
+                text: qsTr("Website: <a href=\"https://getviska.app/\">getviska.app</a>")
+                onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.RichText
+                color: pal.textMuted
+                linkColor: pal.accent
+                text: qsTr("Built by <a href=\"https://aeonmedia.group/\">Aeon Media Group</a>.")
+                onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("Privacy note: local dictation and local proofreading stay on this computer. Cloud features are optional and require your own provider configuration.")
             }
         }
     }

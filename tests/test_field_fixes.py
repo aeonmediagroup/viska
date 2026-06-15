@@ -500,7 +500,8 @@ class TestDialogsOpenCleanly:
         window = shell.window
         assert window is not None
         for name in ("settingsDialog", "systemDialog", "modelsDialog",
-                     "micDialog", "evdevConsent"):
+                     "micDialog", "evdevConsent", "welcomeDialog",
+                     "helpDialog", "aboutDialog"):
             dialog = window.findChild(QObject, name)
             if dialog is None:
                 continue
