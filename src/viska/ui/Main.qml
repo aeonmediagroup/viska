@@ -82,6 +82,25 @@ ApplicationWindow {
         }
     }
 
+    component ViskaScrollBar: ScrollBar {
+        id: bar
+        policy: ScrollBar.AlwaysOn
+        minimumSize: 0.08
+        width: 10
+        padding: 2
+        background: Rectangle {
+            radius: width / 2
+            color: root.pal.border
+            opacity: 0.45
+        }
+        contentItem: Rectangle {
+            implicitWidth: 6
+            radius: width / 2
+            color: root.pal.accent
+            opacity: bar.pressed || bar.hovered ? 0.95 : 0.72
+        }
+    }
+
     function toggleLanguage() {
         if (!settingsService) return
         settingsService.activeLanguage =
@@ -427,6 +446,7 @@ ApplicationWindow {
             ScrollView {
                 anchors.fill: parent
                 anchors.margins: 6
+                ScrollBar.vertical: ViskaScrollBar {}
 
                 TextArea {
                     id: editor
@@ -731,6 +751,7 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
+            ScrollBar.vertical: ViskaScrollBar {}
 
             ColumnLayout {
                 width: helpScroll.availableWidth
@@ -874,6 +895,7 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
+            ScrollBar.vertical: ViskaScrollBar {}
 
             ColumnLayout {
                 width: settingsScroll.availableWidth
@@ -1202,6 +1224,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         anchors.margins: 4
                         contentWidth: availableWidth
+                        ScrollBar.vertical: ViskaScrollBar {}
                         TextArea {
                             readOnly: true
                             selectByMouse: true
@@ -1235,6 +1258,8 @@ ApplicationWindow {
                     ScrollView {
                         anchors.fill: parent
                         anchors.margins: 4
+                        contentWidth: availableWidth
+                        ScrollBar.vertical: ViskaScrollBar {}
                         TextArea {
                             id: customPromptArea
                             wrapMode: TextArea.Wrap
@@ -1433,6 +1458,7 @@ ApplicationWindow {
                 clip: true
                 spacing: 8
                 model: modelsDialog.mc ? modelsDialog.mc.rows : []
+                ScrollBar.vertical: ViskaScrollBar {}
 
                 section.property: "group"
                 section.delegate: Label {
@@ -1630,6 +1656,7 @@ ApplicationWindow {
                 clip: true
                 spacing: 8
                 model: historyDialog.hc ? historyDialog.hc.rows : []
+                ScrollBar.vertical: ViskaScrollBar {}
                 delegate: ColumnLayout {
                     width: ListView.view.width
                     spacing: 2
@@ -1707,6 +1734,7 @@ ApplicationWindow {
                 clip: true
                 spacing: 4
                 model: usageDialog.uc ? usageDialog.uc.rows : []
+                ScrollBar.vertical: ViskaScrollBar {}
                 delegate: RowLayout {
                     width: ListView.view.width
                     spacing: 8
@@ -1811,6 +1839,7 @@ ApplicationWindow {
                 clip: true
                 spacing: 12
                 model: cloudDialog.cp ? cloudDialog.cp.providers : []
+                ScrollBar.vertical: ViskaScrollBar {}
                 delegate: ColumnLayout {
                     width: ListView.view.width
                     spacing: 4
@@ -1894,6 +1923,7 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
+            ScrollBar.vertical: ViskaScrollBar {}
 
             ColumnLayout {
                 width: systemScroll.availableWidth
@@ -2413,6 +2443,8 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 6
                     clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.vertical: ViskaScrollBar {}
 
                     TextArea {
                         id: proofreadPreview

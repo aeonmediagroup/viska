@@ -22,6 +22,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXTRAS = "stt,vad"  # required; the [linux] extra is best-effort in postinst
+DEPS_MARKER = "stt-vad-linux-v1"
 
 CONTROL_TEMPLATE = """\
 Package: viska
@@ -40,7 +41,8 @@ Description: System-wide speech-to-text dictation
  (KBLab kb-whisper), cloud strictly opt-in, no telemetry.
  .
  This package installs Python dependencies from PyPI into /opt/viska/venv
- during configuration, which requires internet access.
+ during first configuration. Upgrades reuse the existing virtualenv when
+ the dependency set has not changed.
 """
 
 POSTINST = f"""\
@@ -48,15 +50,24 @@ POSTINST = f"""\
 set -e
 case "$1" in
   configure)
-    echo "Viska: creating /opt/viska/venv and installing Python dependencies"
-    echo "Viska: (PySide6 etc. — a few hundred MB from PyPI, this takes a while)"
-    python3 -m venv --clear /opt/viska/venv
-    /opt/viska/venv/bin/pip install --upgrade pip
-    /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[{EXTRAS}]"
-    # evdev/pynput power the opt-in double-tap hotkey; they compile C and
-    # must never block the install (first VM run: missing Python.h).
-    /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[linux]" \\
-      || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
+    marker=/opt/viska/venv/.viska-deps
+    if [ -x /opt/viska/venv/bin/python ] && [ -f "$marker" ] \\
+      && [ "$(cat "$marker")" = "{DEPS_MARKER}" ]; then
+      echo "Viska: reusing existing Python environment"
+      echo "Viska: installing updated app wheel only"
+      /opt/viska/venv/bin/pip install --no-deps --upgrade "/opt/viska/{{wheel_name}}"
+    else
+      echo "Viska: creating /opt/viska/venv and installing Python dependencies"
+      echo "Viska: (PySide6 etc. — a few hundred MB from PyPI, this takes a while)"
+      python3 -m venv /opt/viska/venv
+      /opt/viska/venv/bin/pip install --upgrade pip
+      /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[{EXTRAS}]"
+      # evdev/pynput power the opt-in double-tap hotkey; they compile C and
+      # must never block the install (first VM run: missing Python.h).
+      /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[linux]" \\
+        || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
+      echo "{DEPS_MARKER}" > "$marker"
+    fi
     echo "Viska: installed. Start it with 'viska' or from the application menu."
     ;;
 esac

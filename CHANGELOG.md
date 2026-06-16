@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Debian upgrades now reuse the existing `/opt/viska/venv` when the packaged
+  Python dependency set has not changed, installing only the updated Viska wheel.
+  This avoids re-downloading the large PySide/Whisper dependencies on ordinary
+  test-build upgrades.
+- Scrollable app views now use a persistent Viska-styled scrollbar so Settings,
+  Models, History, provider lists and proofreading previews are visibly scrollable.
 - Models, History, Help, About and Settings now live under one menu button so
   the main window footer is less crowded.
 - The Models dialog shows immediate queued/downloading/verifying status for
