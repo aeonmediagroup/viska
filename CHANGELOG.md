@@ -5,6 +5,18 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.19] - 2026-06-17
+
+### Fixed
+
+- Rebuilt the Nemotron release with a new Debian version so systems that
+  received the earlier broken `0.5.18~dev0` package upgrade cleanly instead
+  of keeping the stale `/opt/viska` code.
+- Verified the corrected Nemotron engine loads `sherpa_onnx.OnlineRecognizer`
+  and transcribes the bundled English test WAV from the downloaded model.
+- Confirmed the packaged QML must include the explicit Multilingual model
+  selector and transcription mode setting; older 0.5.18 packages did not.
+
 ## [0.5.18] - 2026-06-17
 
 ### Added
