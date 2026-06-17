@@ -103,7 +103,11 @@ class DictationService(QObject):
         hint = cast(str, self._settings.languageHint)
         if hint not in ("", "auto"):
             return hint
-        return self._settings.active_language_value() or "auto"
+        active = self._settings.active_language_value()
+        # "ml" (multilingual) → auto-detect; sv/en → pass through to the engine.
+        if active == "ml":
+            return "auto"
+        return active or "auto"
 
     def _get_model_name(self) -> str:
         engine_id = self._settings.engine_value()
@@ -232,10 +236,14 @@ class DictationService(QObject):
             self._engine = None
         directory = models_dir(self._settings.models_dir_value())
         path = model_path(model, directory)
-        if model.engine == "fasterwhisper":
+        if model.engine == "nemotron":
+            from viska.core.engines.nemotron import NemotronAsrEngine
+
+            engine: Any = NemotronAsrEngine(path, threads=threads)
+        elif model.engine == "fasterwhisper":
             from viska.core.engines.fasterwhisper import FasterWhisperEngine
 
-            engine: Any = FasterWhisperEngine(path, threads=threads, device=device)
+            engine = FasterWhisperEngine(path, threads=threads, device=device)
         else:
             from viska.core.engines.whispercpp import WhisperCppEngine
 
@@ -286,7 +294,12 @@ class DictationService(QObject):
                 self.partialText.emit(strip_non_speech(" ".join(parts)))
 
             language = self.transcription_language()
-            result = engine.transcribe(audio, language=language, on_segment=on_segment)
+            preview = self._settings.transcription_mode_value() == "streaming"
+            result = engine.transcribe(
+                audio,
+                language=language,
+                on_segment=on_segment if preview else None,
+            )
             self._record_usage(engine, model, audio)
             self._workDone.emit(result.text, "", "")
         except Exception as exc:

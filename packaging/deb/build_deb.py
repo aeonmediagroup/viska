@@ -3,7 +3,7 @@
 
 The package is Architecture: all. It ships the pure-Python wheel plus the
 desktop integration files; postinst creates a virtualenv under /opt/viska
-and installs the wheel with the [stt,vad,linux] extras from PyPI (the
+and installs the wheel with the [stt,vad,nemotron,linux] extras from PyPI (the
 native pieces — PySide6, pywhispercpp, sounddevice — arrive as wheels for
 the target architecture). Installation therefore needs internet.
 
@@ -21,8 +21,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
-EXTRAS = "stt,vad"  # required; the [linux] extra is best-effort in postinst
-DEPS_MARKER = "stt-vad-linux-v1"
+EXTRAS = "stt,vad,nemotron"  # required; [linux] remains best-effort in postinst
+DEPS_MARKER = "stt-vad-nemotron-linux-v1"
 
 CONTROL_TEMPLATE = """\
 Package: viska

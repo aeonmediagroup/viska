@@ -26,6 +26,8 @@ OUTPUT_MODES = ("type", "clipboard", "both", "in_app")
 
 DISPLAY_CURRENCIES = ("USD", "SEK", "EUR")
 
+TRANSCRIPTION_MODES = ("streaming", "batch")
+
 
 @dataclass
 class Settings:
@@ -37,6 +39,7 @@ class Settings:
     audio_device: str = "default"  # input device name, "default" = system default
     vad_enabled: bool = True  # Silero when available, amplitude fallback otherwise
     silence_autostop_seconds: float = 0.0  # 0 = stop only when the user stops recording
+    transcription_mode: str = "streaming"  # streaming preview after stop | batch result only
     model_id: str = ""  # selected catalog model; "" = best installed/recommended
     models_dir: str = ""  # storage override; "" = XDG data dir
     language_hint: str = "auto"  # transcription language, "auto" = detect
@@ -103,6 +106,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.output_mode = defaults.output_mode
     if settings.display_currency not in DISPLAY_CURRENCIES:
         settings.display_currency = defaults.display_currency
+    if settings.transcription_mode not in TRANSCRIPTION_MODES:
+        settings.transcription_mode = defaults.transcription_mode
     if settings.stt_device not in ("auto", "cpu", "cuda"):
         settings.stt_device = defaults.stt_device
     if (
@@ -135,6 +140,7 @@ class SettingsService(QObject):
     welcomeSeenChanged = Signal(bool)
     vadEnabledChanged = Signal(bool)
     silenceAutostopChanged = Signal(float)
+    transcriptionModeChanged = Signal(str)
     evdevEnabledChanged = Signal(bool)
     outputModeChanged = Signal(str)
     engineChanged = Signal(str)
@@ -173,6 +179,9 @@ class SettingsService(QObject):
 
     def stt_device_value(self) -> str:
         return self._settings.stt_device
+
+    def transcription_mode_value(self) -> str:
+        return self._settings.transcription_mode
 
     def hotkeys_enabled_value(self) -> bool:
         return self._settings.hotkeys_enabled
@@ -439,6 +448,16 @@ class SettingsService(QObject):
         self.save()
         self.silenceAutostopChanged.emit(clamped)
 
+    def _get_transcription_mode(self) -> str:
+        return self._settings.transcription_mode
+
+    def _set_transcription_mode(self, value: str) -> None:
+        if value not in TRANSCRIPTION_MODES or value == self._settings.transcription_mode:
+            return
+        self._settings.transcription_mode = value
+        self.save()
+        self.transcriptionModeChanged.emit(value)
+
     def _get_stt_device(self) -> str:
         return self._settings.stt_device
 
@@ -527,4 +546,8 @@ class SettingsService(QObject):
     sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
+    )
+    transcriptionMode = Property(
+        str, _get_transcription_mode, _set_transcription_mode,
+        notify=transcriptionModeChanged,
     )

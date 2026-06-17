@@ -52,12 +52,20 @@ class TestBundledCatalog:
             assert "main" not in url.split("/resolve/")[1].split("/")[0]
             assert len(sha256) == 64
 
+        def assert_pinned_unpack(url: str, sha256: str) -> None:
+            # GitHub release artifacts (tar.bz2 model packages) are pinned by sha256.
+            assert url.startswith("https://github.com/")
+            assert "/releases/download/" in url
+            assert len(sha256) == 64
+
         for m in catalog.models:
             assert m.size_bytes > 1_000_000
-            assert m.license.id in ("Apache-2.0", "MIT")
+            assert m.license.id in ("Apache-2.0", "MIT", "openmdw-1.1")
             if m.files:
                 for f in m.files:
                     assert_pinned(f.url, f.sha256)
+            elif m.unpack:
+                assert_pinned_unpack(m.url, m.sha256)
             else:
                 assert_pinned(m.url, m.sha256)
 

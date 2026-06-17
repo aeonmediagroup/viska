@@ -8,6 +8,7 @@ no Hugging Face navigation required (S5-7).
 from __future__ import annotations
 
 import shutil
+from importlib.util import find_spec
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -27,7 +28,7 @@ def _group(model: CatalogModel) -> str:
 
 def auto_assign_language(settings: SettingsService, model: CatalogModel) -> None:
     """Fill empty language slots with a freshly installed model (S5-8)."""
-    for code in ("sv", "en"):
+    for code in ("sv", "en", "ml"):
         if not settings.language_model_for(code) and model.supports_language(code):
             settings.set_language_model(code, model.id)
 
@@ -64,6 +65,15 @@ class ModelsController(QObject):
     def _dir(self):
         return models_dir(self._settings.models_dir_value())
 
+    def _dependency_hint(self, model: CatalogModel) -> str:
+        if model.engine != "nemotron" or find_spec("sherpa_onnx") is not None:
+            return ""
+        return self.tr(
+            "Nemotron requires the optional sherpa-onnx runtime. Install the "
+            "Viska package that includes Nemotron support, or in a source "
+            "install run: pip install \"viska[nemotron]\"."
+        )
+
     # -- download plumbing -------------------------------------------------
 
     def _on_progress(self, model_id: str, received: int, total: int) -> None:
@@ -88,6 +98,7 @@ class ModelsController(QObject):
         model = self._catalog.by_id(model_id)
         if (
             model is not None
+            and not self._dependency_hint(model)
             and not is_installed(model, self._dir())
             and self._downloads.enqueue(model)
         ):
@@ -147,6 +158,7 @@ class ModelsController(QObject):
                     "progress": self._progress.get(model.id, 0.0),
                     "state": state_raw,
                     "failed": state_raw.startswith(("failed", "canceled")),
+                    "dependencyHint": self._dependency_hint(model),
                 }
             )
         # Swedish first, then English, then multilingual; recommended on

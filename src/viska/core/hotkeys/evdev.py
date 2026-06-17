@@ -258,7 +258,7 @@ class EvdevHotkeyBackend(HotkeyBackend):
                         if event.type != evdev.ecodes.EV_KEY or event.value == 2:
                             continue  # 2 = autorepeat
                         names = evdev.ecodes.KEY.get(event.code, "")
-                        name = names[0] if isinstance(names, list) else names
+                        name = names[0] if isinstance(names, (list, tuple)) else names
                         key = "mod" if name in mod_codes else name
                         pressed = event.value == 1
                         if double_tap.feed(key, pressed, now):

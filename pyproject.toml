@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viska"
-version = "0.5.17.dev0"
+version = "0.5.18.dev0"
 description = "System-wide speech-to-text for Linux, KDE Plasma-first. Local Whisper models, cloud providers, proofreading."
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
@@ -41,6 +41,7 @@ cuda = [
     "nvidia-cudnn-cu12==9.*; platform_system == 'Linux'",
 ]
 vad = ["onnxruntime>=1.18"]
+nemotron = ["sherpa-onnx>=1.13.3"]
 linux = ["evdev>=1.7", "pynput>=1.7"]
 dev = [
     "pytest>=8",

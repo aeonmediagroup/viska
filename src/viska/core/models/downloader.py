@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import tarfile
 import threading
 import zipfile
 from collections import deque
@@ -166,7 +167,11 @@ class DownloadManager(QObject):
                 dest=part, part=part, progress_base=0, progress_total=model.size_bytes,
                 keep_as_part=True,
             )
-            _extract_largest(part, final)
+            # zip → extract the largest member; tar.bz2 → extract the whole tree.
+            if model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+                _extract_tar_bz2(part, final)
+            else:
+                _extract_largest(part, final)
             part.unlink(missing_ok=True)
         else:
             self._fetch_one(
@@ -243,3 +248,23 @@ def _extract_largest(archive: Path, dest: Path) -> None:
         with zf.open(payload) as src, dest.open("wb") as out:
             while chunk := src.read(CHUNK_BYTES):
                 out.write(chunk)
+
+
+def _extract_tar_bz2(archive: Path, dest: Path) -> None:
+    """Extract a tar.bz2 model package into the model directory.
+
+    The top-level archive folder (e.g. `sherpa-onnx-nemotron-...-2026-06-11/`)
+    is stripped — the model files land directly in `dest` so the engine can
+    find `encoder.int8.onnx` etc. at the model path root.
+    """
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, mode="r:bz2") as tar:
+        members = [m for m in tar.getmembers() if m.isfile()]
+        if not members:
+            raise RuntimeError("tar.bz2 archive is empty")
+        # Strip the common top-level directory so files land in dest root.
+        top_parts = members[0].name.split("/")
+        strip = 1 if len(top_parts) > 1 else 0
+        for member in members:
+            member.name = "/".join(member.name.split("/")[strip:]) if strip else member.name
+            tar.extract(member, dest, filter="data")

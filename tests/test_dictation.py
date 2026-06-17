@@ -134,6 +134,19 @@ class TestFlow:
             svc.stopListening()
         assert FakeEngine.instances[-1].language == "sv"
 
+    def test_batch_mode_suppresses_partial_preview(self, service, qtbot) -> None:
+        svc, controller, settings = service
+        settings.transcriptionMode = "batch"
+        partials: list[str] = []
+        svc.partialText.connect(partials.append)
+
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            svc.stopListening()
+
+        assert blocker.args == ["Hej världen"]
+        assert partials == []
+
     def test_engine_is_reused_between_utterances(self, service, qtbot) -> None:
         svc, controller, _ = service
         for _ in range(2):

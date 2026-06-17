@@ -203,6 +203,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="311"/>
+        <location filename="../../ui/Main.qml" line="648"/>
+        <source>Dictation language — install another model to switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="591"/>
         <source>Dark</source>
         <translation type="unfinished"></translation>

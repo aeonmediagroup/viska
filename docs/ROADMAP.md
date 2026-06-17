@@ -118,7 +118,10 @@ Status: `[ ]` pending · `[x]` done
 ## Parked (post-1.0)
 
 - XDG RemoteDesktop portal + libei injection backend (the sanctioned path; Plasma ≥ 6.1).
-- sherpa-onnx engine for NVIDIA Parakeet (25 languages incl. sv, built-in punctuation).
+- sherpa-onnx engine for NVIDIA Nemotron-3.5-ASR-streaming-0.6b (38 language-locales incl. sv,
+  native punctuation, auto-detect, streaming). Verified feasible 2026-06-17 — see
+  docs/NEMOTRON_PLAN.md and docs/RESEARCH.md §4. Replaces the older Parakeet-tdt-0.6b-v3 idea
+  (Nemotron-3.5 is its successor, 38 langs vs 25).
 - Voice commands ("ny rad", "punkt", app control).
 - macOS port: separate hotkey (Quartz event tap) + injection (CGEvent/paste) backends.
 - Streaming-first engines (Vosk/Moonshine) if real-time partials become a priority.

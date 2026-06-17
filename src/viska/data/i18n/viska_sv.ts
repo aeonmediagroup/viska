@@ -203,6 +203,12 @@
         <translation>Dikteringsspråk — klicka för att byta (Ctrl+L)</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="311"/>
+        <location filename="../../ui/Main.qml" line="648"/>
+        <source>Dictation language — install another model to switch</source>
+        <translation>Dikteringsspråk — installera en till modell för att byta</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="637"/>
         <source>Dark</source>
         <translation>Mörkt</translation>
@@ -226,6 +232,26 @@
         <location filename="../../ui/Main.qml" line="801"/>
         <source>Provider default — used by the Cloud button</source>
         <translation>Leverantörens standard — används av Moln-knappen</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1027"/>
+        <source>Transcription mode</source>
+        <translation>Transkriberingsläge</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1033"/>
+        <source>Preview while processing</source>
+        <translation>Förhandsvisa under bearbetning</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1034"/>
+        <source>Batch result only</source>
+        <translation>Endast slutresultat</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1054"/>
+        <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
+        <translation>Förhandsvisning visar deltext medan Viska bearbetar den färdiga inspelningen. Batch väntar och infogar bara den slutliga transkriptionen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="941"/>
@@ -261,6 +287,21 @@
         <location filename="../../ui/Main.qml" line="1006"/>
         <source>Model for English</source>
         <translation>Modell för engelska</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1511"/>
+        <source>Model for Multilingual</source>
+        <translation>Modell för flerspråkigt</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1666"/>
+        <source>Setup required</source>
+        <translation>Installation krävs</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1720"/>
+        <source>Model setup required</source>
+        <translation>Modellinstallation krävs</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1076"/>
@@ -1050,6 +1091,11 @@
         <location filename="../../core/models/controller.py" line="167"/>
         <source>Vulkan GPU detected — %1</source>
         <translation>Vulkan-GPU hittad — %1</translation>
+    </message>
+    <message>
+        <location filename="../../core/models/controller.py" line="70"/>
+        <source>Nemotron requires the optional sherpa-onnx runtime. Install the Viska package that includes Nemotron support, or in a source install run: pip install &quot;viska[nemotron]&quot;.</source>
+        <translation>Nemotron kräver den valfria sherpa-onnx-runtime-miljön. Installera Viska-paketet som innehåller Nemotron-stöd, eller kör i en källkodsinstallation: pip install &quot;viska[nemotron]&quot;.</translation>
     </message>
 </context>
 <context>

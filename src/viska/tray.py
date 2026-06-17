@@ -27,13 +27,14 @@ PULSE_INTERVAL_MS = 600
 
 
 # Endonyms on purpose — "Svenska" stays "Svenska" in every UI language.
-LANGUAGE_NAMES = {"sv": "Svenska", "en": "English"}
+# "ml" (multilingual) shows as "ML" in the badge and "Multilingual" in the menu.
+LANGUAGE_NAMES = {"sv": "Svenska", "en": "English", "ml": "Multilingual"}
 
 
 def make_tray_icon(state: AppState, label: str = "V", color: str | None = None) -> QIcon:
     """State-colored badge; the label shows the active dictation language
-    ("SV"/"EN") so the wrong-language mistake is visible straight from the
-    system tray, window open or not (S5-8). `color` overrides the state
+    ("SV"/"EN"/"ML") so the wrong-language mistake is visible straight from
+    the system tray, window open or not (S5-8). `color` overrides the state
     color (used by the listening pulse)."""
     size = 64
     pixmap = QPixmap(size, size)
@@ -127,12 +128,28 @@ class TrayIcon(QSystemTrayIcon):
             return ""
         return self._settings.active_language_value()
 
-    def _other_language(self) -> str:
-        return "en" if self._active_language() == "sv" else "sv"
+    def _available_languages(self) -> list[str]:
+        """Languages the user has a model for — drives the rotation order."""
+        if self._settings is None:
+            return ["sv", "en"]
+        available: list[str] = []
+        for code in ("sv", "en", "ml"):
+            if self._settings.language_model_for(code):
+                available.append(code)
+        # Fall back to sv/en if nothing is assigned yet (first-run).
+        return available or ["sv", "en"]
+
+    def _next_language(self) -> str:
+        available = self._available_languages()
+        current = self._active_language() or available[0]
+        if current not in available or len(available) == 1:
+            return available[0]
+        idx = available.index(current)
+        return available[(idx + 1) % len(available)]
 
     def _toggle_language(self) -> None:
         if self._settings is not None:
-            self._settings.setProperty("activeLanguage", self._other_language())
+            self._settings.setProperty("activeLanguage", self._next_language())
 
     def _pulse_tick(self) -> None:
         self._pulse_phase = 1 - self._pulse_phase
@@ -158,12 +175,19 @@ class TrayIcon(QSystemTrayIcon):
         if code:
             language_name = LANGUAGE_NAMES.get(code, code.upper())
             tooltip += f" · {language_name}"
-            self._language_action.setText(
-                self.tr("Language: %1 — switch to %2")
-                .replace("%1", language_name)
-                .replace("%2", LANGUAGE_NAMES.get(self._other_language(),
-                                                  self._other_language().upper()))
-            )
+            next_code = self._next_language()
+            next_name = LANGUAGE_NAMES.get(next_code, next_code.upper())
+            # Hide the switch action when only one language is available.
+            show_switch = next_code != code and len(self._available_languages()) > 1
+            self._language_action.setVisible(show_switch)
+            if show_switch:
+                self._language_action.setText(
+                    self.tr("Language: %1 — switch to %2")
+                    .replace("%1", language_name)
+                    .replace("%2", next_name)
+                )
+        else:
+            self._language_action.setVisible(False)
         self.setToolTip(tooltip)
         self._state_action.setText(label)
         if state is AppState.LISTENING:

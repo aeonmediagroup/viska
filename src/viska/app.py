@@ -249,7 +249,7 @@ class ViskaShell:
         self.engine.clearSingletons()
         self.engine.clearComponentCache()
         self.engine.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self._app.processEvents()
 
 

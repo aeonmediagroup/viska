@@ -5,6 +5,46 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.18] - 2026-06-17
+
+### Added
+
+- **Nemotron-3.5-ASR streaming engine (S5-9):** NVIDIA's
+  `nemotron-3.5-asr-streaming-0.6b` (600M FastConformer-RNNT, 38 language-locales
+  incl. sv-SE, native punctuation, streaming) runs locally on CPU via
+  sherpa-onnx. Optional `[nemotron]` extra; install with
+  `pip install "viska[nemotron]"`. The model downloads from the Models page
+  (452 MB tar.bz2, unpacks to ~682 MB).
+- **3-way language rotation (S5-9):** the dictation language toggle now
+  rotates sv → en → ml (multilingual) when all three have models assigned.
+  The tray badge shows SV/EN/ML, the menu shows the next language, and the
+  footer chip + big button disable when only one language is available. The
+  "ml" language sends `language="auto"` to engines for auto-detection.
+- **tar.bz2 model packages:** the download manager now unpacks tar.bz2
+  archives (not just zip) into model directories — used by the Nemotron
+  sherpa-onnx package.
+- **Transcription mode setting:** users can choose between partial preview
+  while Viska processes the finished recording and batch mode that inserts
+  only the final transcript.
+
+### Changed
+
+- `models/controller.py auto_assign_language` now fills the `ml` slot when
+  a multilingual model is installed.
+- The Models dialog now has an explicit Multilingual active-model selector.
+- The `.deb` dependency set includes the Nemotron runtime extra, so packaged
+  installs can use Nemotron without a manual `pip install`.
+
+### Fixed
+
+- Nemotron recognizer creation was unreachable after the missing-file error
+  branch, so installed Nemotron models could never load correctly.
+- The Models dialog warns before downloading a Nemotron model when
+  `sherpa_onnx` is missing in source installs instead of failing only when
+  recording starts.
+- Model download rows reserve stable space for status/progress controls and
+  keep the list scrollbar visible while a download is queued or running.
+
 ## [Unreleased]
 
 ### Fixed

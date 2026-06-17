@@ -8,7 +8,7 @@ from test_downloader import CONTENT, RangeHandler, make_model
 
 import viska.core.gpu as gpu_mod
 from viska.core.gpu import GpuStatus, detect_gpu
-from viska.core.models.catalog import load_catalog
+from viska.core.models.catalog import CatalogModel, ModelLicense, load_catalog
 from viska.core.models.controller import ModelsController, auto_assign_language
 from viska.core.models.downloader import DownloadManager
 from viska.core.models.registry import is_installed, model_path
@@ -158,6 +158,44 @@ class TestModelsController:
         controller, *_ = models_env
         assert controller.gpuKind in ("cuda", "vulkan", "none")
         assert controller.gpuSummary
+
+    def test_nemotron_row_warns_when_runtime_missing(self, qapp, tmp_path, monkeypatch) -> None:
+        import viska.core.models.controller as controller_mod
+
+        nemotron = CatalogModel(
+            id="nemotron-ui",
+            name="Nemotron UI",
+            engine="nemotron",
+            format="sherpa-onnx-int8",
+            languages=("multi",),
+            tier="medium",
+            recommended=False,
+            url="https://example.org/nemotron.tar.bz2",
+            sha256="0" * 64,
+            size_bytes=1,
+            license=ModelLicense("openmdw-1.1", ""),
+            unpack=True,
+        )
+
+        class FakeCatalog:
+            models = (nemotron,)
+
+            def by_id(self, mid):
+                return nemotron if mid == "nemotron-ui" else None
+
+        monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+        monkeypatch.setattr(controller_mod, "find_spec", lambda name: None)
+        monkeypatch.setattr(controller_mod, "models_dir", lambda override="": tmp_path)
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        try:
+            row = controller._get_rows()[0]
+            assert "sherpa-onnx" in row["dependencyHint"]
+            controller.download("nemotron-ui")
+            assert not controller._get_rows()[0]["downloading"]
+        finally:
+            manager.shutdown()
 
 
 class TestAutoAssign:

@@ -85,6 +85,8 @@ ApplicationWindow {
     component ViskaScrollBar: ScrollBar {
         id: bar
         policy: ScrollBar.AlwaysOn
+        active: true
+        interactive: true
         minimumSize: 0.08
         width: 10
         padding: 2
@@ -101,10 +103,29 @@ ApplicationWindow {
         }
     }
 
+    function _availableLanguages() {
+        if (!settingsService) return ["sv", "en"]
+        var available = []
+        var codes = ["sv", "en", "ml"]
+        for (var i = 0; i < codes.length; i++) {
+            if (settingsService.languageModelFor(codes[i])) available.push(codes[i])
+        }
+        return available.length > 0 ? available : ["sv", "en"]
+    }
+
+    function _nextLanguage() {
+        var available = _availableLanguages()
+        var current = settingsService ? settingsService.activeLanguage : "sv"
+        if (available.length === 1) return available[0]
+        if (available.indexOf(current) === -1) return available[0]
+        return available[(available.indexOf(current) + 1) % available.length]
+    }
+
     function toggleLanguage() {
         if (!settingsService) return
-        settingsService.activeLanguage =
-            settingsService.activeLanguage === "sv" ? "en" : "sv"
+        var available = _availableLanguages()
+        if (available.length <= 1) return  // nothing to rotate between
+        settingsService.activeLanguage = _nextLanguage()
     }
 
     // Keyboard access to the core loop (S5-5 groundwork).
@@ -275,9 +296,8 @@ ApplicationWindow {
                         font.pixelSize: 9
                         color: pal.onAccent
                         opacity: 0.8
-                        text: "⇄ " + (settingsService
-                              ? (settingsService.activeLanguage === "sv" ? "EN" : "SV")
-                              : "EN")
+                        text: "⇄ " + _nextLanguage().toUpperCase()
+                        visible: _availableLanguages().length > 1
                     }
                 }
 
@@ -285,9 +305,12 @@ ApplicationWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     hoverEnabled: true
+                    enabled: _availableLanguages().length > 1
                     onClicked: root.toggleLanguage()
                     ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Dictation language — click to switch (Ctrl+L)")
+                    ToolTip.text: _availableLanguages().length > 1
+                        ? qsTr("Dictation language — click to switch (Ctrl+L)")
+                        : qsTr("Dictation language — install another model to switch")
                 }
             }
 
@@ -619,9 +642,12 @@ ApplicationWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     hoverEnabled: true
+                    enabled: _availableLanguages().length > 1
                     onClicked: root.toggleLanguage()
                     ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Dictation language — click to switch (Ctrl+L)")
+                    ToolTip.text: _availableLanguages().length > 1
+                        ? qsTr("Dictation language — click to switch (Ctrl+L)")
+                        : qsTr("Dictation language — install another model to switch")
                 }
             }
         }
@@ -997,6 +1023,34 @@ ApplicationWindow {
                         onActivated: if (settingsService)
                             settingsService.silenceAutostopSeconds = currentValue
                     }
+
+                    Label { color: pal.textMuted; text: qsTr("Transcription mode") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Preview while processing"), value: "streaming" },
+                            { label: qsTr("Batch result only"), value: "batch" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.transcriptionMode
+                                                : "streaming"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.transcriptionMode = currentValue
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.")
                 }
 
                 Label {
@@ -1353,6 +1407,8 @@ ApplicationWindow {
         height: Math.min(parent.height - 48, 520)
         title: qsTr("Speech models")
         standardButtons: Dialog.Close
+        property string dependencyTitle: ""
+        property string dependencyText: ""
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -1416,8 +1472,9 @@ ApplicationWindow {
             // Language → model mapping (S5-8)
             GridLayout {
                 Layout.fillWidth: true
-                columns: 2
+                columns: width < 520 ? 1 : 2
                 columnSpacing: 8
+                rowSpacing: 8
 
                 Label { color: pal.textMuted; text: qsTr("Model for Svenska") }
                 ComboBox {
@@ -1450,6 +1507,22 @@ ApplicationWindow {
                     onActivated: if (settingsService)
                         settingsService.setLanguageModel("en", currentValue)
                 }
+
+                Label { color: pal.textMuted; text: qsTr("Model for Multilingual") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: modelsDialog.installedFor("ml")
+                    function sync() {
+                        currentIndex = Math.max(0, indexOfValue(
+                            settingsService ? settingsService.languageModelFor("ml") : ""))
+                    }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
+                    onActivated: if (settingsService)
+                        settingsService.setLanguageModel("ml", currentValue)
+                }
             }
 
             ListView {
@@ -1462,7 +1535,7 @@ ApplicationWindow {
 
                 section.property: "group"
                 section.delegate: Label {
-                    width: ListView.view.width
+                    width: Math.max(0, ListView.view.width - 14)
                     topPadding: 10
                     bottomPadding: 2
                     font.bold: true
@@ -1474,8 +1547,8 @@ ApplicationWindow {
                 // One card per model: name + badges, blurb, then one clear
                 // action/progress line (field feedback: hard to scan).
                 delegate: Rectangle {
-                    width: ListView.view.width
-                    implicitHeight: cardColumn.implicitHeight + 20
+                    width: Math.max(0, ListView.view.width - 14)
+                    implicitHeight: Math.max(cardColumn.implicitHeight + 20, 150)
                     radius: 8
                     color: pal.surface
                     border.color: modelData.installed ? "#2e7d32" : pal.border
@@ -1542,11 +1615,12 @@ ApplicationWindow {
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.preferredHeight: 78
                             spacing: 8
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                visible: modelData.downloading
+                                opacity: modelData.downloading ? 1 : 0
 
                                 BusyIndicator {
                                     running: modelData.downloading
@@ -1557,16 +1631,19 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     font.pixelSize: 12
                                     color: pal.textMuted
-                                    text: modelsDialog.downloadStatus(modelData)
+                                    text: modelData.downloading
+                                          ? modelsDialog.downloadStatus(modelData) : ""
                                 }
                             }
 
                             ProgressBar {
                                 Layout.fillWidth: true
-                                visible: modelData.downloading
+                                opacity: modelData.downloading ? 1 : 0
                                 from: 0; to: 1
-                                indeterminate: modelData.progress <= 0
-                                               || modelsDialog.downloadPhase(modelData) !== "downloading"
+                                indeterminate: modelData.downloading
+                                               && (modelData.progress <= 0
+                                                   || modelsDialog.downloadPhase(modelData)
+                                                      !== "downloading")
                                 value: modelData.progress
                             }
 
@@ -1585,8 +1662,19 @@ ApplicationWindow {
                                 }
                                 Button {
                                     visible: !modelData.installed && !modelData.downloading
-                                    text: modelData.failed ? qsTr("Try again") : qsTr("Download")
-                                    onClicked: modelsDialog.mc.download(modelData.id)
+                                    text: modelData.dependencyHint && modelData.dependencyHint.length > 0
+                                          ? qsTr("Setup required")
+                                          : (modelData.failed ? qsTr("Try again") : qsTr("Download"))
+                                    onClicked: {
+                                        if (modelData.dependencyHint
+                                                && modelData.dependencyHint.length > 0) {
+                                            modelsDialog.dependencyTitle = modelData.name
+                                            modelsDialog.dependencyText = modelData.dependencyHint
+                                            modelDependencyDialog.open()
+                                        } else {
+                                            modelsDialog.mc.download(modelData.id)
+                                        }
+                                    }
                                 }
                                 Button {
                                     visible: modelData.downloading
@@ -1610,8 +1698,42 @@ ApplicationWindow {
                             // failures used to be invisible — "nothing happens"
                             text: modelData.state
                         }
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: pal.danger
+                            visible: modelData.dependencyHint
+                                     && modelData.dependencyHint.length > 0
+                            text: modelData.dependencyHint
+                        }
                     }
                 }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: modelDependencyDialog
+        width: Math.min(parent.width - 48, 520)
+        title: qsTr("Model setup required")
+        standardButtons: Dialog.Ok
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                font.bold: true
+                color: pal.text
+                text: modelsDialog.dependencyTitle
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: modelsDialog.dependencyText
             }
         }
     }

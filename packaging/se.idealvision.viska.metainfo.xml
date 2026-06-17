@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.18" date="2026-06-17">
+      <description>
+        <p>Nemotron-3.5-ASR streaming engine (38 language-locales incl. Swedish,
+        native punctuation) as an optional [nemotron] extra. 3-way dictation
+        language rotation (sv/en/ml). tar.bz2 model package support, model
+        download UI fixes, and a preview-vs-batch transcription mode.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-06-12"/>
   </releases>
 </component>

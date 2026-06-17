@@ -22,6 +22,10 @@ def model_path(model: CatalogModel, directory: Path) -> Path:
     if model.files:
         return directory / model.id  # multi-file models live in a directory
     if model.unpack:
+        # tar.bz2 packages with a directory payload use a directory; zip
+        # single-payload packages use a single file (kept for compat).
+        if model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+            return directory / model.id
         return directory / f"{model.id}.bin"
     suffix = Path(model.url).suffix or ".bin"
     return directory / f"{model.id}{suffix}"
@@ -34,9 +38,15 @@ def sidecar_path(model: CatalogModel, directory: Path) -> Path:
 
 def record_install(model: CatalogModel, directory: Path) -> None:
     path = model_path(model, directory)
-    sidecar_path(model, directory).write_text(
-        json.dumps({"size": path.stat().st_size}), encoding="utf-8"
-    )
+    if model.unpack and model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+        files = [p for p in path.rglob("*") if p.is_file()]
+        sidecar_path(model, directory).write_text(
+            json.dumps({"file_count": len(files)}), encoding="utf-8"
+        )
+    else:
+        sidecar_path(model, directory).write_text(
+            json.dumps({"size": path.stat().st_size}), encoding="utf-8"
+        )
 
 
 def is_installed(model: CatalogModel, directory: Path) -> bool:
@@ -49,12 +59,22 @@ def is_installed(model: CatalogModel, directory: Path) -> bool:
             )
         except OSError:
             return False
+    if model.unpack and model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+        # Directory package: the sidecar records the extracted file count.
+        if not path.is_dir():
+            return False
+        try:
+            recorded = json.loads(sidecar_path(model, directory).read_text(encoding="utf-8"))
+            return recorded.get("file_count") and any(path.iterdir())
+        except (OSError, json.JSONDecodeError):
+            return False
     try:
         actual = path.stat().st_size
     except OSError:
         return False
     if not model.unpack:
         return actual == model.size_bytes
+    # zip single-payload packages: the .bin has the recorded size.
     try:
         recorded = json.loads(sidecar_path(model, directory).read_text(encoding="utf-8"))
         return actual == recorded.get("size")
