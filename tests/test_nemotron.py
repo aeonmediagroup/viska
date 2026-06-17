@@ -195,22 +195,13 @@ class TestTarBz2Extraction:
 
 
 class TestCatalogNemotronEntry:
-    """The bundled Nemotron entry must pass the pinned-catalog checks."""
+    """Nemotron stays testable but is no longer offered in the bundled catalog."""
 
-    def test_nemotron_in_bundled_catalog(self, tmp_path) -> None:
+    def test_nemotron_removed_from_bundled_catalog(self, tmp_path) -> None:
         from viska.core.models.catalog import load_catalog
 
         catalog = load_catalog(user_path=tmp_path / "none.json")
-        nemotron = catalog.by_id("nemotron-3.5-asr-streaming-0.6b")
-        assert nemotron is not None
-        assert nemotron.engine == "nemotron"
-        assert nemotron.unpack is True
-        assert "multi" in nemotron.languages
-        assert nemotron.supports_language("sv")
-        assert nemotron.supports_language("en")
-        assert nemotron.supports_language("ml")
-        assert nemotron.license.id == "openmdw-1.1"
-        assert nemotron.url.endswith(".tar.bz2")
+        assert catalog.by_id("nemotron-3.5-asr-streaming-0.6b") is None
 
     def test_nemotron_path_is_a_directory(self, tmp_path) -> None:
         from viska.core.models.registry import model_path

@@ -33,8 +33,12 @@ class TestRecommendation:
         ],
     )
     def test_swedish_tiers(self, ram, expected) -> None:
-        model = recommend_model(catalog(), ram, "sv")
+        model = recommend_model(catalog(), ram, "sv", gpu_kind="none")
         assert model is not None and model.id == expected
+
+    def test_swedish_cuda_prefers_ct2(self) -> None:
+        model = recommend_model(catalog(), 16, "sv", gpu_kind="cuda")
+        assert model is not None and model.id == "kb-whisper-small-ct2"
 
     @pytest.mark.parametrize(
         ("ram", "expected"),

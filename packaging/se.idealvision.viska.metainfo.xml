@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.20" date="2026-06-17">
+      <description>
+        <p>Adds a reproducible ASR benchmark runner, simplifies the Models
+        dialog with recommended models first, improves visible scrollbars, and
+        removes the current Nemotron download from the bundled catalog after
+        local tests showed weaker output than Whisper and Parakeet.</p>
+      </description>
+    </release>
     <release version="0.5.19" date="2026-06-17">
       <description>
         <p>Rebuilds the Nemotron package under a new Debian version so systems

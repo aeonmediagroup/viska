@@ -88,18 +88,18 @@ ApplicationWindow {
         active: true
         interactive: true
         minimumSize: 0.08
-        width: 10
+        width: 12
         padding: 2
         background: Rectangle {
             radius: width / 2
             color: root.pal.border
-            opacity: 0.45
+            opacity: 0.62
         }
         contentItem: Rectangle {
-            implicitWidth: 6
+            implicitWidth: 8
             radius: width / 2
             color: root.pal.accent
-            opacity: bar.pressed || bar.hovered ? 0.95 : 0.72
+            opacity: bar.pressed || bar.hovered ? 1.0 : 0.82
         }
     }
 
@@ -1409,6 +1409,7 @@ ApplicationWindow {
         standardButtons: Dialog.Close
         property string dependencyTitle: ""
         property string dependencyText: ""
+        property bool showAllModels: false
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -1447,6 +1448,36 @@ ApplicationWindow {
             if (phase === "verifying")
                 return qsTr("Verifying download…")
             return row.state || ""
+        }
+
+        function isFeatured(row) {
+            return row.installed
+                || row.recommended
+                || row.id === "whisper-large-v3-turbo-ggml-q5"
+        }
+
+        function visibleRows() {
+            var rows = mc ? mc.rows : []
+            if (showAllModels)
+                return rows
+            var result = []
+            for (var i = 0; i < rows.length; i++) {
+                if (isFeatured(rows[i]))
+                    result.push(rows[i])
+            }
+            return result
+        }
+
+        function hiddenModelCount() {
+            var rows = mc ? mc.rows : []
+            if (showAllModels)
+                return 0
+            var hidden = 0
+            for (var i = 0; i < rows.length; i++) {
+                if (!isFeatured(rows[i]))
+                    hidden += 1
+            }
+            return hidden
         }
 
         ColumnLayout {
@@ -1525,12 +1556,35 @@ ApplicationWindow {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: modelsDialog.showAllModels
+                          ? qsTr("Showing the full catalog. Scroll the list to browse all downloadable models.")
+                          : qsTr("Showing recommended and installed models. Expand to browse the full catalog.")
+                }
+                Button {
+                    visible: modelsDialog.hiddenModelCount() > 0
+                    text: modelsDialog.showAllModels
+                          ? qsTr("Show recommended")
+                          : qsTr("Show all models")
+                    onClicked: modelsDialog.showAllModels = !modelsDialog.showAllModels
+                }
+            }
+
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 spacing: 8
-                model: modelsDialog.mc ? modelsDialog.mc.rows : []
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                flickDeceleration: 6500
+                model: modelsDialog.visibleRows()
                 ScrollBar.vertical: ViskaScrollBar {}
 
                 section.property: "group"

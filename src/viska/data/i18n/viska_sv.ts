@@ -840,6 +840,26 @@
         <translation>Aktiva modeller</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="1532"/>
+        <source>Showing the full catalog. Scroll the list to browse all downloadable models.</source>
+        <translation>Visar hela katalogen. Skrolla i listan för att bläddra bland alla modeller som kan laddas ned.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1533"/>
+        <source>Showing recommended and installed models. Expand to browse the full catalog.</source>
+        <translation>Visar rekommenderade och installerade modeller. Expandera för att bläddra i hela katalogen.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1539"/>
+        <source>Show recommended</source>
+        <translation>Visa rekommenderade</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1540"/>
+        <source>Show all models</source>
+        <translation>Visa alla modeller</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1482"/>
         <source>Output mode</source>
         <translation>Utmatningsläge</translation>

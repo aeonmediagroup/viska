@@ -5,6 +5,30 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.20] - 2026-06-17
+
+### Added
+
+- Added `scripts/benchmark_asr.py`, a reproducible local ASR benchmark runner
+  for Viska Whisper models plus experimental NVIDIA Parakeet and Canary
+  candidates.
+
+### Changed
+
+- The Models dialog now opens in a compact recommended/installed view and
+  expands to the full catalog on demand, keeping Swedish, English and
+  multilingual defaults easier to find.
+- Scrollbars are more visible in app dialogs and model lists, improving the
+  discoverability of scrollable content.
+- Debian packaging no longer installs the Nemotron runtime extra by default.
+
+### Removed
+
+- Removed the current Nemotron 3.5 ASR download from the bundled model catalog
+  after local comparison showed weaker output than Whisper/Parakeet on the
+  same NVIDIA sample clip. The engine code remains for experiments and
+  benchmark comparisons.
+
 ## [0.5.19] - 2026-06-17
 
 ### Fixed

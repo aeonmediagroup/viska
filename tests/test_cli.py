@@ -31,7 +31,8 @@ class TestParser:
 
 
 class TestDelivery:
-    def test_verb_reaches_primary_via_local_socket(self, qapp, qtbot) -> None:
+    def test_verb_reaches_primary_via_local_socket(self, qapp, qtbot, monkeypatch) -> None:
+        monkeypatch.setattr(cli, "_deliver_dbus", lambda verb: False)
         name = f"viska-test-{uuid.uuid4().hex}"
         primary = SingleInstance(name)
         try:
@@ -42,7 +43,8 @@ class TestDelivery:
         finally:
             primary.release()
 
-    def test_delivery_fails_without_instance(self, qapp) -> None:
+    def test_delivery_fails_without_instance(self, qapp, monkeypatch) -> None:
+        monkeypatch.setattr(cli, "_deliver_dbus", lambda verb: False)
         assert not cli.deliver_verb("toggle", socket_name=f"viska-test-{uuid.uuid4().hex}")
 
 

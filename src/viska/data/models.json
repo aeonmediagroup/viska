@@ -412,29 +412,6 @@
         "en": "Best everyday English model — recommended if you have 8 GB RAM.",
         "sv": "Bästa engelska vardagsmodellen — rekommenderas med 8 GB RAM."
       }
-    },
-    {
-      "id": "nemotron-3.5-asr-streaming-0.6b",
-      "name": "Nemotron 3.5 ASR (streaming, 38 locales)",
-      "engine": "nemotron",
-      "format": "sherpa-onnx-int8",
-      "languages": [
-        "multi"
-      ],
-      "tier": "medium",
-      "recommended": false,
-      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2",
-      "sha256": "36c49144aaef6bcf6ec5d9cced7e371fad3e5de842241df7969b18ef57bcca81",
-      "size_bytes": 473894907,
-      "license": {
-        "id": "openmdw-1.1",
-        "url": "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b"
-      },
-      "unpack": true,
-      "blurb": {
-        "en": "NVIDIA streaming ASR — 38 language-locales incl. Swedish, native punctuation, low-latency. Needs the [nemotron] extra.",
-        "sv": "NVIDIA streaming-ASR — 38 språk varav svenska, inbyggd skiljeteckensättning, låg latens. Kräver [nemotron]-extrat."
-      }
     }
   ]
 }

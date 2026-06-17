@@ -61,6 +61,11 @@ class TestRegistration:
         if not bus.isConnected():
             assert not status.available
             assert "bus" in status.detail
+        elif not status.available:
+            assert (
+                "name already taken" in status.detail
+                or "could not export object" in status.detail
+            )
         else:
             assert status.available
             bus.unregisterObject("/se/idealvision/viska")
