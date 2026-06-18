@@ -1409,7 +1409,11 @@ ApplicationWindow {
         standardButtons: Dialog.Close
         property string dependencyTitle: ""
         property string dependencyText: ""
+        property string nvidiaTitle: ""
+        property string nvidiaText: ""
+        property string nvidiaCommand: ""
         property bool showAllModels: false
+        property bool showExperimentalNvidia: false
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -1478,6 +1482,33 @@ ApplicationWindow {
                     hidden += 1
             }
             return hidden
+        }
+
+        function experimentalNvidiaRows() {
+            return [
+                {
+                    name: "NVIDIA Parakeet-TDT-0.6B-v3",
+                    status: qsTr("Experimental candidate"),
+                    detail: qsTr("Runs locally on Kubuntu in a separate Transformers/NeMo runtime. Tested successfully, but not yet selectable as a Viska transcription engine."),
+                    chips: qsTr("25 languages · Swedish · CC-BY-4.0 · GPU-friendly"),
+                    command: "python3.11 -m venv ~/.local/share/viska/experimental/parakeet-venv\n~/.local/share/viska/experimental/parakeet-venv/bin/pip install --upgrade pip\n~/.local/share/viska/experimental/parakeet-venv/bin/pip install torch torchaudio transformers accelerate soundfile\n# Smoke test model id: nvidia/parakeet-tdt-0.6b-v3"
+                },
+                {
+                    name: "NVIDIA Canary-1B-v2",
+                    status: qsTr("Experimental candidate"),
+                    detail: qsTr("Runs locally through NVIDIA NeMo on Kubuntu, but has heavier dependencies and should be isolated from Viska's main runtime."),
+                    chips: qsTr("25 languages · Swedish · translation · CC-BY-4.0"),
+                    command: "python3.11 -m venv ~/.local/share/viska/experimental/canary-venv\n~/.local/share/viska/experimental/canary-venv/bin/pip install --upgrade pip\n~/.local/share/viska/experimental/canary-venv/bin/pip install 'nemo_toolkit[asr]' soundfile\n# Smoke test model id: nvidia/canary-1b-v2"
+                }
+            ]
+        }
+
+        function openNvidiaGuide(row) {
+            nvidiaTitle = row.name
+            nvidiaText = row.detail + "\n\n"
+                + qsTr("These commands install only the optional experimental runtime under your user account. They do not change the normal Viska package, and the model is not added to the active model selector until a dedicated backend is implemented.")
+            nvidiaCommand = row.command
+            nvidiaSetupDialog.open()
         }
 
         ColumnLayout {
@@ -1577,6 +1608,107 @@ ApplicationWindow {
                 }
             }
 
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        font.bold: true
+                        font.pixelSize: 14
+                        color: pal.text
+                        text: qsTr("Experimental NVIDIA models")
+                    }
+                    Button {
+                        text: modelsDialog.showExperimentalNvidia
+                              ? qsTr("Hide")
+                              : qsTr("Show")
+                        onClicked: modelsDialog.showExperimentalNvidia =
+                                   !modelsDialog.showExperimentalNvidia
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: modelsDialog.showExperimentalNvidia
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("These are local Kubuntu-capable candidates with optional setup steps. They are shown separately because they need a new backend before they can transcribe inside Viska.")
+                }
+
+                Repeater {
+                    model: modelsDialog.showExperimentalNvidia
+                           ? modelsDialog.experimentalNvidiaRows() : []
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: expColumn.implicitHeight + 14
+                        radius: 8
+                        color: pal.surface
+                        border.color: pal.border
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: expColumn
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 5
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Label {
+                                    Layout.fillWidth: true
+                                    font.bold: true
+                                    color: pal.text
+                                    elide: Text.ElideRight
+                                    text: modelData.name
+                                }
+                                Rectangle {
+                                    radius: height / 2
+                                    color: "#5d6b78"
+                                    implicitWidth: expBadge.implicitWidth + 10
+                                    implicitHeight: expBadge.implicitHeight + 3
+                                    Label {
+                                        id: expBadge
+                                        anchors.centerIn: parent
+                                        font.pixelSize: 10
+                                        color: "white"
+                                        text: modelData.status
+                                    }
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                                elide: Text.ElideRight
+                                text: modelData.chips
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Label {
+                                    Layout.fillWidth: true
+                                    font.pixelSize: 12
+                                    color: pal.textMuted
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    text: modelData.detail
+                                }
+                                Button {
+                                    text: qsTr("Setup guide")
+                                    onClicked: modelsDialog.openNvidiaGuide(modelData)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1602,7 +1734,7 @@ ApplicationWindow {
                 // action/progress line (field feedback: hard to scan).
                 delegate: Rectangle {
                     width: Math.max(0, ListView.view.width - 14)
-                    implicitHeight: Math.max(cardColumn.implicitHeight + 20, 150)
+                    implicitHeight: Math.max(cardColumn.implicitHeight + 16, 106)
                     radius: 8
                     color: pal.surface
                     border.color: modelData.installed ? "#2e7d32" : pal.border
@@ -1611,15 +1743,17 @@ ApplicationWindow {
                     ColumnLayout {
                         id: cardColumn
                         anchors.fill: parent
-                        anchors.margins: 10
+                        anchors.margins: 8
                         spacing: 4
 
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
                             Label {
+                                Layout.fillWidth: true
                                 font.bold: true
                                 color: pal.text
+                                elide: Text.ElideRight
                                 text: modelData.name
                             }
                             Rectangle {
@@ -1650,7 +1784,6 @@ ApplicationWindow {
                                     text: "GPU"
                                 }
                             }
-                            Item { Layout.fillWidth: true }
                             Label {
                                 font.pixelSize: 12
                                 color: pal.textMuted
@@ -1660,17 +1793,18 @@ ApplicationWindow {
 
                         Label {
                             Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
                             font.pixelSize: 12
                             color: pal.textMuted
                             visible: modelData.blurb.length > 0
+                            elide: Text.ElideRight
                             text: modelData.blurb
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 78
-                            spacing: 8
+                            visible: modelData.downloading
+                            Layout.preferredHeight: modelData.downloading ? 42 : 0
+                            spacing: 5
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -1700,46 +1834,43 @@ ApplicationWindow {
                                                       !== "downloading")
                                 value: modelData.progress
                             }
+                        }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
 
-                                Label {
-                                    visible: modelData.installed && !modelData.downloading
-                                    color: "#2e7d32"
-                                    text: qsTr("✓ Installed")
-                                }
-                                Item {
-                                    Layout.fillWidth: true
-                                    visible: !modelData.downloading
-                                }
-                                Button {
-                                    visible: !modelData.installed && !modelData.downloading
-                                    text: modelData.dependencyHint && modelData.dependencyHint.length > 0
-                                          ? qsTr("Setup required")
-                                          : (modelData.failed ? qsTr("Try again") : qsTr("Download"))
-                                    onClicked: {
-                                        if (modelData.dependencyHint
-                                                && modelData.dependencyHint.length > 0) {
-                                            modelsDialog.dependencyTitle = modelData.name
-                                            modelsDialog.dependencyText = modelData.dependencyHint
-                                            modelDependencyDialog.open()
-                                        } else {
-                                            modelsDialog.mc.download(modelData.id)
-                                        }
+                            Label {
+                                visible: modelData.installed && !modelData.downloading
+                                color: "#2e7d32"
+                                text: qsTr("✓ Installed")
+                            }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                visible: !modelData.installed && !modelData.downloading
+                                text: modelData.dependencyHint && modelData.dependencyHint.length > 0
+                                      ? qsTr("Setup required")
+                                      : (modelData.failed ? qsTr("Try again") : qsTr("Download"))
+                                onClicked: {
+                                    if (modelData.dependencyHint
+                                            && modelData.dependencyHint.length > 0) {
+                                        modelsDialog.dependencyTitle = modelData.name
+                                        modelsDialog.dependencyText = modelData.dependencyHint
+                                        modelDependencyDialog.open()
+                                    } else {
+                                        modelsDialog.mc.download(modelData.id)
                                     }
                                 }
-                                Button {
-                                    visible: modelData.downloading
-                                    text: qsTr("Cancel")
-                                    onClicked: modelsDialog.mc.cancel(modelData.id)
-                                }
-                                Button {
-                                    visible: modelData.installed && !modelData.downloading
-                                    text: qsTr("Remove")
-                                    onClicked: modelsDialog.mc.remove(modelData.id)
-                                }
+                            }
+                            Button {
+                                visible: modelData.downloading
+                                text: qsTr("Cancel")
+                                onClicked: modelsDialog.mc.cancel(modelData.id)
+                            }
+                            Button {
+                                visible: modelData.installed && !modelData.downloading
+                                text: qsTr("Remove")
+                                onClicked: modelsDialog.mc.remove(modelData.id)
                             }
                         }
 
@@ -1788,6 +1919,62 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 color: pal.textMuted
                 text: modelsDialog.dependencyText
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: nvidiaSetupDialog
+        objectName: "nvidiaSetupDialog"
+        width: Math.min(parent.width - 48, 620)
+        height: Math.min(parent.height - 48, 460)
+        title: qsTr("Experimental NVIDIA setup")
+        standardButtons: Dialog.Ok
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Label {
+                Layout.fillWidth: true
+                font.bold: true
+                color: pal.text
+                text: modelsDialog.nvidiaTitle
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: modelsDialog.nvidiaText
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                ScrollBar.vertical: ViskaScrollBar {}
+
+                TextArea {
+                    width: parent.width
+                    readOnly: true
+                    wrapMode: Text.WrapAnywhere
+                    selectByMouse: true
+                    font.family: "monospace"
+                    font.pixelSize: 12
+                    color: pal.text
+                    text: modelsDialog.nvidiaCommand
+                    background: Rectangle {
+                        radius: 8
+                        color: pal.surface
+                        border.color: pal.border
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("After the runtime is installed, the next implementation step is a real Viska backend that can load the model, stream or batch transcribe, and expose it in the normal selector.")
             }
         }
     }

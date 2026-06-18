@@ -5,6 +5,21 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.21] - 2026-06-18
+
+### Added
+
+- Added an experimental NVIDIA section in the Models dialog for Parakeet-TDT
+  0.6B v3 and Canary 1B v2, with local Kubuntu setup guidance while the real
+  Viska backend integration remains separate from the normal model catalog.
+
+### Changed
+
+- Made model cards more compact so recommended, installed and downloadable
+  models are easier to scan.
+- The stop recording sound now plays immediately when recording stops instead
+  of waiting until transcription has finished.
+
 ## [0.5.20] - 2026-06-17
 
 ### Added

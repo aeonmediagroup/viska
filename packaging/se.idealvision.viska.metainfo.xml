@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.21" date="2026-06-18">
+      <description>
+        <p>Adds an experimental NVIDIA section for Parakeet and Canary setup
+        guidance, makes model cards more compact, and plays the stop cue when
+        recording stops rather than after transcription completes.</p>
+      </description>
+    </release>
     <release version="0.5.20" date="2026-06-17">
       <description>
         <p>Adds a reproducible ASR benchmark runner, simplifies the Models

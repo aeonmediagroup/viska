@@ -860,6 +860,58 @@
         <translation>Visa alla modeller</translation>
     </message>
     <message>
+        <source>Experimental candidate</source>
+        <translation>Experimentell kandidat</translation>
+    </message>
+    <message>
+        <source>Runs locally on Kubuntu in a separate Transformers/NeMo runtime. Tested successfully, but not yet selectable as a Viska transcription engine.</source>
+        <translation>Kör lokalt på Kubuntu i en separat Transformers/NeMo-runtime. Testad med lyckat resultat, men kan ännu inte väljas som transkriberingsmotor i Viska.</translation>
+    </message>
+    <message>
+        <source>25 languages · Swedish · CC-BY-4.0 · GPU-friendly</source>
+        <translation>25 språk · svenska · CC-BY-4.0 · GPU-vänlig</translation>
+    </message>
+    <message>
+        <source>Runs locally through NVIDIA NeMo on Kubuntu, but has heavier dependencies and should be isolated from Viska&apos;s main runtime.</source>
+        <translation>Kör lokalt via NVIDIA NeMo på Kubuntu, men har tyngre beroenden och bör isoleras från Viskas vanliga runtime.</translation>
+    </message>
+    <message>
+        <source>25 languages · Swedish · translation · CC-BY-4.0</source>
+        <translation>25 språk · svenska · översättning · CC-BY-4.0</translation>
+    </message>
+    <message>
+        <source>These commands install only the optional experimental runtime under your user account. They do not change the normal Viska package, and the model is not added to the active model selector until a dedicated backend is implemented.</source>
+        <translation>De här kommandona installerar bara den valfria experimentella runtime-miljön under ditt användarkonto. De ändrar inte det vanliga Viska-paketet, och modellen läggs inte till i den aktiva modellväljaren förrän en dedikerad backend är implementerad.</translation>
+    </message>
+    <message>
+        <source>Experimental NVIDIA models</source>
+        <translation>Experimentella NVIDIA-modeller</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Dölj</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Visa</translation>
+    </message>
+    <message>
+        <source>These are local Kubuntu-capable candidates with optional setup steps. They are shown separately because they need a new backend before they can transcribe inside Viska.</source>
+        <translation>Det här är lokala kandidater som kan köras på Kubuntu med valfria installationssteg. De visas separat eftersom de behöver en ny backend innan de kan transkribera inne i Viska.</translation>
+    </message>
+    <message>
+        <source>Setup guide</source>
+        <translation>Installationsguide</translation>
+    </message>
+    <message>
+        <source>Experimental NVIDIA setup</source>
+        <translation>Experimentell NVIDIA-installation</translation>
+    </message>
+    <message>
+        <source>After the runtime is installed, the next implementation step is a real Viska backend that can load the model, stream or batch transcribe, and expose it in the normal selector.</source>
+        <translation>När runtime-miljön är installerad är nästa implementationsteg en riktig Viska-backend som kan läsa in modellen, transkribera strömmande eller i batchläge och visa den i den vanliga väljaren.</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1482"/>
         <source>Output mode</source>
         <translation>Utmatningsläge</translation>

@@ -206,6 +206,8 @@ class DictationService(QObject):
         if self._controller.app_state is not AppState.LISTENING:
             return
         utterance = self._recorder.stop()
+        if self._settings.soundCues:
+            self._cues.play("stop")
         if utterance.size < MIN_UTTERANCE_SECONDS * 16_000:
             self._controller.reset()  # too short to mean anything
             return
@@ -332,8 +334,6 @@ class DictationService(QObject):
                 self._cues.play("error")
             return
         self._controller.reset()
-        if self._settings.soundCues:
-            self._cues.play("stop")
         if text:
             self.finalText.emit(text)
             if self._settings.autoCopy:
