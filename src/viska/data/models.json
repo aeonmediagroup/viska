@@ -222,6 +222,54 @@
       }
     },
     {
+      "id": "nvidia-parakeet-tdt-0.6b-v3",
+      "name": "NVIDIA Parakeet-TDT 0.6B v3 (experimental)",
+      "engine": "parakeet",
+      "format": "external-transformers",
+      "languages": [
+        "multi"
+      ],
+      "tier": "medium",
+      "recommended": false,
+      "downloadable": false,
+      "runtime": "parakeet",
+      "model_ref": "nvidia/parakeet-tdt-0.6b-v3",
+      "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+      "size_bytes": 1200000000,
+      "license": {
+        "id": "CC-BY-4.0",
+        "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+      },
+      "blurb": {
+        "en": "Experimental NVIDIA multilingual ASR via a separate local Transformers runtime.",
+        "sv": "Experimentell flerspråkig NVIDIA-ASR via separat lokal Transformers-runtime."
+      }
+    },
+    {
+      "id": "nvidia-canary-1b-v2",
+      "name": "NVIDIA Canary 1B v2 (experimental)",
+      "engine": "canary",
+      "format": "external-nemo",
+      "languages": [
+        "multi"
+      ],
+      "tier": "large",
+      "recommended": false,
+      "downloadable": false,
+      "runtime": "canary",
+      "model_ref": "nvidia/canary-1b-v2",
+      "url": "https://huggingface.co/nvidia/canary-1b-v2",
+      "size_bytes": 4000000000,
+      "license": {
+        "id": "CC-BY-4.0",
+        "url": "https://huggingface.co/nvidia/canary-1b-v2"
+      },
+      "blurb": {
+        "en": "Experimental NVIDIA NeMo ASR/translation model in a separate local runtime.",
+        "sv": "Experimentell NVIDIA NeMo-modell för ASR/översättning i separat lokal runtime."
+      }
+    },
+    {
       "id": "distil-large-v3-ggml",
       "name": "Distil-Whisper Large v3 (English)",
       "engine": "whispercpp",

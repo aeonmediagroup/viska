@@ -238,10 +238,19 @@ class DictationService(QObject):
             self._engine = None
         directory = models_dir(self._settings.models_dir_value())
         path = model_path(model, directory)
-        if model.engine == "nemotron":
+        engine: Any
+        if model.engine == "parakeet":
+            from viska.core.engines.nvidia import ParakeetEngine
+
+            engine = ParakeetEngine(model)
+        elif model.engine == "canary":
+            from viska.core.engines.nvidia import CanaryEngine
+
+            engine = CanaryEngine(model)
+        elif model.engine == "nemotron":
             from viska.core.engines.nemotron import NemotronAsrEngine
 
-            engine: Any = NemotronAsrEngine(path, threads=threads)
+            engine = NemotronAsrEngine(path, threads=threads)
         elif model.engine == "fasterwhisper":
             from viska.core.engines.fasterwhisper import FasterWhisperEngine
 

@@ -912,6 +912,14 @@
         <translation>När runtime-miljön är installerad är nästa implementationsteg en riktig Viska-backend som kan läsa in modellen, transkribera strömmande eller i batchläge och visa den i den vanliga väljaren.</translation>
     </message>
     <message>
+        <source>external</source>
+        <translation>extern</translation>
+    </message>
+    <message>
+        <source>Optional runtime setup is required before this model can be used.</source>
+        <translation>Valfri runtime-installation krävs innan modellen kan användas.</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1482"/>
         <source>Output mode</source>
         <translation>Utmatningsläge</translation>
@@ -1168,6 +1176,14 @@
         <location filename="../../core/models/controller.py" line="70"/>
         <source>Nemotron requires the optional sherpa-onnx runtime. Install the Viska package that includes Nemotron support, or in a source install run: pip install &quot;viska[nemotron]&quot;.</source>
         <translation>Nemotron kräver den valfria sherpa-onnx-runtime-miljön. Installera Viska-paketet som innehåller Nemotron-stöd, eller kör i en källkodsinstallation: pip install &quot;viska[nemotron]&quot;.</translation>
+    </message>
+    <message>
+        <source>This model uses an optional local NVIDIA runtime. Install it under your user account with:
+
+%1</source>
+        <translation>Den här modellen använder en valfri lokal NVIDIA-runtime. Installera den under ditt användarkonto med:
+
+%1</translation>
     </message>
 </context>
 <context>

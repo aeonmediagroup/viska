@@ -5,6 +5,21 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.22] - 2026-06-22
+
+### Added
+
+- Added real local external-runtime engines for NVIDIA Parakeet-TDT 0.6B v3
+  and NVIDIA Canary 1B v2. They run through per-user venvs under Viska's data
+  directory, keeping the main package light while making the models selectable
+  once their runtimes are installed.
+
+### Changed
+
+- Moved the NVIDIA candidates into the normal Models list instead of a separate
+  expanded information section, fixing the scroll problem and making setup
+  status part of the regular model cards.
+
 ## [0.5.21] - 2026-06-18
 
 ### Added

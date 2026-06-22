@@ -13,10 +13,17 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from viska.core.engines.nvidia import nvidia_setup_command
 from viska.core.gpu import detect_gpu
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.downloader import DownloadManager
-from viska.core.models.registry import is_installed, model_path, models_dir, sidecar_path
+from viska.core.models.registry import (
+    external_runtime_dir,
+    is_installed,
+    model_path,
+    models_dir,
+    sidecar_path,
+)
 from viska.core.settings import SettingsService
 
 
@@ -66,6 +73,11 @@ class ModelsController(QObject):
         return models_dir(self._settings.models_dir_value())
 
     def _dependency_hint(self, model: CatalogModel) -> str:
+        if not model.downloadable and not is_installed(model, self._dir()):
+            return self.tr(
+                "This model uses an optional local NVIDIA runtime. Install it "
+                "under your user account with:\n\n%1"
+            ).replace("%1", nvidia_setup_command(model))
         if model.engine != "nemotron" or find_spec("sherpa_onnx") is not None:
             return ""
         return self.tr(
@@ -98,6 +110,7 @@ class ModelsController(QObject):
         model = self._catalog.by_id(model_id)
         if (
             model is not None
+            and model.downloadable
             and not self._dependency_hint(model)
             and not is_installed(model, self._dir())
             and self._downloads.enqueue(model)
@@ -116,7 +129,11 @@ class ModelsController(QObject):
         model = self._catalog.by_id(model_id)
         if model is None:
             return
-        target = model_path(model, self._dir())
+        target = (
+            external_runtime_dir(model)
+            if not model.downloadable
+            else model_path(model, self._dir())
+        )
         try:
             if target.is_dir():
                 shutil.rmtree(target)
@@ -152,7 +169,9 @@ class ModelsController(QObject):
                     "blurb": model.blurb_for(self._ui_language),
                     "sizeMb": round(model.size_bytes / 1e6),
                     "recommended": model.recommended,
-                    "gpu": model.engine == "fasterwhisper",
+                    "gpu": model.engine in ("fasterwhisper", "parakeet", "canary"),
+                    "downloadable": model.downloadable,
+                    "external": not model.downloadable,
                     "installed": is_installed(model, directory),
                     "downloading": downloading,
                     "progress": self._progress.get(model.id, 0.0),

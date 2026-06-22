@@ -197,6 +197,48 @@ class TestModelsController:
         finally:
             manager.shutdown()
 
+    def test_external_nvidia_row_uses_setup_hint(self, qapp, tmp_path, monkeypatch) -> None:
+        import viska.core.models.controller as controller_mod
+
+        parakeet = CatalogModel(
+            id="nvidia-parakeet-test",
+            name="NVIDIA Parakeet Test",
+            engine="parakeet",
+            format="external-transformers",
+            languages=("multi",),
+            tier="medium",
+            recommended=False,
+            url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+            sha256="",
+            size_bytes=1200000000,
+            license=ModelLicense("CC-BY-4.0", ""),
+            downloadable=False,
+            runtime="parakeet",
+            model_ref="nvidia/parakeet-tdt-0.6b-v3",
+        )
+
+        class FakeCatalog:
+            models = (parakeet,)
+
+            def by_id(self, mid):
+                return parakeet if mid == "nvidia-parakeet-test" else None
+
+        monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+        monkeypatch.setattr(controller_mod, "models_dir", lambda override="": tmp_path)
+        monkeypatch.setattr(controller_mod, "is_installed", lambda model, directory: False)
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        try:
+            row = controller._get_rows()[0]
+            assert row["external"] is True
+            assert row["downloadable"] is False
+            assert "python3.11 -m venv" in row["dependencyHint"]
+            controller.download("nvidia-parakeet-test")
+            assert not controller._get_rows()[0]["downloading"]
+        finally:
+            manager.shutdown()
+
 
 class TestAutoAssign:
     def test_multilingual_fills_both_empty_slots(self, qapp, tmp_path) -> None:

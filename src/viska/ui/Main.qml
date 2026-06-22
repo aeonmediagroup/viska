@@ -1409,11 +1409,7 @@ ApplicationWindow {
         standardButtons: Dialog.Close
         property string dependencyTitle: ""
         property string dependencyText: ""
-        property string nvidiaTitle: ""
-        property string nvidiaText: ""
-        property string nvidiaCommand: ""
         property bool showAllModels: false
-        property bool showExperimentalNvidia: false
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -1457,6 +1453,7 @@ ApplicationWindow {
         function isFeatured(row) {
             return row.installed
                 || row.recommended
+                || row.external
                 || row.id === "whisper-large-v3-turbo-ggml-q5"
         }
 
@@ -1482,33 +1479,6 @@ ApplicationWindow {
                     hidden += 1
             }
             return hidden
-        }
-
-        function experimentalNvidiaRows() {
-            return [
-                {
-                    name: "NVIDIA Parakeet-TDT-0.6B-v3",
-                    status: qsTr("Experimental candidate"),
-                    detail: qsTr("Runs locally on Kubuntu in a separate Transformers/NeMo runtime. Tested successfully, but not yet selectable as a Viska transcription engine."),
-                    chips: qsTr("25 languages · Swedish · CC-BY-4.0 · GPU-friendly"),
-                    command: "python3.11 -m venv ~/.local/share/viska/experimental/parakeet-venv\n~/.local/share/viska/experimental/parakeet-venv/bin/pip install --upgrade pip\n~/.local/share/viska/experimental/parakeet-venv/bin/pip install torch torchaudio transformers accelerate soundfile\n# Smoke test model id: nvidia/parakeet-tdt-0.6b-v3"
-                },
-                {
-                    name: "NVIDIA Canary-1B-v2",
-                    status: qsTr("Experimental candidate"),
-                    detail: qsTr("Runs locally through NVIDIA NeMo on Kubuntu, but has heavier dependencies and should be isolated from Viska's main runtime."),
-                    chips: qsTr("25 languages · Swedish · translation · CC-BY-4.0"),
-                    command: "python3.11 -m venv ~/.local/share/viska/experimental/canary-venv\n~/.local/share/viska/experimental/canary-venv/bin/pip install --upgrade pip\n~/.local/share/viska/experimental/canary-venv/bin/pip install 'nemo_toolkit[asr]' soundfile\n# Smoke test model id: nvidia/canary-1b-v2"
-                }
-            ]
-        }
-
-        function openNvidiaGuide(row) {
-            nvidiaTitle = row.name
-            nvidiaText = row.detail + "\n\n"
-                + qsTr("These commands install only the optional experimental runtime under your user account. They do not change the normal Viska package, and the model is not added to the active model selector until a dedicated backend is implemented.")
-            nvidiaCommand = row.command
-            nvidiaSetupDialog.open()
         }
 
         ColumnLayout {
@@ -1608,107 +1578,6 @@ ApplicationWindow {
                 }
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 6
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Label {
-                        Layout.fillWidth: true
-                        font.bold: true
-                        font.pixelSize: 14
-                        color: pal.text
-                        text: qsTr("Experimental NVIDIA models")
-                    }
-                    Button {
-                        text: modelsDialog.showExperimentalNvidia
-                              ? qsTr("Hide")
-                              : qsTr("Show")
-                        onClicked: modelsDialog.showExperimentalNvidia =
-                                   !modelsDialog.showExperimentalNvidia
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: modelsDialog.showExperimentalNvidia
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 12
-                    color: pal.textMuted
-                    text: qsTr("These are local Kubuntu-capable candidates with optional setup steps. They are shown separately because they need a new backend before they can transcribe inside Viska.")
-                }
-
-                Repeater {
-                    model: modelsDialog.showExperimentalNvidia
-                           ? modelsDialog.experimentalNvidiaRows() : []
-                    delegate: Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: expColumn.implicitHeight + 14
-                        radius: 8
-                        color: pal.surface
-                        border.color: pal.border
-                        border.width: 1
-
-                        ColumnLayout {
-                            id: expColumn
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 5
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Label {
-                                    Layout.fillWidth: true
-                                    font.bold: true
-                                    color: pal.text
-                                    elide: Text.ElideRight
-                                    text: modelData.name
-                                }
-                                Rectangle {
-                                    radius: height / 2
-                                    color: "#5d6b78"
-                                    implicitWidth: expBadge.implicitWidth + 10
-                                    implicitHeight: expBadge.implicitHeight + 3
-                                    Label {
-                                        id: expBadge
-                                        anchors.centerIn: parent
-                                        font.pixelSize: 10
-                                        color: "white"
-                                        text: modelData.status
-                                    }
-                                }
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                font.pixelSize: 12
-                                color: pal.textMuted
-                                elide: Text.ElideRight
-                                text: modelData.chips
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Label {
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 12
-                                    color: pal.textMuted
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
-                                    text: modelData.detail
-                                }
-                                Button {
-                                    text: qsTr("Setup guide")
-                                    onClicked: modelsDialog.openNvidiaGuide(modelData)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1787,7 +1656,9 @@ ApplicationWindow {
                             Label {
                                 font.pixelSize: 12
                                 color: pal.textMuted
-                                text: qsTr("%1 MB").arg(modelData.sizeMb)
+                                text: modelData.downloadable
+                                      ? qsTr("%1 MB").arg(modelData.sizeMb)
+                                      : qsTr("external")
                             }
                         }
 
@@ -1891,7 +1762,11 @@ ApplicationWindow {
                             color: pal.danger
                             visible: modelData.dependencyHint
                                      && modelData.dependencyHint.length > 0
-                            text: modelData.dependencyHint
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            text: modelData.external
+                                  ? qsTr("Optional runtime setup is required before this model can be used.")
+                                  : modelData.dependencyHint
                         }
                     }
                 }
@@ -1902,6 +1777,7 @@ ApplicationWindow {
     ViskaDialog {
         id: modelDependencyDialog
         width: Math.min(parent.width - 48, 520)
+        height: Math.min(parent.height - 48, 420)
         title: qsTr("Model setup required")
         standardButtons: Dialog.Ok
 
@@ -1914,67 +1790,20 @@ ApplicationWindow {
                 color: pal.text
                 text: modelsDialog.dependencyTitle
             }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: pal.textMuted
-                text: modelsDialog.dependencyText
-            }
-        }
-    }
-
-    ViskaDialog {
-        id: nvidiaSetupDialog
-        objectName: "nvidiaSetupDialog"
-        width: Math.min(parent.width - 48, 620)
-        height: Math.min(parent.height - 48, 460)
-        title: qsTr("Experimental NVIDIA setup")
-        standardButtons: Dialog.Ok
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 10
-
-            Label {
-                Layout.fillWidth: true
-                font.bold: true
-                color: pal.text
-                text: modelsDialog.nvidiaTitle
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: pal.textMuted
-                text: modelsDialog.nvidiaText
-            }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 ScrollBar.vertical: ViskaScrollBar {}
 
-                TextArea {
+                Label {
                     width: parent.width
-                    readOnly: true
                     wrapMode: Text.WrapAnywhere
-                    selectByMouse: true
                     font.family: "monospace"
                     font.pixelSize: 12
-                    color: pal.text
-                    text: modelsDialog.nvidiaCommand
-                    background: Rectangle {
-                        radius: 8
-                        color: pal.surface
-                        border.color: pal.border
-                    }
+                    color: pal.textMuted
+                    text: modelsDialog.dependencyText
                 }
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: pal.textMuted
-                text: qsTr("After the runtime is installed, the next implementation step is a real Viska backend that can load the model, stream or batch transcribe, and expose it in the normal selector.")
             }
         }
     }

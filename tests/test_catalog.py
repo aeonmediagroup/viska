@@ -60,7 +60,12 @@ class TestBundledCatalog:
 
         for m in catalog.models:
             assert m.size_bytes > 1_000_000
-            assert m.license.id in ("Apache-2.0", "MIT", "openmdw-1.1")
+            assert m.license.id in ("Apache-2.0", "MIT", "openmdw-1.1", "CC-BY-4.0")
+            if not m.downloadable:
+                assert m.url.startswith("https://huggingface.co/")
+                assert m.runtime
+                assert m.model_ref.startswith("nvidia/")
+                continue
             if m.files:
                 for f in m.files:
                     assert_pinned(f.url, f.sha256)
@@ -134,6 +139,23 @@ class TestUserMerge:
         assert catalog.models  # bundled still there
         assert any("unreadable" in p for p in catalog.problems)
 
+    def test_external_entry_can_skip_sha_pin(self) -> None:
+        result = _parse_model({
+            "id": "external",
+            "name": "External",
+            "engine": "parakeet",
+            "languages": ["multi"],
+            "downloadable": False,
+            "runtime": "parakeet",
+            "model_ref": "nvidia/parakeet-tdt-0.6b-v3",
+            "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+            "size_bytes": 1200000000,
+            "license": {"id": "CC-BY-4.0"},
+        })
+        assert isinstance(result, CatalogModel)
+        assert result.downloadable is False
+        assert result.runtime == "parakeet"
+
 
 class TestParseValidation:
     def test_missing_field(self) -> None:
@@ -167,9 +189,38 @@ class TestRegistry:
         model_path(model, tmp_path).write_bytes(b"tampere")
         assert not verify_checksum(model, tmp_path)
 
-    def test_installed_models_listing(self, tmp_path) -> None:
+    def test_installed_models_listing(self, tmp_path, monkeypatch) -> None:
+        import viska.core.models.registry as registry_mod
+
+        monkeypatch.setattr(registry_mod, "experimental_dir", lambda: tmp_path / "experimental")
         catalog = load_catalog(user_path=tmp_path / "none.json")
         assert installed_models(catalog, tmp_path) == ()
+
+    def test_external_runtime_install_check(self, tmp_path, monkeypatch) -> None:
+        import viska.core.models.registry as registry_mod
+
+        model = CatalogModel(
+            id="nvidia-test",
+            name="NVIDIA Test",
+            engine="parakeet",
+            format="external-transformers",
+            languages=("multi",),
+            tier="medium",
+            recommended=False,
+            url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+            sha256="",
+            size_bytes=1200000000,
+            license=ModelLicense("CC-BY-4.0", ""),
+            downloadable=False,
+            runtime="parakeet",
+            model_ref="nvidia/parakeet-tdt-0.6b-v3",
+        )
+        monkeypatch.setattr(registry_mod, "experimental_dir", lambda: tmp_path)
+        assert not is_installed(model, tmp_path)
+        py = registry_mod.external_runtime_python(model)
+        py.parent.mkdir(parents=True)
+        py.write_text("#!/bin/sh\n")
+        assert is_installed(model, tmp_path)
 
 
 class TestMultiFileModels:

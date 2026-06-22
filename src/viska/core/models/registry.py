@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import platformdirs
@@ -18,7 +19,24 @@ def models_dir(override: str = "") -> Path:
     return Path(platformdirs.user_data_dir("viska")) / "models"
 
 
+def experimental_dir() -> Path:
+    return Path(platformdirs.user_data_dir("viska")) / "experimental"
+
+
+def external_runtime_dir(model: CatalogModel) -> Path:
+    runtime = model.runtime or model.engine
+    return experimental_dir() / f"{runtime}-venv"
+
+
+def external_runtime_python(model: CatalogModel) -> Path:
+    executable = "python.exe" if sys.platform == "win32" else "python"
+    bindir = "Scripts" if sys.platform == "win32" else "bin"
+    return external_runtime_dir(model) / bindir / executable
+
+
 def model_path(model: CatalogModel, directory: Path) -> Path:
+    if not model.downloadable:
+        return external_runtime_dir(model)
     if model.files:
         return directory / model.id  # multi-file models live in a directory
     if model.unpack:
@@ -51,6 +69,8 @@ def record_install(model: CatalogModel, directory: Path) -> None:
 
 def is_installed(model: CatalogModel, directory: Path) -> bool:
     """Cheap check: file exists with the pinned size (hash is verified on download)."""
+    if not model.downloadable:
+        return external_runtime_python(model).exists()
     path = model_path(model, directory)
     if model.files:
         try:

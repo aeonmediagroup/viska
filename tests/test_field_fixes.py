@@ -511,18 +511,3 @@ class TestDialogsOpenCleanly:
             assert dialog.property("height") <= window.height()
             dialog.close()
             qapp.processEvents()
-
-    def test_experimental_nvidia_dialog_opens(self, qapp, tmp_path) -> None:
-        from test_app_shell import make_shell
-
-        shell = make_shell(qapp, tmp_path)
-        window = shell.window
-        assert window is not None
-        dialog = window.findChild(QObject, "nvidiaSetupDialog")
-        assert dialog is not None
-        dialog.open()
-        qapp.processEvents()
-        assert dialog.property("visible") is True
-        assert dialog.property("height") <= window.height()
-        dialog.close()
-        qapp.processEvents()

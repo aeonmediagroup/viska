@@ -53,6 +53,9 @@ class CatalogModel:
     unpack: bool = False  # artifact is a zip; the payload is extracted after verify
     files: tuple[CatalogFile, ...] = ()  # multi-file models (CT2 dirs); url/sha unused
     blurb: tuple[tuple[str, str], ...] = ()  # ((lang, one-liner), …) for the Models view
+    downloadable: bool = True  # false = installed through an external runtime
+    runtime: str = ""  # external runtime directory name, e.g. "parakeet"
+    model_ref: str = ""  # provider model id, e.g. "nvidia/parakeet-tdt-0.6b-v3"
 
     def supports_language(self, code: str) -> bool:
         return "multi" in self.languages or code in self.languages
@@ -103,10 +106,19 @@ def _parse_model(raw: object) -> CatalogModel | str:
             if not (isinstance(f_size, int) and f_size > 0):
                 return f"{model_id}: file size_bytes must be a positive integer"
             files.append(CatalogFile(f_name, f_url, f_sha, f_size))
+        downloadable = bool(raw.get("downloadable", True))
         if files:
             url = str(raw.get("url", ""))  # informational for multi-file models
             sha256 = ""
             size = sum(f.size_bytes for f in files)
+        elif not downloadable:
+            url = raw["url"]
+            size = raw["size_bytes"]
+            sha256 = str(raw.get("sha256", ""))
+            if not (isinstance(url, str) and url.startswith("https://")):
+                return f"{model_id}: url must be https"
+            if not (isinstance(size, int) and size > 0):
+                return f"{model_id}: size_bytes must be a positive integer"
         else:
             url = raw["url"]
             sha256 = raw["sha256"]
@@ -142,6 +154,9 @@ def _parse_model(raw: object) -> CatalogModel | str:
                 for k, v in (raw.get("blurb") or {}).items()
                 if isinstance(k, str) and isinstance(v, str)
             ),
+            downloadable=downloadable,
+            runtime=str(raw.get("runtime", "")),
+            model_ref=str(raw.get("model_ref", "")),
         )
     except KeyError as exc:
         return f"{model_id}: missing required field {exc}"
