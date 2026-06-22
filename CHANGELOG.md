@@ -5,6 +5,22 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.24] - 2026-06-23
+
+### Added
+
+- Added OGG export for the latest recording, using FFmpeg for compact Opus
+  audio files while keeping WAV export available.
+- Added recording export settings for save behavior, default folder, and file
+  format.
+
+### Changed
+
+- The save-recording action can now either open a Save As dialog each time or
+  write directly to the configured default folder.
+- The main text action controls now span the editor width in a structured grid
+  instead of stopping short of the text field.
+
 ## [0.5.23] - 2026-06-23
 
 ### Added

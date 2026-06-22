@@ -52,6 +52,10 @@
         <translation>Inspelningsformatet stöds inte</translation>
     </message>
     <message>
+        <source>Choose WAV or OGG.</source>
+        <translation>Välj WAV eller OGG.</translation>
+    </message>
+    <message>
         <source>WAV export is available now; compressed formats can be added later.</source>
         <translation>WAV-export finns nu; komprimerade format kan läggas till senare.</translation>
     </message>
@@ -66,6 +70,14 @@
     <message>
         <source>Recording saved</source>
         <translation>Inspelningen sparades</translation>
+    </message>
+    <message>
+        <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
+        <translation>FFmpeg krävs för OGG-export. Installera ffmpeg.</translation>
+    </message>
+    <message>
+        <source>FFmpeg failed to export OGG.</source>
+        <translation>FFmpeg kunde inte exportera OGG.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="263"/>
@@ -966,6 +978,58 @@
     <message>
         <source>Save last recording</source>
         <translation>Spara senaste inspelning</translation>
+    </message>
+    <message>
+        <source>Save the latest recording</source>
+        <translation>Spara den senaste inspelningen</translation>
+    </message>
+    <message>
+        <source>Recording export</source>
+        <translation>Inspelningsexport</translation>
+    </message>
+    <message>
+        <source>Save button</source>
+        <translation>Spara-knappen</translation>
+    </message>
+    <message>
+        <source>Ask where to save each time</source>
+        <translation>Fråga var filen ska sparas varje gång</translation>
+    </message>
+    <message>
+        <source>Save to the default folder</source>
+        <translation>Spara i standardmappen</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>OGG (compressed)</source>
+        <translation>OGG (komprimerat)</translation>
+    </message>
+    <message>
+        <source>WAV (uncompressed)</source>
+        <translation>WAV (okomprimerat)</translation>
+    </message>
+    <message>
+        <source>Default folder</source>
+        <translation>Standardmapp</translation>
+    </message>
+    <message>
+        <source>Choose folder</source>
+        <translation>Välj mapp</translation>
+    </message>
+    <message>
+        <source>OGG export uses FFmpeg for compact files. WAV export works without extra tools.</source>
+        <translation>OGG-export använder FFmpeg för kompakta filer. WAV-export fungerar utan extra verktyg.</translation>
+    </message>
+    <message>
+        <source>OGG audio (*.ogg)</source>
+        <translation>OGG-ljud (*.ogg)</translation>
+    </message>
+    <message>
+        <source>Choose recording folder</source>
+        <translation>Välj inspelningsmapp</translation>
     </message>
     <message>
         <source>WAV audio (*.wav)</source>

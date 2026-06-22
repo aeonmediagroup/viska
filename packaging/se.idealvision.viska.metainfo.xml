@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.24" date="2026-06-23">
+      <description>
+        <p>Adds configurable latest-recording export with Save As or default
+        folder behavior, OGG/Opus export through FFmpeg, and a full-width action
+        control grid under the transcript editor.</p>
+      </description>
+    </release>
     <release version="0.5.23" date="2026-06-23">
       <description>
         <p>Adds WAV export for the latest valid dictation recording, clarifies

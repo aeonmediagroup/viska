@@ -1,6 +1,8 @@
 """S1-6: dictation pipeline — full flow with fake recorder and engine."""
 
 import wave
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -183,6 +185,43 @@ class TestFlow:
             assert wf.getnchannels() == 1
             assert wf.getsampwidth() == 2
             assert wf.getnframes() == 16_000
+
+    def test_latest_recording_exports_as_ogg(self, service, tmp_path, monkeypatch, qtbot) -> None:
+        svc, _, _ = service
+        svc._recorder.utterance = np.linspace(-0.25, 0.25, 16_000, dtype=np.float32)
+        target = tmp_path / "take"
+        calls: list[list[str]] = []
+
+        def fake_run(args, **_kwargs):
+            calls.append(list(args))
+            out_path = Path(args[-1])
+            out_path.write_bytes(b"OggSfake")
+            return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+        monkeypatch.setattr(dictation_mod.subprocess, "run", fake_run)
+
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        assert svc.saveLastRecording(str(target), "ogg")
+        ogg_path = tmp_path / "take.ogg"
+        assert ogg_path.read_bytes().startswith(b"OggS")
+        assert calls and calls[0][0] == "/usr/bin/ffmpeg"
+        assert calls[0][-1] == str(ogg_path)
+
+    def test_ogg_export_requires_ffmpeg(self, service, tmp_path, monkeypatch, qtbot) -> None:
+        svc, _, _ = service
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.saveLastRecording(str(tmp_path / "take"), "ogg")
+        assert "FFmpeg" in blocker.args[0]
 
     def test_save_without_recording_reports_error(self, service, tmp_path, qtbot) -> None:
         svc, _, _ = service

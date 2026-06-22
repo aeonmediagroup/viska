@@ -191,7 +191,17 @@ ApplicationWindow {
         return value < 10 ? "0" + value : "" + value
     }
 
-    function defaultRecordingUrl() {
+    function recordingFormat() {
+        var fmt = settingsService ? settingsService.recordingFormat : "ogg"
+        return fmt === "wav" ? "wav" : "ogg"
+    }
+
+    function recordingExtension() {
+        return recordingFormat()
+    }
+
+    function recordingFilename(format) {
+        var fmt = format === "wav" ? "wav" : "ogg"
         var now = new Date()
         var stamp = now.getFullYear()
             + pad2(now.getMonth() + 1)
@@ -200,12 +210,64 @@ ApplicationWindow {
             + pad2(now.getHours())
             + pad2(now.getMinutes())
             + pad2(now.getSeconds())
-        var folder = StandardPaths.writableLocation(StandardPaths.DownloadLocation)
-        if (folder.length === 0)
-            folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        return "viska-recording-" + stamp + "." + fmt
+    }
+
+    function asUrlString(value) {
+        if (!value)
+            return ""
+        return value.toString ? value.toString() : "" + value
+    }
+
+    function defaultRecordingFolderUrl() {
+        var folder = asUrlString(settingsService ? settingsService.recordingSaveDir : "")
+        if (!folder || folder.length === 0)
+            folder = asUrlString(StandardPaths.writableLocation(StandardPaths.DownloadLocation))
+        if (!folder || folder.length === 0)
+            folder = asUrlString(StandardPaths.writableLocation(StandardPaths.HomeLocation))
         if (folder.indexOf("file://") !== 0)
             folder = "file://" + folder
-        return folder + "/viska-recording-" + stamp + ".wav"
+        return folder
+    }
+
+    function defaultRecordingUrl(format) {
+        var folder = defaultRecordingFolderUrl()
+        if (folder.endsWith("/"))
+            return folder + recordingFilename(format)
+        return folder + "/" + recordingFilename(format)
+    }
+
+    function recordingFormatFromUrl(url) {
+        var value = url ? url.toString().toLowerCase() : ""
+        if (value.endsWith(".wav"))
+            return "wav"
+        if (value.endsWith(".ogg"))
+            return "ogg"
+        return recordingFormat()
+    }
+
+    function displayFolder(folder) {
+        var value = asUrlString(folder)
+        if (value.length === 0)
+            value = defaultRecordingFolderUrl()
+        if (value.indexOf("file://") === 0)
+            value = decodeURIComponent(value.substring(7))
+        return value
+    }
+
+    function saveLatestRecording() {
+        if (!root.dictation || !root.dictation.hasLastRecording)
+            return
+        var fmt = recordingFormat()
+        if (settingsService && settingsService.recordingSaveMode === "folder") {
+            if (root.dictation.saveLastRecording(defaultRecordingUrl(fmt), fmt))
+                root.lastError = ""
+            return
+        }
+        saveRecordingDialog.currentFolder = defaultRecordingFolderUrl()
+        saveRecordingDialog.defaultSuffix = recordingExtension()
+        saveRecordingDialog.selectedFile = defaultRecordingUrl(fmt)
+        saveRecordingDialog.open()
     }
 
     function scrollSettingsBy(pixelDelta, angleDelta) {
@@ -501,12 +563,9 @@ ApplicationWindow {
                     enabled: root.dictation && root.dictation.hasLastRecording
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     hoverEnabled: true
-                    onClicked: {
-                        saveRecordingDialog.selectedFile = root.defaultRecordingUrl()
-                        saveRecordingDialog.open()
-                    }
+                    onClicked: root.saveLatestRecording()
                     ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Save the latest recording as a WAV file")
+                    ToolTip.text: qsTr("Save the latest recording")
                 }
             }
         }
@@ -551,33 +610,40 @@ ApplicationWindow {
             text: root.partial
         }
 
-        Flow {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 8
+            columns: width < 720 ? 2 : 8
+            columnSpacing: 8
+            rowSpacing: 8
+            uniformCellWidths: true
 
             Button {
+                Layout.fillWidth: true
                 text: qsTr("Copy all")
                 enabled: editor.length > 0
                 onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
             }
             Button {
+                Layout.fillWidth: true
                 text: qsTr("Cut all")
                 enabled: editor.length > 0
                 onClicked: { editor.selectAll(); editor.cut() }
             }
             Button {
+                Layout.fillWidth: true
                 text: qsTr("Clear")
                 enabled: editor.length > 0
                 onClicked: editor.clear()
             }
             Button {
+                Layout.fillWidth: true
                 text: qsTr("Undo")
                 enabled: editor.canUndo
                 onClicked: editor.undo()
             }
-            Item { Layout.fillWidth: true }
             ComboBox {
                 id: levelBox
+                Layout.fillWidth: true
                 textRole: "label"
                 valueRole: "value"
                 model: [
@@ -588,6 +654,7 @@ ApplicationWindow {
                 currentIndex: 1
             }
             Button {
+                Layout.fillWidth: true
                 readonly property var pc:
                     (typeof proofreadController !== "undefined" && proofreadController)
                     ? proofreadController : null
@@ -602,6 +669,7 @@ ApplicationWindow {
                 }
             }
             Button {
+                Layout.fillWidth: true
                 readonly property var pc:
                     (typeof proofreadController !== "undefined" && proofreadController)
                     ? proofreadController : null
@@ -618,6 +686,7 @@ ApplicationWindow {
                 }
             }
             CheckBox {
+                Layout.fillWidth: true
                 text: qsTr("Auto-copy")
                 checked: settingsService ? settingsService.autoCopy : false
                 onToggled: if (settingsService) settingsService.autoCopy = checked
@@ -1117,6 +1186,84 @@ ApplicationWindow {
                 Label {
                     font.bold: true
                     color: pal.accent
+                    text: qsTr("Recording export")
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width < 560 ? 1 : 2
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Label { color: pal.textMuted; text: qsTr("Save button") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Ask where to save each time"), value: "ask" },
+                            { label: qsTr("Save to the default folder"), value: "folder" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.recordingSaveMode : "ask"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.recordingSaveMode = currentValue
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Format") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("OGG (compressed)"), value: "ogg" },
+                            { label: qsTr("WAV (uncompressed)"), value: "wav" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(root.recordingFormat()))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.recordingFormat = currentValue
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Default folder") }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                            color: pal.text
+                            text: root.displayFolder(settingsService
+                                ? settingsService.recordingSaveDir : "")
+                        }
+                        Button {
+                            text: qsTr("Choose folder")
+                            onClicked: {
+                                recordingFolderDialog.currentFolder = root.defaultRecordingFolderUrl()
+                                recordingFolderDialog.open()
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("OGG export uses FFmpeg for compact files. WAV export works without extra tools.")
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.accent
                     text: qsTr("Hotkeys")
                 }
 
@@ -1495,12 +1642,22 @@ ApplicationWindow {
         id: saveRecordingDialog
         title: qsTr("Save last recording")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "wav"
-        nameFilters: [qsTr("WAV audio (*.wav)")]
+        currentFolder: root.defaultRecordingFolderUrl()
+        selectedFile: root.defaultRecordingUrl(root.recordingFormat())
+        defaultSuffix: root.recordingExtension()
+        nameFilters: [qsTr("OGG audio (*.ogg)"), qsTr("WAV audio (*.wav)")]
         onAccepted: {
-            if (root.dictation && root.dictation.saveLastRecording(selectedFile.toString(), "wav"))
+            var fmt = root.recordingFormatFromUrl(selectedFile)
+            if (root.dictation && root.dictation.saveLastRecording(selectedFile.toString(), fmt))
                 root.lastError = ""
         }
+    }
+
+    FolderDialog {
+        id: recordingFolderDialog
+        title: qsTr("Choose recording folder")
+        currentFolder: root.defaultRecordingFolderUrl()
+        onAccepted: if (settingsService) settingsService.recordingSaveDir = selectedFolder.toString()
     }
 
     ViskaDialog {

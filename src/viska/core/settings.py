@@ -28,12 +28,15 @@ DISPLAY_CURRENCIES = ("USD", "SEK", "EUR")
 
 TRANSCRIPTION_MODES = ("streaming", "batch")
 
+RECORDING_SAVE_MODES = ("ask", "folder")
+RECORDING_FORMATS = ("ogg", "wav")
+
 
 @dataclass
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 2
+    schema_version: int = 3
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -68,6 +71,9 @@ class Settings:
     history_retention_days: int = 30
     language_models: dict[str, str] = field(default_factory=dict)  # lang code → model id
     active_language: str = "sv"  # the dictation language the toggle switches (S5-8)
+    recording_save_mode: str = "ask"  # ask | folder
+    recording_format: str = "ogg"  # ogg | wav
+    recording_save_dir: str = ""  # "" = XDG Downloads/Home fallback
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -108,6 +114,10 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.display_currency = defaults.display_currency
     if settings.transcription_mode not in TRANSCRIPTION_MODES:
         settings.transcription_mode = defaults.transcription_mode
+    if settings.recording_save_mode not in RECORDING_SAVE_MODES:
+        settings.recording_save_mode = defaults.recording_save_mode
+    if settings.recording_format not in RECORDING_FORMATS:
+        settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "cuda"):
         settings.stt_device = defaults.stt_device
     if (
@@ -151,6 +161,9 @@ class SettingsService(QObject):
     proofreadLocalModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
     proofreadCustomPromptChanged = Signal(str)
+    recordingSaveModeChanged = Signal(str)
+    recordingFormatChanged = Signal(str)
+    recordingSaveDirChanged = Signal(str)
     historyEnabledChanged = Signal(bool)
     historyRetentionChanged = Signal(int)
     activeLanguageChanged = Signal(str)
@@ -409,6 +422,30 @@ class SettingsService(QObject):
     _get_proofread_auto, _set_proofread_auto = _make_str(
         "proofread_auto_level", "proofreadAutoLevelChanged"
     )
+    _get_recording_save_dir, _set_recording_save_dir = _make_str(
+        "recording_save_dir", "recordingSaveDirChanged"
+    )
+
+    def _get_recording_save_mode(self) -> str:
+        return self._settings.recording_save_mode
+
+    def _set_recording_save_mode(self, value: str) -> None:
+        if value not in RECORDING_SAVE_MODES or value == self._settings.recording_save_mode:
+            return
+        self._settings.recording_save_mode = value
+        self.save()
+        self.recordingSaveModeChanged.emit(value)
+
+    def _get_recording_format(self) -> str:
+        return self._settings.recording_format
+
+    def _set_recording_format(self, value: str) -> None:
+        if value not in RECORDING_FORMATS or value == self._settings.recording_format:
+            return
+        self._settings.recording_format = value
+        self.save()
+        self.recordingFormatChanged.emit(value)
+
     _get_history_enabled, _set_history_enabled = _make_bool(
         "history_enabled", "historyEnabledChanged"
     )
@@ -522,6 +559,17 @@ class SettingsService(QObject):
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
+    )
+    recordingSaveMode = Property(
+        str, _get_recording_save_mode, _set_recording_save_mode,
+        notify=recordingSaveModeChanged,
+    )
+    recordingFormat = Property(
+        str, _get_recording_format, _set_recording_format, notify=recordingFormatChanged
+    )
+    recordingSaveDir = Property(
+        str, _get_recording_save_dir, _set_recording_save_dir,
+        notify=recordingSaveDirChanged,
     )
     historyEnabled = Property(
         bool, _get_history_enabled, _set_history_enabled, notify=historyEnabledChanged

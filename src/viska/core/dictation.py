@@ -8,10 +8,13 @@ utterances and reloads only when the model or thread count changes.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import threading
 import wave
 from collections.abc import Callable
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, cast
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -243,19 +246,23 @@ class DictationService(QObject):
                 self.tr("Record something first, then save the latest recording."),
             )
             return False
-        if fmt.lower() != "wav":
+        requested_format = fmt.lower().strip()
+        if requested_format not in ("ogg", "wav"):
             self.errorOccurred.emit(
                 self.tr("Unsupported recording format"),
-                self.tr("WAV export is available now; compressed formats can be added later."),
+                self.tr("Choose WAV or OGG."),
             )
             return False
-        path = self._export_path(target)
+        path = self._export_path(target, requested_format)
         if path is None:
             self.errorOccurred.emit(self.tr("Choose a file name for the recording."), "")
             return False
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            self._write_wav(path, self._last_recording)
+            if requested_format == "ogg":
+                self._write_ogg(path, self._last_recording)
+            else:
+                self._write_wav(path, self._last_recording)
         except Exception as exc:
             self.errorOccurred.emit(str(exc), self.tr("Pick another location and try again."))
             return False
@@ -263,7 +270,7 @@ class DictationService(QObject):
             self.notifier(self.tr("Recording saved"), str(path))
         return True
 
-    def _export_path(self, target: str) -> Path | None:
+    def _export_path(self, target: str, fmt: str) -> Path | None:
         cleaned = (target or "").strip()
         if not cleaned:
             return None
@@ -273,8 +280,9 @@ class DictationService(QObject):
                 return None
             cleaned = local
         path = Path(cleaned).expanduser()
-        if path.suffix.lower() != ".wav":
-            path = path.with_suffix(".wav")
+        suffix = f".{fmt}"
+        if path.suffix.lower() not in (".ogg", ".wav"):
+            path = path.with_suffix(suffix)
         return path
 
     def _write_wav(self, path: Path, audio: Any) -> None:
@@ -287,6 +295,39 @@ class DictationService(QObject):
             wf.setsampwidth(2)
             wf.setframerate(16_000)
             wf.writeframes(pcm16.tobytes())
+
+    def _write_ogg(self, path: Path, audio: Any) -> None:
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:
+            raise RuntimeError(self.tr("FFmpeg is required for OGG export. Install ffmpeg."))
+        with NamedTemporaryFile(prefix="viska-recording-", suffix=".wav", delete=False) as tmp:
+            wav_path = Path(tmp.name)
+        try:
+            self._write_wav(wav_path, audio)
+            proc = subprocess.run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(wav_path),
+                    "-c:a",
+                    "libopus",
+                    "-b:a",
+                    "48k",
+                    str(path),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout or "").strip()
+                raise RuntimeError(detail or self.tr("FFmpeg failed to export OGG."))
+        finally:
+            wav_path.unlink(missing_ok=True)
 
     # -- transcription (worker thread) ------------------------------------
 

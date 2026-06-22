@@ -68,10 +68,18 @@ class TestValidation:
 
     def test_bad_values_fall_back_per_field(self, qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
-        path.write_text(json.dumps({"theme": "neon", "language": "sv", "junk": 1}))
+        path.write_text(json.dumps({
+            "theme": "neon",
+            "language": "sv",
+            "recording_save_mode": "silent",
+            "recording_format": "mp3",
+            "junk": 1,
+        }))
         s = SettingsService(path)
         assert s.theme == "system"
         assert s.language == "sv"
+        assert s.recordingSaveMode == "ask"
+        assert s.recordingFormat == "ogg"
 
     def test_setter_rejects_unknown_values(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
@@ -107,7 +115,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 2
+    assert Settings().schema_version == 3
 
 
 def test_legacy_silence_autostop_default_migrates_off(qapp, tmp_path) -> None:
