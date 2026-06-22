@@ -208,6 +208,18 @@ ApplicationWindow {
         return folder + "/viska-recording-" + stamp + ".wav"
     }
 
+    function scrollSettingsBy(pixelDelta, angleDelta) {
+        if (!settingsScroll || !settingsScroll.contentItem)
+            return
+        var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
+                  : (angleDelta ? angleDelta.y / 8 : 0)
+        if (delta === 0)
+            return
+        var flickable = settingsScroll.contentItem
+        var maxY = Math.max(0, flickable.contentHeight - flickable.height)
+        flickable.contentY = Math.max(0, Math.min(maxY, flickable.contentY - delta))
+    }
+
     Component.onCompleted: Qt.callLater(root.maybeShowWelcome)
 
     Connections {
@@ -469,8 +481,34 @@ ApplicationWindow {
                 }
             }
 
-            // Symmetry spacer matching the language chip width
-            Item { width: 64; height: 1 }
+            // Big save latest recording
+            Rectangle {
+                width: 52
+                height: 52
+                radius: 26
+                color: pal.surface
+                border.color: pal.border
+                opacity: root.dictation && root.dictation.hasLastRecording ? 1.0 : 0.4
+                Layout.alignment: Qt.AlignVCenter
+
+                Label {
+                    anchors.centerIn: parent
+                    font.pixelSize: 22
+                    text: "💾"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: root.dictation && root.dictation.hasLastRecording
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    hoverEnabled: true
+                    onClicked: {
+                        saveRecordingDialog.selectedFile = root.defaultRecordingUrl()
+                        saveRecordingDialog.open()
+                    }
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("Save the latest recording as a WAV file")
+                }
+            }
         }
 
         Label {
@@ -536,16 +574,6 @@ ApplicationWindow {
                 text: qsTr("Undo")
                 enabled: editor.canUndo
                 onClicked: editor.undo()
-            }
-            Button {
-                text: qsTr("Save recording")
-                enabled: root.dictation && root.dictation.hasLastRecording
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Save the latest recording as a WAV file")
-                onClicked: {
-                    saveRecordingDialog.selectedFile = root.defaultRecordingUrl()
-                    saveRecordingDialog.open()
-                }
             }
             Item { Layout.fillWidth: true }
             ComboBox {
@@ -1339,6 +1367,13 @@ ApplicationWindow {
                                    && proofreadController)
                                   ? proofreadController.promptPreview(levelBox.currentValue)
                                   : ""
+                            WheelHandler {
+                                target: null
+                                onWheel: event => {
+                                    root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                    event.accepted = true
+                                }
+                            }
                         }
                     }
                 }
@@ -1372,6 +1407,13 @@ ApplicationWindow {
                             text: settingsService ? settingsService.proofreadCustomPrompt : ""
                             onEditingFinished: if (settingsService)
                                 settingsService.proofreadCustomPrompt = text
+                            WheelHandler {
+                                target: null
+                                onWheel: event => {
+                                    root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                    event.accepted = true
+                                }
+                            }
                         }
                     }
                 }

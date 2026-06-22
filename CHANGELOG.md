@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The save-recording action now sits beside the large clear/delete control
+  instead of in the lower text action row.
+- Public 0.5.23 packaging uses a clean release version without the development
+  suffix.
+- Mouse wheel scrolling over the proofreading prompt fields now scrolls the
+  Settings dialog instead of trapping the user inside those fields.
 - Removed the experimental NVIDIA Parakeet and Canary rows from the normal
   speech model catalog. Their benchmark code remains available for research,
   but they are no longer presented as practical daily transcription options.
