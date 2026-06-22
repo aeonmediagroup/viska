@@ -40,6 +40,34 @@
         <translation>Installera ljudtillägget: pip install &quot;viska[stt]&quot;</translation>
     </message>
     <message>
+        <source>No recording available</source>
+        <translation>Ingen inspelning tillgänglig</translation>
+    </message>
+    <message>
+        <source>Record something first, then save the latest recording.</source>
+        <translation>Spela in något först och spara sedan den senaste inspelningen.</translation>
+    </message>
+    <message>
+        <source>Unsupported recording format</source>
+        <translation>Inspelningsformatet stöds inte</translation>
+    </message>
+    <message>
+        <source>WAV export is available now; compressed formats can be added later.</source>
+        <translation>WAV-export finns nu; komprimerade format kan läggas till senare.</translation>
+    </message>
+    <message>
+        <source>Choose a file name for the recording.</source>
+        <translation>Välj ett filnamn för inspelningen.</translation>
+    </message>
+    <message>
+        <source>Pick another location and try again.</source>
+        <translation>Välj en annan plats och försök igen.</translation>
+    </message>
+    <message>
+        <source>Recording saved</source>
+        <translation>Inspelningen sparades</translation>
+    </message>
+    <message>
         <location filename="../../core/dictation.py" line="263"/>
         <source>Pick an engine in the selector.</source>
         <translation>Välj en motor i väljaren.</translation>
@@ -467,6 +495,14 @@
         <translation>Skickar texten till molnleverantören vald i Inställningar</translation>
     </message>
     <message>
+        <source>Save recording</source>
+        <translation>Spara inspelning</translation>
+    </message>
+    <message>
+        <source>Save the latest recording as a WAV file</source>
+        <translation>Spara den senaste inspelningen som WAV-fil</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="576"/>
         <source>Models</source>
         <translation>Modeller</translation>
@@ -662,6 +698,14 @@
         <location filename="../../ui/Main.qml" line="1202"/>
         <source>Optional custom proofreading prompt</source>
         <translation>Valfri egen korrekturprompt</translation>
+    </message>
+    <message>
+        <source>OpenRouter and other cloud API keys are stored in Cloud providers.</source>
+        <translation>OpenRouter och andra API-nycklar för moln lagras under Molnleverantörer.</translation>
+    </message>
+    <message>
+        <source>Configure API keys</source>
+        <translation>Konfigurera API-nycklar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1295"/>
@@ -918,6 +962,14 @@
     <message>
         <source>Optional runtime setup is required before this model can be used.</source>
         <translation>Valfri runtime-installation krävs innan modellen kan användas.</translation>
+    </message>
+    <message>
+        <source>Save last recording</source>
+        <translation>Spara senaste inspelning</translation>
+    </message>
+    <message>
+        <source>WAV audio (*.wav)</source>
+        <translation>WAV-ljud (*.wav)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1482"/>

@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
+import QtCore
 
 ApplicationWindow {
     id: root
@@ -183,6 +185,27 @@ ApplicationWindow {
         if (welcomeDialog.opened)
             return
         welcomeDialog.open()
+    }
+
+    function pad2(value) {
+        return value < 10 ? "0" + value : "" + value
+    }
+
+    function defaultRecordingUrl() {
+        var now = new Date()
+        var stamp = now.getFullYear()
+            + pad2(now.getMonth() + 1)
+            + pad2(now.getDate())
+            + "-"
+            + pad2(now.getHours())
+            + pad2(now.getMinutes())
+            + pad2(now.getSeconds())
+        var folder = StandardPaths.writableLocation(StandardPaths.DownloadLocation)
+        if (folder.length === 0)
+            folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        if (folder.indexOf("file://") !== 0)
+            folder = "file://" + folder
+        return folder + "/viska-recording-" + stamp + ".wav"
     }
 
     Component.onCompleted: Qt.callLater(root.maybeShowWelcome)
@@ -513,6 +536,16 @@ ApplicationWindow {
                 text: qsTr("Undo")
                 enabled: editor.canUndo
                 onClicked: editor.undo()
+            }
+            Button {
+                text: qsTr("Save recording")
+                enabled: root.dictation && root.dictation.hasLastRecording
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Save the latest recording as a WAV file")
+                onClicked: {
+                    saveRecordingDialog.selectedFile = root.defaultRecordingUrl()
+                    saveRecordingDialog.open()
+                }
             }
             Item { Layout.fillWidth: true }
             ComboBox {
@@ -1257,6 +1290,22 @@ ApplicationWindow {
                     }
                 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("OpenRouter and other cloud API keys are stored in Cloud providers.")
+                    }
+                    Button {
+                        text: qsTr("Configure API keys")
+                        onClicked: cloudDialog.open()
+                    }
+                }
+
                 // Prompt preview + editor: the bundled prompt must be readable
                 // without relying on a single-line placeholder.
                 Label {
@@ -1397,6 +1446,18 @@ ApplicationWindow {
                           ? qsTr("Log file: %1").arg(appLogPath) : ""
                 }
             }
+        }
+    }
+
+    FileDialog {
+        id: saveRecordingDialog
+        title: qsTr("Save last recording")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "wav"
+        nameFilters: [qsTr("WAV audio (*.wav)")]
+        onAccepted: {
+            if (root.dictation && root.dictation.saveLastRecording(selectedFile.toString(), "wav"))
+                root.lastError = ""
         }
     }
 

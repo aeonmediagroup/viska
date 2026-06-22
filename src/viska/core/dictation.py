@@ -9,10 +9,12 @@ utterances and reloads only when the model or thread count changes.
 from __future__ import annotations
 
 import threading
+import wave
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, cast
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from viska.core.models.catalog import CatalogModel, load_catalog
@@ -32,6 +34,7 @@ class DictationService(QObject):
     levelChanged = Signal(float)
     errorOccurred = Signal(str, str)  # message, fix hint
     modelStatusChanged = Signal()
+    latestRecordingChanged = Signal()
 
     _workDone = Signal(str, str, str)  # text, error, hint (worker → GUI thread)
 
@@ -55,6 +58,7 @@ class DictationService(QObject):
         self._autostop: Any = None
         self._worker: threading.Thread | None = None
         self._level = 0.0
+        self._last_recording: Any = None
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
         settings.modelIdChanged.connect(lambda _: self.modelStatusChanged.emit())
@@ -124,6 +128,14 @@ class DictationService(QObject):
 
     modelName = Property(str, _get_model_name, notify=modelStatusChanged)
     isCloud = Property(bool, _get_is_cloud, notify=modelStatusChanged)
+
+    def _get_has_last_recording(self) -> bool:
+        return bool(
+            self._last_recording is not None
+            and getattr(self._last_recording, "size", 0) >= MIN_UTTERANCE_SECONDS * 16_000
+        )
+
+    hasLastRecording = Property(bool, _get_has_last_recording, notify=latestRecordingChanged)
 
     @Slot()
     def refreshModelStatus(self) -> None:
@@ -211,6 +223,8 @@ class DictationService(QObject):
         if utterance.size < MIN_UTTERANCE_SECONDS * 16_000:
             self._controller.reset()  # too short to mean anything
             return
+        self._last_recording = utterance.copy()
+        self.latestRecordingChanged.emit()
         model = self.current_model() if self._settings.engine_value() == "local" else None
         if self._settings.engine_value() == "local" and model is None:
             self._controller.reset()
@@ -220,6 +234,59 @@ class DictationService(QObject):
             target=self._transcribe, args=(utterance, model), daemon=True
         )
         self._worker.start()
+
+    @Slot(str, str, result=bool)
+    def saveLastRecording(self, target: str, fmt: str = "wav") -> bool:
+        if not self.hasLastRecording:
+            self.errorOccurred.emit(
+                self.tr("No recording available"),
+                self.tr("Record something first, then save the latest recording."),
+            )
+            return False
+        if fmt.lower() != "wav":
+            self.errorOccurred.emit(
+                self.tr("Unsupported recording format"),
+                self.tr("WAV export is available now; compressed formats can be added later."),
+            )
+            return False
+        path = self._export_path(target)
+        if path is None:
+            self.errorOccurred.emit(self.tr("Choose a file name for the recording."), "")
+            return False
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._write_wav(path, self._last_recording)
+        except Exception as exc:
+            self.errorOccurred.emit(str(exc), self.tr("Pick another location and try again."))
+            return False
+        if self._settings.notificationsEnabled and self.notifier is not None:
+            self.notifier(self.tr("Recording saved"), str(path))
+        return True
+
+    def _export_path(self, target: str) -> Path | None:
+        cleaned = (target or "").strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("file:"):
+            local = QUrl(cleaned).toLocalFile()
+            if not local:
+                return None
+            cleaned = local
+        path = Path(cleaned).expanduser()
+        if path.suffix.lower() != ".wav":
+            path = path.with_suffix(".wav")
+        return path
+
+    def _write_wav(self, path: Path, audio: Any) -> None:
+        import numpy as np
+
+        pcm = np.clip(audio.astype(np.float32, copy=False), -1.0, 1.0)
+        pcm16 = (pcm * 32767.0).astype("<i2")
+        with wave.open(str(path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(16_000)
+            wf.writeframes(pcm16.tobytes())
 
     # -- transcription (worker thread) ------------------------------------
 

@@ -5,6 +5,21 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.23] - 2026-06-23
+
+### Added
+
+- Added a Save last recording action that exports the most recent valid
+  dictation take as a 16 kHz mono WAV file.
+- Added a clearer route from Proofreading settings to Cloud providers so
+  OpenRouter API key setup is easier to find.
+
+### Changed
+
+- Removed the experimental NVIDIA Parakeet and Canary rows from the normal
+  speech model catalog. Their benchmark code remains available for research,
+  but they are no longer presented as practical daily transcription options.
+
 ## [0.5.22] - 2026-06-22
 
 ### Added

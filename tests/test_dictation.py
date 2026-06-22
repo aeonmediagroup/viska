@@ -1,5 +1,7 @@
 """S1-6: dictation pipeline — full flow with fake recorder and engine."""
 
+import wave
+
 import pytest
 
 np = pytest.importorskip("numpy")
@@ -162,6 +164,31 @@ class TestFlow:
         with qtbot.assertNotEmitted(svc.finalText, wait=300):
             svc.stopListening()
         assert controller.app_state is AppState.IDLE
+        assert not svc.hasLastRecording
+
+    def test_latest_recording_exports_as_wav(self, service, tmp_path, qtbot) -> None:
+        svc, _, _ = service
+        svc._recorder.utterance = np.linspace(-0.5, 0.5, 16_000, dtype=np.float32)
+        target = tmp_path / "take"
+
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        assert svc.hasLastRecording
+        assert svc.saveLastRecording(str(target), "wav")
+        wav_path = tmp_path / "take.wav"
+        with wave.open(str(wav_path), "rb") as wf:
+            assert wf.getframerate() == 16_000
+            assert wf.getnchannels() == 1
+            assert wf.getsampwidth() == 2
+            assert wf.getnframes() == 16_000
+
+    def test_save_without_recording_reports_error(self, service, tmp_path, qtbot) -> None:
+        svc, _, _ = service
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.saveLastRecording(str(tmp_path / "missing.wav"), "wav")
+        assert blocker.args[0] == "No recording available"
 
 
 class TestErrors:
