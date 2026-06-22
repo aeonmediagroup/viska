@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   audio files while keeping WAV export available.
 - Added recording export settings for save behavior, default folder, and file
   format.
+- The Debian package now recommends FFmpeg so OGG export works after a normal
+  apt install.
 
 ### Changed
 
