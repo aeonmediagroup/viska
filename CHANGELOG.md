@@ -5,6 +5,21 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.25] - 2026-06-24
+
+### Added
+
+- Added local audio-file transcription for MP3, OGG/Opus, WAV, M4A/AAC,
+  FLAC and WebM files through FFmpeg.
+- Added a Viska-themed file picker for saving recordings, choosing the default
+  recording folder and selecting audio files to transcribe.
+
+### Changed
+
+- Replaced the native Qt file dialogs so dark mode is consistent inside Viska.
+- The main text action row now contains seven evenly distributed controls;
+  Auto-copy moved into the menu.
+
 ## [0.5.24] - 2026-06-23
 
 ### Added

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
+import Qt.labs.folderlistmodel
 import QtCore
 
 ApplicationWindow {
@@ -102,6 +102,284 @@ ApplicationWindow {
             radius: width / 2
             color: root.pal.accent
             opacity: bar.pressed || bar.hovered ? 1.0 : 0.82
+        }
+    }
+
+    component ViskaFileDialog: ViskaDialog {
+        id: fileDlg
+        width: root.dialogWidth(740)
+        height: Math.min(root.height - 32, 520)
+        standardButtons: Dialog.NoButton
+
+        property string mode: "open"
+        property string currentFolder: root.defaultRecordingFolderUrl()
+        property string selectedUrl: ""
+        property string fileName: ""
+        property int formatIndex: 0
+        signal accepted(string selectedUrl)
+
+        readonly property bool saveMode: mode === "save"
+        readonly property bool folderMode: mode === "folder"
+        readonly property var audioFilters: [
+            "*.mp3", "*.ogg", "*.oga", "*.opus", "*.wav", "*.m4a", "*.aac",
+            "*.flac", "*.webm"
+        ]
+
+        function openSave(url) {
+            mode = "save"
+            title = qsTr("Save last recording")
+            selectedUrl = url
+            currentFolder = root.folderUrlFromFileUrl(url)
+            fileName = root.fileNameFromUrl(url)
+            formatIndex = fileName.toLowerCase().endsWith(".wav") ? 1 : 0
+            open()
+        }
+
+        function openAudio(folder) {
+            mode = "open"
+            title = qsTr("Transcribe audio file")
+            currentFolder = folder && folder.length > 0 ? folder : root.defaultRecordingFolderUrl()
+            selectedUrl = ""
+            fileName = ""
+            open()
+        }
+
+        function openFolder(folder) {
+            mode = "folder"
+            title = qsTr("Choose recording folder")
+            currentFolder = folder && folder.length > 0 ? folder : root.defaultRecordingFolderUrl()
+            selectedUrl = currentFolder
+            fileName = ""
+            open()
+        }
+
+        function acceptCurrent() {
+            var result = ""
+            if (folderMode) {
+                result = selectedUrl && selectedUrl.length > 0 ? selectedUrl : currentFolder
+            } else if (saveMode) {
+                var name = fileName.trim()
+                if (name.length === 0)
+                    return
+                result = root.joinFolderAndName(currentFolder, name)
+            } else {
+                result = selectedUrl
+            }
+            if (!result || result.length === 0)
+                return
+            accepted(result)
+            close()
+        }
+
+        function applySaveFormat(value) {
+            var desired = value === "wav" ? ".wav" : ".ogg"
+            var lower = fileName.toLowerCase()
+            if (lower.endsWith(".wav") || lower.endsWith(".ogg"))
+                fileName = fileName.substring(0, fileName.length - 4) + desired
+            else if (fileName.length > 0)
+                fileName = fileName + desired
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    text: "↑"
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Parent folder")
+                    onClicked: fileDlg.currentFolder = root.parentFolderUrl(fileDlg.currentFolder)
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: 6
+                    color: pal.surface
+                    border.color: pal.border
+
+                    Label {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideMiddle
+                        color: pal.text
+                        text: root.displayFolder(fileDlg.currentFolder)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.preferredWidth: 150
+                    Layout.fillHeight: true
+                    spacing: 6
+
+                    Repeater {
+                        model: root.placesModel()
+                        delegate: Button {
+                            Layout.fillWidth: true
+                            flat: true
+                            text: modelData.label
+                            onClicked: fileDlg.currentFolder = modelData.url
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 8
+                    color: pal.surface
+                    border.color: pal.border
+
+                    FolderListModel {
+                        id: folderModel
+                        folder: fileDlg.currentFolder
+                        showDirs: true
+                        showFiles: !fileDlg.folderMode
+                        showDirsFirst: true
+                        sortField: FolderListModel.Name
+                        nameFilters: fileDlg.folderMode ? [] : fileDlg.audioFilters
+                    }
+
+                    ListView {
+                        id: fileList
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        clip: true
+                        model: folderModel
+                        ScrollBar.vertical: ViskaScrollBar {}
+
+                        delegate: Rectangle {
+                            width: ListView.view.width
+                            height: 42
+                            radius: 6
+                            color: fileDlg.selectedUrl === fileUrl ? pal.border : "transparent"
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                Label {
+                                    text: fileIsDir ? "📁" : "♫"
+                                    color: pal.textMuted
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    color: pal.text
+                                    text: fileName
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (fileIsDir) {
+                                        fileDlg.selectedUrl = fileUrl
+                                        if (fileDlg.folderMode)
+                                            return
+                                        fileDlg.currentFolder = fileUrl
+                                    } else {
+                                        fileDlg.selectedUrl = fileUrl
+                                        fileDlg.fileName = fileName
+                                    }
+                                }
+                                onDoubleClicked: {
+                                    if (fileIsDir)
+                                        fileDlg.currentFolder = fileUrl
+                                    else
+                                        fileDlg.acceptCurrent()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 8
+
+                Label {
+                    color: pal.textMuted
+                    text: fileDlg.folderMode ? qsTr("Folder") : qsTr("File name")
+                }
+                TextField {
+                    Layout.fillWidth: true
+                    enabled: !fileDlg.folderMode
+                    text: fileDlg.folderMode
+                          ? root.displayFolder(fileDlg.selectedUrl || fileDlg.currentFolder)
+                          : fileDlg.fileName
+                    onTextEdited: if (!fileDlg.folderMode) fileDlg.fileName = text
+                }
+
+                Label {
+                    visible: fileDlg.saveMode
+                    color: pal.textMuted
+                    text: qsTr("Format")
+                }
+                ComboBox {
+                    visible: fileDlg.saveMode
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("OGG audio (*.ogg)"), value: "ogg" },
+                        { label: qsTr("WAV audio (*.wav)"), value: "wav" }
+                    ]
+                    currentIndex: fileDlg.formatIndex
+                    onActivated: {
+                        fileDlg.formatIndex = currentIndex
+                        fileDlg.applySaveFormat(currentValue)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                    color: pal.textMuted
+                    text: fileDlg.folderMode
+                          ? qsTr("Choose where Viska should save recordings by default.")
+                          : fileDlg.saveMode
+                            ? qsTr("Choose a file name for the latest recording.")
+                            : qsTr("Choose an audio file to transcribe with the selected engine.")
+                }
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: fileDlg.close()
+                }
+                Button {
+                    highlighted: true
+                    text: fileDlg.saveMode ? qsTr("Save")
+                         : fileDlg.folderMode ? qsTr("Choose")
+                         : qsTr("Transcribe")
+                    enabled: fileDlg.folderMode
+                             || (fileDlg.saveMode && fileDlg.fileName.trim().length > 0)
+                             || (!fileDlg.saveMode && fileDlg.selectedUrl.length > 0)
+                    onClicked: fileDlg.acceptCurrent()
+                }
+            }
         }
     }
 
@@ -219,15 +497,20 @@ ApplicationWindow {
         return value.toString ? value.toString() : "" + value
     }
 
+    function ensureFileUrl(value) {
+        var text = asUrlString(value)
+        if (text.length === 0)
+            return ""
+        return text.indexOf("file://") === 0 ? text : "file://" + text
+    }
+
     function defaultRecordingFolderUrl() {
         var folder = asUrlString(settingsService ? settingsService.recordingSaveDir : "")
         if (!folder || folder.length === 0)
             folder = asUrlString(StandardPaths.writableLocation(StandardPaths.DownloadLocation))
         if (!folder || folder.length === 0)
             folder = asUrlString(StandardPaths.writableLocation(StandardPaths.HomeLocation))
-        if (folder.indexOf("file://") !== 0)
-            folder = "file://" + folder
-        return folder
+        return ensureFileUrl(folder)
     }
 
     function defaultRecordingUrl(format) {
@@ -255,6 +538,60 @@ ApplicationWindow {
         return value
     }
 
+    function folderUrlFromFileUrl(url) {
+        var value = ensureFileUrl(url)
+        var idx = value.lastIndexOf("/")
+        if (idx <= "file://".length)
+            return "file:///"
+        return value.substring(0, idx)
+    }
+
+    function fileNameFromUrl(url) {
+        var value = asUrlString(url)
+        var idx = value.lastIndexOf("/")
+        return idx >= 0 ? decodeURIComponent(value.substring(idx + 1)) : value
+    }
+
+    function joinFolderAndName(folder, name) {
+        var base = ensureFileUrl(folder)
+        var cleanName = encodeURIComponent(name).replace(/%2F/g, "/")
+        return base.endsWith("/") ? base + cleanName : base + "/" + cleanName
+    }
+
+    function parentFolderUrl(folder) {
+        var value = ensureFileUrl(folder)
+        if (value === "file:///" || value === "file://")
+            return "file:///"
+        while (value.length > "file:///".length && value.endsWith("/"))
+            value = value.substring(0, value.length - 1)
+        var idx = value.lastIndexOf("/")
+        if (idx <= "file://".length)
+            return "file:///"
+        return value.substring(0, idx)
+    }
+
+    function placesModel() {
+        function place(label, location) {
+            var url = ensureFileUrl(StandardPaths.writableLocation(location))
+            return url.length > 0 ? { label: label, url: url } : null
+        }
+        var result = []
+        var items = [
+            place(qsTr("Home"), StandardPaths.HomeLocation),
+            place(qsTr("Desktop"), StandardPaths.DesktopLocation),
+            place(qsTr("Downloads"), StandardPaths.DownloadLocation),
+            place(qsTr("Documents"), StandardPaths.DocumentsLocation),
+            place(qsTr("Music"), StandardPaths.MusicLocation),
+            place(qsTr("Pictures"), StandardPaths.PicturesLocation),
+            place(qsTr("Videos"), StandardPaths.MoviesLocation)
+        ]
+        for (var i = 0; i < items.length; i++) {
+            if (items[i] !== null)
+                result.push(items[i])
+        }
+        return result
+    }
+
     function saveLatestRecording() {
         if (!root.dictation || !root.dictation.hasLastRecording)
             return
@@ -264,10 +601,13 @@ ApplicationWindow {
                 root.lastError = ""
             return
         }
-        saveRecordingDialog.currentFolder = defaultRecordingFolderUrl()
-        saveRecordingDialog.defaultSuffix = recordingExtension()
-        saveRecordingDialog.selectedFile = defaultRecordingUrl(fmt)
-        saveRecordingDialog.open()
+        fileDialog.openSave(defaultRecordingUrl(fmt))
+    }
+
+    function transcribeAudioFile() {
+        if (!root.dictation || root.listening || root.transcribing)
+            return
+        fileDialog.openAudio(defaultRecordingFolderUrl())
     }
 
     function scrollSettingsBy(pixelDelta, angleDelta) {
@@ -543,6 +883,32 @@ ApplicationWindow {
                 }
             }
 
+            // Import audio file
+            Rectangle {
+                width: 52
+                height: 52
+                radius: 26
+                color: pal.surface
+                border.color: pal.border
+                opacity: root.dictation && !root.listening && !root.transcribing ? 1.0 : 0.4
+                Layout.alignment: Qt.AlignVCenter
+
+                Label {
+                    anchors.centerIn: parent
+                    font.pixelSize: 22
+                    text: "🎵"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: root.dictation && !root.listening && !root.transcribing
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    hoverEnabled: true
+                    onClicked: root.transcribeAudioFile()
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("Transcribe an audio file")
+                }
+            }
+
             // Big save latest recording
             Rectangle {
                 width: 52
@@ -612,7 +978,7 @@ ApplicationWindow {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: width < 720 ? 2 : 8
+            columns: width < 720 ? 2 : 7
             columnSpacing: 8
             rowSpacing: 8
             uniformCellWidths: true
@@ -684,12 +1050,6 @@ ApplicationWindow {
                         settingsService ? settingsService.proofreadCloudProvider
                                         : "openrouter")
                 }
-            }
-            CheckBox {
-                Layout.fillWidth: true
-                text: qsTr("Auto-copy")
-                checked: settingsService ? settingsService.autoCopy : false
-                onToggled: if (settingsService) settingsService.autoCopy = checked
             }
         }
 
@@ -818,6 +1178,13 @@ ApplicationWindow {
                                 historyController.refresh()
                             historyDialog.open()
                         }
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: qsTr("Auto-copy")
+                        checkable: true
+                        checked: settingsService ? settingsService.autoCopy : false
+                        onTriggered: if (settingsService) settingsService.autoCopy = checked
                     }
                     MenuSeparator {}
                     MenuItem {
@@ -1246,8 +1613,7 @@ ApplicationWindow {
                         Button {
                             text: qsTr("Choose folder")
                             onClicked: {
-                                recordingFolderDialog.currentFolder = root.defaultRecordingFolderUrl()
-                                recordingFolderDialog.open()
+                                fileDialog.openFolder(root.defaultRecordingFolderUrl())
                             }
                         }
                     }
@@ -1638,26 +2004,20 @@ ApplicationWindow {
         }
     }
 
-    FileDialog {
-        id: saveRecordingDialog
-        title: qsTr("Save last recording")
-        fileMode: FileDialog.SaveFile
-        currentFolder: root.defaultRecordingFolderUrl()
-        selectedFile: root.defaultRecordingUrl(root.recordingFormat())
-        defaultSuffix: root.recordingExtension()
-        nameFilters: [qsTr("OGG audio (*.ogg)"), qsTr("WAV audio (*.wav)")]
-        onAccepted: {
-            var fmt = root.recordingFormatFromUrl(selectedFile)
-            if (root.dictation && root.dictation.saveLastRecording(selectedFile.toString(), fmt))
+    ViskaFileDialog {
+        id: fileDialog
+        onAccepted: function(selectedUrl) {
+            if (mode === "save") {
+                var fmt = root.recordingFormatFromUrl(selectedUrl)
+                if (root.dictation && root.dictation.saveLastRecording(selectedUrl, fmt))
+                    root.lastError = ""
+            } else if (mode === "folder") {
+                if (settingsService)
+                    settingsService.recordingSaveDir = selectedUrl
+            } else if (root.dictation && root.dictation.transcribeAudioFile(selectedUrl)) {
                 root.lastError = ""
+            }
         }
-    }
-
-    FolderDialog {
-        id: recordingFolderDialog
-        title: qsTr("Choose recording folder")
-        currentFolder: root.defaultRecordingFolderUrl()
-        onAccepted: if (settingsService) settingsService.recordingSaveDir = selectedFolder.toString()
     }
 
     ViskaDialog {

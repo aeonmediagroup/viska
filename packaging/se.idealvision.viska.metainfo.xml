@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.25" date="2026-06-24">
+      <description>
+        <p>Adds audio-file transcription through FFmpeg, replaces native file
+        dialogs with a Viska-themed picker for dark-mode consistency, and moves
+        Auto-copy into the menu so the main action row stays evenly spaced.</p>
+      </description>
+    </release>
     <release version="0.5.24" date="2026-06-23">
       <description>
         <p>Adds configurable latest-recording export with Save As or default

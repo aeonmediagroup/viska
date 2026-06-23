@@ -229,6 +229,51 @@ class TestFlow:
             assert not svc.saveLastRecording(str(tmp_path / "missing.wav"), "wav")
         assert blocker.args[0] == "No recording available"
 
+    def test_audio_file_transcribes_with_selected_engine(
+        self, service, tmp_path, monkeypatch, qtbot
+    ) -> None:
+        svc, controller, _ = service
+        source = tmp_path / "interview.ogg"
+        source.write_bytes(b"not really ogg")
+        decoded = np.linspace(-0.2, 0.2, 16_000, dtype=np.float32)
+        monkeypatch.setattr(svc, "_decode_audio_file", lambda path: decoded)
+
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            assert svc.transcribeAudioFile(str(source))
+
+        assert blocker.args == ["Hej världen"]
+        assert controller.app_state is AppState.IDLE
+        assert svc.hasLastRecording
+        assert FakeEngine.instances[-1].language == "sv"
+
+    def test_audio_file_import_requires_existing_file(self, service, tmp_path, qtbot) -> None:
+        svc, _, _ = service
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.transcribeAudioFile(str(tmp_path / "missing.mp3"))
+        assert blocker.args[0] == "Audio file not found"
+
+    def test_audio_file_import_requires_ffmpeg(self, service, tmp_path, monkeypatch, qtbot) -> None:
+        svc, _, _ = service
+        source = tmp_path / "audio.mp3"
+        source.write_bytes(b"audio")
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+
+        with qtbot.waitSignal(svc.errorOccurred, timeout=5000) as blocker:
+            assert svc.transcribeAudioFile(str(source))
+
+        assert "FFmpeg" in blocker.args[0]
+
+    def test_audio_file_import_rejects_busy_state(self, service, tmp_path, qtbot) -> None:
+        svc, controller, _ = service
+        source = tmp_path / "audio.wav"
+        source.write_bytes(b"audio")
+        controller.startListening()
+
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.transcribeAudioFile(str(source))
+
+        assert blocker.args[0] == "Viska is busy"
+
 
 class TestErrors:
     def test_engine_failure_surfaces_hint(self, service, qtbot) -> None:

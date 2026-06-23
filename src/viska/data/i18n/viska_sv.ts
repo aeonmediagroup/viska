@@ -80,6 +80,38 @@
         <translation>FFmpeg kunde inte exportera OGG.</translation>
     </message>
     <message>
+        <source>Viska is busy</source>
+        <translation>Viska är upptaget</translation>
+    </message>
+    <message>
+        <source>Stop the current recording or wait for transcription to finish.</source>
+        <translation>Stoppa den aktuella inspelningen eller vänta tills transkriberingen är klar.</translation>
+    </message>
+    <message>
+        <source>Audio file not found</source>
+        <translation>Ljudfilen hittades inte</translation>
+    </message>
+    <message>
+        <source>Choose an existing audio file.</source>
+        <translation>Välj en befintlig ljudfil.</translation>
+    </message>
+    <message>
+        <source>FFmpeg is required to import audio files.</source>
+        <translation>FFmpeg krävs för att importera ljudfiler.</translation>
+    </message>
+    <message>
+        <source>Could not decode the audio file.</source>
+        <translation>Kunde inte avkoda ljudfilen.</translation>
+    </message>
+    <message>
+        <source>The audio file is too short to transcribe.</source>
+        <translation>Ljudfilen är för kort för att transkriberas.</translation>
+    </message>
+    <message>
+        <source>Choose another audio file.</source>
+        <translation>Välj en annan ljudfil.</translation>
+    </message>
+    <message>
         <location filename="../../core/dictation.py" line="263"/>
         <source>Pick an engine in the selector.</source>
         <translation>Välj en motor i väljaren.</translation>
@@ -978,6 +1010,82 @@
     <message>
         <source>Save last recording</source>
         <translation>Spara senaste inspelning</translation>
+    </message>
+    <message>
+        <source>Transcribe audio file</source>
+        <translation>Transkribera ljudfil</translation>
+    </message>
+    <message>
+        <source>Transcribe an audio file</source>
+        <translation>Transkribera en ljudfil</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Överordnad mapp</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Hem</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Skrivbord</translation>
+    </message>
+    <message>
+        <source>Downloads</source>
+        <translation>Hämtningar</translation>
+    </message>
+    <message>
+        <source>Documents</source>
+        <translation>Dokument</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Musik</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Bilder</translation>
+    </message>
+    <message>
+        <source>Videos</source>
+        <translation>Filmer</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Mapp</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Filnamn</translation>
+    </message>
+    <message>
+        <source>Choose where Viska should save recordings by default.</source>
+        <translation>Välj var Viska ska spara inspelningar som standard.</translation>
+    </message>
+    <message>
+        <source>Choose a file name for the latest recording.</source>
+        <translation>Välj ett filnamn för den senaste inspelningen.</translation>
+    </message>
+    <message>
+        <source>Choose an audio file to transcribe with the selected engine.</source>
+        <translation>Välj en ljudfil att transkribera med den valda motorn.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Transcribe</source>
+        <translation>Transkribera</translation>
     </message>
     <message>
         <source>Save the latest recording</source>

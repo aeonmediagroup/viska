@@ -238,6 +238,36 @@ class DictationService(QObject):
         )
         self._worker.start()
 
+    @Slot(str, result=bool)
+    def transcribeAudioFile(self, source: str) -> bool:
+        if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
+            self.errorOccurred.emit(
+                self.tr("Viska is busy"),
+                self.tr("Stop the current recording or wait for transcription to finish."),
+            )
+            return False
+        path = self._input_path(source)
+        if path is None or not path.is_file():
+            self.errorOccurred.emit(
+                self.tr("Audio file not found"),
+                self.tr("Choose an existing audio file."),
+            )
+            return False
+        model = self.current_model() if self._settings.engine_value() == "local" else None
+        if self._settings.engine_value() == "local" and model is None:
+            self._controller.fail()
+            self.errorOccurred.emit(
+                self.tr("No speech model installed"),
+                self.tr("Run the setup guide or download a model first."),
+            )
+            return False
+        self._controller.startTranscribing()
+        self._worker = threading.Thread(
+            target=self._transcribe_file, args=(path, model), daemon=True
+        )
+        self._worker.start()
+        return True
+
     @Slot(str, str, result=bool)
     def saveLastRecording(self, target: str, fmt: str = "wav") -> bool:
         if not self.hasLastRecording:
@@ -269,6 +299,17 @@ class DictationService(QObject):
         if self._settings.notificationsEnabled and self.notifier is not None:
             self.notifier(self.tr("Recording saved"), str(path))
         return True
+
+    def _input_path(self, source: str) -> Path | None:
+        cleaned = (source or "").strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("file:"):
+            local = QUrl(cleaned).toLocalFile()
+            if not local:
+                return None
+            cleaned = local
+        return Path(cleaned).expanduser()
 
     def _export_path(self, target: str, fmt: str) -> Path | None:
         cleaned = (target or "").strip()
@@ -329,7 +370,52 @@ class DictationService(QObject):
         finally:
             wav_path.unlink(missing_ok=True)
 
+    def _decode_audio_file(self, path: Path) -> Any:
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:
+            raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
+        proc = subprocess.run(
+            [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(path),
+                "-f",
+                "f32le",
+                "-acodec",
+                "pcm_f32le",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "pipe:1",
+            ],
+            check=False,
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            detail = proc.stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(detail or self.tr("Could not decode the audio file."))
+        import numpy as np
+
+        audio = np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32, copy=True)
+        if audio.size < MIN_UTTERANCE_SECONDS * 16_000:
+            raise RuntimeError(self.tr("The audio file is too short to transcribe."))
+        return audio
+
     # -- transcription (worker thread) ------------------------------------
+
+    def _transcribe_file(self, path: Path, model: CatalogModel | None) -> None:
+        try:
+            audio = self._decode_audio_file(path)
+            self._last_recording = audio.copy()
+            self.latestRecordingChanged.emit()
+        except Exception as exc:
+            self._workDone.emit("", str(exc), self.tr("Choose another audio file."))
+            return
+        self._transcribe(audio, model)
 
     def _ensure_engine(self, model: CatalogModel | None) -> Any:
         engine_id = self._settings.engine_value()
