@@ -46,6 +46,8 @@ class TestDiff:
 
 
 def ollama_stream_handler(request: httpx.Request) -> httpx.Response:
+    body = json.loads(request.read())
+    assert body["options"] == {"temperature": 0}
     lines = [
         json.dumps({"message": {"content": "Hej "}, "done": False}),
         json.dumps({"message": {"content": "världen."}, "done": False}),
@@ -73,6 +75,15 @@ class TestOllama:
         with pytest.raises(ProofreadError) as excinfo:
             provider.proofread("text", "light", "en")
         assert "ollama" in excinfo.value.hint.lower()
+        provider.close()
+
+    def test_empty_response_fails_instead_of_replacing_text(self) -> None:
+        def empty(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, text=json.dumps({"done": True}))
+
+        provider = OllamaProofreader(transport=httpx.MockTransport(empty))
+        with pytest.raises(ProofreadError, match="empty response"):
+            provider.proofread("behåll texten", "standard", "sv")
         provider.close()
 
     def test_requires_no_key(self) -> None:

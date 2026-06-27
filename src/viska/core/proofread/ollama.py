@@ -39,10 +39,7 @@ class OllamaProofreader(ProofreadProvider):
                 {"role": "user", "content": text},
             ],
             "stream": True,
-            "options": {
-                "temperature": 0,
-                "num_predict": self._max_output_tokens(text),
-            },
+            "options": {"temperature": 0},
         }
         pieces: list[str] = []
         tokens_in = tokens_out = 0
@@ -71,8 +68,11 @@ class OllamaProofreader(ProofreadProvider):
                 hint="Is Ollama running? Install from ollama.com and run "
                 f"`ollama pull {self.model}`.",
             ) from exc
+        result_text = "".join(pieces).strip()
+        if not result_text:
+            raise ProofreadError(f"{self.name}: empty response")
         return ProofreadResult(
-            text="".join(pieces).strip(), tokens_in=tokens_in, tokens_out=tokens_out
+            result_text, tokens_in=tokens_in, tokens_out=tokens_out
         )
 
     def test_connection(self) -> tuple[bool, str]:

@@ -611,15 +611,14 @@ ApplicationWindow {
     }
 
     function scrollSettingsBy(pixelDelta, angleDelta) {
-        if (!settingsScroll || !settingsScroll.contentItem)
+        if (!settingsScroll)
             return
         var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
                   : (angleDelta ? angleDelta.y / 8 : 0)
         if (delta === 0)
             return
-        var flickable = settingsScroll.contentItem
-        var maxY = Math.max(0, flickable.contentHeight - flickable.height)
-        flickable.contentY = Math.max(0, Math.min(maxY, flickable.contentY - delta))
+        var maxY = Math.max(0, settingsScroll.contentHeight - settingsScroll.height)
+        settingsScroll.contentY = Math.max(0, Math.min(maxY, settingsScroll.contentY - delta))
     }
 
     Component.onCompleted: Qt.callLater(root.maybeShowWelcome)
@@ -703,235 +702,250 @@ ApplicationWindow {
             }
         }
 
-        // Big everyday controls: language switch, copy, record, clear
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 26
+        // Big everyday controls: keep record visually centered under status.
+        Item {
+            id: topControls
+            Layout.fillWidth: true
+            Layout.preferredHeight: 96
+            readonly property int sideSpacing: width < 720 ? 12 : 26
 
-            // Big language switcher — rotates between the mapped languages
-            Rectangle {
-                id: bigLanguageChip
-                width: 64
-                height: 48
-                radius: 24
-                color: pal.accent
-                Layout.alignment: Qt.AlignVCenter
+            Row {
+                id: leftTopControls
+                anchors.right: recordButton.left
+                anchors.rightMargin: topControls.sideSpacing
+                anchors.verticalCenter: recordButton.verticalCenter
+                spacing: topControls.sideSpacing
 
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 0
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        font.bold: true
-                        font.pixelSize: 17
-                        color: pal.onAccent
-                        text: settingsService
-                              ? settingsService.activeLanguage.toUpperCase() : "SV"
+                // Big language switcher — rotates between the mapped languages
+                Rectangle {
+                    id: bigLanguageChip
+                    width: 64
+                    height: 48
+                    radius: 24
+                    color: pal.accent
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 0
+                        Label {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            font.bold: true
+                            font.pixelSize: 17
+                            color: pal.onAccent
+                            text: settingsService
+                                  ? settingsService.activeLanguage.toUpperCase() : "SV"
+                        }
+                        Label {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            font.pixelSize: 9
+                            color: pal.onAccent
+                            opacity: 0.8
+                            text: "⇄ " + _nextLanguage().toUpperCase()
+                            visible: _availableLanguages().length > 1
+                        }
                     }
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 9
-                        color: pal.onAccent
-                        opacity: 0.8
-                        text: "⇄ " + _nextLanguage().toUpperCase()
-                        visible: _availableLanguages().length > 1
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        hoverEnabled: true
+                        enabled: _availableLanguages().length > 1
+                        onClicked: root.toggleLanguage()
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: _availableLanguages().length > 1
+                            ? qsTr("Dictation language — click to switch (Ctrl+L)")
+                            : qsTr("Dictation language — install another model to switch")
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-                    enabled: _availableLanguages().length > 1
-                    onClicked: root.toggleLanguage()
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: _availableLanguages().length > 1
-                        ? qsTr("Dictation language — click to switch (Ctrl+L)")
-                        : qsTr("Dictation language — install another model to switch")
-                }
-            }
+                // Big copy-all
+                Rectangle {
+                    width: 52
+                    height: 52
+                    radius: 26
+                    color: pal.surface
+                    border.color: pal.border
+                    opacity: editor.length > 0 ? 1.0 : 0.4
 
-            // Big copy-all
-            Rectangle {
-                width: 52
-                height: 52
-                radius: 26
-                color: pal.surface
-                border.color: pal.border
-                opacity: editor.length > 0 ? 1.0 : 0.4
-                Layout.alignment: Qt.AlignVCenter
-
-                Label {
-                    anchors.centerIn: parent
-                    font.pixelSize: 22
-                    text: "📋"
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: editor.length > 0
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    hoverEnabled: true
-                    onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Copy all text")
+                    Label {
+                        anchors.centerIn: parent
+                        font.pixelSize: 22
+                        text: "📋"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: editor.length > 0
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        hoverEnabled: true
+                        onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: qsTr("Copy all text")
+                    }
                 }
             }
 
             // Record button with a state ring
             Item {
                 id: recordButton
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
                 width: 92
                 height: 92
 
-            Rectangle {
-                id: ring
-                anchors.fill: parent
-                radius: width / 2
-                color: "transparent"
-                border.width: 4
-                border.color: root.listening ? pal.danger
-                            : root.transcribing ? pal.accent : pal.border
-                opacity: root.listening ? 0.88 : 1.0
-                // The ring breathes with the input level while listening.
-                scale: root.listening && root.dictation
-                       ? 1.0 + Math.min(0.13, 0.025 + root.dictation.level * 0.28) : 1.0
-                Behavior on scale { NumberAnimation { duration: 80 } }
-            }
-
-            Item {
-                id: recordingOrbit
-                anchors.fill: parent
-                visible: root.listening
-                opacity: 0.42
-
                 Rectangle {
-                    width: 7
-                    height: 7
-                    radius: 3.5
-                    color: pal.danger
-                    x: Math.round((parent.width - width) / 2)
-                    y: 3
+                    id: ring
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: "transparent"
+                    border.width: 4
+                    border.color: root.listening ? pal.danger
+                                : root.transcribing ? pal.accent : pal.border
+                    opacity: root.listening ? 0.88 : 1.0
+                    // The ring breathes with the input level while listening.
+                    scale: root.listening && root.dictation
+                           ? 1.0 + Math.min(0.13, 0.025 + root.dictation.level * 0.28) : 1.0
+                    Behavior on scale { NumberAnimation { duration: 80 } }
                 }
 
-                RotationAnimation on rotation {
-                    running: root.listening
-                    loops: Animation.Infinite
-                    from: 0
-                    to: 360
-                    duration: 2600
-                }
-            }
+                Item {
+                    id: recordingOrbit
+                    anchors.fill: parent
+                    visible: root.listening
+                    opacity: 0.42
 
-            Rectangle {
-                anchors.centerIn: parent
-                width: 64
-                height: 64
-                radius: 32
-                color: root.listening ? pal.danger : pal.accent
-                opacity: recordMouse.enabled ? 1.0 : 0.5
+                    Rectangle {
+                        width: 7
+                        height: 7
+                        radius: 3.5
+                        color: pal.danger
+                        x: Math.round((parent.width - width) / 2)
+                        y: 3
+                    }
+
+                    RotationAnimation on rotation {
+                        running: root.listening
+                        loops: Animation.Infinite
+                        from: 0
+                        to: 360
+                        duration: 2600
+                    }
+                }
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: root.listening ? 22 : 26
-                    height: root.listening ? 22 : 26
-                    radius: root.listening ? 4 : 13
-                    color: pal.onAccent
-                    visible: !root.transcribing
+                    width: 64
+                    height: 64
+                    radius: 32
+                    color: root.listening ? pal.danger : pal.accent
+                    opacity: recordMouse.enabled ? 1.0 : 0.5
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: root.listening ? 22 : 26
+                        height: root.listening ? 22 : 26
+                        radius: root.listening ? 4 : 13
+                        color: pal.onAccent
+                        visible: !root.transcribing
+                    }
+
+                    BusyIndicator {
+                        anchors.centerIn: parent
+                        width: 36
+                        height: 36
+                        running: root.transcribing
+                        visible: root.transcribing
+                    }
                 }
 
-                BusyIndicator {
-                    anchors.centerIn: parent
-                    width: 36
-                    height: 36
-                    running: root.transcribing
-                    visible: root.transcribing
-                }
-            }
-
-            MouseArea {
-                id: recordMouse
-                anchors.fill: parent
-                enabled: !root.transcribing && root.dictation !== null
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.dictation.toggle()
-            }
-            }
-
-            // Big clear
-            Rectangle {
-                width: 52
-                height: 52
-                radius: 26
-                color: pal.surface
-                border.color: pal.border
-                opacity: editor.length > 0 ? 1.0 : 0.4
-                Layout.alignment: Qt.AlignVCenter
-
-                Label {
-                    anchors.centerIn: parent
-                    font.pixelSize: 22
-                    text: "🗑"
-                }
                 MouseArea {
+                    id: recordMouse
                     anchors.fill: parent
-                    enabled: editor.length > 0
+                    enabled: !root.transcribing && root.dictation !== null
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    hoverEnabled: true
-                    onClicked: editor.clear()
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Clear the editor")
+                    onClicked: root.dictation.toggle()
                 }
             }
 
-            // Import audio file
-            Rectangle {
-                width: 52
-                height: 52
-                radius: 26
-                color: pal.surface
-                border.color: pal.border
-                opacity: root.dictation && !root.listening && !root.transcribing ? 1.0 : 0.4
-                Layout.alignment: Qt.AlignVCenter
+            Row {
+                id: rightTopControls
+                anchors.left: recordButton.right
+                anchors.leftMargin: topControls.sideSpacing
+                anchors.verticalCenter: recordButton.verticalCenter
+                spacing: topControls.sideSpacing
 
-                Label {
-                    anchors.centerIn: parent
-                    font.pixelSize: 22
-                    text: "🎵"
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: root.dictation && !root.listening && !root.transcribing
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    hoverEnabled: true
-                    onClicked: root.transcribeAudioFile()
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Transcribe an audio file")
-                }
-            }
+                // Big clear
+                Rectangle {
+                    width: 52
+                    height: 52
+                    radius: 26
+                    color: pal.surface
+                    border.color: pal.border
+                    opacity: editor.length > 0 ? 1.0 : 0.4
 
-            // Big save latest recording
-            Rectangle {
-                width: 52
-                height: 52
-                radius: 26
-                color: pal.surface
-                border.color: pal.border
-                opacity: root.dictation && root.dictation.hasLastRecording ? 1.0 : 0.4
-                Layout.alignment: Qt.AlignVCenter
-
-                Label {
-                    anchors.centerIn: parent
-                    font.pixelSize: 22
-                    text: "💾"
+                    Label {
+                        anchors.centerIn: parent
+                        font.pixelSize: 22
+                        text: "🗑"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: editor.length > 0
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        hoverEnabled: true
+                        onClicked: editor.clear()
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: qsTr("Clear the editor")
+                    }
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: root.dictation && root.dictation.hasLastRecording
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    hoverEnabled: true
-                    onClicked: root.saveLatestRecording()
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: qsTr("Save the latest recording")
+
+                // Import audio file
+                Rectangle {
+                    width: 52
+                    height: 52
+                    radius: 26
+                    color: pal.surface
+                    border.color: pal.border
+                    opacity: root.dictation && !root.listening && !root.transcribing ? 1.0 : 0.4
+
+                    Label {
+                        anchors.centerIn: parent
+                        font.pixelSize: 22
+                        text: "🎵"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.dictation && !root.listening && !root.transcribing
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        hoverEnabled: true
+                        onClicked: root.transcribeAudioFile()
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: qsTr("Transcribe an audio file")
+                    }
+                }
+
+                // Big save latest recording
+                Rectangle {
+                    width: 52
+                    height: 52
+                    radius: 26
+                    color: pal.surface
+                    border.color: pal.border
+                    opacity: root.dictation && root.dictation.hasLastRecording ? 1.0 : 0.4
+
+                    Label {
+                        anchors.centerIn: parent
+                        font.pixelSize: 22
+                        text: "💾"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.dictation && root.dictation.hasLastRecording
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        hoverEnabled: true
+                        onClicked: root.saveLatestRecording()
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: qsTr("Save the latest recording")
+                    }
                 }
             }
         }
@@ -1426,15 +1440,22 @@ ApplicationWindow {
         title: qsTr("Settings")
         standardButtons: Dialog.Close
 
-        ScrollView {
+        Flickable {
             id: settingsScroll
             anchors.fill: parent
             clip: true
-            contentWidth: availableWidth
-            ScrollBar.vertical: ViskaScrollBar {}
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            contentWidth: width
+            contentHeight: settingsColumn.implicitHeight
+            ScrollBar.vertical: ViskaScrollBar {
+                policy: settingsScroll.contentHeight > settingsScroll.height + 1
+                        ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
 
             ColumnLayout {
-                width: settingsScroll.availableWidth
+                id: settingsColumn
+                width: Math.max(0, settingsScroll.width - 20)
                 spacing: 14
 
                 Label {
@@ -1664,6 +1685,13 @@ ApplicationWindow {
                         text: settingsService ? settingsService.hotkeyToggle : "ctrl+alt+d"
                         onEditingFinished:
                             if (settingsService) settingsService.hotkeyToggle = text
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Push-to-talk") }
@@ -1672,6 +1700,13 @@ ApplicationWindow {
                         text: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
                         onEditingFinished:
                             if (settingsService) settingsService.hotkeyPtt = text
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
                     }
                 }
 
@@ -1791,6 +1826,13 @@ ApplicationWindow {
                         text: settingsService ? settingsService.proofreadLocalModel : ""
                         onEditingFinished:
                             if (settingsService) settingsService.proofreadLocalModel = text
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Cloud provider") }
@@ -1820,6 +1862,13 @@ ApplicationWindow {
                         text: settingsService ? settingsService.proofreadModel : ""
                         onEditingFinished:
                             if (settingsService) settingsService.proofreadModel = text
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
@@ -1877,14 +1926,27 @@ ApplicationWindow {
                     color: pal.surface
                     border.color: pal.border
 
-                    ScrollView {
+                    Flickable {
+                        id: bundledPromptFlick
                         anchors.fill: parent
-                        anchors.margins: 4
-                        contentWidth: availableWidth
-                        ScrollBar.vertical: ViskaScrollBar {}
+                        anchors.margins: 10
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+                        contentWidth: width
+                        contentHeight: Math.max(height, bundledPromptArea.contentHeight)
+                        ScrollBar.vertical: ViskaScrollBar {
+                            policy: bundledPromptFlick.contentHeight > bundledPromptFlick.height + 1
+                                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        }
                         TextArea {
+                            id: bundledPromptArea
+                            width: Math.max(0, bundledPromptFlick.width - 20)
+                            height: Math.max(bundledPromptFlick.height, contentHeight)
                             readOnly: true
+                            cursorVisible: false
                             selectByMouse: true
+                            persistentSelection: true
                             wrapMode: TextArea.Wrap
                             font.pixelSize: 12
                             color: pal.textMuted
@@ -1919,15 +1981,26 @@ ApplicationWindow {
                     color: pal.surface
                     border.color: pal.border
 
-                    ScrollView {
+                    Flickable {
+                        id: customPromptFlick
                         anchors.fill: parent
-                        anchors.margins: 4
-                        contentWidth: availableWidth
-                        ScrollBar.vertical: ViskaScrollBar {}
+                        anchors.margins: 10
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+                        contentWidth: width
+                        contentHeight: Math.max(height, customPromptArea.contentHeight)
+                        ScrollBar.vertical: ViskaScrollBar {
+                            policy: customPromptFlick.contentHeight > customPromptFlick.height + 1
+                                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        }
                         TextArea {
                             id: customPromptArea
+                            width: Math.max(0, customPromptFlick.width - 20)
+                            height: Math.max(customPromptFlick.height, contentHeight)
                             wrapMode: TextArea.Wrap
                             font.pixelSize: 12
+                            cursorVisible: false
                             background: null
                             placeholderText: qsTr("Optional custom proofreading prompt")
                             text: settingsService ? settingsService.proofreadCustomPrompt : ""
@@ -2043,6 +2116,7 @@ ApplicationWindow {
         property string dependencyTitle: ""
         property string dependencyText: ""
         property bool showAllModels: false
+        property var visibleModelRows: []
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -2073,11 +2147,9 @@ ApplicationWindow {
         function downloadStatus(row) {
             var phase = downloadPhase(row)
             if (phase === "queued")
-                return qsTr("Queued")
+                return qsTr("Queued…")
             if (phase === "downloading")
-                return row.progress > 0
-                    ? qsTr("Downloading %1%").arg(Math.round(row.progress * 100))
-                    : qsTr("Downloading…")
+                return qsTr("Downloading %1%").arg(Math.round(row.progress * 100))
             if (phase === "verifying")
                 return qsTr("Verifying download…")
             return row.state || ""
@@ -2102,6 +2174,17 @@ ApplicationWindow {
             return result
         }
 
+        function refreshVisibleModelRows(keepScroll) {
+            var y = keepScroll ? modelList.contentY : 0
+            visibleModelRows = visibleRows()
+            if (keepScroll) {
+                Qt.callLater(function() {
+                    var maxY = Math.max(0, modelList.contentHeight - modelList.height)
+                    modelList.contentY = Math.max(0, Math.min(y, maxY))
+                })
+            }
+        }
+
         function hiddenModelCount() {
             var rows = mc ? mc.rows : []
             if (showAllModels)
@@ -2112,6 +2195,14 @@ ApplicationWindow {
                     hidden += 1
             }
             return hidden
+        }
+
+        onOpened: refreshVisibleModelRows(false)
+        onShowAllModelsChanged: refreshVisibleModelRows(false)
+
+        Connections {
+            target: modelsDialog.mc
+            function onRowsChanged() { modelsDialog.refreshVisibleModelRows(true) }
         }
 
         ColumnLayout {
@@ -2212,13 +2303,14 @@ ApplicationWindow {
             }
 
             ListView {
+                id: modelList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 spacing: 8
                 boundsBehavior: Flickable.DragAndOvershootBounds
                 flickDeceleration: 6500
-                model: modelsDialog.visibleRows()
+                model: modelsDialog.visibleModelRows
                 ScrollBar.vertical: ViskaScrollBar {}
 
                 section.property: "group"
@@ -2333,9 +2425,8 @@ ApplicationWindow {
                                 opacity: modelData.downloading ? 1 : 0
                                 from: 0; to: 1
                                 indeterminate: modelData.downloading
-                                               && (modelData.progress <= 0
-                                                   || modelsDialog.downloadPhase(modelData)
-                                                      !== "downloading")
+                                               && modelsDialog.downloadPhase(modelData)
+                                                  !== "downloading"
                                 value: modelData.progress
                             }
                         }

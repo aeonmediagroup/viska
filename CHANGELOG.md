@@ -5,6 +5,20 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.29] - 2026-06-28
+
+### Changed
+
+- Centered the main record button under the status text while keeping secondary
+  action icons in left and right side groups.
+- Reworked Settings scrolling with an explicit scrollbar and forwarded mouse
+  wheel events from text inputs to the surrounding Settings view.
+- Removed idle cursor artifacts from the proofreading prompt boxes in Settings.
+- Preserved the speech model list scroll position during download progress
+  updates and made download progress determinate when bytes are available.
+- Restored the more conservative bundled proofreading prompts and removed the
+  local Ollama output cap so local models do not over-shorten or drop text.
+
 ## [0.5.28] - 2026-06-27
 
 ### Changed

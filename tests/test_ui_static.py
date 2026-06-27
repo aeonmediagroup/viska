@@ -21,3 +21,24 @@ def test_auto_copy_is_not_in_main_action_grid() -> None:
     assert "Auto-copy" not in action_grid
     assert "Copy all" not in action_grid
     assert "Clear" not in action_grid
+
+
+def test_record_button_is_center_anchored_not_row_distributed() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    top_controls = text.split("id: topControls", 1)[1].split("visible: root.lastError", 1)[0]
+    record_block = top_controls.split("id: recordButton", 1)[1].split("Rectangle {", 1)[0]
+    assert "anchors.horizontalCenter: parent.horizontalCenter" in record_block
+    assert "id: leftTopControls" in top_controls
+    assert "id: rightTopControls" in top_controls
+
+
+def test_settings_and_models_preserve_scroll_feedback() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings_start = text.split("id: settingsScroll", 1)[0]
+    settings_block = text.split("id: settingsScroll", 1)[1].split("ColumnLayout {", 1)[0]
+    models_block = text.split("id: modelsDialog", 1)[1].split("ViskaDialog {", 1)[0]
+    assert "Flickable {" in settings_start.rsplit("ViskaDialog {", 1)[1]
+    assert "ScrollBar.AlwaysOn" in settings_block
+    assert "visibleModelRows" in models_block
+    assert "refreshVisibleModelRows(true)" in models_block
+    assert "model: modelsDialog.visibleModelRows" in models_block
