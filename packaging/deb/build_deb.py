@@ -68,6 +68,14 @@ case "$1" in
         || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
       echo "{DEPS_MARKER}" > "$marker"
     fi
+    if ! /opt/viska/venv/bin/python - <<'PY'
+from viska.core.i18n import compile_translations
+
+raise SystemExit(0 if compile_translations() else 1)
+PY
+    then
+      echo "Viska: translation compilation failed — falling back to source language"
+    fi
     echo "Viska: installed. Start it with 'viska' or from the application menu."
     ;;
 esac

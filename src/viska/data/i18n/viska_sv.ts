@@ -1334,6 +1334,10 @@
         <translation>Förhandsvisning av korrektur</translation>
     </message>
     <message>
+        <source>Proofreading result</source>
+        <translation>Korrekturresultat</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="2037"/>
         <source>Proofreading…</source>
         <translation>Korrekturläser…</translation>

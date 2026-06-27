@@ -86,22 +86,22 @@ ApplicationWindow {
 
     component ViskaScrollBar: ScrollBar {
         id: bar
-        policy: ScrollBar.AlwaysOn
-        active: true
+        policy: ScrollBar.AsNeeded
+        active: hovered || pressed || size < 1.0
         interactive: true
         minimumSize: 0.08
-        width: 12
+        width: 14
         padding: 2
         background: Rectangle {
             radius: width / 2
             color: root.pal.border
-            opacity: 0.62
+            opacity: 0.68
         }
         contentItem: Rectangle {
-            implicitWidth: 8
+            implicitWidth: 10
             radius: width / 2
             color: root.pal.accent
-            opacity: bar.pressed || bar.hovered ? 1.0 : 0.82
+            opacity: bar.pressed || bar.hovered ? 1.0 : 0.9
         }
     }
 
@@ -953,12 +953,17 @@ ApplicationWindow {
             border.width: 1
 
             ScrollView {
+                id: editorScroll
                 anchors.fill: parent
                 anchors.margins: 6
+                clip: true
+                contentWidth: availableWidth
                 ScrollBar.vertical: ViskaScrollBar {}
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                 TextArea {
                     id: editor
+                    width: editorScroll.availableWidth
                     wrapMode: TextArea.Wrap
                     font.pixelSize: 15
                     background: null  // the card provides the frame
@@ -3180,7 +3185,7 @@ ApplicationWindow {
         id: proofreadDialog
         width: root.dialogWidth(840)
         height: Math.min(parent.height - 32, 620)
-        title: qsTr("Proofread preview")
+        title: qsTr("Proofreading result")
         closePolicy: Popup.NoAutoClose
 
         property string mode: "manual"  // manual = replace editor; auto = insert chunk
@@ -3262,6 +3267,7 @@ ApplicationWindow {
                         id: proofreadPreview
                         width: parent.width
                         readOnly: true
+                        cursorVisible: false
                         selectByMouse: true
                         persistentSelection: true
                         wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere

@@ -5,6 +5,17 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.26] - 2026-06-27
+
+### Changed
+
+- Proofreading preview strings now refresh reliably on package upgrade by
+  compiling translations during Debian post-install.
+- Main editor and proofreading preview scrollbars now appear only when content
+  actually overflows, with a clearer handle when scrolling is available.
+- Renamed the proofreading dialog title to avoid repeated "preview/proofreading"
+  wording.
+
 ## [0.5.25] - 2026-06-24
 
 ### Added
