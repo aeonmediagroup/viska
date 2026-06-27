@@ -2120,6 +2120,8 @@ ApplicationWindow {
         property string dependencyText: ""
         property bool showAllModels: false
         property var visibleModelRows: []
+        property real modelScrollY: 0
+        property bool restoringModelScroll: false
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -2152,10 +2154,27 @@ ApplicationWindow {
             if (phase === "queued")
                 return qsTr("Queued…")
             if (phase === "downloading")
-                return qsTr("Downloading %1%").arg(Math.round(row.progress * 100))
+                return progressStatus(row)
             if (phase === "verifying")
                 return qsTr("Verifying download…")
             return row.state || ""
+        }
+
+        function progressStatus(row) {
+            if (!row.progressKnown)
+                return qsTr("Downloading…")
+            if (row.progressPercent >= 0.1) {
+                var pct = row.progressPercent < 10
+                          ? row.progressPercent.toFixed(1)
+                          : Math.round(row.progressPercent)
+                return qsTr("Downloading %1% — %2 / %3 MB")
+                    .arg(pct)
+                    .arg(row.progressReceivedMb)
+                    .arg(row.progressTotalMb)
+            }
+            return qsTr("Downloading — %1 / %2 MB")
+                .arg(row.progressReceivedMb)
+                .arg(row.progressTotalMb)
         }
 
         function isFeatured(row) {
@@ -2178,13 +2197,19 @@ ApplicationWindow {
         }
 
         function refreshVisibleModelRows(keepScroll) {
-            var y = keepScroll ? modelList.contentY : 0
+            var y = keepScroll ? modelScrollY : 0
+            restoringModelScroll = keepScroll
             visibleModelRows = visibleRows()
             if (keepScroll) {
                 Qt.callLater(function() {
                     var maxY = Math.max(0, modelList.contentHeight - modelList.height)
                     modelList.contentY = Math.max(0, Math.min(y, maxY))
+                    modelScrollY = modelList.contentY
+                    restoringModelScroll = false
                 })
+            } else {
+                modelScrollY = 0
+                restoringModelScroll = false
             }
         }
 
@@ -2314,6 +2339,8 @@ ApplicationWindow {
                 boundsBehavior: Flickable.DragAndOvershootBounds
                 flickDeceleration: 6500
                 model: modelsDialog.visibleModelRows
+                onContentYChanged: if (!modelsDialog.restoringModelScroll)
+                    modelsDialog.modelScrollY = contentY
                 ScrollBar.vertical: ViskaScrollBar {}
 
                 section.property: "group"
@@ -2428,9 +2455,10 @@ ApplicationWindow {
                                 opacity: modelData.downloading ? 1 : 0
                                 from: 0; to: 1
                                 indeterminate: modelData.downloading
-                                               && modelsDialog.downloadPhase(modelData)
-                                                  !== "downloading"
-                                value: modelData.progress
+                                               && (!modelData.progressKnown
+                                                   || modelsDialog.downloadPhase(modelData)
+                                                      !== "downloading")
+                                value: modelData.progressKnown ? modelData.progress : 0
                             }
                         }
 

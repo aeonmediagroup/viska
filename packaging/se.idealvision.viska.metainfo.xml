@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.31" date="2026-06-28">
+      <description>
+        <p>Improves speech model download progress with received/total MB,
+        unknown-progress fallback text, and stable model-list scroll position
+        while downloads start or update.</p>
+      </description>
+    </release>
     <release version="0.5.30" date="2026-06-28">
       <description>
         <p>Fixes the Settings dialog scroll layout, moves Auto-copy into

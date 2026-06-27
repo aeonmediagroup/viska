@@ -40,6 +40,11 @@ def auto_assign_language(settings: SettingsService, model: CatalogModel) -> None
             settings.set_language_model(code, model.id)
 
 
+def _display_mb(byte_count: int) -> float:
+    mb = byte_count / 1_000_000
+    return round(mb, 1) if mb < 10 else round(mb)
+
+
 class ModelsController(QObject):
     rowsChanged = Signal()
 
@@ -56,7 +61,9 @@ class ModelsController(QObject):
         self._ui_language = ui_language
         self._catalog = load_catalog()
         self._progress: dict[str, float] = {}  # model id → 0..1 while downloading
-        self._progress_pct: dict[str, int] = {}  # throttle: emit on whole-% change
+        self._progress_bytes: dict[str, int] = {}
+        self._progress_totals: dict[str, int] = {}
+        self._progress_ticks: dict[str, tuple[int, int]] = {}
         self._states: dict[str, str] = {}
         downloads.progressChanged.connect(self._on_progress)
         downloads.stateChanged.connect(self._on_state)
@@ -91,18 +98,27 @@ class ModelsController(QObject):
     def _on_progress(self, model_id: str, received: int, total: int) -> None:
         # Throttle: per-chunk emits rebuilt the whole QML model thousands of
         # times for big files and froze the indicator (Kubuntu field test).
-        percent = int(received * 100 / total) if total else 0
-        if self._progress_pct.get(model_id) == percent:
+        received = max(0, int(received))
+        total = max(0, int(total))
+        progress = min(received / total, 1.0) if total else 0.0
+        tick = int(progress * 1000) if total else 0  # 0.1% precision
+        byte_tick = received // (1024 * 1024)  # also repaint at each MiB
+        marker = (tick, byte_tick)
+        if self._progress_ticks.get(model_id) == marker:
             return
-        self._progress_pct[model_id] = percent
-        self._progress[model_id] = received / total if total else 0.0
+        self._progress_ticks[model_id] = marker
+        self._progress[model_id] = progress
+        self._progress_bytes[model_id] = received
+        self._progress_totals[model_id] = total
         self.rowsChanged.emit()
 
     def _on_state(self, model_id: str, state: str, detail: str) -> None:
         self._states[model_id] = f"{state}: {detail}" if detail else state
         if state in ("done", "failed", "canceled"):
             self._progress.pop(model_id, None)
-            self._progress_pct.pop(model_id, None)
+            self._progress_bytes.pop(model_id, None)
+            self._progress_totals.pop(model_id, None)
+            self._progress_ticks.pop(model_id, None)
         self.rowsChanged.emit()
 
     @Slot(str)
@@ -161,6 +177,9 @@ class ModelsController(QObject):
             downloading = state_raw.split(":")[0] in (
                 "queued", "downloading", "verifying"
             )
+            received = self._progress_bytes.get(model.id, 0)
+            total = self._progress_totals.get(model.id, 0)
+            progress = self._progress.get(model.id, 0.0)
             rows.append(
                 {
                     "id": model.id,
@@ -174,7 +193,11 @@ class ModelsController(QObject):
                     "external": not model.downloadable,
                     "installed": is_installed(model, directory),
                     "downloading": downloading,
-                    "progress": self._progress.get(model.id, 0.0),
+                    "progress": progress,
+                    "progressKnown": total > 0 and received > 0,
+                    "progressPercent": progress * 100,
+                    "progressReceivedMb": _display_mb(received),
+                    "progressTotalMb": _display_mb(total),
                     "state": state_raw,
                     "failed": state_raw.startswith(("failed", "canceled")),
                     "dependencyHint": self._dependency_hint(model),

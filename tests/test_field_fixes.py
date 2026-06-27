@@ -171,6 +171,40 @@ class TestProgressThrottle:
         assert len(emits) == 2
         manager.shutdown()
 
+    def test_rows_expose_progress_metadata(self, qapp, tmp_path, monkeypatch) -> None:
+        from test_downloader import make_model
+
+        import viska.core.models.controller as controller_mod
+        from viska.core.models.controller import ModelsController
+        from viska.core.models.downloader import DownloadManager
+
+        fake = make_model("https://example.org/m.bin", model_id="m")
+
+        class FakeCatalog:
+            models = (fake,)
+
+            def by_id(self, mid):
+                return fake
+
+        monkeypatch.setattr(controller_mod, "load_catalog", lambda: FakeCatalog())
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+
+        controller._on_state("m", "downloading", "")
+        row = controller._get_rows()[0]
+        assert row["progressKnown"] is False
+        assert row["progress"] == 0.0
+
+        controller._on_progress("m", fake.size_bytes // 4, fake.size_bytes)
+        row = controller._get_rows()[0]
+        assert row["progressKnown"] is True
+        assert row["progress"] == 0.25
+        assert row["progressPercent"] == 25
+        assert row["progressReceivedMb"] > 0
+        assert row["progressTotalMb"] > 0
+        manager.shutdown()
+
     def test_failure_is_visible_in_rows(self, qapp, tmp_path, monkeypatch) -> None:
         from test_downloader import make_model
 

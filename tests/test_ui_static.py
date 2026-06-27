@@ -53,3 +53,16 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     assert "visibleModelRows" in models_block
     assert "refreshVisibleModelRows(true)" in models_block
     assert "model: modelsDialog.visibleModelRows" in models_block
+    assert "modelScrollY" in models_block
+    assert "restoringModelScroll" in models_block
+    assert "onContentYChanged" in models_block
+
+
+def test_model_download_progress_has_unknown_fallback() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    models_block = text.split("id: modelsDialog", 1)[1].split("id: modelDependencyDialog", 1)[0]
+    assert "function progressStatus(row)" in models_block
+    assert "if (!row.progressKnown)" in models_block
+    assert 'qsTr("Downloading…")' in models_block
+    assert "Downloading %1%" in models_block
+    assert "!modelData.progressKnown" in models_block

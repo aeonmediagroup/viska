@@ -5,6 +5,18 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.31] - 2026-06-28
+
+### Changed
+
+- Improved speech model download progress: determinate downloads now show
+  received/total MB and more responsive percent updates instead of staying at
+  0%, while unknown progress falls back to an indeterminate "Downloading..."
+  state.
+- Preserved the model list scroll position while download state/progress
+  refreshes, so starting a download lower in the list no longer jumps to the
+  top.
+
 ## [0.5.30] - 2026-06-28
 
 ### Changed
