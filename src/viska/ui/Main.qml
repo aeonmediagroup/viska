@@ -958,17 +958,33 @@ ApplicationWindow {
                 anchors.margins: 6
                 clip: true
                 contentWidth: availableWidth
+                contentHeight: Math.max(availableHeight, editor.contentHeight)
                 ScrollBar.vertical: ViskaScrollBar {}
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-                TextArea {
+                TextEdit {
                     id: editor
                     width: editorScroll.availableWidth
-                    wrapMode: TextArea.Wrap
+                    height: Math.max(editorScroll.availableHeight, contentHeight)
+                    wrapMode: TextEdit.Wrap
                     font.pixelSize: 15
-                    background: null  // the card provides the frame
-                    placeholderText: qsTr("Dictated text appears here…")
+                    color: pal.text
+                    selectedTextColor: "#06140f"
+                    selectionColor: pal.accent
+                    cursorVisible: false
+                    selectByMouse: true
+                    persistentSelection: true
+                    textFormat: TextEdit.PlainText
                 }
+            }
+
+            Label {
+                anchors.fill: parent
+                anchors.margins: 14
+                visible: editor.text.length === 0
+                text: qsTr("Dictated text appears here…")
+                color: pal.textMuted
+                font.pixelSize: 15
             }
         }
 
@@ -3257,15 +3273,18 @@ ApplicationWindow {
                 border.width: 1
 
                 ScrollView {
+                    id: proofreadScroll
                     anchors.fill: parent
                     anchors.margins: 6
                     clip: true
                     contentWidth: availableWidth
+                    contentHeight: Math.max(availableHeight, proofreadPreview.contentHeight)
                     ScrollBar.vertical: ViskaScrollBar {}
 
-                    TextArea {
+                    TextEdit {
                         id: proofreadPreview
-                        width: parent.width
+                        width: proofreadScroll.availableWidth
+                        height: Math.max(proofreadScroll.availableHeight, contentHeight)
                         readOnly: true
                         cursorVisible: false
                         selectByMouse: true
@@ -3274,8 +3293,9 @@ ApplicationWindow {
                         textFormat: proofreadDialog.diffHtml.length > 0
                                     ? TextEdit.RichText : TextEdit.PlainText
                         color: pal.text
+                        selectedTextColor: "#06140f"
+                        selectionColor: pal.accent
                         font.pixelSize: 15
-                        background: null
                         // Stream plain text while working; show the diff when done.
                         text: proofreadDialog.diffHtml.length > 0
                               ? proofreadDialog.diffHtml

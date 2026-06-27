@@ -21,6 +21,7 @@ class OpenAICompatProofreader(ProofreadProvider):
         body = {
             "model": self.model,
             "temperature": 0,
+            "max_tokens": self._max_output_tokens(text),
             "stream": True,
             "stream_options": {"include_usage": True},
             "messages": [

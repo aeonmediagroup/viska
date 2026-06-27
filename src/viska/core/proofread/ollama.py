@@ -39,7 +39,10 @@ class OllamaProofreader(ProofreadProvider):
                 {"role": "user", "content": text},
             ],
             "stream": True,
-            "options": {"temperature": 0},
+            "options": {
+                "temperature": 0,
+                "num_predict": self._max_output_tokens(text),
+            },
         }
         pieces: list[str] = []
         tokens_in = tokens_out = 0

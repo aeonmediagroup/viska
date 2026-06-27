@@ -5,6 +5,18 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.27] - 2026-06-27
+
+### Changed
+
+- Reworked the main transcript field and proofreading preview so long text uses
+  a reliable visible scrollbar instead of relying on TextArea's internal
+  scrolling behavior.
+- Hidden the idle insertion cursor in transcript/proofreading views to remove
+  the stray top-left line when the fields are focused.
+- Added a conservative output-token budget for cloud and Ollama proofreading
+  so providers do not keep generating beyond the expected corrected text.
+
 ## [0.5.26] - 2026-06-27
 
 ### Changed

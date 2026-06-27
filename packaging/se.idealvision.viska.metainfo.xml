@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.27" date="2026-06-27">
+      <description>
+        <p>Reworks transcript and proofreading preview scrolling for long
+        text, removes the idle insertion cursor from those views, and caps
+        proofreading output length for cloud and Ollama providers.</p>
+      </description>
+    </release>
     <release version="0.5.26" date="2026-06-27">
       <description>
         <p>Improves proofreading dialog localization after package upgrades,

@@ -96,6 +96,11 @@ class ProofreadProvider:
     ) -> ProofreadResult:
         raise NotImplementedError
 
+    def _max_output_tokens(self, text: str) -> int:
+        """Proofreading output should stay close to input length."""
+        estimated_input_tokens = max(64, len(text) // 3)
+        return min(8192, estimated_input_tokens + 256)
+
     def test_connection(self) -> tuple[bool, str]:
         raise NotImplementedError
 
