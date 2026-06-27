@@ -112,21 +112,33 @@ def select_model(
     preferred_id: str = "",
     language_hint: str = "auto",
 ) -> CatalogModel | None:
-    """The model to dictate with: explicit choice → recommended → best installed."""
-    if preferred_id:
-        preferred = catalog.by_id(preferred_id)
-        if preferred is not None and is_installed(preferred, directory):
-            return preferred
+    """The model to dictate with.
+
+    A language hint means the active dictation language is intentional. In
+    that case, prefer installed models that can actually handle that language
+    before honoring the legacy global model_id from older releases.
+    """
+    preferred = catalog.by_id(preferred_id) if preferred_id else None
+    preferred_installed = (
+        preferred is not None and is_installed(preferred, directory)
+    )
     installed = installed_models(catalog, directory)
     if not installed:
         return None
+    if language_hint not in ("", "auto"):
+        matching = [m for m in installed if m.supports_language(language_hint)]
+        if preferred_installed and preferred is not None and preferred in matching:
+            return preferred
+        if matching:
+            recommended_matching = [m for m in matching if m.recommended]
+            if recommended_matching:
+                return recommended_matching[0]
+            return max(matching, key=lambda m: m.size_bytes)
+    if preferred_installed and preferred is not None:
+        return preferred
     recommended = [m for m in installed if m.recommended]
     if recommended:
         return recommended[0]
-    if language_hint not in ("", "auto"):
-        matching = [m for m in installed if m.supports_language(language_hint)]
-        if matching:
-            return max(matching, key=lambda m: m.size_bytes)
     return max(installed, key=lambda m: m.size_bytes)
 
 

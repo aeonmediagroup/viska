@@ -78,6 +78,8 @@ class OnboardingController(QObject):
     def chooseLanguage(self, code: str) -> None:
         """UI language choice also re-targets the model recommendation."""
         self._settings.setProperty("language", code)
+        if code in ("sv", "en"):
+            self._settings.setProperty("activeLanguage", code)
         effective = code if code in ("sv", "en") else self._ui_language
         self._recommended = recommend_model(self._catalog, self._ram_gb, effective)
         self.recommendationChanged.emit()

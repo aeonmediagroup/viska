@@ -5,6 +5,20 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.30] - 2026-06-28
+
+### Changed
+
+- Fixed the Settings dialog layout by giving the scrollable Settings view a
+  stable dialog height.
+- Moved Auto-copy out of the main menu and into Settings > Dictation.
+- Language-aware model selection now lets the active dictation language win
+  over an older global model_id, so upgrading from older packages does not
+  silently keep using an English model when Swedish is active.
+- First-run language selection now also sets the active dictation language,
+  and legacy configs without active_language inherit explicit Swedish/English
+  UI language where possible.
+
 ## [0.5.29] - 2026-06-28
 
 ### Changed

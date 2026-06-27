@@ -30,6 +30,7 @@ TRANSCRIPTION_MODES = ("streaming", "batch")
 
 RECORDING_SAVE_MODES = ("ask", "folder")
 RECORDING_FORMATS = ("ogg", "wav")
+ACTIVE_LANGUAGES = ("sv", "en", "ml")
 
 
 @dataclass
@@ -100,6 +101,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
     defaults = Settings()
     settings = Settings()
     raw_schema = raw.get("schema_version", 1)
+    has_active_language = "active_language" in raw
     for spec in fields(Settings):
         value = _accepted(getattr(defaults, spec.name), raw.get(spec.name))
         if value is not None:
@@ -120,6 +122,14 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "cuda"):
         settings.stt_device = defaults.stt_device
+    if settings.active_language not in ACTIVE_LANGUAGES:
+        settings.active_language = defaults.active_language
+    if (
+        not has_active_language
+        and settings.language in ("sv", "en")
+        and settings.active_language == defaults.active_language
+    ):
+        settings.active_language = settings.language
     if (
         isinstance(raw_schema, int)
         and raw_schema < 2
@@ -582,7 +592,7 @@ class SettingsService(QObject):
         return self._settings.active_language
 
     def _set_active_language(self, value: str) -> None:
-        if not value or value == self._settings.active_language:
+        if value not in ACTIVE_LANGUAGES or value == self._settings.active_language:
             return
         self._settings.active_language = value
         self.save()

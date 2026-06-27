@@ -15,6 +15,7 @@ from viska.core.models.registry import (
     is_installed,
     model_path,
     models_dir,
+    select_model,
     verify_checksum,
 )
 
@@ -195,6 +196,48 @@ class TestRegistry:
         monkeypatch.setattr(registry_mod, "experimental_dir", lambda: tmp_path / "experimental")
         catalog = load_catalog(user_path=tmp_path / "none.json")
         assert installed_models(catalog, tmp_path) == ()
+
+    def test_language_hint_beats_legacy_preferred_model(self, tmp_path) -> None:
+        sv = CatalogModel(
+            id="sv-model",
+            name="SV",
+            engine="whispercpp",
+            format="ggml",
+            languages=("sv",),
+            tier="tiny",
+            recommended=True,
+            url="https://example.org/sv.bin",
+            sha256="0" * 64,
+            size_bytes=1,
+            license=ModelLicense("MIT", ""),
+        )
+        en = CatalogModel(
+            id="en-model",
+            name="EN",
+            engine="whispercpp",
+            format="ggml",
+            languages=("en",),
+            tier="tiny",
+            recommended=True,
+            url="https://example.org/en.bin",
+            sha256="0" * 64,
+            size_bytes=1,
+            license=ModelLicense("MIT", ""),
+        )
+
+        class CatalogStub:
+            models = (sv, en)
+
+            def by_id(self, model_id):
+                return {"sv-model": sv, "en-model": en}.get(model_id)
+
+        model_path(sv, tmp_path).write_bytes(b"x")
+        model_path(en, tmp_path).write_bytes(b"x")
+
+        assert select_model(
+            CatalogStub(), tmp_path, preferred_id="en-model", language_hint="sv"
+        ) == sv
+        assert select_model(CatalogStub(), tmp_path, language_hint="en") == en
 
     def test_external_runtime_install_check(self, tmp_path, monkeypatch) -> None:
         import viska.core.models.registry as registry_mod

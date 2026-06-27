@@ -1208,13 +1208,6 @@ ApplicationWindow {
                     }
                     MenuSeparator {}
                     MenuItem {
-                        text: qsTr("Auto-copy")
-                        checkable: true
-                        checked: settingsService ? settingsService.autoCopy : false
-                        onTriggered: if (settingsService) settingsService.autoCopy = checked
-                    }
-                    MenuSeparator {}
-                    MenuItem {
                         text: qsTr("Help")
                         onTriggered: helpDialog.open()
                     }
@@ -1437,6 +1430,7 @@ ApplicationWindow {
         id: settingsDialog
         objectName: "settingsDialog"
         width: root.dialogWidth(720)
+        height: Math.min(root.height - 48, 540)
         title: qsTr("Settings")
         standardButtons: Dialog.Close
 
@@ -1528,6 +1522,15 @@ ApplicationWindow {
                         text: qsTr("Beep on start and stop")
                         checked: settingsService ? settingsService.soundCues : true
                         onToggled: if (settingsService) settingsService.soundCues = checked
+                    }
+
+                    Item { Layout.fillWidth: true; visible: parent.columns > 1 }
+
+                    Switch {
+                        Layout.fillWidth: true
+                        text: qsTr("Auto-copy")
+                        checked: settingsService ? settingsService.autoCopy : false
+                        onToggled: if (settingsService) settingsService.autoCopy = checked
                     }
 
                     Item { Layout.fillWidth: true; visible: parent.columns > 1 }

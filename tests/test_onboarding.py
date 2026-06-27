@@ -97,10 +97,23 @@ class TestWizardFlow:
         controller.finish()
         assert settings.onboardingDone
 
-    def test_choose_language_sets_setting(self, wizard) -> None:
-        controller, settings = wizard
-        controller.chooseLanguage("sv")
-        assert settings.language == "sv"
+    def test_choose_language_sets_setting(self, qapp, tmp_path, monkeypatch) -> None:
+        fake = make_model("https://example.org/model.bin", model_id="onboard-model")
+
+        import viska.core.onboarding as onboarding_mod
+
+        monkeypatch.setattr(onboarding_mod, "recommend_model", lambda *a, **kw: fake)
+        monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": tmp_path)
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = OnboardingController(settings, downloads=manager, ui_language="sv")
+        settings.activeLanguage = "en"
+        try:
+            controller.chooseLanguage("sv")
+            assert settings.language == "sv"
+            assert settings.activeLanguage == "sv"
+        finally:
+            manager.shutdown()
 
     def test_start_when_installed_jumps_to_done(self, wizard, qtbot) -> None:
         controller, settings = wizard

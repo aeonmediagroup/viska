@@ -29,13 +29,29 @@ class TestPersistence:
         first = service(tmp_path)
         first.theme = "dark"
         first.language = "sv"
+        first.activeLanguage = "sv"
         first.welcomeSeen = True
         first.sttDevice = "cpu"
         second = service(tmp_path)
         assert second.theme == "dark"
         assert second.language == "sv"
+        assert second.activeLanguage == "sv"
         assert second.welcomeSeen is True
         assert second.sttDevice == "cpu"
+
+    def test_legacy_ui_language_becomes_active_dictation_language(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 2, "language": "en"}))
+        assert SettingsService(path).activeLanguage == "en"
+
+    def test_existing_active_language_survives_migration(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({
+            "schema_version": 2,
+            "language": "sv",
+            "active_language": "en",
+        }))
+        assert SettingsService(path).activeLanguage == "en"
 
     def test_file_is_valid_sorted_json(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
@@ -92,6 +108,12 @@ class TestValidation:
         s.sttDevice = "banana"
         assert s.sttDevice == "auto"
         assert not s.path.exists()
+
+    def test_active_language_rejects_unknown_values(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        s.activeLanguage = "sv"
+        s.activeLanguage = "de"
+        assert s.activeLanguage == "sv"
 
 
 class TestSignals:
