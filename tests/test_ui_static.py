@@ -17,5 +17,7 @@ def test_file_picker_is_viska_themed_not_native() -> None:
 def test_auto_copy_is_not_in_main_action_grid() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     action_grid = text.split("id: levelBox", 1)[0].rsplit("GridLayout {", 1)[1]
-    assert "columns: width < 720 ? 2 : 7" in action_grid
+    assert "columns: width < 720 ? 2 : 5" in action_grid
     assert "Auto-copy" not in action_grid
+    assert "Copy all" not in action_grid
+    assert "Clear" not in action_grid

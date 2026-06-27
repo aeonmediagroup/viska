@@ -952,20 +952,24 @@ ApplicationWindow {
             border.color: pal.border
             border.width: 1
 
-            ScrollView {
-                id: editorScroll
+            Flickable {
+                id: editorFlick
                 anchors.fill: parent
-                anchors.margins: 6
+                anchors.margins: 14
                 clip: true
-                contentWidth: availableWidth
-                contentHeight: Math.max(availableHeight, editor.contentHeight)
-                ScrollBar.vertical: ViskaScrollBar {}
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                contentWidth: width
+                contentHeight: Math.max(height, editor.contentHeight)
+                ScrollBar.vertical: ViskaScrollBar {
+                    policy: editorFlick.contentHeight > editorFlick.height + 1
+                            ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
 
                 TextEdit {
                     id: editor
-                    width: editorScroll.availableWidth
-                    height: Math.max(editorScroll.availableHeight, contentHeight)
+                    width: Math.max(0, editorFlick.width - 20)
+                    height: Math.max(editorFlick.height, contentHeight)
                     wrapMode: TextEdit.Wrap
                     font.pixelSize: 15
                     color: pal.text
@@ -999,28 +1003,16 @@ ApplicationWindow {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: width < 720 ? 2 : 7
+            columns: width < 720 ? 2 : 5
             columnSpacing: 8
             rowSpacing: 8
             uniformCellWidths: true
 
             Button {
                 Layout.fillWidth: true
-                text: qsTr("Copy all")
-                enabled: editor.length > 0
-                onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
-            }
-            Button {
-                Layout.fillWidth: true
                 text: qsTr("Cut all")
                 enabled: editor.length > 0
                 onClicked: { editor.selectAll(); editor.cut() }
-            }
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Clear")
-                enabled: editor.length > 0
-                onClicked: editor.clear()
             }
             Button {
                 Layout.fillWidth: true
@@ -3272,19 +3264,24 @@ ApplicationWindow {
                 border.color: pal.border
                 border.width: 1
 
-                ScrollView {
-                    id: proofreadScroll
+                Flickable {
+                    id: proofreadFlick
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.margins: 14
                     clip: true
-                    contentWidth: availableWidth
-                    contentHeight: Math.max(availableHeight, proofreadPreview.contentHeight)
-                    ScrollBar.vertical: ViskaScrollBar {}
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: Math.max(height, proofreadPreview.contentHeight)
+                    ScrollBar.vertical: ViskaScrollBar {
+                        policy: proofreadFlick.contentHeight > proofreadFlick.height + 1
+                                ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    }
 
                     TextEdit {
                         id: proofreadPreview
-                        width: proofreadScroll.availableWidth
-                        height: Math.max(proofreadScroll.availableHeight, contentHeight)
+                        width: Math.max(0, proofreadFlick.width - 20)
+                        height: Math.max(proofreadFlick.height, contentHeight)
                         readOnly: true
                         cursorVisible: false
                         selectByMouse: true

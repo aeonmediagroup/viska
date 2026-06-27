@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.28" date="2026-06-27">
+      <description>
+        <p>Uses explicit overflow-aware Flickables for transcript and
+        proofreading preview scrolling, and removes duplicated Copy all and
+        Clear text buttons from the main action row.</p>
+      </description>
+    </release>
     <release version="0.5.27" date="2026-06-27">
       <description>
         <p>Reworks transcript and proofreading preview scrolling for long

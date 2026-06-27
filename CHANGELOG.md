@@ -5,6 +5,16 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.28] - 2026-06-27
+
+### Changed
+
+- Replaced the main transcript area's ScrollView with an explicit Flickable so
+  the vertical scrollbar is forced visible whenever long text overflows.
+- Applied the same overflow-aware Flickable pattern to the proofreading preview.
+- Removed the duplicated Copy all and Clear text buttons from the main action
+  row because those actions already exist as primary icon controls.
+
 ## [0.5.27] - 2026-06-27
 
 ### Changed
