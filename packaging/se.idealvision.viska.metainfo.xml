@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.32" date="2026-06-29">
+      <description>
+        <p>Uses the system/native file chooser for importing audio files for
+        transcription while keeping Viska's themed picker for recording export
+        and default-folder selection.</p>
+      </description>
+    </release>
     <release version="0.5.31" date="2026-06-28">
       <description>
         <p>Improves speech model download progress with received/total MB,

@@ -5,6 +5,16 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.32] - 2026-06-29
+
+### Changed
+
+- Audio-file transcription now uses the system/native file chooser through
+  QtQuick.Dialogs, so KDE/Plasma users get the platform file selector instead
+  of Viska's built-in picker when importing audio.
+- Recording export and default-folder selection still use the Viska-themed
+  picker to avoid the previous dark-mode issues in save dialogs.
+
 ## [0.5.31] - 2026-06-28
 
 ### Changed

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs as NativeDialogs
 import QtQuick.Layouts
 import Qt.labs.folderlistmodel
 import QtCore
@@ -607,7 +608,8 @@ ApplicationWindow {
     function transcribeAudioFile() {
         if (!root.dictation || root.listening || root.transcribing)
             return
-        fileDialog.openAudio(defaultRecordingFolderUrl())
+        nativeAudioFileDialog.currentFolder = defaultRecordingFolderUrl()
+        nativeAudioFileDialog.open()
     }
 
     function scrollSettingsBy(pixelDelta, angleDelta) {
@@ -2106,6 +2108,19 @@ ApplicationWindow {
             } else if (root.dictation && root.dictation.transcribeAudioFile(selectedUrl)) {
                 root.lastError = ""
             }
+        }
+    }
+
+    NativeDialogs.FileDialog {
+        id: nativeAudioFileDialog
+        title: qsTr("Transcribe audio file")
+        nameFilters: [
+            qsTr("Audio files (*.mp3 *.ogg *.oga *.opus *.wav *.m4a *.aac *.flac *.webm)"),
+            qsTr("All files (*)")
+        ]
+        onAccepted: {
+            if (root.dictation && root.dictation.transcribeAudioFile(selectedFile))
+                root.lastError = ""
         }
     }
 

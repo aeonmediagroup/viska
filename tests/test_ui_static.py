@@ -6,12 +6,24 @@ from pathlib import Path
 MAIN_QML = Path("src/viska/ui/Main.qml")
 
 
-def test_file_picker_is_viska_themed_not_native() -> None:
+def test_recording_save_picker_is_viska_themed() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
-    assert "import QtQuick.Dialogs" not in text
-    assert re.search(r"^\s*FileDialog\s*\{", text, re.MULTILINE) is None
     assert re.search(r"^\s*FolderDialog\s*\{", text, re.MULTILINE) is None
     assert "component ViskaFileDialog" in text
+    assert "fileDialog.openSave" in text
+    assert "fileDialog.openFolder" in text
+
+
+def test_audio_import_uses_native_file_dialog() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    assert "import QtQuick.Dialogs as NativeDialogs" in text
+    assert "NativeDialogs.FileDialog" in text
+    assert "id: nativeAudioFileDialog" in text
+    transcribe_fn = text.split("function transcribeAudioFile()", 1)[1].split(
+        "function scrollSettingsBy", 1
+    )[0]
+    assert "nativeAudioFileDialog.open()" in transcribe_fn
+    assert "fileDialog.openAudio" not in transcribe_fn
 
 
 def test_auto_copy_is_not_in_main_action_grid() -> None:
