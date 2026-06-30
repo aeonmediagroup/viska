@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as NativeDialogs
 import QtQuick.Layouts
 import Qt.labs.folderlistmodel
 import QtCore
@@ -112,7 +111,7 @@ ApplicationWindow {
         height: Math.min(root.height - 32, 520)
         standardButtons: Dialog.NoButton
 
-        property string mode: "open"
+        property string mode: "save"
         property string currentFolder: root.defaultRecordingFolderUrl()
         property string selectedUrl: ""
         property string fileName: ""
@@ -121,10 +120,7 @@ ApplicationWindow {
 
         readonly property bool saveMode: mode === "save"
         readonly property bool folderMode: mode === "folder"
-        readonly property var audioFilters: [
-            "*.mp3", "*.ogg", "*.oga", "*.opus", "*.wav", "*.m4a", "*.aac",
-            "*.flac", "*.webm"
-        ]
+        readonly property var recordingFilters: ["*.ogg", "*.wav"]
 
         function openSave(url) {
             mode = "save"
@@ -133,15 +129,6 @@ ApplicationWindow {
             currentFolder = root.folderUrlFromFileUrl(url)
             fileName = root.fileNameFromUrl(url)
             formatIndex = fileName.toLowerCase().endsWith(".wav") ? 1 : 0
-            open()
-        }
-
-        function openAudio(folder) {
-            mode = "open"
-            title = qsTr("Transcribe audio file")
-            currentFolder = folder && folder.length > 0 ? folder : root.defaultRecordingFolderUrl()
-            selectedUrl = ""
-            fileName = ""
             open()
         }
 
@@ -163,8 +150,6 @@ ApplicationWindow {
                 if (name.length === 0)
                     return
                 result = root.joinFolderAndName(currentFolder, name)
-            } else {
-                result = selectedUrl
             }
             if (!result || result.length === 0)
                 return
@@ -247,10 +232,10 @@ ApplicationWindow {
                         id: folderModel
                         folder: fileDlg.currentFolder
                         showDirs: true
-                        showFiles: !fileDlg.folderMode
+                        showFiles: fileDlg.saveMode
                         showDirsFirst: true
                         sortField: FolderListModel.Name
-                        nameFilters: fileDlg.folderMode ? [] : fileDlg.audioFilters
+                        nameFilters: fileDlg.saveMode ? fileDlg.recordingFilters : []
                     }
 
                     ListView {
@@ -362,9 +347,7 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: fileDlg.folderMode
                           ? qsTr("Choose where Viska should save recordings by default.")
-                          : fileDlg.saveMode
-                            ? qsTr("Choose a file name for the latest recording.")
-                            : qsTr("Choose an audio file to transcribe with the selected engine.")
+                          : qsTr("Choose a file name for the latest recording.")
                 }
                 Button {
                     text: qsTr("Cancel")
@@ -373,11 +356,9 @@ ApplicationWindow {
                 Button {
                     highlighted: true
                     text: fileDlg.saveMode ? qsTr("Save")
-                         : fileDlg.folderMode ? qsTr("Choose")
-                         : qsTr("Transcribe")
+                         : qsTr("Choose")
                     enabled: fileDlg.folderMode
                              || (fileDlg.saveMode && fileDlg.fileName.trim().length > 0)
-                             || (!fileDlg.saveMode && fileDlg.selectedUrl.length > 0)
                     onClicked: fileDlg.acceptCurrent()
                 }
             }
@@ -608,8 +589,8 @@ ApplicationWindow {
     function transcribeAudioFile() {
         if (!root.dictation || root.listening || root.transcribing)
             return
-        nativeAudioFileDialog.currentFolder = defaultRecordingFolderUrl()
-        nativeAudioFileDialog.open()
+        root.dictation.chooseAudioFileForTranscription(
+            defaultRecordingFolderUrl(), qsTr("Transcribe audio file"))
     }
 
     function scrollSettingsBy(pixelDelta, angleDelta) {
@@ -2105,22 +2086,7 @@ ApplicationWindow {
             } else if (mode === "folder") {
                 if (settingsService)
                     settingsService.recordingSaveDir = selectedUrl
-            } else if (root.dictation && root.dictation.transcribeAudioFile(selectedUrl)) {
-                root.lastError = ""
             }
-        }
-    }
-
-    NativeDialogs.FileDialog {
-        id: nativeAudioFileDialog
-        title: qsTr("Transcribe audio file")
-        nameFilters: [
-            qsTr("Audio files (*.mp3 *.ogg *.oga *.opus *.wav *.m4a *.aac *.flac *.webm)"),
-            qsTr("All files (*)")
-        ]
-        onAccepted: {
-            if (root.dictation && root.dictation.transcribeAudioFile(selectedFile))
-                root.lastError = ""
         }
     }
 

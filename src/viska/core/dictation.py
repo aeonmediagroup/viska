@@ -20,6 +20,7 @@ from typing import Any, cast
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
+from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, model_path, models_dir, select_model
 from viska.core.settings import SettingsService
@@ -62,8 +63,10 @@ class DictationService(QObject):
         self._worker: threading.Thread | None = None
         self._level = 0.0
         self._last_recording: Any = None
+        self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
+        self._audio_file_chooser.fileSelected.connect(self.transcribeAudioFile)
         settings.modelIdChanged.connect(lambda _: self.modelStatusChanged.emit())
         settings.engineChanged.connect(self._on_engine_setting_changed)
         settings.activeLanguageChanged.connect(lambda _: self.modelStatusChanged.emit())
@@ -267,6 +270,19 @@ class DictationService(QObject):
         )
         self._worker.start()
         return True
+
+    @Slot(str, str, result=bool)
+    def chooseAudioFileForTranscription(self, folder: str, title: str) -> bool:
+        if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
+            self.errorOccurred.emit(
+                self.tr("Viska is busy"),
+                self.tr("Stop the current recording or wait for transcription to finish."),
+            )
+            return False
+        if self._audio_file_chooser.open_portal(title):
+            return True
+        selected = self._audio_file_chooser.open_qt_native_fallback(title, folder)
+        return bool(selected and self.transcribeAudioFile(selected))
 
     @Slot(str, str, result=bool)
     def saveLastRecording(self, target: str, fmt: str = "wav") -> bool:

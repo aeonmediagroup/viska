@@ -24,6 +24,12 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.33" date="2026-06-30">
+      <description>
+        <p>Uses the Linux XDG desktop FileChooser portal for importing audio
+        files to transcribe, so the desktop environment owns the file picker.</p>
+      </description>
+    </release>
     <release version="0.5.32" date="2026-06-29">
       <description>
         <p>Uses the system/native file chooser for importing audio files for

@@ -5,6 +5,16 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.33] - 2026-06-30
+
+### Changed
+
+- Audio-file transcription now opens through the XDG desktop FileChooser portal
+  on Linux, with Qt's native widget dialog only as a fallback, so KDE Plasma
+  owns the import picker instead of Qt Quick rendering it inside Viska.
+- Removed the unused audio-import branch from Viska's built-in recording
+  save/folder picker.
+
 ## [0.5.32] - 2026-06-29
 
 ### Changed

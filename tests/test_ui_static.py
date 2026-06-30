@@ -16,14 +16,15 @@ def test_recording_save_picker_is_viska_themed() -> None:
 
 def test_audio_import_uses_native_file_dialog() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
-    assert "import QtQuick.Dialogs as NativeDialogs" in text
-    assert "NativeDialogs.FileDialog" in text
-    assert "id: nativeAudioFileDialog" in text
+    assert "import QtQuick.Dialogs" not in text
+    assert "NativeDialogs.FileDialog" not in text
+    assert "id: nativeAudioFileDialog" not in text
     transcribe_fn = text.split("function transcribeAudioFile()", 1)[1].split(
         "function scrollSettingsBy", 1
     )[0]
-    assert "nativeAudioFileDialog.open()" in transcribe_fn
+    assert "chooseAudioFileForTranscription" in transcribe_fn
     assert "fileDialog.openAudio" not in transcribe_fn
+    assert "function openAudio" not in text
 
 
 def test_auto_copy_is_not_in_main_action_grid() -> None:
