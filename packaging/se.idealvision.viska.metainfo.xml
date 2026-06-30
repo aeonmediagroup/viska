@@ -24,6 +24,12 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.34" date="2026-06-30">
+      <description>
+        <p>Fixes audio-file import by opening the desktop's native file picker
+        through KDE kdialog or compatible fallbacks.</p>
+      </description>
+    </release>
     <release version="0.5.33" date="2026-06-30">
       <description>
         <p>Uses the Linux XDG desktop FileChooser portal for importing audio

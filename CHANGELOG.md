@@ -5,6 +5,16 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.34] - 2026-06-30
+
+### Fixed
+
+- Fixed audio-file import not opening any chooser by replacing the brittle
+  direct PySide D-Bus portal connection with a system dialog chain:
+  KDE `kdialog`, then `zenity`, then Qt's native widget dialog fallback.
+- Cancelling the KDE/GNOME file picker now stops cleanly instead of opening
+  another fallback picker immediately afterwards.
+
 ## [0.5.33] - 2026-06-30
 
 ### Changed

@@ -66,7 +66,6 @@ class DictationService(QObject):
         self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
-        self._audio_file_chooser.fileSelected.connect(self.transcribeAudioFile)
         settings.modelIdChanged.connect(lambda _: self.modelStatusChanged.emit())
         settings.engineChanged.connect(self._on_engine_setting_changed)
         settings.activeLanguageChanged.connect(lambda _: self.modelStatusChanged.emit())
@@ -279,9 +278,7 @@ class DictationService(QObject):
                 self.tr("Stop the current recording or wait for transcription to finish."),
             )
             return False
-        if self._audio_file_chooser.open_portal(title):
-            return True
-        selected = self._audio_file_chooser.open_qt_native_fallback(title, folder)
+        selected = self._audio_file_chooser.open(title, folder)
         return bool(selected and self.transcribeAudioFile(selected))
 
     @Slot(str, str, result=bool)

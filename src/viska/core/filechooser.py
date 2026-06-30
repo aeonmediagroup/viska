@@ -1,127 +1,76 @@
-"""Native desktop file chooser helpers.
-
-Audio import should use the desktop portal on Linux so KDE/GNOME own the file
-picker. Qt Quick's FileDialog can fall back to a Qt-rendered dialog that does
-not follow Plasma's dark theme reliably.
-"""
+"""Native desktop file chooser helpers."""
 
 from __future__ import annotations
 
-import sys
-import uuid
+import shutil
+import subprocess
 from pathlib import Path
-from typing import Any
 
-from PySide6.QtCore import QObject, QUrl, Signal, Slot
-from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+from PySide6.QtCore import QObject, QUrl
 
-PORTAL_SERVICE = "org.freedesktop.portal.Desktop"
-PORTAL_PATH = "/org/freedesktop/portal/desktop"
-FILE_CHOOSER_IFACE = "org.freedesktop.portal.FileChooser"
-REQUEST_IFACE = "org.freedesktop.portal.Request"
+AUDIO_EXTENSIONS = ("mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm")
+AUDIO_GLOB = " ".join(f"*.{ext}" for ext in AUDIO_EXTENSIONS)
+AUDIO_FILTER = f"Audio files ({AUDIO_GLOB})"
 
 
 class NativeAudioFileChooser(QObject):
-    """Open an audio file through the OS-native chooser when available."""
+    """Open audio files through the desktop's own picker when possible."""
 
-    fileSelected = Signal(str)
+    def open(self, title: str, folder: str) -> str:
+        start_dir = _folder_path(folder)
+        for opener in (self._open_kdialog, self._open_zenity):
+            selected = opener(title, start_dir)
+            if selected is not None:
+                return selected
+        return self._open_qt_native_fallback(title, start_dir)
 
-    def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._bus: QDBusConnection | None = None
-        self._request_handle = ""
-        self._response_slot = b"onResponse(QDBusMessage)"
-
-    def open_portal(self, title: str) -> bool:
-        if sys.platform != "linux":
-            return False
-        bus = QDBusConnection.sessionBus()
-        if not bus.isConnected():
-            return False
-        iface = QDBusInterface(PORTAL_SERVICE, PORTAL_PATH, FILE_CHOOSER_IFACE, bus)
-        if not iface.isValid() or not iface.property("version"):
-            return False
-
-        token = f"viska_audio_{uuid.uuid4().hex}"
-        sender = bus.baseService().removeprefix(":").replace(".", "_")
-        handle = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
-        if not bus.connect(
-            PORTAL_SERVICE,
-            handle,
-            REQUEST_IFACE,
-            "Response",
-            self,
-            self._response_slot,
-        ):
-            return False
-        self._bus = bus
-        self._request_handle = handle
-
-        reply = iface.call(
-            "OpenFile",
-            "",
-            title,
-            {"handle_token": token, "modal": True, "multiple": False},
+    def _open_kdialog(self, title: str, folder: str) -> str | None:
+        if shutil.which("kdialog") is None:
+            return None
+        result = subprocess.run(
+            ["kdialog", "--title", title, "--getopenfilename", folder, AUDIO_FILTER],
+            check=False,
+            capture_output=True,
+            text=True,
         )
-        if reply.type() == QDBusMessage.MessageType.ErrorMessage:
-            self._disconnect()
-            return False
-        args = reply.arguments()
-        if not args or not hasattr(args[0], "path"):
-            self._disconnect()
-            return False
-        returned_handle = args[0].path()
-        if returned_handle and returned_handle != handle:
-            self._disconnect()
-            if not bus.connect(
-                PORTAL_SERVICE,
-                returned_handle,
-                REQUEST_IFACE,
-                "Response",
-                self,
-                self._response_slot,
-            ):
-                return False
-            self._bus = bus
-            self._request_handle = returned_handle
-        return True
+        if result.returncode == 0:
+            return result.stdout.strip()
+        if result.stderr.strip():
+            return None
+        return ""
 
-    def open_qt_native_fallback(self, title: str, folder: str) -> str:
+    def _open_zenity(self, title: str, folder: str) -> str | None:
+        if shutil.which("zenity") is None:
+            return None
+        result = subprocess.run(
+            [
+                "zenity",
+                "--file-selection",
+                f"--title={title}",
+                f"--filename={_folder_for_zenity(folder)}",
+                f"--file-filter={AUDIO_FILTER} | {AUDIO_GLOB}",
+                "--file-filter=All files | *",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+        if result.stderr.strip():
+            return None
+        return ""
+
+    def _open_qt_native_fallback(self, title: str, folder: str) -> str:
         from PySide6.QtWidgets import QFileDialog
 
         selected, _filter = QFileDialog.getOpenFileName(
             None,
             title,
-            _folder_path(folder),
-            "Audio files (*.mp3 *.ogg *.oga *.opus *.wav *.m4a *.aac *.flac *.webm);;"
-            "All files (*)",
+            folder,
+            f"{AUDIO_FILTER};;All files (*)",
         )
         return selected
-
-    @Slot(QDBusMessage)
-    def onResponse(self, message: QDBusMessage) -> None:
-        self._disconnect()
-        args = message.arguments()
-        response = int(args[0]) if args else 2
-        if response != 0 or len(args) < 2:
-            return
-        results = args[1]
-        uris: Any = results.get("uris", []) if isinstance(results, dict) else []
-        if uris:
-            self.fileSelected.emit(str(uris[0]))
-
-    def _disconnect(self) -> None:
-        if self._bus is not None and self._request_handle:
-            self._bus.disconnect(
-                PORTAL_SERVICE,
-                self._request_handle,
-                REQUEST_IFACE,
-                "Response",
-                self,
-                self._response_slot,
-            )
-        self._bus = None
-        self._request_handle = ""
 
 
 def _folder_path(folder: str) -> str:
@@ -134,3 +83,7 @@ def _folder_path(folder: str) -> str:
     if path.is_file():
         path = path.parent
     return str(path)
+
+
+def _folder_for_zenity(folder: str) -> str:
+    return str(Path(folder).expanduser()) + "/"
