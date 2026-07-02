@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.35" date="2026-07-03">
+      <description>
+        <p>Improves long local Whisper transcriptions by chunking
+        multi-minute recordings, adds timing logs, and documents the
+        Debian/Flatpak Linux packaging path.</p>
+      </description>
+    </release>
     <release version="0.5.34" date="2026-06-30">
       <description>
         <p>Fixes audio-file import by opening the desktop's native file picker

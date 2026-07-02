@@ -19,6 +19,8 @@ Run top to bottom for every release; nothing ships with an unchecked box.
 - [ ] M4 checklist: Ollama Standard fixes sv+en errors, diff accept/reject
 - [ ] Flatpak builds and runs (`flatpak-builder`), ydotool socket override documented
 - [ ] deb installs cleanly on stock Kubuntu
+- [ ] deb install smoke-tested on Debian or Ubuntu GNOME before claiming broader
+      Debian-family support
 
 ## Versioning & docs
 

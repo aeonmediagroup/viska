@@ -88,6 +88,25 @@ class FakeEngine:
         return TranscribeResult(segments=list(type(self).transcript))
 
 
+class ChunkEchoEngine:
+    id = "whispercpp"
+
+    def __init__(self) -> None:
+        self.calls: list[int] = []
+
+    def transcribe(self, audio, language=None, on_segment=None):
+        index = len(self.calls)
+        self.calls.append(int(audio.size))
+        segments = [
+            Segment(f"early{index}", 0, 1000),
+            Segment(f"keep{index}", 3000, 4000),
+        ]
+        for segment in segments:
+            if on_segment is not None:
+                on_segment(segment)
+        return TranscribeResult(segments=segments, language=language)
+
+
 @pytest.fixture
 def service(qapp, tmp_path, monkeypatch):
     import viska.core.engines.whispercpp as wcpp
@@ -273,6 +292,65 @@ class TestFlow:
             assert not svc.transcribeAudioFile(str(source))
 
         assert blocker.args[0] == "Viska is busy"
+
+
+class TestLongFormChunking:
+    def test_long_local_whisper_audio_is_chunked_with_overlap_filter(self) -> None:
+        engine = ChunkEchoEngine()
+        seen: list[Segment] = []
+        audio = np.zeros(121 * dictation_mod.TARGET_RATE, dtype=np.float32)
+
+        result, chunks = dictation_mod._transcribe_with_long_form_chunks(
+            engine,
+            audio,
+            "sv",
+            seen.append,
+        )
+
+        assert chunks == 3
+        assert len(engine.calls) == 3
+        assert engine.calls[0] == 60 * dictation_mod.TARGET_RATE
+        assert engine.calls[1] == 60 * dictation_mod.TARGET_RATE
+        assert engine.calls[2] == 5 * dictation_mod.TARGET_RATE
+        assert [segment.text for segment in result.segments] == [
+            "early0",
+            "keep0",
+            "keep1",
+            "keep2",
+        ]
+        assert [segment.text for segment in seen] == [segment.text for segment in result.segments]
+        assert result.segments[2].t0_ms == 58_000 + 3_000
+        assert result.language == "sv"
+
+    def test_short_local_whisper_audio_uses_single_pass(self) -> None:
+        engine = ChunkEchoEngine()
+        audio = np.zeros(119 * dictation_mod.TARGET_RATE, dtype=np.float32)
+
+        result, chunks = dictation_mod._transcribe_with_long_form_chunks(
+            engine,
+            audio,
+            "en",
+        )
+
+        assert chunks == 1
+        assert len(engine.calls) == 1
+        assert [segment.text for segment in result.segments] == ["early0", "keep0"]
+        assert result.language == "en"
+
+    def test_long_non_whisper_audio_uses_single_pass(self) -> None:
+        engine = ChunkEchoEngine()
+        engine.id = "cloud"
+        audio = np.zeros(180 * dictation_mod.TARGET_RATE, dtype=np.float32)
+
+        result, chunks = dictation_mod._transcribe_with_long_form_chunks(
+            engine,
+            audio,
+            None,
+        )
+
+        assert chunks == 1
+        assert len(engine.calls) == 1
+        assert [segment.text for segment in result.segments] == ["early0", "keep0"]
 
 
 class TestErrors:

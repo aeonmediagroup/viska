@@ -33,9 +33,10 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 
 ## Linux-first promise
 
-Ubuntu/Kubuntu with KDE Plasma (Wayland) is the reference target; other distros and desktops
-are supported through the backend ladders. A macOS port may come later **as a separate port** —
-never at the cost of Linux stability.
+Ubuntu/Kubuntu with KDE Plasma (Wayland) is the reference target. Debian is the next
+native `.deb` validation target; Fedora and broader Linux support should go through
+Flatpak first so the Python, Qt and speech-model dependencies stay predictable. A macOS
+port may come later **as a separate port** — never at the cost of Linux stability.
 
 ## Documentation
 
@@ -44,6 +45,8 @@ never at the cost of Linux stability.
 - [docs/RESEARCH.md](docs/RESEARCH.md) — study of VocaLinux & Speech Note, model and
   cloud-provider landscape with verified prices (2026-06-12)
 - [docs/TESTING.md](docs/TESTING.md) — gate commands and the Kubuntu VM E2E checklist
+- [docs/LINUX_COMPATIBILITY.md](docs/LINUX_COMPATIBILITY.md) — current Linux support
+  matrix and packaging strategy
 
 ## Credits
 

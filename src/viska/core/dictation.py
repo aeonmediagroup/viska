@@ -8,9 +8,11 @@ utterances and reloads only when the model or thread count changes.
 
 from __future__ import annotations
 
+import logging
 import shutil
 import subprocess
 import threading
+import time
 import wave
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +22,8 @@ from typing import Any, cast
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
+from viska.core.audio import TARGET_RATE
+from viska.core.engines.base import Segment, SegmentCallback, TranscribeResult, strip_non_speech
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, model_path, models_dir, select_model
@@ -28,8 +32,13 @@ from viska.core.sounds import CuePlayer
 from viska.core.state import AppController, AppState
 
 MIN_UTTERANCE_SECONDS = 0.3
+LONG_FORM_THRESHOLD_SECONDS = 120
+LONG_FORM_CHUNK_SECONDS = 60
+LONG_FORM_OVERLAP_SECONDS = 2
+PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
 
 Notifier = Callable[[str, str], None]
+log = logging.getLogger("viska.dictation")
 
 
 class DictationService(QObject):
@@ -504,21 +513,46 @@ class DictationService(QObject):
         try:
             engine = self._ensure_engine(model)
             parts: list[str] = []
+            last_preview_emit = 0.0
 
-            def on_segment(segment: Any) -> None:
-                parts.append(segment.text)
-                from viska.core.engines.base import strip_non_speech
-
+            def emit_preview(force: bool = False) -> None:
+                nonlocal last_preview_emit
+                now = time.monotonic()
+                if not force and now - last_preview_emit < PREVIEW_EMIT_INTERVAL_SECONDS:
+                    return
+                last_preview_emit = now
                 self.partialText.emit(strip_non_speech(" ".join(parts)))
+
+            def on_segment(segment: Segment) -> None:
+                parts.append(segment.text)
+                emit_preview()
 
             language = self.transcription_language()
             preview = self._settings.transcription_mode_value() == "streaming"
-            result = engine.transcribe(
+            started = time.perf_counter()
+            result, chunk_count = _transcribe_with_long_form_chunks(
+                engine,
                 audio,
-                language=language,
-                on_segment=on_segment if preview else None,
+                language,
+                on_segment if preview else None,
+                emit_preview if preview else None,
+            )
+            elapsed = time.perf_counter() - started
+            audio_seconds = float(audio.size) / TARGET_RATE if getattr(audio, "size", 0) else 0.0
+            realtime_factor = elapsed / audio_seconds if audio_seconds else 0.0
+            log.info(
+                "transcription_complete engine=%s model=%s audio_seconds=%.2f "
+                "elapsed_seconds=%.2f realtime_factor=%.3f chunks=%d",
+                getattr(engine, "id", "unknown"),
+                model.id if model is not None else "unknown",
+                audio_seconds,
+                elapsed,
+                realtime_factor,
+                chunk_count,
             )
             self._record_usage(engine, model, audio)
+            if preview and result.text:
+                self.partialText.emit(result.text)
             self._workDone.emit(result.text, "", "")
         except Exception as exc:
             hint = getattr(exc, "hint", "")
@@ -536,7 +570,8 @@ class DictationService(QObject):
                 )
             else:
                 model_id = model.id if model is not None else "unknown"
-                self._tracker.record("local", model_id, audio_ms=int(audio.size / 16))
+                audio_ms = int(audio.size / (TARGET_RATE / 1000))
+                self._tracker.record("local", model_id, audio_ms=audio_ms)
         except Exception:
             pass  # stats must never break dictation
 
@@ -567,3 +602,98 @@ class DictationService(QObject):
             self._engine.unload()
             self._engine = None
         self._cues.shutdown()  # QtMultimedia must die before the app does
+
+
+def _transcribe_with_long_form_chunks(
+    engine: Any,
+    audio: Any,
+    language: str | None,
+    on_segment: SegmentCallback | None = None,
+    emit_preview: Callable[[bool], None] | None = None,
+) -> tuple[TranscribeResult, int]:
+    """Transcribe long local Whisper audio in bounded overlapping chunks.
+
+    whisper.cpp and faster-whisper both become noticeably slower and more memory
+    hungry on multi-minute inputs because they decode a growing context. Keeping
+    chunks bounded gives predictable latency while preserving the existing path
+    for short utterances and engines that manage chunking themselves.
+    """
+    if not _should_chunk(engine, audio):
+        return engine.transcribe(audio, language=language, on_segment=on_segment), 1
+
+    chunk_samples = LONG_FORM_CHUNK_SECONDS * TARGET_RATE
+    overlap_samples = LONG_FORM_OVERLAP_SECONDS * TARGET_RATE
+    stride_samples = chunk_samples - overlap_samples
+    if stride_samples <= 0:
+        return engine.transcribe(audio, language=language, on_segment=on_segment), 1
+
+    accepted_segments: list[Segment] = []
+    chunk_count = 0
+    total_samples = int(audio.size)
+    detected_language: str | None = None
+
+    for start in range(0, total_samples, stride_samples):
+        end = min(start + chunk_samples, total_samples)
+        chunk = audio[start:end]
+        if getattr(chunk, "size", 0) == 0:
+            continue
+
+        chunk_count += 1
+        offset_ms = int(start * 1000 / TARGET_RATE)
+        overlap_cutoff_ms = offset_ms + (LONG_FORM_OVERLAP_SECONDS * 1000 if start else 0)
+        chunk_segments: list[Segment] = []
+
+        def on_chunk_segment(
+            segment: Segment,
+            *,
+            current_start: int = start,
+            current_offset_ms: int = offset_ms,
+            current_overlap_cutoff_ms: int = overlap_cutoff_ms,
+            current_chunk_segments: list[Segment] = chunk_segments,
+        ) -> None:
+            adjusted = _offset_segment(segment, current_offset_ms)
+            if current_start and _segment_midpoint(adjusted) < current_overlap_cutoff_ms:
+                return
+            accepted_segments.append(adjusted)
+            current_chunk_segments.append(adjusted)
+            if on_segment is not None:
+                on_segment(adjusted)
+
+        result = engine.transcribe(
+            chunk,
+            language=language,
+            on_segment=on_chunk_segment if on_segment is not None else None,
+        )
+        detected_language = detected_language or result.language
+        if on_segment is None:
+            for segment in result.segments:
+                adjusted = _offset_segment(segment, offset_ms)
+                if start and _segment_midpoint(adjusted) < overlap_cutoff_ms:
+                    continue
+                accepted_segments.append(adjusted)
+                chunk_segments.append(adjusted)
+        if emit_preview is not None and chunk_segments:
+            emit_preview(True)
+        if end >= total_samples:
+            break
+
+    result_language = None if language in (None, "", "auto") else language
+    return (
+        TranscribeResult(segments=accepted_segments, language=result_language or detected_language),
+        max(chunk_count, 1),
+    )
+
+
+def _should_chunk(engine: Any, audio: Any) -> bool:
+    if getattr(engine, "id", "") not in {"whispercpp", "fasterwhisper"}:
+        return False
+    size = int(getattr(audio, "size", 0))
+    return size > LONG_FORM_THRESHOLD_SECONDS * TARGET_RATE
+
+
+def _offset_segment(segment: Segment, offset_ms: int) -> Segment:
+    return Segment(segment.text, segment.t0_ms + offset_ms, segment.t1_ms + offset_ms)
+
+
+def _segment_midpoint(segment: Segment) -> float:
+    return (segment.t0_ms + segment.t1_ms) / 2

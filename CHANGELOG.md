@@ -5,6 +5,19 @@ All notable changes to Viska are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.35] - 2026-07-03
+
+### Changed
+
+- Long local Whisper transcriptions are now split into bounded overlapping
+  chunks after two minutes, keeping multi-minute recordings from getting
+  progressively slower as the input grows.
+- Local transcription now logs audio length, elapsed time, realtime factor and
+  chunk count to make future performance reports measurable.
+- Documented the Linux compatibility strategy: `.deb` remains the Kubuntu/
+  Ubuntu/Debian-family path, Flatpak is the next broad Linux target, and RPM
+  comes later only if native Fedora packaging is still useful.
+
 ## [0.5.34] - 2026-06-30
 
 ### Fixed
