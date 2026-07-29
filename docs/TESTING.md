@@ -21,12 +21,19 @@ pyside6-lupdate $(git ls-files 'src/viska/**/*.py' 'src/viska/**/*.qml') \
 then fill in the Swedish entries. Only `.ts` files are committed; `.qm` is compiled on
 demand at startup and in tests.
 
-## What macOS can and cannot verify
+## Platform verification boundaries
 
 The dev machine is macOS. It **can** run: the full unit suite, the QML UI, audio capture,
-local whisper engines, model downloads, cloud adapters, proofreading, usage/currency math.
-It **cannot** run: evdev hotkeys, XDG portals, ydotool/IBus/wtype/xdotool injection, KWallet.
-Those are Linux-only and are verified on the Kubuntu VM before their roadmap box is ticked.
+local whisper engines, model downloads, cloud adapters, proofreading, usage/currency math,
+and the native Quartz hotkey pass after Input Monitoring is granted. It **cannot** run:
+evdev hotkeys, XDG portals, ydotool/IBus/wtype/xdotool injection, or KWallet. Those are
+Linux-only and are verified on the Kubuntu VM before their roadmap box is ticked.
+
+### macOS native pass
+
+Use the checklist in [MACOS.md](MACOS.md). Unit tests cover event interpretation and
+failure behavior; a physical-keyboard pass is mandatory for Input Monitoring, modifier
+purity, the cross-app status overlay, microphone consent, and clipboard delivery.
 
 ## Kubuntu VM (UTM on Apple Silicon)
 

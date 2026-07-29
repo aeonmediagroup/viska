@@ -63,9 +63,14 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     assert "height: Math.min(root.height - 48, 540)" in settings_start
     assert "Flickable {" in settings_start.rsplit("ViskaDialog {", 1)[1]
     assert "ScrollBar.AlwaysOn" in settings_block
-    assert "visibleModelRows" in models_block
-    assert "refreshVisibleModelRows(true)" in models_block
-    assert "model: modelsDialog.visibleModelRows" in models_block
+    assert "ListModel { id: visibleModelRows }" in models_block
+    assert "function syncVisibleModelRows(keepScroll)" in models_block
+    assert "visibleModelRows.set(j, listRow(rows[j]))" in models_block
+    assert "function updateProgressRow(modelId)" in models_block
+    assert "visibleModelRows.set(j, listRow(updated))" in models_block
+    assert "function onProgressChanged(modelId)" in models_block
+    assert "modelsDialog.updateProgressRow(modelId)" in models_block
+    assert "model: visibleModelRows" in models_block
     assert "modelScrollY" in models_block
     assert "restoringModelScroll" in models_block
     assert "onContentYChanged" in models_block
@@ -74,8 +79,160 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
 def test_model_download_progress_has_unknown_fallback() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     models_block = text.split("id: modelsDialog", 1)[1].split("id: modelDependencyDialog", 1)[0]
-    assert "function progressStatus(row)" in models_block
-    assert "if (!row.progressKnown)" in models_block
+    assert "function progressStatus(progressKnown, progressPercent," in models_block
+    assert "if (!progressKnown)" in models_block
     assert 'qsTr("Downloading…")' in models_block
     assert "Downloading %1%" in models_block
-    assert "!modelData.progressKnown" in models_block
+    assert "!progressKnown" in models_block
+
+
+def test_macos_recording_overlay_is_non_activating_and_state_bound() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    overlay = text.split("id: macStatusOverlay", 1)[1].split("ViskaDialog {", 1)[0]
+    assert "root.isMacOS && (root.listening || root.transcribing)" in overlay
+    assert "Qt.WindowStaysOnTopHint" in overlay
+    assert "Qt.WindowDoesNotAcceptFocus" in overlay
+    assert "double-tap Option to stop" in overlay
+    assert "width: Math.min(440, Screen.width - 32)" in overlay
+
+
+def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    controls = text.split("id: topControls", 1)[1].split("visible: root.lastError", 1)[0]
+    action_component = text.split("component HeaderActionButton: Item", 1)[1].split(
+        "// Shared dialog look", 1
+    )[0]
+
+    assert "id: copyButton" in controls
+    assert "id: clearButton" in controls
+    assert "id: importAudioButton" in controls
+    assert "id: saveRecordingButton" in controls
+    assert controls.count("HeaderActionButton {") == 4
+    assert "implicitWidth: 52" in action_component
+    assert "implicitHeight: 52" in action_component
+    assert "radius: height / 2" in action_component
+    assert "focusPolicy: Qt.StrongFocus" in action_component
+    assert "Accessible.name: actionRoot.accessibleName" in action_component
+    assert "Accessible.description: actionRoot.accessibleDescription" in action_component
+    assert 'accessibleName: qsTr("Copy")' in controls
+    assert 'accessibleDescription: qsTr("Copy all text to the clipboard")' in controls
+    assert 'accessibleName: qsTr("Clear")' in controls
+    assert 'accessibleDescription: qsTr("Clear all text from the editor")' in controls
+    assert 'accessibleName: qsTr("Import audio file")' in controls
+    assert 'accessibleName: qsTr("Save latest recording")' in controls
+    assert 'text: qsTr("Copy")' not in controls
+    assert 'text: qsTr("Clear")' not in controls
+    assert "contentItem: Row" not in controls
+    assert 'text: "📋"' not in controls
+    assert 'text: "🗑"' not in controls
+    assert 'text: "🎵"' not in controls
+    assert 'text: "💾"' not in controls
+    assert "component ToolbarGlyph: Canvas" in text
+    assert "property string kind" in text
+    assert "readonly property real strokeWidth: 1.6" in text
+    assert "implicitWidth: 23" in text
+    assert "implicitHeight: 23" in text
+    assert "width: 23" in text
+    assert "height: 23" in text
+    assert 'ctx.lineCap = "round"' in text
+    assert 'ctx.lineJoin = "round"' in text
+    assert 'kind === "copy"' in text
+    assert 'kind === "clear"' in text
+    assert 'kind === "import"' in text
+    assert 'kind === "save"' in text
+    copy_block = text.split('if (kind === "copy") {', 1)[1].split(
+        '} else if (kind === "clear") {', 1
+    )[0]
+    import_block = text.split('} else if (kind === "import") {', 1)[1].split(
+        '} else if (kind === "save") {', 1
+    )[0]
+    save_block = text.split('} else if (kind === "save") {', 1)[1].split(
+        "\n            }\n", 1
+    )[0]
+    assert "ctx.lineWidth = 2.0" in copy_block
+    assert "roundedRect(ctx, 9, 3, 10, 13, 2)" in copy_block
+    assert "roundedRect(ctx, 5, 7, 10, 13, 2)" in copy_block
+    assert "ctx.lineWidth = 2.0" in import_block
+    assert "Conventional Upload" in import_block
+    assert "ctx.moveTo(11.5, 14.5)" in import_block
+    assert "ctx.lineTo(11.5, 4.5)" in import_block
+    assert "ctx.lineTo(17.5, 19.5)" in import_block
+    assert "ctx.arc(" not in import_block
+    assert "ctx.fill()" not in import_block
+    assert "ctx.lineWidth = 2.0" in save_block
+    assert "Conventional Download" in save_block
+    assert "ctx.moveTo(11.5, 3.5)" in save_block
+    assert "ctx.lineTo(11.5, 14.5)" in save_block
+    assert "ctx.lineTo(17.5, 20.5)" in save_block
+    assert "roundedRect(ctx, 6.5, 7.4, 9.9, 11.7, 1.5)" in text
+    assert "ctx.moveTo(5.3, 5.8)" in text
+    assert "component CopyAllIcon" not in text
+    assert "component ClearEditorIcon" not in text
+    assert "component ImportAudioIcon" not in text
+    assert "component SaveRecordingIcon" not in text
+    assert "contentItem: Item {" in action_component
+    assert action_component.count("ToolbarGlyph {") == 1
+    assert 'kind: "copy"' in controls
+    assert 'kind: "clear"' in controls
+    assert 'kind: "import"' in controls
+    assert 'kind: "save"' in controls
+    assert "readonly property point opticalOffset:" in text
+    assert 'kind === "copy") return Qt.point(0.5, 0.0)' in text
+    assert 'kind === "clear") return Qt.point(0.8, 0.9)' in text
+    assert 'kind === "import") return Qt.point(0.0, -1.5)' in text
+    assert 'kind === "save") return Qt.point(0.0, -2.5)' in text
+    assert "anchors.horizontalCenterOffset: opticalOffset.x" in action_component
+    assert "anchors.verticalCenterOffset: opticalOffset.y" in action_component
+    glyph_definition = text.split("component ToolbarGlyph: Canvas", 1)[1].split(
+        "component HeaderActionButton: Item", 1
+    )[0]
+    assert "anchors.horizontalCenter: parent.horizontalCenter" not in glyph_definition
+    assert "anchors.verticalCenter: parent.verticalCenter" not in glyph_definition
+    assert "anchors.horizontalCenterOffset: opticalOffset.x" not in glyph_definition
+    assert "anchors.verticalCenterOffset: opticalOffset.y" not in glyph_definition
+    assert "HoverHandler {" in action_component
+    assert "enabled: actionRoot.actionEnabled" in action_component
+    assert "actionHover.hovered ? 0.62 : 0.48" in action_component
+    assert "? pal.textMuted : pal.text" in action_component
+    assert "Behavior on iconColor" in text
+    assert "Qt.tint(pal.surface" in action_component
+    assert "#edf2ef" not in controls
+    assert "#fff3f4" not in controls
+    assert "ToolTip {" in action_component
+    assert "visible: actionHover.hovered" in action_component
+    assert "delay: 450" in action_component
+    assert "timeout: 4000" in action_component
+    assert "color: pal.surfaceElevated" in action_component
+    assert "color: pal.text" in action_component
+    assert "root.isMacOS" not in action_component
+    assert "root.isMacOS" not in controls
+    assert "destructive: true" in controls
+    assert "onTriggered: { editor.selectAll(); editor.copy(); editor.deselect() }" in controls
+    assert "onTriggered: editor.clear()" in controls
+    assert "onTriggered: root.transcribeAudioFile()" in controls
+    assert "onTriggered: root.saveLatestRecording()" in controls
+
+
+def test_hidden_file_dialog_does_not_scan_recording_folder_at_startup() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    assert 'folder: fileDlg.visible ? fileDlg.currentFolder : ""' in text
+    assert "folder: fileDlg.currentFolder" not in text
+
+
+def test_language_model_changes_invalidate_qml_bindings() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    assert "property int languageModelsVersion: 0" in text
+    assert "readonly property var availableLanguages:" in text
+    assert "languageModelsVersion >= 0 ? _availableLanguages() : []" in text
+    assert "function onLanguageModelsChanged() { root.languageModelsVersion += 1 }" in text
+
+
+def test_macos_hotkey_settings_keep_linux_evdev_controls_isolated() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings = text.split("id: settingsDialog", 1)[1].split("id: modelsDialog", 1)[0]
+    assert "settingsService.macosDoubleTapEnabled" in settings
+    assert "settingsService.macosFallbackHotkey" in settings
+    assert "visible: !root.isMacOS" in settings
+    system = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
+    assert "requestMacOSInputMonitoring" in system
+    assert "openMacOSInputMonitoringSettings" in system

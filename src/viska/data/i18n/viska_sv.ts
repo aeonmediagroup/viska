@@ -140,6 +140,10 @@
         <translation>Klistra in med Ctrl+V (Ctrl+Skift+V i terminaler).</translation>
     </message>
     <message>
+        <source>Paste with Command+V.</source>
+        <translation>Klistra in med Kommando+V.</translation>
+    </message>
+    <message>
         <location filename="../../core/inject/router.py" line="82"/>
         <source>Typing failed</source>
         <translation>Inskrivningen misslyckades</translation>
@@ -197,6 +201,10 @@
         <location filename="../../ui/Main.qml" line="408"/>
         <source>Copy all</source>
         <translation>Kopiera allt</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopiera</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="413"/>
@@ -514,9 +522,17 @@
         <translation>Kopiera all text</translation>
     </message>
     <message>
+        <source>Copy all text to the clipboard</source>
+        <translation>Kopiera all text till urklipp</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="356"/>
         <source>Clear the editor</source>
         <translation>Rensa editorn</translation>
+    </message>
+    <message>
+        <source>Clear all text from the editor</source>
+        <translation>Rensa all text i editorn</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="443"/>
@@ -1020,6 +1036,14 @@
         <translation>Transkribera en ljudfil</translation>
     </message>
     <message>
+        <source>Import audio file</source>
+        <translation>Importera ljudfil</translation>
+    </message>
+    <message>
+        <source>Choose an audio file to transcribe</source>
+        <translation>Välj en ljudfil att transkribera</translation>
+    </message>
+    <message>
         <source>Parent folder</source>
         <translation>Överordnad mapp</translation>
     </message>
@@ -1090,6 +1114,10 @@
     <message>
         <source>Save the latest recording</source>
         <translation>Spara den senaste inspelningen</translation>
+    </message>
+    <message>
+        <source>Save latest recording</source>
+        <translation>Spara senaste inspelningen</translation>
     </message>
     <message>
         <source>Recording export</source>
@@ -1386,6 +1414,50 @@
         <location filename="../../ui/Main.qml" line="2065"/>
         <source>Start test</source>
         <translation>Starta testet</translation>
+    </message>
+    <message>
+        <source>Recording — double-tap Option to stop</source>
+        <translation>Spelar in — dubbeltryck Alt för att stoppa</translation>
+    </message>
+    <message>
+        <source>On macOS, finished text is copied to the clipboard for Command+V. Double-Option and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.</source>
+        <translation>På macOS kopieras den färdiga texten till urklipp för Kommando+V. Dubbel-Alt och reservgenvägen kräver Tangentbordsövervakning; Viska förklarar behörigheten under Systembred diktering.</translation>
+    </message>
+    <message>
+        <source>Local-first speech-to-text for Linux and macOS, with local Whisper models and optional cloud engines.</source>
+        <translation>Lokal tal-till-text för Linux och macOS, med lokala Whisper-modeller och valfria molnmotorer.</translation>
+    </message>
+    <message>
+        <source>Double-tap Option to start or stop dictation</source>
+        <translation>Dubbeltryck Alt för att starta eller stoppa diktering</translation>
+    </message>
+    <message>
+        <source>Fallback global shortcut</source>
+        <translation>Global reservgenväg</translation>
+    </message>
+    <message>
+        <source>Input Monitoring is required for app-wide keyboard listening. The fallback shortcut remains available when double-Option conflicts with another utility. For a no-listener fallback, bind a macOS Shortcut to “viska --toggle”.</source>
+        <translation>Tangentbordsövervakning krävs för att lyssna på tangentbordet i hela systemet. Reservgenvägen finns kvar när dubbel-Alt krockar med ett annat verktyg. Som reserv utan tangentbordslyssning kan du koppla en macOS-genväg till ”viska --toggle”.</translation>
+    </message>
+    <message>
+        <source>Clipboard (macOS default)</source>
+        <translation>Urklipp (standard på macOS)</translation>
+    </message>
+    <message>
+        <source>macOS currently copies finished text to the clipboard. Paste with Command+V; automatic insertion is intentionally deferred until Accessibility-backed CGEvent injection is implemented and reviewed.</source>
+        <translation>macOS kopierar för närvarande färdig text till urklipp. Klistra in med Kommando+V; automatisk infogning väntar avsiktligt tills CGEvent-inmatning med Hjälpmedelsbehörighet har implementerats och granskats.</translation>
+    </message>
+    <message>
+        <source>Request Input Monitoring</source>
+        <translation>Begär Tangentbordsövervakning</translation>
+    </message>
+    <message>
+        <source>Open Privacy Settings</source>
+        <translation>Öppna integritetsinställningar</translation>
+    </message>
+    <message>
+        <source>Text output</source>
+        <translation>Textutmatning</translation>
     </message>
 </context>
 <context>

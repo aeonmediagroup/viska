@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import Qt.labs.folderlistmodel
 import QtCore
 
@@ -18,6 +19,7 @@ ApplicationWindow {
     readonly property string dictationState: appController ? appController.state : "idle"
     readonly property bool listening: appController ? appController.listening : false
     readonly property bool transcribing: root.dictationState === "transcribing"
+    readonly property bool isMacOS: Qt.platform.os === "osx"
     readonly property var dictation:
         (typeof dictationService !== "undefined" && dictationService) ? dictationService : null
     readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
@@ -28,6 +30,212 @@ ApplicationWindow {
 
     property string partial: ""
     property string lastError: ""
+    property int languageModelsVersion: 0
+
+    // All header controls share a precise, 23 px line-icon canvas. Keeping
+    // the geometry in one component gives every glyph the same visual weight.
+    component ToolbarGlyph: Canvas {
+        property string kind: ""
+        property color iconColor: pal.text
+        readonly property real strokeWidth: 1.6
+        implicitWidth: 23
+        implicitHeight: 23
+        width: 23
+        height: 23
+        antialiasing: true
+        readonly property point opticalOffset: {
+            if (kind === "copy") return Qt.point(0.5, 0.0)
+            if (kind === "clear") return Qt.point(0.8, 0.9)
+            if (kind === "import") return Qt.point(0.0, -1.5)
+            if (kind === "save") return Qt.point(0.0, -2.5)
+            return Qt.point(0.0, 0.0)
+        }
+
+        onKindChanged: requestPaint()
+        onIconColorChanged: requestPaint()
+        Behavior on iconColor {
+            ColorAnimation { duration: 110 }
+        }
+
+        function roundedRect(ctx, x, y, w, h, radius) {
+            ctx.moveTo(x + radius, y)
+            ctx.lineTo(x + w - radius, y)
+            ctx.quadraticCurveTo(x + w, y, x + w, y + radius)
+            ctx.lineTo(x + w, y + h - radius)
+            ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h)
+            ctx.lineTo(x + radius, y + h)
+            ctx.quadraticCurveTo(x, y + h, x, y + h - radius)
+            ctx.lineTo(x, y + radius)
+            ctx.quadraticCurveTo(x, y, x + radius, y)
+        }
+
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.strokeStyle = iconColor
+            ctx.fillStyle = iconColor
+            ctx.lineWidth = strokeWidth
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+
+            if (kind === "copy") {
+                // Integer geometry keeps the two document outlines crisp at 1x.
+                ctx.beginPath()
+                ctx.lineWidth = 2.0
+                roundedRect(ctx, 9, 3, 10, 13, 2)
+                roundedRect(ctx, 5, 7, 10, 13, 2)
+                ctx.stroke()
+            } else if (kind === "clear") {
+                // The lid is offset right to centre the wider trash silhouette.
+                ctx.beginPath()
+                roundedRect(ctx, 6.5, 7.4, 9.9, 11.7, 1.5)
+                ctx.moveTo(5.3, 5.8)
+                ctx.lineTo(18.0, 5.8)
+                ctx.moveTo(9.2, 3.7)
+                ctx.lineTo(14.1, 3.7)
+                ctx.moveTo(9.8, 10.4)
+                ctx.lineTo(9.8, 15.8)
+                ctx.moveTo(13.1, 10.4)
+                ctx.lineTo(13.1, 15.8)
+                ctx.stroke()
+            } else if (kind === "import") {
+                // Conventional Upload: an upward arrow rising from a shared tray.
+                ctx.beginPath()
+                ctx.lineWidth = 2.0
+                ctx.moveTo(11.5, 14.5)
+                ctx.lineTo(11.5, 4.5)
+                ctx.moveTo(7.5, 8.5)
+                ctx.lineTo(11.5, 4.5)
+                ctx.lineTo(15.5, 8.5)
+                ctx.moveTo(4.5, 14.5)
+                ctx.lineTo(4.5, 18.5)
+                ctx.quadraticCurveTo(4.5, 19.5, 5.5, 19.5)
+                ctx.lineTo(17.5, 19.5)
+                ctx.quadraticCurveTo(18.5, 19.5, 18.5, 18.5)
+                ctx.lineTo(18.5, 14.5)
+                ctx.stroke()
+            } else if (kind === "save") {
+                // Conventional Download mirrors Upload into the same shared tray.
+                ctx.beginPath()
+                ctx.lineWidth = 2.0
+                ctx.moveTo(11.5, 3.5)
+                ctx.lineTo(11.5, 14.5)
+                ctx.moveTo(7.5, 10.5)
+                ctx.lineTo(11.5, 14.5)
+                ctx.lineTo(15.5, 10.5)
+                ctx.moveTo(4.5, 14.5)
+                ctx.lineTo(4.5, 19.5)
+                ctx.quadraticCurveTo(4.5, 20.5, 5.5, 20.5)
+                ctx.lineTo(17.5, 20.5)
+                ctx.quadraticCurveTo(18.5, 20.5, 18.5, 19.5)
+                ctx.lineTo(18.5, 14.5)
+                ctx.stroke()
+            }
+        }
+    }
+
+    component HeaderActionButton: Item {
+        id: actionRoot
+        property string kind: ""
+        property string accessibleName: ""
+        property string accessibleDescription: ""
+        property bool actionEnabled: true
+        property bool destructive: false
+        signal triggered()
+
+        implicitWidth: 52
+        implicitHeight: 52
+        width: implicitWidth
+        height: implicitHeight
+
+        HoverHandler {
+            id: actionHover
+        }
+
+        Button {
+            id: actionButton
+            anchors.fill: parent
+            padding: 0
+            enabled: actionRoot.actionEnabled
+            focusPolicy: Qt.StrongFocus
+            Accessible.name: actionRoot.accessibleName
+            Accessible.description: actionRoot.accessibleDescription
+            onClicked: actionRoot.triggered()
+            opacity: actionRoot.actionEnabled ? 1.0 : (actionHover.hovered ? 0.62 : 0.48)
+
+            Behavior on opacity {
+                NumberAnimation { duration: 110 }
+            }
+
+            background: Rectangle {
+                radius: height / 2
+                color: {
+                    if (actionRoot.destructive) {
+                        if (actionButton.down)
+                            return Qt.tint(pal.surface, Qt.rgba(0.70, 0.18, 0.22, 0.18))
+                        if (actionHover.hovered)
+                            return Qt.tint(pal.surface, Qt.rgba(0.70, 0.18, 0.22, 0.09))
+                    } else {
+                        if (actionButton.down)
+                            return Qt.tint(pal.surface, Qt.rgba(0.50, 0.70, 0.62, 0.22))
+                        if (actionHover.hovered)
+                            return Qt.tint(pal.surface, Qt.rgba(0.50, 0.70, 0.62, 0.12))
+                    }
+                    return pal.surface
+                }
+                border.width: actionButton.activeFocus ? 2 : 1
+                border.color: actionButton.activeFocus
+                    ? (actionRoot.destructive ? pal.danger : pal.accent)
+                    : actionHover.hovered
+                        ? Qt.tint(pal.border, Qt.rgba(0.50, 0.72, 0.62, 0.24))
+                        : pal.border
+
+                Behavior on color {
+                    ColorAnimation { duration: 110 }
+                }
+                Behavior on border.color {
+                    ColorAnimation { duration: 110 }
+                }
+            }
+
+            contentItem: Item {
+                ToolbarGlyph {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: opticalOffset.x
+                    anchors.verticalCenterOffset: opticalOffset.y
+                    kind: actionRoot.kind
+                    iconColor: actionRoot.actionEnabled
+                               && !actionHover.hovered
+                               && !actionButton.down
+                               && !actionButton.activeFocus
+                               ? pal.textMuted : pal.text
+                }
+            }
+        }
+
+        ToolTip {
+            id: actionTip
+            x: Math.round((actionRoot.width - implicitWidth) / 2)
+            y: actionRoot.height + 7
+            visible: actionHover.hovered
+            text: actionRoot.accessibleDescription
+            delay: 450
+            timeout: 4000
+            padding: 8
+
+            contentItem: Label {
+                text: actionTip.text
+                color: pal.text
+                font.pixelSize: 12
+            }
+            background: Rectangle {
+                radius: 7
+                color: pal.surfaceElevated
+                border.width: 1
+                border.color: pal.border
+            }
+        }
+    }
 
     // Shared dialog look: elevated card on a dimmed backdrop — plain
     // dialogs blended into the window and read as clutter (field feedback).
@@ -230,7 +438,7 @@ ApplicationWindow {
 
                     FolderListModel {
                         id: folderModel
-                        folder: fileDlg.currentFolder
+                        folder: fileDlg.visible ? fileDlg.currentFolder : ""
                         showDirs: true
                         showFiles: fileDlg.saveMode
                         showDirsFirst: true
@@ -375,8 +583,18 @@ ApplicationWindow {
         return available.length > 0 ? available : ["sv", "en"]
     }
 
+    // Slots are queried through a method, so this property supplies the
+    // signal-driven QML dependency that method calls cannot infer.
+    readonly property var availableLanguages:
+        languageModelsVersion >= 0 ? _availableLanguages() : []
+
+    Connections {
+        target: typeof settingsService !== "undefined" ? settingsService : null
+        function onLanguageModelsChanged() { root.languageModelsVersion += 1 }
+    }
+
     function _nextLanguage() {
-        var available = _availableLanguages()
+        var available = root.availableLanguages
         var current = settingsService ? settingsService.activeLanguage : "sv"
         if (available.length === 1) return available[0]
         if (available.indexOf(current) === -1) return available[0]
@@ -385,26 +603,26 @@ ApplicationWindow {
 
     function toggleLanguage() {
         if (!settingsService) return
-        var available = _availableLanguages()
+        var available = root.availableLanguages
         if (available.length <= 1) return  // nothing to rotate between
         settingsService.activeLanguage = _nextLanguage()
     }
 
     // Keyboard access to the core loop (S5-5 groundwork).
     Shortcut {
-        sequence: "Ctrl+D"
+        sequence: root.isMacOS ? "Meta+D" : "Ctrl+D"
         onActivated: if (root.dictation && !root.transcribing) root.dictation.toggle()
     }
     Shortcut {
-        sequence: "Ctrl+L"
+        sequence: root.isMacOS ? "Meta+L" : "Ctrl+L"
         onActivated: root.toggleLanguage()
     }
     Shortcut {
-        sequence: "Ctrl+Shift+C"
+        sequence: root.isMacOS ? "Meta+Shift+C" : "Ctrl+Shift+C"
         onActivated: { editor.selectAll(); editor.copy(); editor.deselect() }
     }
     Shortcut {
-        sequence: "Ctrl+P"
+        sequence: root.isMacOS ? "Meta+P" : "Ctrl+P"
         onActivated: {
             var pc = (typeof proofreadController !== "undefined" && proofreadController)
                      ? proofreadController : null
@@ -724,7 +942,7 @@ ApplicationWindow {
                             color: pal.onAccent
                             opacity: 0.8
                             text: "⇄ " + _nextLanguage().toUpperCase()
-                            visible: _availableLanguages().length > 1
+                            visible: root.availableLanguages.length > 1
                         }
                     }
 
@@ -732,38 +950,23 @@ ApplicationWindow {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         hoverEnabled: true
-                        enabled: _availableLanguages().length > 1
+                        enabled: root.availableLanguages.length > 1
                         onClicked: root.toggleLanguage()
                         ToolTip.visible: containsMouse
-                        ToolTip.text: _availableLanguages().length > 1
+                        ToolTip.text: root.availableLanguages.length > 1
                             ? qsTr("Dictation language — click to switch (Ctrl+L)")
                             : qsTr("Dictation language — install another model to switch")
                     }
                 }
 
-                // Big copy-all
-                Rectangle {
-                    width: 52
-                    height: 52
-                    radius: 26
-                    color: pal.surface
-                    border.color: pal.border
-                    opacity: editor.length > 0 ? 1.0 : 0.4
-
-                    Label {
-                        anchors.centerIn: parent
-                        font.pixelSize: 22
-                        text: "📋"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: editor.length > 0
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        hoverEnabled: true
-                        onClicked: { editor.selectAll(); editor.copy(); editor.deselect() }
-                        ToolTip.visible: containsMouse
-                        ToolTip.text: qsTr("Copy all text")
-                    }
+                // Compact header actions are all equal-size, icon-only circles.
+                HeaderActionButton {
+                    id: copyButton
+                    kind: "copy"
+                    actionEnabled: editor.length > 0
+                    accessibleName: qsTr("Copy")
+                    accessibleDescription: qsTr("Copy all text to the clipboard")
+                    onTriggered: { editor.selectAll(); editor.copy(); editor.deselect() }
                 }
             }
 
@@ -856,79 +1059,32 @@ ApplicationWindow {
                 anchors.verticalCenter: recordButton.verticalCenter
                 spacing: topControls.sideSpacing
 
-                // Big clear
-                Rectangle {
-                    width: 52
-                    height: 52
-                    radius: 26
-                    color: pal.surface
-                    border.color: pal.border
-                    opacity: editor.length > 0 ? 1.0 : 0.4
-
-                    Label {
-                        anchors.centerIn: parent
-                        font.pixelSize: 22
-                        text: "🗑"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: editor.length > 0
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        hoverEnabled: true
-                        onClicked: editor.clear()
-                        ToolTip.visible: containsMouse
-                        ToolTip.text: qsTr("Clear the editor")
-                    }
+                HeaderActionButton {
+                    id: clearButton
+                    kind: "clear"
+                    actionEnabled: editor.length > 0
+                    destructive: true
+                    accessibleName: qsTr("Clear")
+                    accessibleDescription: qsTr("Clear all text from the editor")
+                    onTriggered: editor.clear()
                 }
 
-                // Import audio file
-                Rectangle {
-                    width: 52
-                    height: 52
-                    radius: 26
-                    color: pal.surface
-                    border.color: pal.border
-                    opacity: root.dictation && !root.listening && !root.transcribing ? 1.0 : 0.4
-
-                    Label {
-                        anchors.centerIn: parent
-                        font.pixelSize: 22
-                        text: "🎵"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: root.dictation && !root.listening && !root.transcribing
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        hoverEnabled: true
-                        onClicked: root.transcribeAudioFile()
-                        ToolTip.visible: containsMouse
-                        ToolTip.text: qsTr("Transcribe an audio file")
-                    }
+                HeaderActionButton {
+                    id: importAudioButton
+                    kind: "import"
+                    actionEnabled: root.dictation && !root.listening && !root.transcribing
+                    accessibleName: qsTr("Import audio file")
+                    accessibleDescription: qsTr("Choose an audio file to transcribe")
+                    onTriggered: root.transcribeAudioFile()
                 }
 
-                // Big save latest recording
-                Rectangle {
-                    width: 52
-                    height: 52
-                    radius: 26
-                    color: pal.surface
-                    border.color: pal.border
-                    opacity: root.dictation && root.dictation.hasLastRecording ? 1.0 : 0.4
-
-                    Label {
-                        anchors.centerIn: parent
-                        font.pixelSize: 22
-                        text: "💾"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: root.dictation && root.dictation.hasLastRecording
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        hoverEnabled: true
-                        onClicked: root.saveLatestRecording()
-                        ToolTip.visible: containsMouse
-                        ToolTip.text: qsTr("Save the latest recording")
-                    }
+                HeaderActionButton {
+                    id: saveRecordingButton
+                    kind: "save"
+                    actionEnabled: root.dictation && root.dictation.hasLastRecording
+                    accessibleName: qsTr("Save latest recording")
+                    accessibleDescription: qsTr("Save the latest recording")
+                    onTriggered: root.saveLatestRecording()
                 }
             }
         }
@@ -1142,10 +1298,10 @@ ApplicationWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     hoverEnabled: true
-                    enabled: _availableLanguages().length > 1
+                    enabled: root.availableLanguages.length > 1
                     onClicked: root.toggleLanguage()
                     ToolTip.visible: containsMouse
-                    ToolTip.text: _availableLanguages().length > 1
+                    ToolTip.text: root.availableLanguages.length > 1
                         ? qsTr("Dictation language — click to switch (Ctrl+L)")
                         : qsTr("Dictation language — install another model to switch")
                 }
@@ -1203,6 +1359,56 @@ ApplicationWindow {
                         text: qsTr("Settings")
                         onTriggered: settingsDialog.open()
                     }
+                }
+            }
+        }
+    }
+
+    Window {
+        id: macStatusOverlay
+        width: Math.min(440, Screen.width - 32)
+        height: 58
+        x: Math.round((Screen.width - width) / 2)
+        y: 28
+        color: "transparent"
+        visible: root.isMacOS && (root.listening || root.transcribing)
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+               | Qt.WindowDoesNotAcceptFocus
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 18
+            color: "#e61e1f22"
+            border.width: 1
+            border.color: root.listening ? pal.danger : pal.accent
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 10
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 13
+                    height: 13
+                    radius: width / 2
+                    color: root.listening ? pal.danger : pal.accent
+
+                    SequentialAnimation on opacity {
+                        running: macStatusOverlay.visible && root.listening
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: 650 }
+                        NumberAnimation { to: 1.0; duration: 650 }
+                    }
+                }
+
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: macStatusOverlay.width - 52
+                    color: "#ffffff"
+                    font.bold: true
+                    text: root.listening
+                          ? qsTr("Recording — double-tap Option to stop")
+                          : qsTr("Transcribing…")
                 }
             }
         }
@@ -1306,7 +1512,9 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
-                    text: qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
+                    text: root.isMacOS
+                          ? qsTr("On macOS, finished text is copied to the clipboard for Command+V. Double-Option and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.")
+                          : qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
                 }
 
                 Label {
@@ -1377,7 +1585,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pal.textMuted
-                text: qsTr("Linux-first speech-to-text for local Whisper models and optional cloud engines.")
+                text: qsTr("Local-first speech-to-text for Linux and macOS, with local Whisper models and optional cloud engines.")
             }
 
             Label {
@@ -1659,8 +1867,48 @@ ApplicationWindow {
                     onToggled: if (settingsService) settingsService.hotkeysEnabled = checked
                 }
 
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.isMacOS
+                    spacing: 8
+
+                    Switch {
+                        Layout.fillWidth: true
+                        text: qsTr("Enable double-tap Option to start or stop dictation")
+                        checked: settingsService
+                                 ? settingsService.macosDoubleTapEnabled : false
+                        onToggled: if (settingsService)
+                            settingsService.macosDoubleTapEnabled = checked
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: qsTr("Global shortcut")
+                    }
+
+                    TextField {
+                        Layout.fillWidth: true
+                        placeholderText: "cmd+shift+d"
+                        text: settingsService
+                              ? settingsService.macosFallbackHotkey : "cmd+shift+d"
+                        onEditingFinished: if (settingsService)
+                            settingsService.macosFallbackHotkey = text
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("Command+Shift+D is the standard shortcut. Enable double-Option only when it does not conflict with another utility. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.")
+                    }
+                }
+
                 GridLayout {
                     Layout.fillWidth: true
+                    visible: !root.isMacOS
                     columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
@@ -1698,6 +1946,7 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
+                    visible: !root.isMacOS
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
@@ -1706,6 +1955,7 @@ ApplicationWindow {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    visible: !root.isMacOS
                     spacing: 10
                     Switch {
                         id: settingsEvdevSwitch
@@ -1747,6 +1997,7 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
+                    visible: !root.isMacOS
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
@@ -2100,9 +2351,10 @@ ApplicationWindow {
         property string dependencyTitle: ""
         property string dependencyText: ""
         property bool showAllModels: false
-        property var visibleModelRows: []
         property real modelScrollY: 0
         property bool restoringModelScroll: false
+
+        ListModel { id: visibleModelRows }
 
         readonly property var mc:
             (typeof modelsController !== "undefined" && modelsController)
@@ -2124,38 +2376,41 @@ ApplicationWindow {
             return result
         }
 
-        function downloadPhase(row) {
-            if (!row || !row.state)
+        function downloadPhase(state) {
+            if (!state)
                 return ""
-            return String(row.state).split(":")[0]
+            return String(state).split(":")[0]
         }
 
-        function downloadStatus(row) {
-            var phase = downloadPhase(row)
+        function downloadStatus(state, progressKnown, progressPercent,
+                                progressReceivedMb, progressTotalMb) {
+            var phase = downloadPhase(state)
             if (phase === "queued")
                 return qsTr("Queued…")
             if (phase === "downloading")
-                return progressStatus(row)
+                return progressStatus(progressKnown, progressPercent,
+                                      progressReceivedMb, progressTotalMb)
             if (phase === "verifying")
                 return qsTr("Verifying download…")
-            return row.state || ""
+            return state || ""
         }
 
-        function progressStatus(row) {
-            if (!row.progressKnown)
+        function progressStatus(progressKnown, progressPercent,
+                                progressReceivedMb, progressTotalMb) {
+            if (!progressKnown)
                 return qsTr("Downloading…")
-            if (row.progressPercent >= 0.1) {
-                var pct = row.progressPercent < 10
-                          ? row.progressPercent.toFixed(1)
-                          : Math.round(row.progressPercent)
+            if (progressPercent >= 0.1) {
+                var pct = progressPercent < 10
+                          ? progressPercent.toFixed(1)
+                          : Math.round(progressPercent)
                 return qsTr("Downloading %1% — %2 / %3 MB")
                     .arg(pct)
-                    .arg(row.progressReceivedMb)
-                    .arg(row.progressTotalMb)
+                    .arg(progressReceivedMb)
+                    .arg(progressTotalMb)
             }
             return qsTr("Downloading — %1 / %2 MB")
-                .arg(row.progressReceivedMb)
-                .arg(row.progressTotalMb)
+                .arg(progressReceivedMb)
+                .arg(progressTotalMb)
         }
 
         function isFeatured(row) {
@@ -2177,10 +2432,41 @@ ApplicationWindow {
             return result
         }
 
-        function refreshVisibleModelRows(keepScroll) {
+        function listRow(row) {
+            return {
+                modelId: row.id, name: row.name, group: row.group, blurb: row.blurb,
+                sizeMb: row.sizeMb, recommended: row.recommended, gpu: row.gpu,
+                downloadable: row.downloadable, external: row.external,
+                installed: row.installed, downloading: row.downloading,
+                progress: row.progress, progressKnown: row.progressKnown,
+                progressPercent: row.progressPercent,
+                progressReceivedMb: row.progressReceivedMb,
+                progressTotalMb: row.progressTotalMb, modelState: row.state,
+                failed: row.failed, dependencyHint: row.dependencyHint
+            }
+        }
+
+        function syncVisibleModelRows(keepScroll) {
             var y = keepScroll ? modelScrollY : 0
+            var rows = visibleRows()
+            var rebuild = visibleModelRows.count !== rows.length
+            if (!rebuild) {
+                for (var i = 0; i < rows.length; i++) {
+                    if (visibleModelRows.get(i).modelId !== rows[i].id) {
+                        rebuild = true
+                        break
+                    }
+                }
+            }
+            if (!rebuild) {
+                for (var j = 0; j < rows.length; j++)
+                    visibleModelRows.set(j, listRow(rows[j]))
+                return
+            }
             restoringModelScroll = keepScroll
-            visibleModelRows = visibleRows()
+            visibleModelRows.clear()
+            for (var k = 0; k < rows.length; k++)
+                visibleModelRows.append(listRow(rows[k]))
             if (keepScroll) {
                 Qt.callLater(function() {
                     var maxY = Math.max(0, modelList.contentHeight - modelList.height)
@@ -2191,6 +2477,25 @@ ApplicationWindow {
             } else {
                 modelScrollY = 0
                 restoringModelScroll = false
+            }
+        }
+
+        function updateProgressRow(modelId) {
+            var rows = mc ? mc.rows : []
+            var updated = null
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i].id === modelId) {
+                    updated = rows[i]
+                    break
+                }
+            }
+            if (!updated)
+                return
+            for (var j = 0; j < visibleModelRows.count; j++) {
+                if (visibleModelRows.get(j).modelId === modelId) {
+                    visibleModelRows.set(j, listRow(updated))
+                    return
+                }
             }
         }
 
@@ -2206,12 +2511,13 @@ ApplicationWindow {
             return hidden
         }
 
-        onOpened: refreshVisibleModelRows(false)
-        onShowAllModelsChanged: refreshVisibleModelRows(false)
+        onOpened: syncVisibleModelRows(false)
+        onShowAllModelsChanged: syncVisibleModelRows(false)
 
         Connections {
             target: modelsDialog.mc
-            function onRowsChanged() { modelsDialog.refreshVisibleModelRows(true) }
+            function onRowsChanged() { modelsDialog.syncVisibleModelRows(true) }
+            function onProgressChanged(modelId) { modelsDialog.updateProgressRow(modelId) }
         }
 
         ColumnLayout {
@@ -2319,7 +2625,7 @@ ApplicationWindow {
                 spacing: 8
                 boundsBehavior: Flickable.DragAndOvershootBounds
                 flickDeceleration: 6500
-                model: modelsDialog.visibleModelRows
+                model: visibleModelRows
                 onContentYChanged: if (!modelsDialog.restoringModelScroll)
                     modelsDialog.modelScrollY = contentY
                 ScrollBar.vertical: ViskaScrollBar {}
@@ -2342,7 +2648,7 @@ ApplicationWindow {
                     implicitHeight: Math.max(cardColumn.implicitHeight + 16, 106)
                     radius: 8
                     color: pal.surface
-                    border.color: modelData.installed ? "#2e7d32" : pal.border
+                    border.color: installed ? "#2e7d32" : pal.border
                     border.width: 1
 
                     ColumnLayout {
@@ -2359,10 +2665,10 @@ ApplicationWindow {
                                 font.bold: true
                                 color: pal.text
                                 elide: Text.ElideRight
-                                text: modelData.name
+                                text: name
                             }
                             Rectangle {
-                                visible: modelData.recommended
+                                visible: recommended
                                 radius: height / 2
                                 color: pal.accent
                                 implicitWidth: recBadge.implicitWidth + 10
@@ -2376,7 +2682,7 @@ ApplicationWindow {
                                 }
                             }
                             Rectangle {
-                                visible: modelData.gpu
+                                visible: gpu
                                 radius: height / 2
                                 color: "#2e7d32"
                                 implicitWidth: gpuBadge.implicitWidth + 10
@@ -2392,8 +2698,8 @@ ApplicationWindow {
                             Label {
                                 font.pixelSize: 12
                                 color: pal.textMuted
-                                text: modelData.downloadable
-                                      ? qsTr("%1 MB").arg(modelData.sizeMb)
+                                text: downloadable
+                                      ? qsTr("%1 MB").arg(sizeMb)
                                       : qsTr("external")
                             }
                         }
@@ -2402,23 +2708,23 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             font.pixelSize: 12
                             color: pal.textMuted
-                            visible: modelData.blurb.length > 0
+                            visible: blurb.length > 0
                             elide: Text.ElideRight
-                            text: modelData.blurb
+                            text: blurb
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            visible: modelData.downloading
-                            Layout.preferredHeight: modelData.downloading ? 42 : 0
+                            visible: downloading
+                            Layout.preferredHeight: downloading ? 42 : 0
                             spacing: 5
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                opacity: modelData.downloading ? 1 : 0
+                                opacity: downloading ? 1 : 0
 
                                 BusyIndicator {
-                                    running: modelData.downloading
+                                    running: downloading
                                     implicitWidth: 18
                                     implicitHeight: 18
                                 }
@@ -2426,20 +2732,22 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     font.pixelSize: 12
                                     color: pal.textMuted
-                                    text: modelData.downloading
-                                          ? modelsDialog.downloadStatus(modelData) : ""
+                                    text: downloading
+                                          ? modelsDialog.downloadStatus(
+                                                modelState, progressKnown, progressPercent,
+                                                progressReceivedMb, progressTotalMb) : ""
                                 }
                             }
 
                             ProgressBar {
                                 Layout.fillWidth: true
-                                opacity: modelData.downloading ? 1 : 0
+                                opacity: downloading ? 1 : 0
                                 from: 0; to: 1
-                                indeterminate: modelData.downloading
-                                               && (!modelData.progressKnown
-                                                   || modelsDialog.downloadPhase(modelData)
+                                indeterminate: downloading
+                                               && (!progressKnown
+                                                   || modelsDialog.downloadPhase(modelState)
                                                       !== "downloading")
-                                value: modelData.progressKnown ? modelData.progress : 0
+                                value: progressKnown ? progress : 0
                             }
                         }
 
@@ -2448,36 +2756,35 @@ ApplicationWindow {
                             spacing: 8
 
                             Label {
-                                visible: modelData.installed && !modelData.downloading
+                                visible: installed && !downloading
                                 color: "#2e7d32"
                                 text: qsTr("✓ Installed")
                             }
                             Item { Layout.fillWidth: true }
                             Button {
-                                visible: !modelData.installed && !modelData.downloading
-                                text: modelData.dependencyHint && modelData.dependencyHint.length > 0
+                                visible: !installed && !downloading
+                                text: dependencyHint && dependencyHint.length > 0
                                       ? qsTr("Setup required")
-                                      : (modelData.failed ? qsTr("Try again") : qsTr("Download"))
+                                      : (failed ? qsTr("Try again") : qsTr("Download"))
                                 onClicked: {
-                                    if (modelData.dependencyHint
-                                            && modelData.dependencyHint.length > 0) {
-                                        modelsDialog.dependencyTitle = modelData.name
-                                        modelsDialog.dependencyText = modelData.dependencyHint
+                                    if (dependencyHint && dependencyHint.length > 0) {
+                                        modelsDialog.dependencyTitle = name
+                                        modelsDialog.dependencyText = dependencyHint
                                         modelDependencyDialog.open()
                                     } else {
-                                        modelsDialog.mc.download(modelData.id)
+                                        modelsDialog.mc.download(modelId)
                                     }
                                 }
                             }
                             Button {
-                                visible: modelData.downloading
+                                visible: downloading
                                 text: qsTr("Cancel")
-                                onClicked: modelsDialog.mc.cancel(modelData.id)
+                                onClicked: modelsDialog.mc.cancel(modelId)
                             }
                             Button {
-                                visible: modelData.installed && !modelData.downloading
+                                visible: installed && !downloading
                                 text: qsTr("Remove")
-                                onClicked: modelsDialog.mc.remove(modelData.id)
+                                onClicked: modelsDialog.mc.remove(modelId)
                             }
                         }
 
@@ -2486,9 +2793,9 @@ ApplicationWindow {
                             wrapMode: Text.WordWrap
                             font.pixelSize: 12
                             color: pal.danger
-                            visible: modelData.failed
+                            visible: failed
                             // failures used to be invisible — "nothing happens"
-                            text: modelData.state
+                            text: modelState
                         }
 
                         Label {
@@ -2496,13 +2803,12 @@ ApplicationWindow {
                             wrapMode: Text.WordWrap
                             font.pixelSize: 12
                             color: pal.danger
-                            visible: modelData.dependencyHint
-                                     && modelData.dependencyHint.length > 0
+                            visible: dependencyHint && dependencyHint.length > 0
                             maximumLineCount: 2
                             elide: Text.ElideRight
-                            text: modelData.external
+                            text: external
                                   ? qsTr("Optional runtime setup is required before this model can be used.")
-                                  : modelData.dependencyHint
+                                  : dependencyHint
                         }
                     }
                 }
@@ -2870,7 +3176,12 @@ ApplicationWindow {
                         textRole: "label"
                         valueRole: "value"
                         model: [
-                            { label: qsTr("Type into the focused window"), value: "type" },
+                            {
+                                label: root.isMacOS
+                                       ? qsTr("Clipboard (macOS default)")
+                                       : qsTr("Type into the focused window"),
+                                value: "type"
+                            },
                             { label: qsTr("Clipboard only"), value: "clipboard" },
                             { label: qsTr("Type and copy"), value: "both" },
                             { label: qsTr("In-app only"), value: "in_app" }
@@ -2890,7 +3201,9 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
+                    text: root.isMacOS
+                          ? qsTr("macOS currently copies finished text to the clipboard. Paste with Command+V; automatic insertion is intentionally deferred until Accessibility-backed CGEvent injection is implemented and reviewed.")
+                          : qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
                 }
 
                 Label {
@@ -2934,6 +3247,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Switch {
                         id: evdevSwitch
+                        visible: !root.isMacOS
                         text: qsTr("Double-tap modifier hotkey (advanced)")
                         checked: settingsService ? settingsService.evdevEnabled : false
                         onToggled: {
@@ -2943,6 +3257,20 @@ ApplicationWindow {
                             } else if (!checked && settingsService) {
                                 settingsService.evdevEnabled = false
                             }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.isMacOS
+                        Button {
+                            text: qsTr("Request Input Monitoring")
+                            onClicked: if (systemDialog.hk)
+                                systemDialog.hk.requestMacOSInputMonitoring()
+                        }
+                        Button {
+                            text: qsTr("Open Privacy Settings")
+                            onClicked: if (systemDialog.hk)
+                                systemDialog.hk.openMacOSInputMonitoringSettings()
                         }
                     }
                     Button {
@@ -2958,7 +3286,7 @@ ApplicationWindow {
                 Label {
                     font.bold: true
                     color: pal.text
-                    text: qsTr("Text injection")
+                    text: root.isMacOS ? qsTr("Text output") : qsTr("Text injection")
                 }
 
                 Repeater {

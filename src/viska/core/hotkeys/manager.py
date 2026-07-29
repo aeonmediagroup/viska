@@ -1,16 +1,20 @@
 """Hotkey manager: probe the ladder, run the best backend, surface status.
 
-Order: portal (Wayland-sanctioned) → X11 grab → evdev (only when the
-user opted in via the consent screen). All statuses stay visible for
-the settings UI regardless of which backend won.
+Linux order: portal (Wayland-sanctioned) → X11 grab → evdev (only when
+the user opted in via the consent screen). macOS uses its isolated Quartz
+backend. All statuses stay visible for the settings UI.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+import sys
+
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 
 from viska.core.hotkeys.base import HotkeyBackend
 from viska.core.hotkeys.evdev import EvdevHotkeyBackend
+from viska.core.hotkeys.macos import MacOSHotkeyBackend
 from viska.core.hotkeys.portal import PortalHotkeyBackend
 from viska.core.hotkeys.x11 import X11HotkeyBackend
 from viska.core.settings import SettingsService
@@ -39,6 +43,14 @@ class HotkeyManager(QObject):
 
     def _build_defaults(self) -> list[HotkeyBackend]:
         """Built fresh on every start() so combo edits in Settings apply."""
+        if sys.platform == "darwin":
+            return [
+                MacOSHotkeyBackend(
+                    fallback_combo=self._settings.macos_fallback_hotkey_value(),
+                    double_tap_enabled=self._settings.macos_double_tap_enabled_value(),
+                    parent=self,
+                )
+            ]
         toggle = self._settings.hotkey_toggle_value()
         ptt = self._settings.hotkey_ptt_value()
         return [
@@ -109,6 +121,28 @@ class HotkeyManager(QObject):
         """Re-probe and re-pick — bound to the UI's re-check button."""
         if self._settings.hotkeys_enabled_value():
             self.start()
+
+    @Slot(result=bool)
+    def requestMacOSInputMonitoring(self) -> bool:
+        """Request the narrow listen-event permission, then refresh status."""
+        for backend in self._backends:
+            if isinstance(backend, MacOSHotkeyBackend):
+                status = backend.request_input_monitoring_access()
+                self.statusesChanged.emit()
+                if status.usable and self._settings.hotkeys_enabled_value():
+                    return self.start()
+                return False
+        return False
+
+    @Slot(result=bool)
+    def openMacOSInputMonitoringSettings(self) -> bool:
+        """Open the exact privacy pane used by the Quartz listener."""
+        return QDesktopServices.openUrl(
+            QUrl(
+                "x-apple.systempreferences:"
+                "com.apple.preference.security?Privacy_ListenEvent"
+            )
+        )
 
     def _get_status_list(self) -> list[dict[str, str]]:
         return self.statuses()

@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.47] - 2026-07-29
+
 ### Added
 
+- Added the first native macOS port slice: a Quartz global-hotkey backend for
+  clean double-Option toggles and a conventional fallback shortcut, explicit
+  Input Monitoring guidance, a cross-app recording/transcribing overlay, and
+  clipboard-first Command+V output.
+- Added an unsigned, development-only `Viska Dev.app` build path for local
+  Finder/Dock, microphone-permission, QML-resource and Quartz verification.
+- Added macOS development/privacy documentation and a prioritized
+  cross-platform product improvement backlog.
 - Added a build-verified Flatpak packaging path for `se.idealvision.viska`,
   including a KDE/PySide 6.10 manifest, PortAudio build, bundled Python
   dependencies and helper scripts for producing versioned and latest bundles in

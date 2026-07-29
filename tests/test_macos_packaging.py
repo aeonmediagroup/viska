@@ -1,0 +1,37 @@
+"""Static guardrails for the local macOS development bundle."""
+
+import hashlib
+from pathlib import Path
+
+MACOS = Path("packaging/macos")
+
+
+def test_bundle_uses_cache_busted_vector_derived_icon() -> None:
+    spec = (MACOS / "viska.spec").read_text(encoding="utf-8")
+    readme = (MACOS / "README.md").read_text(encoding="utf-8")
+    vector_icon = MACOS / "assets" / "viska-icon-final.svg"
+    bundle_icon = MACOS / "assets" / "viska-mint-0548.icns"
+    assert bundle_icon.is_file()
+    assert '"viska-mint-0548.icns"' in spec
+    assert "viska-icon-final.svg" in readme
+    assert "Finder/Dock resource identity" in readme
+    assert hashlib.sha256(vector_icon.read_bytes()).hexdigest() == (
+            "c0fa1037b4fa599cbc3a5e33992739674db42fe55fede67b15f8b72e411b350e"
+    )
+    runtime_icon = Path("src/viska/data/icons/viska.png")
+    package_icon = Path("packaging/icons/se.idealvision.viska.png")
+    fallback_icon = MACOS / "assets" / "viska-v-fallback.png"
+    assert runtime_icon.read_bytes() == package_icon.read_bytes()
+    assert runtime_icon.read_bytes() != fallback_icon.read_bytes()
+
+
+def test_bundle_uses_product_name_and_identity() -> None:
+    spec = (MACOS / "viska.spec").read_text(encoding="utf-8")
+    build_script = (MACOS / "build_app.py").read_text(encoding="utf-8")
+    assert 'name="Viska.app"' in spec
+    assert 'name="Viska"' in spec
+    assert 'bundle_identifier="se.idealvision.viska"' in spec
+    assert '"CFBundleDisplayName": "Viska"' in spec
+    assert 'DIST / "Viska.app"' in build_script
+    assert "Viska Dev" not in spec
+    assert '"QtWebEngine" not in entry[0]' in spec

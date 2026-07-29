@@ -131,6 +131,16 @@ def models_env(qapp, tmp_path, monkeypatch):
 
 
 class TestModelsController:
+    def test_progress_does_not_emit_rows_changed(self, models_env) -> None:
+        controller, *_ = models_env
+        row_events: list[bool] = []
+        progress_events: list[str] = []
+        controller.rowsChanged.connect(lambda: row_events.append(True))
+        controller.progressChanged.connect(progress_events.append)
+        controller._on_progress("ui-model", 1_000_000, 2_000_000)
+        assert row_events == []
+        assert progress_events == ["ui-model"]
+
     def test_download_updates_rows_and_automaps(self, models_env, qtbot) -> None:
         controller, settings, fake, tmp_path = models_env
         rows = controller._get_rows()

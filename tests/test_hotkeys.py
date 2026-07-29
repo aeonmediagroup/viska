@@ -152,13 +152,18 @@ class TestManager:
         with qtbot.waitSignal(manager.pttReleased):
             backend.pttReleased.emit()
 
-    def test_default_ladder_probes_gracefully_on_macos(self, qapp, tmp_path) -> None:
-        """No portal, no X11, evdev not opted in — never raises, never active."""
+    def test_default_ladder_uses_only_macos_backend(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        monkeypatch.setattr("viska.core.hotkeys.manager.sys.platform", "darwin")
         manager = HotkeyManager(self.make_settings(tmp_path))
-        assert not manager.start()
-        states = {s["id"]: s["state"] for s in manager.statuses()}
-        assert states["portal"] == "unavailable"
-        assert states["evdev"] == "unavailable"  # not probed: opt-in
+        try:
+            started = manager.start()
+            assert [s["id"] for s in manager.statuses()] == ["macos"]
+            assert manager.statuses()[0]["state"] in ("ready", "unavailable")
+            assert started is (manager.active_backend is not None)
+        finally:
+            manager.stop()
 
 
 class TestBackendProbes:

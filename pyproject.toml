@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viska"
-version = "0.5.35"
-description = "System-wide speech-to-text for Linux, KDE Plasma-first. Local Whisper models, cloud providers, proofreading."
+version = "0.5.47"
+description = "System-wide speech-to-text for Linux and macOS. Local Whisper models, cloud providers, proofreading."
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
 requires-python = ">=3.11"
@@ -15,6 +15,7 @@ classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Environment :: X11 Applications :: Qt",
     "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: MacOS :: MacOS X",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -43,6 +44,9 @@ cuda = [
 vad = ["onnxruntime>=1.18"]
 nemotron = ["sherpa-onnx>=1.13.3"]
 linux = ["evdev>=1.7", "pynput>=1.7"]
+macos = [
+    "pyobjc-framework-Quartz>=10.3; platform_system == 'Darwin'",
+]
 dev = [
     "pytest>=8",
     "pytest-qt>=4.4",

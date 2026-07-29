@@ -17,6 +17,9 @@ class TestDefaults:
         assert s.theme == "system"
         assert s.silenceAutostopSeconds == 0.0
         assert s.welcomeSeen is False
+        assert s.autoCopy is True
+        assert s.macosDoubleTapEnabled is False
+        assert s.macosFallbackHotkey == "cmd+shift+d"
 
     def test_default_path_is_viska_config_json(self) -> None:
         path = default_config_path()
@@ -32,12 +35,16 @@ class TestPersistence:
         first.activeLanguage = "sv"
         first.welcomeSeen = True
         first.sttDevice = "cpu"
+        first.macosDoubleTapEnabled = False
+        first.macosFallbackHotkey = "cmd+option+d"
         second = service(tmp_path)
         assert second.theme == "dark"
         assert second.language == "sv"
         assert second.activeLanguage == "sv"
         assert second.welcomeSeen is True
         assert second.sttDevice == "cpu"
+        assert second.macosDoubleTapEnabled is False
+        assert second.macosFallbackHotkey == "cmd+option+d"
 
     def test_legacy_ui_language_becomes_active_dictation_language(self, qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
@@ -137,7 +144,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 3
+    assert Settings().schema_version == 4
 
 
 def test_legacy_silence_autostop_default_migrates_off(qapp, tmp_path) -> None:

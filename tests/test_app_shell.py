@@ -2,6 +2,8 @@
 
 import uuid
 
+from PySide6.QtCore import QObject
+
 from viska.app import ViskaShell
 from viska.core.ipc import SingleInstance
 from viska.core.settings import SettingsService
@@ -88,6 +90,15 @@ class TestShell:
         window = shell.window
         assert window is not None
         assert window.title() == "Viska"
+
+    def test_models_dialog_opens_with_list_model(self, qapp, tmp_path, qtbot) -> None:
+        shell = make_shell(qapp, tmp_path)
+        window = shell.window
+        assert window is not None
+        dialog = window.findChild(QObject, "modelsDialog")
+        assert dialog is not None
+        dialog.open()
+        qtbot.waitUntil(lambda: bool(dialog.property("visible")))
 
     def test_focus_verb_shows_window(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)

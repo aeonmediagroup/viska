@@ -1,8 +1,10 @@
 # Viska
 
-> *Viska* (Swedish: "to whisper") — system-wide speech-to-text for Linux, built KDE Plasma-first.
+> *Viska* (Swedish: "to whisper") — local-first, system-wide speech-to-text for Linux
+> and macOS.
 
-**Status: pre-alpha, moving fast.** In-app dictation works (M0–M1 done): Qt Quick app
+**Status: pre-alpha, moving fast.** Linux remains the release reference while the macOS
+port is under active development. In-app dictation works (M0–M1 done): Qt Quick app
 with tray, onboarding that downloads a verified model, whisper.cpp transcription with
 live partials, Swedish + English UI. System-wide hotkeys and text injection (M2) are
 code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -21,6 +23,9 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 - **Real global hotkeys on Wayland and X11.** Push-to-talk (hold a key, speak, release),
   double-tap-a-modifier toggle (opt-in evdev backend), and XDG portal shortcuts on
   KDE Plasma 6 / GNOME 48+.
+- **Native macOS hotkey path.** A passive Quartz listener uses `Command+Shift+D` by
+  default, with optional double-Option and explicit Input Monitoring guidance. Finished text
+  is copied for Command+V, with a visible recording/transcribing overlay.
 - **Optional cloud STT.** Bring your own API key for Groq, OpenAI, OpenRouter, Deepgram,
   ElevenLabs, Mistral, xAI or Gemini — with an opt-in usage tracker that shows real costs
   in USD, SEK or EUR.
@@ -33,10 +38,11 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 
 ## Linux-first promise
 
-Ubuntu/Kubuntu with KDE Plasma (Wayland) is the reference target. Debian is the next
+Ubuntu/Kubuntu with KDE Plasma (Wayland) is the Linux reference target. Debian is the next
 native `.deb` validation target; Fedora and broader Linux support should go through
-Flatpak first so the Python, Qt and speech-model dependencies stay predictable. A macOS
-port may come later **as a separate port** — never at the cost of Linux stability.
+Flatpak first so the Python, Qt and speech-model dependencies stay predictable. macOS is
+a separate platform adapter over the shared application core and must not weaken Linux
+behavior.
 
 ## Documentation
 
@@ -47,6 +53,10 @@ port may come later **as a separate port** — never at the cost of Linux stabil
 - [docs/TESTING.md](docs/TESTING.md) — gate commands and the Kubuntu VM E2E checklist
 - [docs/LINUX_COMPATIBILITY.md](docs/LINUX_COMPATIBILITY.md) — current Linux support
   matrix and packaging strategy
+- [docs/MACOS.md](docs/MACOS.md) — macOS source setup, privacy permissions, limitations,
+  and native verification
+- [docs/PRODUCT_IMPROVEMENTS.md](docs/PRODUCT_IMPROVEMENTS.md) — prioritized Linux and
+  macOS product/engineering backlog
 
 ## Credits
 

@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.47" date="2026-07-26"/>
+    <release version="0.5.46" date="2026-07-26"/>
+    <release version="0.5.45" date="2026-07-26"/>
+    <release version="0.5.44" date="2026-07-26"/>
+    <release version="0.5.43" date="2026-07-26"/>
+    <release version="0.5.42" date="2026-07-26"/>
+    <release version="0.5.41" date="2026-07-26"/>
+    <release version="0.5.40" date="2026-07-26"/>
     <release version="0.5.35" date="2026-07-03">
       <description>
         <p>Improves long local Whisper transcriptions by chunking

@@ -6,7 +6,7 @@
 |---|---|---|
 | D1 | Python ≥3.11 + PySide6 (Qt 6.8+) with QML UI | Fastest path to a comprehensive app; Qt-native look on KDE Plasma; direct access to the Python STT ecosystem. Speech Note proves Qt is right for this domain; VocaLinux proves Python is fast to iterate. |
 | D2 | Default local engine: whisper.cpp via pywhispercpp | Single pip dependency, Vulkan-capable, small models (GGML q5_0). faster-whisper (CTranslate2) is an optional `[ct2]` extra — avoids Speech Note's 1.2 GiB everything-bundled trap. |
-| D3 | Hotkeys: portal-first, evdev opt-in | XDG GlobalShortcuts portal is mature on Plasma 6 (Activated/Deactivated = push-to-talk). Bare-modifier double-tap is inexpressible in any portal → raw evdev backend behind explicit consent (input group). |
+| D3 | Platform-native hotkey backends | Linux uses portal-first plus opt-in evdev; macOS uses a passive Quartz event tap behind Input Monitoring. Bare-modifier double-tap stays isolated from application logic and always has a conventional shortcut fallback. |
 | D4 | Injection: probed ladder, never one mechanism | No single method works everywhere on Wayland. Order: ydotool → IBus commit_text → wtype → xdotool → clipboard+notify. wtype is dead on KWin/Mutter — never rely on it for KDE. |
 | D5 | Money as integer micro-USD | 1 USD = 1_000_000 µUSD. STT prices are fractions of a cent per minute; floats are banned. Currency conversion is display-only with visible rate date. |
 | D6 | Secrets in system keyring only | `keyring` lib → KWallet on Plasma, Secret Service elsewhere, Keychain on macOS. Config JSON never holds keys. |
@@ -55,6 +55,7 @@ src/viska/
     hotkeys/
       base.py       HotkeyBackend base + capability flags (toggle/ptt/double-tap)
       manager.py    probe ladder, runs the best backend, statuses for the UI
+      macos.py      Quartz listen-only event tap: double-Control + fallback combo
       portal.py     XDG GlobalShortcuts (D-Bus)
       evdev.py      raw-device backend: double-tap (purity-checked), bare-modifier PTT
       x11.py        pynput grab
@@ -101,7 +102,7 @@ hotkey/tray/button → AudioRecorder start → level meter + VAD
 | GNOME 48+ Wayland | Portal (known flaky → also offer CLI fallback) | ydotool → IBus → clipboard |
 | GNOME < 48 Wayland | System custom shortcut → `viska --toggle` (D-Bus) | ydotool → IBus → clipboard |
 | wlroots (Sway/Hyprland/Niri) | Compositor bind → CLI; portal where present | wtype → ydotool → clipboard |
-| macOS (future port) | Quartz event tap | CGEvent paste |
+| macOS (initial port) | Quartz listen-only event tap: double-Control + configurable combo | Clipboard + Command+V; synthetic insertion intentionally deferred |
 
 ## Model catalog schema
 

@@ -1,0 +1,33 @@
+# Local macOS app bundle
+
+This directory builds an unsigned `Viska.app` for local testing. It is not a release
+artifact and must not be distributed. The local bundle uses the product identity
+`se.idealvision.viska` so Finder, Launchpad and macOS privacy settings recognize it as
+Viska.
+
+From the repository root:
+
+```sh
+uv pip install --python .venv/bin/python "pyinstaller>=6.14"
+.venv/bin/python packaging/macos/build_app.py
+open "dist/macos/Viska.app"
+```
+
+The app bundle includes Viska's QML, data files, PySide6 runtime, Quartz bridge, and local
+STT runtime from the active virtual environment. Rebuild it after source or dependency
+changes.
+
+`assets/viska-mint-0542.icns` is the bundle icon, generated from the checked-in
+`assets/viska-icon-final.svg`. Its versioned name forces a fresh Finder/Dock resource identity
+after replacing the runtime icon. `assets/viska-v-fallback.png` preserves the previous simple V icon
+as a clearly named fallback asset.
+
+On first use, macOS can request:
+
+- **Microphone** when recording starts. The development bundle contains the required
+  purpose string.
+- **Input Monitoring** for the global gesture and fallback shortcut. Enable
+  **Viska** under **System Settings → Privacy & Security → Input Monitoring**, quit
+  the app completely, and open it again.
+
+Accessibility is not required for this clipboard-first development build.

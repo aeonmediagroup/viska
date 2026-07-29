@@ -87,6 +87,7 @@ class TrayIcon(QSystemTrayIcon):
         menu.addAction(self._language_action)
         if settings is not None:
             settings.activeLanguageChanged.connect(lambda _c: self._sync())
+            settings.languageModelsChanged.connect(self._sync)
         self._show_action = QAction(menu)
         self._show_action.triggered.connect(self.showWindowRequested)
         menu.addAction(self._show_action)

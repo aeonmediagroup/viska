@@ -88,6 +88,8 @@ class ViskaShell:
         self.settings.evdevModifierChanged.connect(lambda _m: self.hotkeys.restart())
         self.settings.hotkeyToggleChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyPttChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.macosDoubleTapEnabledChanged.connect(lambda _on: self.hotkeys.restart())
+        self.settings.macosFallbackHotkeyChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeysEnabledChanged.connect(
             lambda on: self.hotkeys.restart() if on else self.hotkeys.stop()
         )

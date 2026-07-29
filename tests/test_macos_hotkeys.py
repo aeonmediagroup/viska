@@ -1,0 +1,114 @@
+"""Unit tests for the macOS Quartz hotkey backend's portable logic."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from viska.core.hotkeys.macos import (
+    _FLAG_COMMAND,
+    _FLAG_CONTROL,
+    _FLAG_OPTION,
+    _FLAG_SHIFT,
+    MacOSHotkeyBackend,
+    _MacOSGestureDetector,
+    _parse_fallback_combo,
+)
+
+
+class TestMacOSGestureDetector:
+    def test_clean_double_option_toggles(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        assert not detector.feed(12, 58, _FLAG_OPTION, 0.00)
+        assert not detector.feed(12, 58, 0, 0.05)
+        assert not detector.feed(12, 58, _FLAG_OPTION, 0.15)
+        assert detector.feed(12, 58, 0, 0.20)
+
+    def test_left_and_right_option_each_form_a_tap(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 58, _FLAG_OPTION, 0.00)
+        detector.feed(12, 58, 0, 0.05)
+        detector.feed(12, 61, _FLAG_OPTION, 0.15)
+        assert detector.feed(12, 61, 0, 0.20)
+
+    def test_foreign_key_makes_double_option_impure(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 58, _FLAG_OPTION, 0.00)
+        detector.feed(10, 8, _FLAG_OPTION, 0.02)  # Option+C
+        detector.feed(11, 8, _FLAG_OPTION, 0.04)
+        detector.feed(12, 58, 0, 0.05)
+        detector.feed(12, 58, _FLAG_OPTION, 0.10)
+        assert not detector.feed(12, 58, 0, 0.16)
+
+    def test_double_control_does_not_toggle(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        assert not detector.feed(12, 59, _FLAG_CONTROL, 0.00)
+        assert not detector.feed(12, 59, 0, 0.05)
+        assert not detector.feed(12, 59, _FLAG_CONTROL, 0.15)
+        assert not detector.feed(12, 59, 0, 0.20)
+
+    def test_disabled_double_option_keeps_fallback_combo(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d", double_tap_enabled=False)
+        detector.feed(12, 58, _FLAG_OPTION, 0.00)
+        assert not detector.feed(12, 58, 0, 0.05)
+        detector.feed(12, 58, _FLAG_OPTION, 0.15)
+        assert not detector.feed(12, 58, 0, 0.20)
+        assert detector.feed(10, 2, _FLAG_COMMAND | _FLAG_SHIFT, 0.30)
+
+    def test_fallback_combo_triggers_once_per_key_press(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        flags = _FLAG_COMMAND | _FLAG_SHIFT
+        assert detector.feed(10, 2, flags, 0.00)
+        assert not detector.feed(10, 2, flags, 0.01)  # key repeat
+        assert not detector.feed(11, 2, flags, 0.02)
+        assert detector.feed(10, 2, flags, 0.10)
+
+    def test_combo_requires_all_configured_modifiers(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        assert not detector.feed(10, 2, _FLAG_COMMAND, 0.00)
+
+    def test_combo_rejects_extra_shortcut_modifier(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        assert not detector.feed(10, 2, _FLAG_COMMAND | _FLAG_SHIFT | _FLAG_OPTION, 0.00)
+
+    def test_combo_parser_accepts_common_aliases(self) -> None:
+        assert _parse_fallback_combo("command+shift+d") == (_FLAG_COMMAND | _FLAG_SHIFT, 2)
+        assert _parse_fallback_combo("cmd+shift+space") == (_FLAG_COMMAND | _FLAG_SHIFT, 49)
+        assert _parse_fallback_combo("cmd+shift") is None
+
+
+class TestMacOSProbe:
+    def test_probe_is_unavailable_off_macos(self, monkeypatch, qapp) -> None:
+        monkeypatch.setattr("viska.core.hotkeys.macos.sys.platform", "linux")
+        status = MacOSHotkeyBackend().probe()
+        assert status.state == "unavailable"
+        assert "macOS" in status.detail
+
+    def test_probe_reports_input_monitoring_fix_hint(self, monkeypatch, qapp) -> None:
+        quartz = SimpleNamespace(CGPreflightListenEventAccess=lambda: False)
+        monkeypatch.setattr("viska.core.hotkeys.macos.sys.platform", "darwin")
+        monkeypatch.setattr("viska.core.hotkeys.macos._load_quartz", lambda: quartz)
+        status = MacOSHotkeyBackend().probe()
+        assert status.state == "unavailable"
+        assert "Input Monitoring" in status.fix_hint
+
+    def test_request_access_uses_quartz_api_and_reprobes(self, monkeypatch, qapp) -> None:
+        calls: list[str] = []
+        quartz = SimpleNamespace(
+            CGRequestListenEventAccess=lambda: calls.append("request"),
+            CGPreflightListenEventAccess=lambda: True,
+        )
+        monkeypatch.setattr("viska.core.hotkeys.macos.sys.platform", "darwin")
+        monkeypatch.setattr("viska.core.hotkeys.macos._load_quartz", lambda: quartz)
+        status = MacOSHotkeyBackend().request_input_monitoring_access()
+        assert calls == ["request"]
+        assert status.state == "ready"
+
+    def test_start_never_raises_when_event_tap_setup_fails(self, monkeypatch, qapp) -> None:
+        quartz = SimpleNamespace(CGPreflightListenEventAccess=lambda: True)
+        monkeypatch.setattr("viska.core.hotkeys.macos.sys.platform", "darwin")
+        monkeypatch.setattr("viska.core.hotkeys.macos._load_quartz", lambda: quartz)
+        backend = MacOSHotkeyBackend()
+        assert not backend.start()
+        assert backend.status.state == "unavailable"
+        backend.stop()
+        backend.stop()

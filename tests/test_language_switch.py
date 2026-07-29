@@ -122,6 +122,15 @@ class TestTrayIndicator:
         assert settings.activeLanguage == "en"
         assert "English" in tray.toolTip()
 
+    def test_second_mapping_updates_menu_without_restart(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        settings.set_language_model("sv", "model-sv")
+        tray = TrayIcon(AppController(), settings=settings)
+        assert not tray._language_action.isVisible()
+        settings.set_language_model("en", "model-en")
+        assert tray._language_action.isVisible()
+        assert "English" in tray._language_action.text()
+
     def test_without_settings_keeps_v_badge(self, qapp) -> None:
         tray = TrayIcon(AppController())
         assert "·" not in tray.toolTip()

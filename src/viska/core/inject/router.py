@@ -11,6 +11,7 @@ dictated text is never lost silently.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from typing import cast
 
@@ -66,6 +67,11 @@ class OutputRouter(QObject):
         if mode in ("type", "both") and self._self_focused():
             # No self-injection loop: dictating into our own window must
             # not type the text a second time.
+            if mode == "type" and sys.platform == "darwin":
+                # macOS is clipboard-first. The self-focus guard must not
+                # prevent the completed transcript from reaching Command+V.
+                set_clipboard(text)
+                self.delivered.emit("clipboard", "")
             self.delivered.emit("in-app", "")
             return
         if mode in ("type", "both"):

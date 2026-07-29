@@ -37,7 +37,7 @@ ACTIVE_LANGUAGES = ("sv", "en", "ml")
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 3
+    schema_version: int = 4
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -49,7 +49,7 @@ class Settings:
     language_hint: str = "auto"  # transcription language, "auto" = detect
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
     stt_device: str = "auto"  # auto | cpu | cuda (auto = cuda when detected)
-    auto_copy: bool = False  # copy the transcript to the clipboard automatically
+    auto_copy: bool = True  # copy the transcript to the clipboard automatically
     sound_cues: bool = True  # start/stop/error beeps
     notifications_enabled: bool = True  # transcript-ready notification via the tray
     onboarding_done: bool = False  # first-run wizard completed
@@ -59,6 +59,10 @@ class Settings:
     hotkey_ptt: str = "ctrl+shift+space"
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
     evdev_modifier: str = "ctrl"  # double-tap / hold-PTT modifier
+    # A conventional chord is the default: bare modifier gestures are prone to
+    # conflicts with coding tools and accessibility utilities.
+    macos_double_tap_enabled: bool = False
+    macos_fallback_hotkey: str = "cmd+shift+d"
     output_mode: str = "type"  # one of OUTPUT_MODES
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
@@ -183,6 +187,8 @@ class SettingsService(QObject):
     hotkeyToggleChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
     evdevModifierChanged = Signal(str)
+    macosDoubleTapEnabledChanged = Signal(bool)
+    macosFallbackHotkeyChanged = Signal(str)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -220,6 +226,12 @@ class SettingsService(QObject):
 
     def evdev_modifier_value(self) -> str:
         return self._settings.evdev_modifier
+
+    def macos_double_tap_enabled_value(self) -> bool:
+        return self._settings.macos_double_tap_enabled
+
+    def macos_fallback_hotkey_value(self) -> str:
+        return self._settings.macos_fallback_hotkey
 
     def usage_tracking_enabled_value(self) -> bool:
         return self._settings.usage_tracking_enabled
@@ -379,6 +391,12 @@ class SettingsService(QObject):
     )
     _get_hotkey_toggle, _set_hotkey_toggle = _make_str("hotkey_toggle", "hotkeyToggleChanged")
     _get_hotkey_ptt, _set_hotkey_ptt = _make_str("hotkey_ptt", "hotkeyPttChanged")
+    _get_macos_double_tap, _set_macos_double_tap = _make_bool(
+        "macos_double_tap_enabled", "macosDoubleTapEnabledChanged"
+    )
+    _get_macos_fallback_hotkey, _set_macos_fallback_hotkey = _make_str(
+        "macos_fallback_hotkey", "macosFallbackHotkeyChanged"
+    )
 
     def _get_evdev_modifier(self) -> str:
         return self._settings.evdev_modifier
@@ -544,6 +562,18 @@ class SettingsService(QObject):
     hotkeyPtt = Property(str, _get_hotkey_ptt, _set_hotkey_ptt, notify=hotkeyPttChanged)
     evdevModifier = Property(
         str, _get_evdev_modifier, _set_evdev_modifier, notify=evdevModifierChanged
+    )
+    macosDoubleTapEnabled = Property(
+        bool,
+        _get_macos_double_tap,
+        _set_macos_double_tap,
+        notify=macosDoubleTapEnabledChanged,
+    )
+    macosFallbackHotkey = Property(
+        str,
+        _get_macos_fallback_hotkey,
+        _set_macos_fallback_hotkey,
+        notify=macosFallbackHotkeyChanged,
     )
     outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
     engine = Property(str, _get_engine, _set_engine, notify=engineChanged)

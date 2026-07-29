@@ -47,6 +47,7 @@ def _display_mb(byte_count: int) -> float:
 
 class ModelsController(QObject):
     rowsChanged = Signal()
+    progressChanged = Signal(str)
 
     def __init__(
         self,
@@ -110,7 +111,7 @@ class ModelsController(QObject):
         self._progress[model_id] = progress
         self._progress_bytes[model_id] = received
         self._progress_totals[model_id] = total
-        self.rowsChanged.emit()
+        self.progressChanged.emit(model_id)
 
     def _on_state(self, model_id: str, state: str, detail: str) -> None:
         self._states[model_id] = f"{state}: {detail}" if detail else state

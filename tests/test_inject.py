@@ -1,5 +1,7 @@
 """S2-3/S2-4: injection ladder, backends, output router."""
 
+import sys
+
 import pytest
 from PySide6.QtGui import QGuiApplication
 
@@ -81,11 +83,16 @@ class TestBackends:
         assert backend.probe().usable
         assert backend.inject("hej världen")
         assert QGuiApplication.clipboard().text() == "hej världen"
-        assert received and "Ctrl+V" in received[0][1]
+        shortcut = "Command+V" if sys.platform == "darwin" else "Ctrl+V"
+        assert received and shortcut in received[0][1]
 
     def test_default_ladder_ends_with_clipboard(self, qapp) -> None:
         rungs = default_ladder_backends()
         assert rungs[-1].id == "clipboard"
+
+    def test_macos_ladder_is_clipboard_only(self, qapp, monkeypatch) -> None:
+        monkeypatch.setattr("viska.core.inject.backends.sys.platform", "darwin")
+        assert [backend.id for backend in default_ladder_backends()] == ["clipboard"]
 
     def test_ydotool_always_pastes_via_clipboard(self, qapp, monkeypatch) -> None:
         """`ydotool type` assumes US layout: "I'm" → "Iäm", "?" → "_" on a
@@ -143,6 +150,29 @@ class TestRouter:
         router.deliver("hej")
         assert rung.calls == ["hej"]
         assert QGuiApplication.clipboard().text() == "hej"
+
+    def test_macos_self_focused_type_mode_still_copies(self, router_env, monkeypatch) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        router.own_window_active = lambda: True
+        monkeypatch.setattr("viska.core.inject.router.sys.platform", "darwin")
+        router.deliver("hej från Viska")
+        assert rung.calls == []
+        assert QGuiApplication.clipboard().text() == "hej från Viska"
+
+    def test_macos_self_focused_both_mode_emits_clipboard_once(
+        self, router_env, monkeypatch
+    ) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "both"
+        router.own_window_active = lambda: True
+        monkeypatch.setattr("viska.core.inject.router.sys.platform", "darwin")
+        deliveries = []
+        router.delivered.connect(lambda mode, backend: deliveries.append((mode, backend)))
+        router.deliver("hej från Viska")
+        assert rung.calls == []
+        assert QGuiApplication.clipboard().text() == "hej från Viska"
+        assert deliveries == [("clipboard", ""), ("in-app", "")]
 
     def test_in_app_mode_does_nothing_extra(self, router_env) -> None:
         settings, rung, router, _ = router_env

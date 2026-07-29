@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
@@ -163,6 +164,11 @@ class ClipboardBackend(InjectorBackend):
         self.notify = notify
 
     def probe(self) -> BackendStatus:
+        if sys.platform == "darwin":
+            return BackendStatus(
+                "ready",
+                "macOS default — transcript is copied for Command+V",
+            )
         return BackendStatus("ready", "fallback — text is copied, you paste")
 
     def inject(self, text: str) -> bool:
@@ -186,6 +192,8 @@ class ClipboardBackend(InjectorBackend):
     def _tr_body() -> str:
         from PySide6.QtCore import QCoreApplication
 
+        if sys.platform == "darwin":
+            return QCoreApplication.translate("Inject", "Paste with Command+V.")
         return QCoreApplication.translate(
             "Inject", "Paste with Ctrl+V (Ctrl+Shift+V in terminals)."
         )
@@ -193,6 +201,8 @@ class ClipboardBackend(InjectorBackend):
 
 def default_ladder_backends(notify: NotifyFn | None = None) -> list[InjectorBackend]:
     """Platform-matrix order; the clipboard rung is always last."""
+    if sys.platform == "darwin":
+        return [ClipboardBackend(notify)]
     if session_type() == "x11":
         ladder: list[InjectorBackend] = [XdotoolBackend()]
     else:

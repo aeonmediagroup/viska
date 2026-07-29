@@ -1,0 +1,95 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""PyInstaller definition for the local Viska macOS bundle."""
+
+from pathlib import Path
+import tomllib
+
+from PyInstaller.utils.hooks import collect_submodules
+
+
+ROOT = Path(SPECPATH).parents[1]
+ICON = ROOT / "packaging" / "macos" / "assets" / "viska-mint-0548.icns"
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+    "project"
+]["version"]
+
+hidden_imports = [
+    "Quartz",
+    *collect_submodules("keyring.backends"),
+    *collect_submodules("pywhispercpp"),
+]
+
+analysis = Analysis(
+    [str(ROOT / "packaging" / "macos" / "launcher.py")],
+    pathex=[str(ROOT / "src")],
+    binaries=[],
+    datas=[
+        (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
+        (str(ROOT / "src" / "viska" / "data"), "viska/data"),
+    ],
+    hiddenimports=hidden_imports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=["evdev"],
+    noarchive=False,
+    optimize=0,
+)
+
+# PyInstaller's QtQml hook collects every installed QML module. Viska does not
+# import QtWebEngine, and excluding that unused 200+ MB framework also avoids a
+# macOS ad-hoc signing failure in the upstream PySide6 WebEngine framework.
+analysis.binaries = [
+    entry for entry in analysis.binaries if "QtWebEngine" not in entry[0]
+]
+analysis.datas = [
+    entry for entry in analysis.datas if "QtWebEngine" not in entry[0]
+]
+
+pyz = PYZ(analysis.pure)
+
+executable = EXE(
+    pyz,
+    analysis.scripts,
+    [],
+    exclude_binaries=True,
+    name="Viska",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+)
+
+collected = COLLECT(
+    executable,
+    analysis.binaries,
+    analysis.datas,
+    strip=False,
+    upx=False,
+    name="Viska",
+)
+
+app = BUNDLE(
+    collected,
+    name="Viska.app",
+    icon=str(ICON),
+    bundle_identifier="se.idealvision.viska",
+    version=VERSION,
+    info_plist={
+        "CFBundleDisplayName": "Viska",
+        "CFBundleName": "Viska",
+        "CFBundleShortVersionString": VERSION,
+        "CFBundleVersion": VERSION,
+        "LSMinimumSystemVersion": "13.0",
+        "NSHighResolutionCapable": True,
+        "NSMicrophoneUsageDescription": (
+            "Viska records microphone audio only when you start dictation."
+        ),
+    },
+)

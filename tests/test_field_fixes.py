@@ -139,7 +139,7 @@ class TestReadOnlyInstallTranslations:
 
 
 class TestProgressThrottle:
-    """Per-chunk emits rebuilt the QML model thousands of times."""
+    """Progress updates are throttled without rebuilding the QML model."""
 
     def test_same_percent_does_not_emit(self, qapp, tmp_path, monkeypatch) -> None:
         from test_downloader import make_model
@@ -160,15 +160,18 @@ class TestProgressThrottle:
         settings = SettingsService(tmp_path / "config.json")
         manager = DownloadManager(tmp_path)
         controller = ModelsController(settings, manager)
-        emits = []
-        controller.rowsChanged.connect(lambda: emits.append(1))
+        progress_emits = []
+        row_emits = []
+        controller.progressChanged.connect(progress_emits.append)
+        controller.rowsChanged.connect(lambda: row_emits.append(1))
 
         total = fake.size_bytes
         controller._on_progress("m", 1, total)          # 0 %
         controller._on_progress("m", 2, total)          # still 0 % → no emit
         controller._on_progress("m", total // 2, total) # 50 %
         controller._on_progress("m", total // 2 + 1, total)  # still 50 %
-        assert len(emits) == 2
+        assert progress_emits == ["m", "m"]
+        assert row_emits == []
         manager.shutdown()
 
     def test_rows_expose_progress_metadata(self, qapp, tmp_path, monkeypatch) -> None:
@@ -405,10 +408,11 @@ class TestHotkeySettingsRebuild:
         assert s.evdev_modifier_value() == "ctrl"
 
     def test_restart_rebuilds_default_backends_with_new_combos(
-        self, qapp, tmp_path
+        self, qapp, tmp_path, monkeypatch
     ) -> None:
         from viska.core.hotkeys.x11 import parse_combo
 
+        monkeypatch.setattr("viska.core.hotkeys.manager.sys.platform", "linux")
         s = SettingsService(tmp_path / "config.json")
         manager = HotkeyManager(s)  # default ladder
         s.hotkeyToggle = "ctrl+alt+x"
