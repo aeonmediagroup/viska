@@ -97,7 +97,11 @@ _KEY_CODES = {
     "escape": 53,
     "esc": 53,
 }
-_OPTION_KEY_CODES = {58, 61}  # kVK_Option, kVK_RightOption
+# kVK_Command is the left Command key.  On a PC keyboard attached to a Mac,
+# macOS maps the Windows/Meta key at this position to Command as well.  The
+# right Command key is deliberately not included: only the left key owns the
+# bare double-tap gesture.
+_LEFT_COMMAND_KEY_CODES = {55}
 
 
 def _load_quartz() -> Any:
@@ -125,36 +129,41 @@ def _parse_fallback_combo(combo: str) -> tuple[int, int] | None:
 
 
 class _MacOSGestureDetector:
-    """Pure Quartz-event interpretation for the double-Option and combo gestures."""
+    """Pure Quartz-event interpretation for double-left-Command and combos."""
 
     def __init__(self, fallback_combo: str, double_tap_enabled: bool = True) -> None:
-        self._double_tap = DoubleTapDetector("option")
+        self._double_tap = DoubleTapDetector("cmd")
         self._double_tap_enabled = double_tap_enabled
         self._fallback = _parse_fallback_combo(fallback_combo)
         self._fallback_down = False
-        self._option_down: set[int] = set()
-        self._foreign_key_during_option = False
+        self._command_down: set[int] = set()
+        self._foreign_key_during_command = False
 
     def feed(self, event_type: int, keycode: int, flags: int, now: float) -> bool:
         """Return True for one toggle request, without any Quartz dependency."""
-        if event_type == _EVENT_FLAGS_CHANGED and keycode in _OPTION_KEY_CODES:
-            pressed = self._option_transition(keycode, flags)
+        if event_type == _EVENT_FLAGS_CHANGED and keycode in _LEFT_COMMAND_KEY_CODES:
+            # A Command chord must never become a bare double-Command tap.
+            # Mark other active modifiers before completing this physical tap.
+            if flags & (_ALL_SHORTCUT_MODIFIER_FLAGS & ~_FLAG_COMMAND):
+                self._foreign_key_during_command = True
+                self._double_tap.feed("foreign", True, now)
+            pressed = self._command_transition(keycode, flags)
             if pressed is None or not self._double_tap_enabled:
                 return False
-            triggered = self._double_tap.feed("option", pressed, now)
-            if not pressed and self._foreign_key_during_option:
+            triggered = self._double_tap.feed("cmd", pressed, now)
+            if not pressed and self._foreign_key_during_command:
                 # DoubleTapDetector clears its dirty bit on modifier release.
-                # Keep Option+key use impure for the following tap as well.
+                # Keep Command+key use impure for the following tap as well.
                 self._double_tap.feed("foreign", True, now)
-                self._foreign_key_during_option = False
+                self._foreign_key_during_command = False
                 return False
             return triggered
 
         if event_type == _EVENT_KEY_DOWN:
-            # Regular keyDown is the purity check: Option+key cannot become a
-            # clean double-Option gesture. Modifier keys use FlagsChanged.
-            if self._option_down:
-                self._foreign_key_during_option = True
+            # Regular keyDown is the purity check: Command+key cannot become
+            # a clean double-Command gesture. Modifier keys use FlagsChanged.
+            if self._command_down:
+                self._foreign_key_during_command = True
             triggered = (
                 self._double_tap.feed(str(keycode), True, now)
                 if self._double_tap_enabled
@@ -178,24 +187,24 @@ class _MacOSGestureDetector:
             triggered = True
         return triggered
 
-    def _option_transition(self, keycode: int, flags: int) -> bool | None:
-        """Derive one physical Option transition from FlagsChanged state."""
-        if flags & _FLAG_OPTION:
-            if keycode not in self._option_down:
-                self._option_down.add(keycode)
+    def _command_transition(self, keycode: int, flags: int) -> bool | None:
+        """Derive one physical left-Command transition from FlagsChanged state."""
+        if flags & _FLAG_COMMAND:
+            if keycode not in self._command_down:
+                self._command_down.add(keycode)
                 return True
-            # The shared Option flag remains set when the other Option key
-            # is held, so a repeated keycode here is that key's release.
-            self._option_down.remove(keycode)
+            # The shared Command flag can remain set if right Command is held,
+            # so a repeated left-key keycode here is that key's release.
+            self._command_down.remove(keycode)
             return False
-        if keycode in self._option_down:
-            self._option_down.remove(keycode)
+        if keycode in self._command_down:
+            self._command_down.remove(keycode)
             return False
         return None
 
 
 class MacOSHotkeyBackend(HotkeyBackend):
-    """Double-Option plus a configurable fallback combo in one Quartz event tap."""
+    """Double-left-Command plus a configurable fallback combo in one event tap."""
 
     id = "macos"
     name = "macOS (Quartz)"

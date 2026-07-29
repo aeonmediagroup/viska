@@ -1416,28 +1416,28 @@
         <translation>Starta testet</translation>
     </message>
     <message>
-        <source>Recording — double-tap Option to stop</source>
-        <translation>Spelar in — dubbeltryck Alt för att stoppa</translation>
+        <source>Recording — double-tap Command to stop</source>
+        <translation>Spelar in — dubbeltryck vänster Kommando för att stoppa</translation>
     </message>
     <message>
-        <source>On macOS, finished text is copied to the clipboard for Command+V. Double-Option and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.</source>
-        <translation>På macOS kopieras den färdiga texten till urklipp för Kommando+V. Dubbel-Alt och reservgenvägen kräver Tangentbordsövervakning; Viska förklarar behörigheten under Systembred diktering.</translation>
+        <source>On macOS, finished text is copied to the clipboard for Command+V. Double-Command and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.</source>
+        <translation>På macOS kopieras den färdiga texten till urklipp för Kommando+V. Dubbel-Kommando och reservgenvägen kräver Tangentbordsövervakning; Viska förklarar behörigheten under Systembred diktering.</translation>
     </message>
     <message>
         <source>Local-first speech-to-text for Linux and macOS, with local Whisper models and optional cloud engines.</source>
         <translation>Lokal tal-till-text för Linux och macOS, med lokala Whisper-modeller och valfria molnmotorer.</translation>
     </message>
     <message>
-        <source>Double-tap Option to start or stop dictation</source>
-        <translation>Dubbeltryck Alt för att starta eller stoppa diktering</translation>
+        <source>Enable double-tap left Command to start or stop dictation</source>
+        <translation>Aktivera dubbeltryck på vänster Kommando för att starta eller stoppa diktering</translation>
     </message>
     <message>
         <source>Fallback global shortcut</source>
         <translation>Global reservgenväg</translation>
     </message>
     <message>
-        <source>Input Monitoring is required for app-wide keyboard listening. The fallback shortcut remains available when double-Option conflicts with another utility. For a no-listener fallback, bind a macOS Shortcut to “viska --toggle”.</source>
-        <translation>Tangentbordsövervakning krävs för att lyssna på tangentbordet i hela systemet. Reservgenvägen finns kvar när dubbel-Alt krockar med ett annat verktyg. Som reserv utan tangentbordslyssning kan du koppla en macOS-genväg till ”viska --toggle”.</translation>
+        <source>Double-tap left Command is enabled by default. Command+Shift+D remains available as a fallback. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
+        <translation>Dubbeltryck på vänster Kommando är aktiverat som standard. Kommando+Skift+D finns kvar som reserv. Tangentbordsövervakning krävs för att lyssna på tangentbordet i hela systemet. Som reserv utan tangentbordslyssning kan du koppla en macOS-genväg till ”viska --toggle”.</translation>
     </message>
     <message>
         <source>Clipboard (macOS default)</source>

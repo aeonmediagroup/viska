@@ -16,28 +16,36 @@ from viska.core.hotkeys.macos import (
 
 
 class TestMacOSGestureDetector:
-    def test_clean_double_option_toggles(self) -> None:
+    def test_clean_double_left_command_toggles(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
-        assert not detector.feed(12, 58, _FLAG_OPTION, 0.00)
-        assert not detector.feed(12, 58, 0, 0.05)
-        assert not detector.feed(12, 58, _FLAG_OPTION, 0.15)
-        assert detector.feed(12, 58, 0, 0.20)
+        assert not detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        assert not detector.feed(12, 55, 0, 0.05)
+        assert not detector.feed(12, 55, _FLAG_COMMAND, 0.15)
+        assert detector.feed(12, 55, 0, 0.20)
 
-    def test_left_and_right_option_each_form_a_tap(self) -> None:
+    def test_right_command_does_not_count_as_a_tap(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
-        detector.feed(12, 58, _FLAG_OPTION, 0.00)
-        detector.feed(12, 58, 0, 0.05)
-        detector.feed(12, 61, _FLAG_OPTION, 0.15)
-        assert detector.feed(12, 61, 0, 0.20)
+        assert not detector.feed(12, 54, _FLAG_COMMAND, 0.00)
+        assert not detector.feed(12, 54, 0, 0.05)
+        assert not detector.feed(12, 54, _FLAG_COMMAND, 0.15)
+        assert not detector.feed(12, 54, 0, 0.20)
 
-    def test_foreign_key_makes_double_option_impure(self) -> None:
+    def test_foreign_key_makes_double_command_impure(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
-        detector.feed(12, 58, _FLAG_OPTION, 0.00)
-        detector.feed(10, 8, _FLAG_OPTION, 0.02)  # Option+C
-        detector.feed(11, 8, _FLAG_OPTION, 0.04)
-        detector.feed(12, 58, 0, 0.05)
-        detector.feed(12, 58, _FLAG_OPTION, 0.10)
-        assert not detector.feed(12, 58, 0, 0.16)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        detector.feed(10, 8, _FLAG_COMMAND, 0.02)  # Command+C
+        detector.feed(11, 8, _FLAG_COMMAND, 0.04)
+        detector.feed(12, 55, 0, 0.05)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        assert not detector.feed(12, 55, 0, 0.16)
+
+    def test_modifier_chord_makes_double_command_impure(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        detector.feed(12, 56, _FLAG_COMMAND | _FLAG_SHIFT, 0.02)  # Command+Shift
+        detector.feed(12, 55, _FLAG_SHIFT, 0.05)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        assert not detector.feed(12, 55, 0, 0.16)
 
     def test_double_control_does_not_toggle(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
@@ -46,12 +54,20 @@ class TestMacOSGestureDetector:
         assert not detector.feed(12, 59, _FLAG_CONTROL, 0.15)
         assert not detector.feed(12, 59, 0, 0.20)
 
-    def test_disabled_double_option_keeps_fallback_combo(self) -> None:
+    def test_caps_lock_does_not_toggle(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        caps_lock = 1 << 16
+        assert not detector.feed(12, 57, caps_lock, 0.00)
+        assert not detector.feed(12, 57, 0, 0.05)
+        assert not detector.feed(12, 57, caps_lock, 0.15)
+        assert not detector.feed(12, 57, 0, 0.20)
+
+    def test_disabled_double_command_keeps_fallback_combo(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d", double_tap_enabled=False)
-        detector.feed(12, 58, _FLAG_OPTION, 0.00)
-        assert not detector.feed(12, 58, 0, 0.05)
-        detector.feed(12, 58, _FLAG_OPTION, 0.15)
-        assert not detector.feed(12, 58, 0, 0.20)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        assert not detector.feed(12, 55, 0, 0.05)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.15)
+        assert not detector.feed(12, 55, 0, 0.20)
         assert detector.feed(10, 2, _FLAG_COMMAND | _FLAG_SHIFT, 0.30)
 
     def test_fallback_combo_triggers_once_per_key_press(self) -> None:

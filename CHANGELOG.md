@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.49] - 2026-07-29
+
+### Changed
+
+- macOS now enables a clean double-tap of left Command by default to toggle
+  dictation. This maps to the left Windows/Meta key on PC keyboards connected
+  to a Mac. Command+Shift+D remains available as a fallback.
+
 ## [0.5.48] - 2026-07-29
 
 ### Changed

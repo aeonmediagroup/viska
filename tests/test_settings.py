@@ -18,7 +18,7 @@ class TestDefaults:
         assert s.silenceAutostopSeconds == 0.0
         assert s.welcomeSeen is False
         assert s.autoCopy is True
-        assert s.macosDoubleTapEnabled is False
+        assert s.macosDoubleTapEnabled is True
         assert s.macosFallbackHotkey == "cmd+shift+d"
 
     def test_default_path_is_viska_config_json(self) -> None:
@@ -144,7 +144,16 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 4
+    assert Settings().schema_version == 5
+
+
+def test_existing_macos_double_tap_opt_out_is_preserved(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "schema_version": 4,
+        "macos_double_tap_enabled": False,
+    }))
+    assert SettingsService(path).macosDoubleTapEnabled is False
 
 
 def test_legacy_silence_autostop_default_migrates_off(qapp, tmp_path) -> None:

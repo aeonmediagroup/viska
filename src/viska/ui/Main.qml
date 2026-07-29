@@ -1407,7 +1407,7 @@ ApplicationWindow {
                     color: "#ffffff"
                     font.bold: true
                     text: root.listening
-                          ? qsTr("Recording — double-tap Option to stop")
+                          ? qsTr("Recording — double-tap Command to stop")
                           : qsTr("Transcribing…")
                 }
             }
@@ -1513,7 +1513,7 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
                     text: root.isMacOS
-                          ? qsTr("On macOS, finished text is copied to the clipboard for Command+V. Double-Option and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.")
+                          ? qsTr("On macOS, finished text is copied to the clipboard for Command+V. Double-Command and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.")
                           : qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
                 }
 
@@ -1874,7 +1874,7 @@ ApplicationWindow {
 
                     Switch {
                         Layout.fillWidth: true
-                        text: qsTr("Enable double-tap Option to start or stop dictation")
+                        text: qsTr("Enable double-tap left Command to start or stop dictation")
                         checked: settingsService
                                  ? settingsService.macosDoubleTapEnabled : false
                         onToggled: if (settingsService)
@@ -1902,7 +1902,7 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                         color: pal.textMuted
-                        text: qsTr("Command+Shift+D is the standard shortcut. Enable double-Option only when it does not conflict with another utility. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.")
+                        text: qsTr("Double-tap left Command is enabled by default. Command+Shift+D remains available as a fallback. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.")
                     }
                 }
 

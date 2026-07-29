@@ -7,12 +7,14 @@ bundle yet.
 
 ## Implemented in the first port slice
 
-- A configurable `Command+Shift+D` global shortcut is the default way to toggle recording.
-- A passive Quartz event tap can optionally listen for a clean double-tap of either Option
-  key. Double-Option toggles recording; a second double-Option stops recording and starts
+- A clean double-tap of left `Command` is enabled by default to toggle recording. On a PC
+  keyboard connected to a Mac, this is the left Windows/Meta key.
+- A passive Quartz event tap listens for that gesture. Double-left-Command toggles recording;
+  a second double-left-Command stops recording and starts
   transcription.
-- Key chords do not count as clean Option taps. For example, normal `Option+C` then
-  `Option+V` use must not toggle dictation.
+- Key chords do not count as clean Command taps. For example, normal `Command+C` then
+  `Command+V` use must not toggle dictation.
+- The configurable `Command+Shift+D` global shortcut remains available as a fallback.
 - A compact, non-activating, always-on-top status overlay is shown while Viska is recording
   or transcribing, even when another app has focus.
 - Finished text uses the macOS clipboard path and is ready for `Command+V`. Automatic event
@@ -82,10 +84,10 @@ option.
 
 ## Fallbacks
 
-The standard `Command+Shift+D` shortcut avoids bare-modifier conflicts. If double-Option is
-enabled and becomes unreliable because another utility consumes the gesture:
+`Command+Shift+D` remains available if the default double-left-Command gesture becomes
+unreliable because another utility consumes it:
 
-1. Disable double-Option and use the configurable `Command+Shift+D` shortcut.
+1. Disable double-left-Command and use the configurable `Command+Shift+D` shortcut.
 2. Or disable Viska's global listener and create a macOS Shortcut/Quick Action that runs
    `viska --toggle`. This sends the verb to the already-running Viska instance through its
    local socket and does not require Viska to monitor the keyboard.
@@ -101,8 +103,9 @@ real macOS hardware:
       button still works.
 - [ ] Grant Input Monitoring and restart: backend reports active.
 - [ ] `Command+Shift+D` toggles recording; the overlay appears without stealing focus.
-- [ ] `Option+C`, `Option+V`, and held Option never trigger dictation.
-- [ ] When the optional gesture is enabled, double-Option starts and stops recording cleanly.
+- [ ] `Command+C`, `Command+V`, Command+Shift chords, and held Command never trigger
+      dictation.
+- [ ] Double-left-Command starts and stops recording cleanly.
 - [ ] Finished Swedish text is present on the clipboard and pastes with `Command+V`.
 - [ ] Revoking Input Monitoring degrades safely after restart.
 - [ ] Microphone denial becomes a recoverable recorder error with a useful hint.

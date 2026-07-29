@@ -92,7 +92,7 @@ def test_macos_recording_overlay_is_non_activating_and_state_bound() -> None:
     assert "root.isMacOS && (root.listening || root.transcribing)" in overlay
     assert "Qt.WindowStaysOnTopHint" in overlay
     assert "Qt.WindowDoesNotAcceptFocus" in overlay
-    assert "double-tap Option to stop" in overlay
+    assert "double-tap Command to stop" in overlay
     assert "width: Math.min(440, Screen.width - 32)" in overlay
 
 

@@ -24,7 +24,7 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
   double-tap-a-modifier toggle (opt-in evdev backend), and XDG portal shortcuts on
   KDE Plasma 6 / GNOME 48+.
 - **Native macOS hotkey path.** A passive Quartz listener uses `Command+Shift+D` by
-  default, with optional double-Option and explicit Input Monitoring guidance. Finished text
+  default, with double-left-Command enabled on macOS and explicit Input Monitoring guidance. Finished text
   is copied for Command+V, with a visible recording/transcribing overlay.
 - **Optional cloud STT.** Bring your own API key for Groq, OpenAI, OpenRouter, Deepgram,
   ElevenLabs, Mistral, xAI or Gemini — with an opt-in usage tracker that shows real costs

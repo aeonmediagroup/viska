@@ -37,7 +37,7 @@ ACTIVE_LANGUAGES = ("sv", "en", "ml")
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 4
+    schema_version: int = 5
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -59,9 +59,9 @@ class Settings:
     hotkey_ptt: str = "ctrl+shift+space"
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
     evdev_modifier: str = "ctrl"  # double-tap / hold-PTT modifier
-    # A conventional chord is the default: bare modifier gestures are prone to
-    # conflicts with coding tools and accessibility utilities.
-    macos_double_tap_enabled: bool = False
+    # macOS uses a clean double-tap of left Command (the PC Windows/Meta key
+    # maps here) by default. Existing explicit opt-outs remain respected.
+    macos_double_tap_enabled: bool = True
     macos_fallback_hotkey: str = "cmd+shift+d"
     output_mode: str = "type"  # one of OUTPUT_MODES
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
