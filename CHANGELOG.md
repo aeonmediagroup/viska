@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.48] - 2026-07-29
+
+### Changed
+
+- Reduced the Apple Silicon macOS preview bundle by omitting the optional
+  ONNX/Silero voice-activity runtime. Silence detection continues through
+  Viska's built-in amplitude fallback when that optional dependency is absent.
+
 ## [0.5.47] - 2026-07-29
 
 ### Added

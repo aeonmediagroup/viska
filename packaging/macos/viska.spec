@@ -31,7 +31,7 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["evdev"],
+    excludes=["evdev", "onnxruntime"],
     noarchive=False,
     optimize=0,
 )

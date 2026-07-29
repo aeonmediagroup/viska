@@ -17,6 +17,10 @@ The app bundle includes Viska's QML, data files, PySide6 runtime, Quartz bridge,
 STT runtime from the active virtual environment. Rebuild it after source or dependency
 changes.
 
+The compact Apple Silicon preview deliberately omits the optional ONNX/Silero
+voice-activity runtime. Viska falls back to its built-in amplitude detector when
+that optional runtime is unavailable.
+
 `assets/viska-mint-0548.icns` is the bundle icon, generated from the checked-in
 `assets/viska-icon-final.svg`. Its versioned name forces a fresh Finder/Dock resource identity
 after replacing the runtime icon. The checked-in SVG is the editable source of truth for the
