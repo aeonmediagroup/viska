@@ -9,8 +9,10 @@ utterances and reloads only when the model or thread count changes.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import wave
@@ -39,6 +41,28 @@ PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
 
 Notifier = Callable[[str, str], None]
 log = logging.getLogger("viska.dictation")
+
+_MACOS_FFMPEG_PATHS = (
+    Path("/opt/homebrew/bin/ffmpeg"),
+    Path("/usr/local/bin/ffmpeg"),
+    Path("/opt/local/bin/ffmpeg"),
+)
+
+
+def _is_executable_file(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def _resolve_ffmpeg() -> str | None:
+    """Find FFmpeg, including common package-manager paths for macOS app bundles."""
+    from_path = shutil.which("ffmpeg")
+    if from_path is not None and _is_executable_file(Path(from_path)):
+        return from_path
+    if sys.platform == "darwin":
+        for path in _MACOS_FFMPEG_PATHS:
+            if _is_executable_file(path):
+                return str(path)
+    return None
 
 
 class DictationService(QObject):
@@ -360,7 +384,7 @@ class DictationService(QObject):
             wf.writeframes(pcm16.tobytes())
 
     def _write_ogg(self, path: Path, audio: Any) -> None:
-        ffmpeg = shutil.which("ffmpeg")
+        ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
             raise RuntimeError(self.tr("FFmpeg is required for OGG export. Install ffmpeg."))
         with NamedTemporaryFile(prefix="viska-recording-", suffix=".wav", delete=False) as tmp:
@@ -393,7 +417,7 @@ class DictationService(QObject):
             wav_path.unlink(missing_ok=True)
 
     def _decode_audio_file(self, path: Path) -> Any:
-        ffmpeg = shutil.which("ffmpeg")
+        ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
             raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
         proc = subprocess.run(

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.50] - 2026-07-30
+
+### Fixed
+
+- Finder- and Launchpad-started macOS builds now find FFmpeg installed by
+  Homebrew or MacPorts even when their package-manager directories are absent
+  from the graphical app environment's `PATH`.
+
 ## [0.5.49] - 2026-07-29
 
 ### Changed

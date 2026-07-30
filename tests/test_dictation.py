@@ -37,6 +37,35 @@ FAKE_MODEL = CatalogModel(
 )
 
 
+class TestFfmpegResolution:
+    def test_path_result_takes_priority(self, monkeypatch) -> None:
+        path_ffmpeg = Path("/custom/bin/ffmpeg")
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: str(path_ffmpeg))
+        monkeypatch.setattr(dictation_mod.sys, "platform", "darwin")
+        monkeypatch.setattr(dictation_mod, "_is_executable_file", lambda path: True)
+
+        assert dictation_mod._resolve_ffmpeg() == str(path_ffmpeg)
+
+    def test_macos_uses_homebrew_fallback(self, monkeypatch) -> None:
+        homebrew_ffmpeg = Path("/opt/homebrew/bin/ffmpeg")
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(dictation_mod.sys, "platform", "darwin")
+        monkeypatch.setattr(
+            dictation_mod,
+            "_is_executable_file",
+            lambda path: path == homebrew_ffmpeg,
+        )
+
+        assert dictation_mod._resolve_ffmpeg() == str(homebrew_ffmpeg)
+
+    def test_non_macos_does_not_use_macos_fallback(self, monkeypatch) -> None:
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(dictation_mod.sys, "platform", "linux")
+        monkeypatch.setattr(dictation_mod, "_is_executable_file", lambda path: True)
+
+        assert dictation_mod._resolve_ffmpeg() is None
+
+
 class FakeRecorder(QObject):
     levelChanged = Signal(float)
     frameCaptured = Signal(object)
@@ -217,7 +246,7 @@ class TestFlow:
             out_path.write_bytes(b"OggSfake")
             return SimpleNamespace(returncode=0, stderr="", stdout="")
 
-        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+        monkeypatch.setattr(dictation_mod, "_resolve_ffmpeg", lambda: "/usr/bin/ffmpeg")
         monkeypatch.setattr(dictation_mod.subprocess, "run", fake_run)
 
         svc.startListening()
@@ -232,7 +261,7 @@ class TestFlow:
 
     def test_ogg_export_requires_ffmpeg(self, service, tmp_path, monkeypatch, qtbot) -> None:
         svc, _, _ = service
-        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(dictation_mod, "_resolve_ffmpeg", lambda: None)
 
         svc.startListening()
         with qtbot.waitSignal(svc.finalText, timeout=5000):
@@ -275,7 +304,7 @@ class TestFlow:
         svc, _, _ = service
         source = tmp_path / "audio.mp3"
         source.write_bytes(b"audio")
-        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(dictation_mod, "_resolve_ffmpeg", lambda: None)
 
         with qtbot.waitSignal(svc.errorOccurred, timeout=5000) as blocker:
             assert svc.transcribeAudioFile(str(source))
