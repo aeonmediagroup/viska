@@ -35,6 +35,10 @@ class InjectorBackend:
     def inject(self, text: str) -> bool:
         raise NotImplementedError
 
+    def should_demote_on_failure(self) -> bool:
+        """Whether a failed delivery means this backend is technically unavailable."""
+        return True
+
     def refresh(self, now: float | None = None, cooldown: float = REPROBE_COOLDOWN_S) -> None:
         now = time.monotonic() if now is None else now
         if now - self.last_probe >= cooldown:
@@ -80,10 +84,11 @@ class InjectionLadder(QObject):
                 if backend.inject(text):
                     return True, backend.id
                 # Runtime failure: demote and fall through to the next rung.
-                backend.status = BackendStatus(
-                    "unavailable", "last injection failed", backend.status.fix_hint
-                )
-                changed = True
+                if backend.should_demote_on_failure():
+                    backend.status = BackendStatus(
+                        "unavailable", "last injection failed", backend.status.fix_hint
+                    )
+                    changed = True
             return False, ""
         finally:
             if changed:

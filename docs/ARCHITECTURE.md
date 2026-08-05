@@ -59,9 +59,11 @@ src/viska/
       portal.py     XDG GlobalShortcuts (D-Bus)
       evdev.py      raw-device backend: double-tap (purity-checked), bare-modifier PTT
       x11.py        pynput grab
+    delivery.py      one raw transcript → optional local proofread → final text
     inject/
       base.py       ladder orchestration, probes, fallback + upward recovery
       backends.py   ydotool, IBus (VM bring-up), wtype, xdotool, clipboard rungs
+      macos.py      isolated Accessibility preflight, target check and Command+V post
       router.py     output modes: type / clipboard / both / in-app
     proofread/
       base.py       ProofreadProvider ABC, levels, prompt assembly
@@ -88,8 +90,8 @@ src/viska/
 hotkey/tray/button → AudioRecorder start → level meter + VAD
   → stop (release / double-tap / silence / button)
   → STTEngine.transcribe (partials → UI ghost text where engine supports it)
-  → post-process (strip non-speech tokens, optional auto-proofread)
-  → OutputRouter: inject ladder | clipboard | both | in-app
+  → finalization: optional local auto-proofread → one effective final text
+  → editor + OutputRouter + history + notification (each exactly once)
   → UsageTracker.record (if enabled)  → notification + sound
 ```
 
@@ -102,7 +104,7 @@ hotkey/tray/button → AudioRecorder start → level meter + VAD
 | GNOME 48+ Wayland | Portal (known flaky → also offer CLI fallback) | ydotool → IBus → clipboard |
 | GNOME < 48 Wayland | System custom shortcut → `viska --toggle` (D-Bus) | ydotool → IBus → clipboard |
 | wlroots (Sway/Hyprland/Niri) | Compositor bind → CLI; portal where present | wtype → ydotool → clipboard |
-| macOS (initial port) | Quartz listen-only event tap: double-Control + configurable combo | Clipboard + Command+V; synthetic insertion intentionally deferred |
+| macOS | Quartz listen-only event tap: double-Command + configurable combo | Clipboard by default; opt-in Accessibility paste into the captured external target |
 
 ## Model catalog schema
 

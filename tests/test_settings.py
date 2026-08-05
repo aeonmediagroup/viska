@@ -18,6 +18,9 @@ class TestDefaults:
         assert s.silenceAutostopSeconds == 0.0
         assert s.welcomeSeen is False
         assert s.autoCopy is True
+        assert s.autoPaste is False
+        assert s.autoProofreadEnabled is False
+        assert s.autoProofreadLevel == "standard"
         assert s.macosDoubleTapEnabled is True
         assert s.macosFallbackHotkey == "cmd+shift+d"
 
@@ -144,7 +147,23 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 5
+    assert Settings().schema_version == 6
+
+
+def test_legacy_auto_proofread_level_migrates_to_switch_and_level(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"schema_version": 5, "proofread_auto_level": "light"}))
+    settings = SettingsService(path)
+    assert settings.autoProofreadEnabled is True
+    assert settings.autoProofreadLevel == "light"
+
+
+def test_legacy_disabled_auto_proofread_stays_disabled(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"schema_version": 5, "proofread_auto_level": "off"}))
+    settings = SettingsService(path)
+    assert settings.autoProofreadEnabled is False
+    assert settings.autoProofreadLevel == "standard"
 
 
 def test_existing_macos_double_tap_opt_out_is_preserved(qapp, tmp_path) -> None:

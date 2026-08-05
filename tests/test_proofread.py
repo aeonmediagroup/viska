@@ -1,11 +1,14 @@
 """M4: proofreading — prompts, providers, streaming, diff, controller, usage."""
 
 import json
+import logging
+import shutil
 
 import httpx
 import pytest
 
 from viska.core.proofread import PROOFREAD_PROVIDERS
+from viska.core.proofread import base as proofread_base
 from viska.core.proofread.anthropic import AnthropicProofreader
 from viska.core.proofread.base import LEVELS, ProofreadError, ProofreadResult, load_prompt
 from viska.core.proofread.controller import ProofreadController
@@ -29,6 +32,23 @@ class TestPrompts:
     def test_unknown_level_raises(self) -> None:
         with pytest.raises(ValueError):
             load_prompt("extreme", "en")
+
+    def test_loads_prompts_from_frozen_bundle_layout(self, tmp_path, monkeypatch) -> None:
+        bundled = tmp_path / "_internal" / "viska" / "core" / "proofread" / "prompts"
+        shutil.copytree(proofread_base.PROMPTS_DIR, bundled)
+        monkeypatch.setattr(proofread_base, "PROMPTS_DIR", bundled)
+
+        for level in LEVELS:
+            for language in ("en", "sv"):
+                assert proofread_base.load_prompt(level, language)
+
+    def test_missing_bundled_prompt_raises_helpful_error(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr(proofread_base, "PROMPTS_DIR", tmp_path / "missing")
+
+        with pytest.raises(ProofreadError) as excinfo:
+            proofread_base.load_prompt("light", "en")
+
+        assert excinfo.value.hint == "Reinstall Viska and try again."
 
 
 class TestDiff:
@@ -219,6 +239,26 @@ class TestController:
             controller.request("text", "light")
         assert blocker.args == ["boom", "fix"]
         tracker.close()
+
+    def test_failure_is_logged_without_transcript(self, qapp, tmp_path, qtbot, caplog) -> None:
+        transcript = "private dictated transcript"
+
+        class LeakyProvider(FakeProvider):
+            def proofread(self, text, level, prompt_language, on_chunk=None, system_override=""):
+                raise ProofreadError(f"request failed: {text}")
+
+        settings = SettingsService(tmp_path / "config.json")
+        controller = ProofreadController(
+            settings, provider_factory=lambda provider_id: LeakyProvider()
+        )
+        with (
+            caplog.at_level(logging.WARNING, logger="viska.proofread"),
+            qtbot.waitSignal(controller.failed, timeout=5000),
+        ):
+            controller.request(transcript, "light")
+
+        assert "Proofreading failed (provider=ollama, level=light" in caplog.text
+        assert transcript not in caplog.text
 
     def test_tracking_off_records_nothing(self, qapp, tmp_path, qtbot) -> None:
         controller, tracker = self.make(qapp, tmp_path, tracking=False)

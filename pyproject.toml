@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viska"
-version = "0.5.50"
+version = "0.5.52"
 description = "System-wide speech-to-text for Linux and macOS. Local Whisper models, cloud providers, proofreading."
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
@@ -45,6 +45,8 @@ vad = ["onnxruntime>=1.18"]
 nemotron = ["sherpa-onnx>=1.13.3"]
 linux = ["evdev>=1.7", "pynput>=1.7"]
 macos = [
+    "pyobjc-framework-ApplicationServices>=10.3; platform_system == 'Darwin'",
+    "pyobjc-framework-Cocoa>=10.3; platform_system == 'Darwin'",
     "pyobjc-framework-Quartz>=10.3; platform_system == 'Darwin'",
 ]
 dev = [

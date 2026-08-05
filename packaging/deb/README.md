@@ -12,6 +12,10 @@ python3 packaging/deb/build_deb.py dist/viska-*.whl
 How the package works:
 
 - Ships the pure-Python wheel + desktop file, AppStream metainfo and icon.
+- The wheel also carries the bundled English and Swedish proofreading prompts.
+  Optional local automatic proofreading finishes before the editor, history,
+  output delivery, clipboard and notification consume a transcript, just as it
+  does when running from source.
 - `postinst` creates `/opt/viska/venv` and installs the wheel with the
   `[stt,vad,linux]` extras from PyPI (PySide6, pywhispercpp, sounddevice,
   onnxruntime, evdev, pynput) — **installation needs internet** and pulls a

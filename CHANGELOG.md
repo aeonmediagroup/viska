@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.52] - 2026-08-03
+
+### Fixed
+
+- Restored bundled proofreading prompts in macOS app bundles and Python wheels.
+  Settings now shows the active bundled prompt directly and keeps custom prompt
+  overrides explicit for all proofreading levels.
+
+## [0.5.51] - 2026-08-03
+
+### Added
+
+- Added an opt-in macOS Accessibility paste path that targets only the external
+  app focused when dictation stops, refuses Viska and detectable secure fields,
+  and falls back safely to the clipboard with a notification.
+
+### Changed
+
+- Finished transcripts now pass through one finalization pipeline. Optional
+  local automatic proofreading completes before the editor, history, output,
+  clipboard and notification receive the effective final text; failures deliver
+  the original text once with a visible status.
+
 ## [0.5.50] - 2026-07-30
 
 ### Fixed

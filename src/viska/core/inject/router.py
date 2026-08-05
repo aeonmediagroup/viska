@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from typing import cast
+from typing import Any, cast
 
 from PySide6.QtCore import QObject, Signal, Slot
 
@@ -36,6 +36,7 @@ class OutputRouter(QObject):
         self._settings = settings
         self._ladder = ladder
         self.notify = notify
+        self.fallbackNotified = False
         # Returns True while Viska's own window has focus. Injecting then
         # would type into our own editor and double the text (Kubuntu
         # field test) — the editor already shows the transcript.
@@ -54,15 +55,103 @@ class OutputRouter(QObject):
         except Exception:
             return False
 
+    @Slot()
+    def captureExternalTarget(self) -> None:
+        """Capture the macOS paste target as the recording stops."""
+        if sys.platform != "darwin":
+            return
+        for backend in self._ladder.backends:
+            capture = getattr(backend, "capture_target", None)
+            if callable(capture):
+                macos_backend: Any = backend
+                macos_backend.own_window_active = self._self_focused
+                capture()
+
+    @Slot(result=bool)
+    def requestMacOSAccessibility(self) -> bool:
+        if sys.platform != "darwin":
+            return False
+        for backend in self._ladder.backends:
+            request = getattr(backend, "request_access", None)
+            if callable(request):
+                backend.status = request()
+                self._ladder.statusesChanged.emit()
+                return backend.status.usable
+        return False
+
+    @Slot(result=bool)
+    def openMacOSAccessibilitySettings(self) -> bool:
+        if sys.platform != "darwin":
+            return False
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        return QDesktopServices.openUrl(
+            QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        )
+
+    def _clipboard_fallback(self, text: str, clipboard_prepared: bool = False) -> None:
+        if (clipboard_prepared or set_clipboard(text)) and self.notify is not None:
+            from PySide6.QtCore import QCoreApplication
+
+            self.notify(
+                QCoreApplication.translate("Inject", "Text copied to clipboard"),
+                QCoreApplication.translate("Inject", "Paste with Command+V."),
+            )
+            self.fallbackNotified = True
+
+    def _has_macos_paste_backend(self) -> bool:
+        return any(backend.id == "macos-paste" for backend in self._ladder.backends)
+
+    def _clear_macos_targets(self) -> None:
+        for backend in self._ladder.backends:
+            clear = getattr(backend, "clear_target", None)
+            if callable(clear):
+                clear()
+
     @Slot(str)
     def deliver(self, text: str) -> None:
+        self.deliverFinal(text)
+
+    def deliverFinal(self, text: str, clipboard_prepared: bool = False) -> None:
+        try:
+            self._deliver_final(text, clipboard_prepared)
+        finally:
+            # A captured background target belongs to exactly one live
+            # dictation. Never let a later file import reuse it.
+            self._clear_macos_targets()
+
+    def _deliver_final(self, text: str, clipboard_prepared: bool = False) -> None:
         if not text:
             return
+        self.fallbackNotified = False
         mode = cast(str, self._settings.outputMode)
         if mode == "in_app":
             return  # the editor already has it
+        if (
+            sys.platform == "darwin"
+            and self._has_macos_paste_backend()
+            and mode in ("type", "both")
+        ):
+            if self._self_focused() or not self._settings.autoPaste:
+                self._clipboard_fallback(text, clipboard_prepared)
+                self.delivered.emit("clipboard", "")
+                if self._self_focused():
+                    self.delivered.emit("in-app", "")
+                return
+            ok, backend_id = self._ladder.inject(text)
+            if ok and backend_id != "clipboard":
+                self.delivered.emit("type", backend_id)
+            elif ok:
+                self.fallbackNotified = True
+                self.delivered.emit("clipboard-fallback", "")
+            else:
+                self._clipboard_fallback(text, clipboard_prepared)
+                self.delivered.emit("clipboard-fallback", "")
+            return
         if mode in ("clipboard", "both"):
-            set_clipboard(text)
+            if not clipboard_prepared:
+                set_clipboard(text)
             self.delivered.emit("clipboard", "")
         if mode in ("type", "both") and self._self_focused():
             # No self-injection loop: dictating into our own window must
@@ -77,6 +166,7 @@ class OutputRouter(QObject):
         if mode in ("type", "both"):
             ok, backend_id = self._ladder.inject(text)
             if ok:
+                self.fallbackNotified = backend_id == "clipboard"
                 self.delivered.emit("type", backend_id)
             else:
                 # Bottom rung normally catches everything; this is belt and
@@ -92,4 +182,5 @@ class OutputRouter(QObject):
                             "Ctrl+V (Ctrl+Shift+V in terminals).",
                         ),
                     )
+                    self.fallbackNotified = True
                 self.delivered.emit("clipboard-fallback", "")

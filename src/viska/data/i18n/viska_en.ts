@@ -874,4 +874,22 @@
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>FinalizationPipeline</name>
+    <message><source>Automatic proofreading was unavailable; delivered original text.</source><translation type="unfinished"></translation></message>
+    <message><source>Automatic proofreading failed; delivered original text.</source><translation type="unfinished"></translation></message>
+</context>
+<context>
+    <name>Main</name>
+    <message><source>Proofread locally before delivery</source><translation type="unfinished"></translation></message>
+    <message><source>Automatic proofreading level</source><translation type="unfinished"></translation></message>
+    <message><source>macOS copies finished text to the clipboard by default. Enable auto-paste only when dictating into another app; Viska never pastes while its own window is active.</source><translation type="unfinished"></translation></message>
+    <message><source>Auto-paste after background dictation</source><translation type="unfinished"></translation></message>
+    <message><source>Request Accessibility</source><translation type="unfinished"></translation></message>
+    <message><source>Open Accessibility Settings</source><translation type="unfinished"></translation></message>
+</context>
+<context>
+    <name>Main</name>
+    <message><source>Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:</source><translation type="unfinished"></translation></message>
+</context>
 </TS>

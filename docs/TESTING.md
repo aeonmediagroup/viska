@@ -61,7 +61,7 @@ Standard test phrase (covers Swedish characters):
 
 ### Dictation core (M1)
 - [ ] Download kb-whisper-tiny from the catalog; progress, cancel, resume, checksum pass
-- [ ] Dictate the test phrase in-app (sv), then in English; partials visible; auto-copy works
+- [ ] Dictate the test phrase in-app (sv), then in English; partials and final text are visible
 - [ ] Mic device switch + level meter; silence auto-stop
 
 ### Hotkeys (M2)

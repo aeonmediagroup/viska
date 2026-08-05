@@ -3,6 +3,7 @@
 import uuid
 
 from PySide6.QtCore import QObject
+from PySide6.QtGui import QGuiApplication
 
 from viska.app import ViskaShell
 from viska.core.ipc import SingleInstance
@@ -129,6 +130,20 @@ class TestShell:
     def test_dbus_status_is_surfaced(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
         assert shell.dbus_status.detail
+
+    def test_effective_final_text_keeps_auto_copy_semantics(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "in_app"
+        shell.settings.autoCopy = True
+        shell.finalization.finalText.emit("effective final")
+        assert QGuiApplication.clipboard().text() == "effective final"
+
+    def test_clipboard_output_works_when_auto_copy_is_off(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "clipboard"
+        shell.settings.autoCopy = False
+        shell.finalization.finalText.emit("explicit clipboard output")
+        assert QGuiApplication.clipboard().text() == "explicit clipboard output"
 
     def test_shutdown_destroys_qml_before_app_teardown(self, qapp, tmp_path) -> None:
         import shiboken6

@@ -14,6 +14,8 @@ VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
 ]["version"]
 
 hidden_imports = [
+    "ApplicationServices",
+    "AppKit",
     "Quartz",
     *collect_submodules("keyring.backends"),
     *collect_submodules("pywhispercpp"),
@@ -26,6 +28,10 @@ analysis = Analysis(
     datas=[
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),
+        (
+            str(ROOT / "src" / "viska" / "core" / "proofread" / "prompts"),
+            "viska/core/proofread/prompts",
+        ),
     ],
     hiddenimports=hidden_imports,
     hookspath=[],

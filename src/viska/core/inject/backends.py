@@ -202,7 +202,9 @@ class ClipboardBackend(InjectorBackend):
 def default_ladder_backends(notify: NotifyFn | None = None) -> list[InjectorBackend]:
     """Platform-matrix order; the clipboard rung is always last."""
     if sys.platform == "darwin":
-        return [ClipboardBackend(notify)]
+        from viska.core.inject.macos import MacOSPasteBackend
+
+        return [MacOSPasteBackend(), ClipboardBackend(notify)]
     if session_type() == "x11":
         ladder: list[InjectorBackend] = [XdotoolBackend()]
     else:

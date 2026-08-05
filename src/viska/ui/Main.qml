@@ -827,25 +827,19 @@ ApplicationWindow {
     Connections {
         target: root.dictation
         function onPartialText(text) { root.partial = text }
-        function onFinalText(text) {
-            root.partial = ""
-            if (text.length === 0) return
-            var autoLevel = settingsService ? settingsService.autoProofreadLevel : "off"
-            var pc = (typeof proofreadController !== "undefined" && proofreadController)
-                     ? proofreadController : null
-            if (autoLevel !== "off" && pc && !pc.busy) {
-                // Auto mode proofs the dictated chunk before it enters the
-                // editor — always locally (privacy default).
-                proofreadDialog.mode = "auto"
-                proofreadDialog.original = text
-                proofreadDialog.startRequest(text, autoLevel, "ollama")
-            } else {
-                root.appendToEditor(text)
-            }
-        }
         function onErrorOccurred(message, hint) {
             root.lastError = hint.length > 0 ? message + " — " + hint : message
         }
+    }
+
+    Connections {
+        target: (typeof finalizationPipeline !== "undefined" && finalizationPipeline)
+                ? finalizationPipeline : null
+        function onFinalText(text) {
+            root.partial = ""
+            root.appendToEditor(text)
+        }
+        function onStatusChanged(message) { root.lastError = message }
     }
 
     Connections {
@@ -1625,6 +1619,22 @@ ApplicationWindow {
         title: qsTr("Settings")
         standardButtons: Dialog.Close
 
+        function bundledProofreadPrompt() {
+            return (typeof proofreadController !== "undefined" && proofreadController)
+                   ? proofreadController.promptPreview(autoProofreadLevelBox.currentValue) : ""
+        }
+
+        function syncProofreadPromptEditor() {
+            if (!settingsService)
+                return
+            var effective = settingsService.proofreadCustomPrompt.length > 0
+                    ? settingsService.proofreadCustomPrompt : bundledProofreadPrompt()
+            if (customPromptArea.text !== effective)
+                customPromptArea.text = effective
+        }
+
+        onOpened: syncProofreadPromptEditor()
+
         Flickable {
             id: settingsScroll
             anchors.fill: parent
@@ -1720,7 +1730,7 @@ ApplicationWindow {
                     Switch {
                         Layout.fillWidth: true
                         text: qsTr("Auto-copy")
-                        checked: settingsService ? settingsService.autoCopy : false
+                        checked: settingsService ? settingsService.autoCopy : true
                         onToggled: if (settingsService) settingsService.autoCopy = checked
                     }
 
@@ -2109,19 +2119,28 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
+                    Switch {
+                        Layout.fillWidth: true
+                        text: qsTr("Proofread locally before delivery")
+                        checked: settingsService ? settingsService.autoProofreadEnabled : false
+                        onToggled: if (settingsService)
+                            settingsService.autoProofreadEnabled = checked
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Automatic proofreading level") }
                     ComboBox {
+                        id: autoProofreadLevelBox
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
                         model: [
-                            { label: qsTr("Off"), value: "off" },
                             { label: qsTr("Light", "proofread level"), value: "light" },
                             { label: qsTr("Standard"), value: "standard" },
                             { label: qsTr("Rewrite"), value: "rewrite" }
                         ]
                         function sync() {
                             currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.autoProofreadLevel : "off"))
+                                settingsService ? settingsService.autoProofreadLevel : "standard"))
                         }
                         Component.onCompleted: sync()
                         onModelChanged: sync()
@@ -2146,74 +2165,17 @@ ApplicationWindow {
                     }
                 }
 
-                // Prompt preview + editor: the bundled prompt must be readable
-                // without relying on a single-line placeholder.
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("Bundled prompt for the proofread level currently selected in the main window:")
+                    text: qsTr("Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:")
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 150
-                    radius: 6
-                    color: pal.surface
-                    border.color: pal.border
-
-                    Flickable {
-                        id: bundledPromptFlick
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        flickableDirection: Flickable.VerticalFlick
-                        contentWidth: width
-                        contentHeight: Math.max(height, bundledPromptArea.contentHeight)
-                        ScrollBar.vertical: ViskaScrollBar {
-                            policy: bundledPromptFlick.contentHeight > bundledPromptFlick.height + 1
-                                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                        }
-                        TextArea {
-                            id: bundledPromptArea
-                            width: Math.max(0, bundledPromptFlick.width - 20)
-                            height: Math.max(bundledPromptFlick.height, contentHeight)
-                            readOnly: true
-                            cursorVisible: false
-                            selectByMouse: true
-                            persistentSelection: true
-                            wrapMode: TextArea.Wrap
-                            font.pixelSize: 12
-                            color: pal.textMuted
-                            background: null
-                            text: (typeof proofreadController !== "undefined"
-                                   && proofreadController)
-                                  ? proofreadController.promptPreview(levelBox.currentValue)
-                                  : ""
-                            WheelHandler {
-                                target: null
-                                onWheel: event => {
-                                    root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
-                                    event.accepted = true
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 12
-                    color: pal.textMuted
-                    text: qsTr("Write a custom prompt here only if you want to override the bundled prompts for all levels:")
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 120
                     radius: 6
                     color: pal.surface
                     border.color: pal.border
@@ -2237,12 +2199,16 @@ ApplicationWindow {
                             height: Math.max(customPromptFlick.height, contentHeight)
                             wrapMode: TextArea.Wrap
                             font.pixelSize: 12
-                            cursorVisible: false
+                            cursorVisible: activeFocus
+                            selectByMouse: true
+                            persistentSelection: true
                             background: null
-                            placeholderText: qsTr("Optional custom proofreading prompt")
-                            text: settingsService ? settingsService.proofreadCustomPrompt : ""
-                            onEditingFinished: if (settingsService)
-                                settingsService.proofreadCustomPrompt = text
+                            onEditingFinished: {
+                                if (settingsService)
+                                    settingsService.proofreadCustomPrompt =
+                                            text === settingsDialog.bundledProofreadPrompt()
+                                            ? "" : text
+                            }
                             WheelHandler {
                                 target: null
                                 onWheel: event => {
@@ -2259,17 +2225,18 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         font.pixelSize: 11
-                        color: customPromptArea.text.length > 0 ? pal.accent : pal.textMuted
-                        text: customPromptArea.text.length > 0
+                        color: settingsService && settingsService.proofreadCustomPrompt.length > 0
+                               ? pal.accent : pal.textMuted
+                        text: settingsService && settingsService.proofreadCustomPrompt.length > 0
                               ? qsTr("Custom prompt active")
                               : qsTr("Using the bundled prompt for the chosen level")
                     }
                     Button {
-                        visible: customPromptArea.text.length > 0
+                        visible: settingsService && settingsService.proofreadCustomPrompt.length > 0
                         text: qsTr("Reset to bundled prompt")
                         onClicked: {
-                            customPromptArea.text = ""
                             if (settingsService) settingsService.proofreadCustomPrompt = ""
+                            settingsDialog.syncProofreadPromptEditor()
                         }
                     }
                 }
@@ -2323,6 +2290,18 @@ ApplicationWindow {
                     text: typeof appLogPath !== "undefined"
                           ? qsTr("Log file: %1").arg(appLogPath) : ""
                 }
+            }
+        }
+
+        Connections {
+            target: autoProofreadLevelBox
+            function onCurrentValueChanged() { settingsDialog.syncProofreadPromptEditor() }
+        }
+
+        Connections {
+            target: settingsService
+            function onProofreadCustomPromptChanged() {
+                settingsDialog.syncProofreadPromptEditor()
             }
         }
     }
@@ -3202,8 +3181,16 @@ ApplicationWindow {
                     font.pixelSize: 12
                     color: pal.textMuted
                     text: root.isMacOS
-                          ? qsTr("macOS currently copies finished text to the clipboard. Paste with Command+V; automatic insertion is intentionally deferred until Accessibility-backed CGEvent injection is implemented and reviewed.")
+                          ? qsTr("macOS copies finished text to the clipboard by default. Enable auto-paste only when dictating into another app; Viska never pastes while its own window is active.")
                           : qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
+                }
+
+                Switch {
+                    Layout.fillWidth: true
+                    visible: root.isMacOS
+                    text: qsTr("Auto-paste after background dictation")
+                    checked: settingsService ? settingsService.autoPaste : false
+                    onToggled: if (settingsService) settingsService.autoPaste = checked
                 }
 
                 Label {
@@ -3271,6 +3258,20 @@ ApplicationWindow {
                             text: qsTr("Open Privacy Settings")
                             onClicked: if (systemDialog.hk)
                                 systemDialog.hk.openMacOSInputMonitoringSettings()
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.isMacOS
+                        Button {
+                            text: qsTr("Request Accessibility")
+                            onClicked: if (systemDialog.inj)
+                                systemDialog.inj.requestMacOSAccessibility()
+                        }
+                        Button {
+                            text: qsTr("Open Accessibility Settings")
+                            onClicked: if (systemDialog.inj)
+                                systemDialog.inj.openMacOSAccessibilitySettings()
                         }
                     }
                     Button {
@@ -3627,7 +3628,7 @@ ApplicationWindow {
         title: qsTr("Proofreading result")
         closePolicy: Popup.NoAutoClose
 
-        property string mode: "manual"  // manual = replace editor; auto = insert chunk
+        property string mode: "manual"
         property string original: ""
         property string corrected: ""
         property string diffHtml: ""
@@ -3741,19 +3742,13 @@ ApplicationWindow {
                     highlighted: true
                     enabled: proofreadDialog.corrected.length > 0
                     onClicked: {
-                        if (proofreadDialog.mode === "manual")
-                            editor.text = proofreadDialog.corrected
-                        else
-                            root.appendToEditor(proofreadDialog.corrected)
+                        editor.text = proofreadDialog.corrected
                         proofreadDialog.close()
                     }
                 }
                 Button {
                     text: qsTr("Reject")
                     onClicked: {
-                        // Auto mode must not lose the dictation: insert the original.
-                        if (proofreadDialog.mode === "auto")
-                            root.appendToEditor(proofreadDialog.original)
                         proofreadDialog.close()
                     }
                 }

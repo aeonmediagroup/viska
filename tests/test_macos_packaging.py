@@ -1,9 +1,11 @@
 """Static guardrails for the local macOS development bundle."""
 
 import hashlib
+import tomllib
 from pathlib import Path
 
 MACOS = Path("packaging/macos")
+PYPROJECT = Path("pyproject.toml")
 
 
 def test_bundle_uses_cache_busted_vector_derived_icon() -> None:
@@ -35,3 +37,16 @@ def test_bundle_uses_product_name_and_identity() -> None:
     assert 'DIST / "Viska.app"' in build_script
     assert "Viska Dev" not in spec
     assert '"QtWebEngine" not in entry[0]' in spec
+
+
+def test_proofread_prompts_are_packaged_in_bundle_and_wheel() -> None:
+    spec = (MACOS / "viska.spec").read_text(encoding="utf-8")
+    pyproject = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+
+    assert '"viska/core/proofread/prompts"' in spec
+    assert '"proofread" / "prompts"' in spec
+    assert pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == [
+        "src/viska"
+    ]
+    assert Path("src/viska/core/proofread/prompts/en.json").is_file()
+    assert Path("src/viska/core/proofread/prompts/sv.json").is_file()

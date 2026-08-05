@@ -123,3 +123,17 @@ def test_swedish_translation_is_complete() -> None:
         assert translation is not None, f"missing <translation> for {source!r}"
         assert translation.get("type") != "unfinished", f"untranslated: {source!r}"
         assert (translation.text or "").strip(), f"empty translation for {source!r}"
+
+
+def test_proofread_prompt_editor_has_swedish_translation() -> None:
+    tree = ET.parse(I18N_DIR / "viska_sv.ts")
+    source = (
+        "Prompt sent to the model. Editing this creates a custom prompt that replaces "
+        "the bundled prompts for all levels:"
+    )
+    message = next(message for message in tree.getroot().iter("message")
+                   if message.findtext("source") == source)
+    assert message.findtext("translation") == (
+        "Prompt som skickas till modellen. Om du redigerar den skapas en egen prompt som "
+        "ersätter de medföljande prompterna för alla nivåer:"
+    )

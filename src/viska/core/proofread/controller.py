@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 from typing import Any
 
@@ -13,14 +14,18 @@ from viska.core.proofread import PROOFREAD_PROVIDERS
 from viska.core.proofread.diffview import diff_html
 from viska.core.settings import SettingsService
 
+log = logging.getLogger("viska.proofread")
+
 
 class ProofreadController(QObject):
     previewChunk = Signal(str)  # accumulated streaming text (S4-5)
     previewReady = Signal(str, str, str)  # original, corrected, diff html
     failed = Signal(str, str)  # message, hint
+    automaticReady = Signal(str, str)  # original, corrected; no preview dialog
+    automaticFailed = Signal(str, str, str)  # original, message, hint
     busyChanged = Signal(bool)
 
-    _workDone = Signal(str, str, str, str)  # original, corrected, error, hint
+    _workDone = Signal(str, str, str, str, bool)  # original, corrected, error, hint, automatic
 
     def __init__(
         self,
@@ -75,16 +80,30 @@ class ProofreadController(QObject):
     @Slot(str, str, str)
     def request(self, text: str, level: str, provider_id: str = "ollama") -> None:
         """provider_id: "ollama" for the privacy button, a cloud id otherwise."""
+        self._start_request(text, level, provider_id, automatic=False)
+
+    def request_automatic(self, text: str, level: str) -> bool:
+        """Start local automatic proofreading without exposing a preview/diff."""
+        return self._start_request(text, level, "ollama", automatic=True)
+
+    def _start_request(self, text: str, level: str, provider_id: str, automatic: bool) -> bool:
         if self._busy or not text.strip():
-            return
+            return False
         try:
             provider = self._factory(provider_id)
         except PermissionError as exc:
-            self.failed.emit(str(exc), self.tr("Add one under Cloud providers."))
-            return
+            hint = self.tr("Add one under Cloud providers.")
+            if automatic:
+                self.automaticFailed.emit(text, str(exc), hint)
+            else:
+                self.failed.emit(str(exc), hint)
+            return False
         except Exception as exc:
-            self.failed.emit(str(exc), "")
-            return
+            if automatic:
+                self.automaticFailed.emit(text, str(exc), "")
+            else:
+                self.failed.emit(str(exc), "")
+            return False
         self._set_busy(True)
         prompt_language = self._prompt_language()
         custom_prompt = self._settings.proofread_custom_prompt_value()
@@ -97,13 +116,23 @@ class ProofreadController(QObject):
                     system_override=custom_prompt,
                 )
                 self._record_usage(provider_id, provider, result)
-                self._workDone.emit(text, result.text, "", "")
+                self._workDone.emit(text, result.text, "", "", automatic)
             except Exception as exc:
-                self._workDone.emit(text, "", str(exc), getattr(exc, "hint", ""))
+                # Do not log the transcript or provider error body: either may contain
+                # dictated text. The event metadata remains useful in viska.log.
+                log.warning(
+                    "Proofreading failed (provider=%s, level=%s, automatic=%s, error=%s)",
+                    provider_id,
+                    level,
+                    automatic,
+                    type(exc).__name__,
+                )
+                self._workDone.emit(text, "", str(exc), getattr(exc, "hint", ""), automatic)
             finally:
                 provider.close()
 
         threading.Thread(target=run, name="viska-proofread", daemon=True).start()
+        return True
 
     @Slot(str, result=str)
     def promptPreview(self, level: str) -> str:
@@ -125,9 +154,17 @@ class ProofreadController(QObject):
                 cost_uusd=result.cost_uusd,
             )
 
-    def _on_work_done(self, original: str, corrected: str, error: str, hint: str) -> None:
+    def _on_work_done(
+        self, original: str, corrected: str, error: str, hint: str, automatic: bool
+    ) -> None:
         self._set_busy(False)
         if error:
-            self.failed.emit(error, hint)
+            if automatic:
+                self.automaticFailed.emit(original, error, hint)
+            else:
+                self.failed.emit(error, hint)
             return
-        self.previewReady.emit(original, corrected, diff_html(original, corrected))
+        if automatic:
+            self.automaticReady.emit(original, corrected)
+        else:
+            self.previewReady.emit(original, corrected, diff_html(original, corrected))

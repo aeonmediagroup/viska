@@ -1568,4 +1568,22 @@
         <translation>Starta diktering</translation>
     </message>
 </context>
+<context>
+    <name>FinalizationPipeline</name>
+    <message><source>Automatic proofreading was unavailable; delivered original text.</source><translation>Automatisk korrekturläsning var inte tillgänglig; originaltexten levererades.</translation></message>
+    <message><source>Automatic proofreading failed; delivered original text.</source><translation>Automatisk korrekturläsning misslyckades; originaltexten levererades.</translation></message>
+</context>
+<context>
+    <name>Main</name>
+    <message><source>Proofread locally before delivery</source><translation>Korrekturläs lokalt före leverans</translation></message>
+    <message><source>Automatic proofreading level</source><translation>Nivå för automatisk korrekturläsning</translation></message>
+    <message><source>macOS copies finished text to the clipboard by default. Enable auto-paste only when dictating into another app; Viska never pastes while its own window is active.</source><translation>macOS kopierar färdig text till urklipp som standard. Aktivera automatisk inklistring endast när du dikterar i en annan app; Viska klistrar aldrig in när dess eget fönster är aktivt.</translation></message>
+    <message><source>Auto-paste after background dictation</source><translation>Klistra in automatiskt efter bakgrundsdiktering</translation></message>
+    <message><source>Request Accessibility</source><translation>Begär Hjälpmedel</translation></message>
+    <message><source>Open Accessibility Settings</source><translation>Öppna inställningar för Hjälpmedel</translation></message>
+</context>
+<context>
+    <name>Main</name>
+    <message><source>Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:</source><translation>Prompt som skickas till modellen. Om du redigerar den skapas en egen prompt som ersätter de medföljande prompterna för alla nivåer:</translation></message>
+</context>
 </TS>

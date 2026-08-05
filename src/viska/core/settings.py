@@ -37,7 +37,7 @@ ACTIVE_LANGUAGES = ("sv", "en", "ml")
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 5
+    schema_version: int = 6
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -50,6 +50,7 @@ class Settings:
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
     stt_device: str = "auto"  # auto | cpu | cuda (auto = cuda when detected)
     auto_copy: bool = True  # copy the transcript to the clipboard automatically
+    auto_paste: bool = False  # macOS only; paste into a captured external target
     sound_cues: bool = True  # start/stop/error beeps
     notifications_enabled: bool = True  # transcript-ready notification via the tray
     onboarding_done: bool = False  # first-run wizard completed
@@ -70,7 +71,8 @@ class Settings:
     proofread_cloud_provider: str = "openrouter"  # the cloud quick-button target
     proofread_model: str = ""  # cloud model; "" = the provider's default
     proofread_local_model: str = ""  # Ollama tag; "" = provider default (gemma3)
-    proofread_auto_level: str = "off"  # off | light | standard | rewrite (uses Ollama)
+    auto_proofread_enabled: bool = False  # local Ollama only
+    proofread_auto_level: str = "standard"  # light | standard | rewrite
     proofread_custom_prompt: str = ""  # "" = the bundled prompt for the level
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
     history_retention_days: int = 30
@@ -106,6 +108,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
     settings = Settings()
     raw_schema = raw.get("schema_version", 1)
     has_active_language = "active_language" in raw
+    legacy_auto_proofread = raw.get("proofread_auto_level")
     for spec in fields(Settings):
         value = _accepted(getattr(defaults, spec.name), raw.get(spec.name))
         if value is not None:
@@ -126,6 +129,12 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "cuda"):
         settings.stt_device = defaults.stt_device
+    if settings.proofread_auto_level not in ("light", "standard", "rewrite"):
+        settings.proofread_auto_level = defaults.proofread_auto_level
+    if "auto_proofread_enabled" not in raw and legacy_auto_proofread in (
+        "light", "standard", "rewrite",
+    ):
+        settings.auto_proofread_enabled = True
     if settings.active_language not in ACTIVE_LANGUAGES:
         settings.active_language = defaults.active_language
     if (
@@ -158,6 +167,7 @@ class SettingsService(QObject):
     modelIdChanged = Signal(str)
     languageHintChanged = Signal(str)
     autoCopyChanged = Signal(bool)
+    autoPasteChanged = Signal(bool)
     soundCuesChanged = Signal(bool)
     notificationsEnabledChanged = Signal(bool)
     onboardingDoneChanged = Signal(bool)
@@ -174,6 +184,7 @@ class SettingsService(QObject):
     proofreadModelChanged = Signal(str)
     proofreadLocalModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
+    autoProofreadEnabledChanged = Signal(bool)
     proofreadCustomPromptChanged = Signal(str)
     recordingSaveModeChanged = Signal(str)
     recordingFormatChanged = Signal(str)
@@ -376,6 +387,7 @@ class SettingsService(QObject):
     _get_model_id, _set_model_id = _make_str("model_id", "modelIdChanged")
     _get_language_hint, _set_language_hint = _make_str("language_hint", "languageHintChanged")
     _get_auto_copy, _set_auto_copy = _make_bool("auto_copy", "autoCopyChanged")
+    _get_auto_paste, _set_auto_paste = _make_bool("auto_paste", "autoPasteChanged")
     _get_sound_cues, _set_sound_cues = _make_bool("sound_cues", "soundCuesChanged")
     _get_notifications, _set_notifications = _make_bool(
         "notifications_enabled", "notificationsEnabledChanged"
@@ -447,8 +459,20 @@ class SettingsService(QObject):
         self._settings.proofread_local_model = cleaned
         self.save()
         self.proofreadLocalModelChanged.emit(cleaned)
-    _get_proofread_auto, _set_proofread_auto = _make_str(
-        "proofread_auto_level", "proofreadAutoLevelChanged"
+    def _get_proofread_auto(self) -> str:
+        return self._settings.proofread_auto_level
+
+    def _set_proofread_auto(self, value: str) -> None:
+        if (
+            value not in ("light", "standard", "rewrite")
+            or value == self._settings.proofread_auto_level
+        ):
+            return
+        self._settings.proofread_auto_level = value
+        self.save()
+        self.proofreadAutoLevelChanged.emit(value)
+    _get_auto_proofread_enabled, _set_auto_proofread_enabled = _make_bool(
+        "auto_proofread_enabled", "autoProofreadEnabledChanged"
     )
     _get_recording_save_dir, _set_recording_save_dir = _make_str(
         "recording_save_dir", "recordingSaveDirChanged"
@@ -541,6 +565,7 @@ class SettingsService(QObject):
         str, _get_language_hint, _set_language_hint, notify=languageHintChanged
     )
     autoCopy = Property(bool, _get_auto_copy, _set_auto_copy, notify=autoCopyChanged)
+    autoPaste = Property(bool, _get_auto_paste, _set_auto_paste, notify=autoPasteChanged)
     soundCues = Property(bool, _get_sound_cues, _set_sound_cues, notify=soundCuesChanged)
     notificationsEnabled = Property(
         bool, _get_notifications, _set_notifications, notify=notificationsEnabledChanged
@@ -599,6 +624,10 @@ class SettingsService(QObject):
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
+    )
+    autoProofreadEnabled = Property(
+        bool, _get_auto_proofread_enabled, _set_auto_proofread_enabled,
+        notify=autoProofreadEnabledChanged,
     )
     recordingSaveMode = Property(
         str, _get_recording_save_mode, _set_recording_save_mode,

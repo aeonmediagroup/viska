@@ -27,16 +27,24 @@ def test_audio_import_uses_native_file_dialog() -> None:
     assert "function openAudio" not in text
 
 
-def test_auto_copy_is_not_in_main_action_grid() -> None:
+def test_auto_paste_is_not_in_main_action_grid() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     action_grid = text.split("id: levelBox", 1)[0].rsplit("GridLayout {", 1)[1]
     assert "columns: width < 720 ? 2 : 5" in action_grid
-    assert "Auto-copy" not in action_grid
+    assert "Auto-paste after background dictation" not in action_grid
     assert "Copy all" not in action_grid
     assert "Clear" not in action_grid
 
 
-def test_auto_copy_lives_in_settings_not_main_menu() -> None:
+def test_auto_paste_lives_in_system_setup_not_main_menu() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    main_menu = text.split("id: mainMenu", 1)[1].split("ViskaDialog {", 1)[0]
+    system_dialog = text.split("id: systemDialog", 1)[1].split("ViskaDialog {", 1)[0]
+    assert "Auto-paste after background dictation" not in main_menu
+    assert "Auto-paste after background dictation" in system_dialog
+
+
+def test_auto_copy_remains_in_settings_not_main_menu() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     main_menu = text.split("id: mainMenu", 1)[1].split("ViskaDialog {", 1)[0]
     settings_dialog = text.split("id: settingsDialog", 1)[1].split(
@@ -44,6 +52,40 @@ def test_auto_copy_lives_in_settings_not_main_menu() -> None:
     )[0]
     assert "Auto-copy" not in main_menu
     assert "Auto-copy" in settings_dialog
+
+
+def test_auto_proofreading_is_configured_in_settings_not_qml_delivery() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    dictation_connections = text.split("target: root.dictation", 1)[1].split(
+        "Connections {", 1
+    )[0]
+    settings_dialog = text.split("id: settingsDialog", 1)[1].split(
+        "id: modelsDialog", 1
+    )[0]
+    assert "onFinalText" not in dictation_connections
+    assert "Proofread locally before delivery" in settings_dialog
+    assert "Automatic proofreading level" in settings_dialog
+
+
+def test_proofread_prompt_editor_shows_effective_prompt_and_global_override() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings_dialog = text.split("id: settingsDialog", 1)[1].split(
+        "id: modelsDialog", 1
+    )[0]
+
+    assert "id: bundledPromptFlick" not in settings_dialog
+    assert "function syncProofreadPromptEditor()" in settings_dialog
+    assert "? settingsService.proofreadCustomPrompt : bundledProofreadPrompt()" in settings_dialog
+    assert "text === settingsDialog.bundledProofreadPrompt()" in settings_dialog
+    assert (
+        "onCurrentValueChanged() { settingsDialog.syncProofreadPromptEditor() }"
+        in settings_dialog
+    )
+    assert "id: autoProofreadLevelBox" in settings_dialog
+    assert "promptPreview(autoProofreadLevelBox.currentValue)" in settings_dialog
+    assert "cursorVisible: activeFocus" in settings_dialog
+    assert "replaces the bundled prompts for all levels" in settings_dialog
+    assert "settingsService.proofreadCustomPrompt = \"\"" in settings_dialog
 
 
 def test_record_button_is_center_anchored_not_row_distributed() -> None:

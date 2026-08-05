@@ -157,6 +157,13 @@ def service(qapp, tmp_path, monkeypatch):
 
 
 class TestFlow:
+    def test_external_paste_target_is_captured_when_recording_stops(self, service, qtbot) -> None:
+        svc, _, _ = service
+        with qtbot.assertNotEmitted(svc.preparingDelivery):
+            svc.startListening()
+        with qtbot.waitSignal(svc.preparingDelivery, timeout=1000):
+            svc.stopListening()
+
     def test_full_dictation_flow(self, service, qtbot) -> None:
         svc, controller, settings = service
         partials: list[str] = []
@@ -405,22 +412,23 @@ class TestErrors:
 
 
 class TestOutput:
-    def test_auto_copy_to_clipboard(self, service, qtbot) -> None:
+    def test_raw_transcript_is_not_copied_before_finalization(self, service, qtbot) -> None:
         svc, controller, settings = service
         settings.autoCopy = True
+        QGuiApplication.clipboard().setText("existing clipboard")
         svc.startListening()
         with qtbot.waitSignal(svc.finalText, timeout=5000):
             svc.stopListening()
-        assert QGuiApplication.clipboard().text() == "Hej världen"
+        assert QGuiApplication.clipboard().text() == "existing clipboard"
 
-    def test_notifier_gets_preview(self, service, qtbot) -> None:
+    def test_raw_transcript_does_not_notify_before_finalization(self, service, qtbot) -> None:
         svc, controller, settings = service
         received: list[tuple[str, str]] = []
         svc.notifier = lambda title, body: received.append((title, body))
         svc.startListening()
         with qtbot.waitSignal(svc.finalText, timeout=5000):
             svc.stopListening()
-        assert received and received[0][1] == "Hej världen"
+        assert received == []
 
     def test_model_name_property(self, service) -> None:
         svc, _, _ = service

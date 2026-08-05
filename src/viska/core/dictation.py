@@ -22,7 +22,6 @@ from tempfile import NamedTemporaryFile
 from typing import Any, cast
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication
 
 from viska.core.audio import TARGET_RATE
 from viska.core.engines.base import Segment, SegmentCallback, TranscribeResult, strip_non_speech
@@ -72,6 +71,7 @@ class DictationService(QObject):
     errorOccurred = Signal(str, str)  # message, fix hint
     modelStatusChanged = Signal()
     latestRecordingChanged = Signal()
+    preparingDelivery = Signal()  # capture an external macOS paste target
 
     _workDone = Signal(str, str, str)  # text, error, hint (worker → GUI thread)
 
@@ -267,6 +267,7 @@ class DictationService(QObject):
         if self._settings.engine_value() == "local" and model is None:
             self._controller.reset()
             return
+        self.preparingDelivery.emit()
         self._controller.startTranscribing()
         self._worker = threading.Thread(
             target=self._transcribe, args=(utterance, model), daemon=True
@@ -611,13 +612,6 @@ class DictationService(QObject):
         self._controller.reset()
         if text:
             self.finalText.emit(text)
-            if self._settings.autoCopy:
-                clipboard = QGuiApplication.clipboard()
-                if clipboard is not None:
-                    clipboard.setText(text)
-            if self._settings.notificationsEnabled and self.notifier is not None:
-                preview = text if len(text) <= 80 else text[:77] + "…"
-                self.notifier(self.tr("Transcription ready"), preview)
 
     def shutdown(self) -> None:
         if self._recorder is not None and self._recorder.is_recording:

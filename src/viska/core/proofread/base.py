@@ -41,9 +41,22 @@ def load_prompt(level: str, language: str) -> str:
     """The system prompt for a level; unknown languages fall back to English."""
     if level not in LEVELS:
         raise ValueError(f"unknown level: {level}")
-    lang = language if (PROMPTS_DIR / f"{language}.json").exists() else "en"
-    data = json.loads((PROMPTS_DIR / f"{lang}.json").read_text(encoding="utf-8"))
-    return str(data[level])
+    lang = language if language in ("en", "sv") else "en"
+    path = PROMPTS_DIR / f"{lang}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        prompt = data[level]
+    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise ProofreadError(
+            "Bundled proofreading prompts are unavailable.",
+            hint="Reinstall Viska and try again.",
+        ) from exc
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ProofreadError(
+            "Bundled proofreading prompts are invalid.",
+            hint="Reinstall Viska and try again.",
+        )
+    return prompt
 
 
 class ProofreadProvider:

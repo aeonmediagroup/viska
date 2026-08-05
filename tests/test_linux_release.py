@@ -1,0 +1,58 @@
+"""Linux parity checks for the shared finished-text release path."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtGui import QGuiApplication
+
+from viska.core.inject.base import InjectionLadder, InjectorBackend
+from viska.core.inject.router import OutputRouter
+from viska.core.settings import SettingsService
+from viska.core.status import BackendStatus
+
+
+class _RecordingBackend(InjectorBackend):
+    id = "linux-test"
+    name = "Linux test backend"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[str] = []
+
+    def probe(self) -> BackendStatus:
+        return BackendStatus("ready", "test")
+
+    def inject(self, text: str) -> bool:
+        self.calls.append(text)
+        return True
+
+
+def test_linux_delivery_does_not_apply_macos_auto_paste_gate(qapp, tmp_path, monkeypatch) -> None:
+    """Linux keeps its normal injection ladder even when the saved Mac setting is off."""
+    settings = SettingsService(tmp_path / "config.json")
+    settings.outputMode = "both"
+    settings.autoPaste = False
+    backend = _RecordingBackend()
+    ladder = InjectionLadder([backend])
+    ladder.probe_all()
+    router = OutputRouter(settings, ladder)
+    monkeypatch.setattr("viska.core.inject.router.sys.platform", "linux")
+
+    router.deliverFinal("corrected final text")
+
+    assert backend.calls == ["corrected final text"]
+    assert QGuiApplication.clipboard().text() == "corrected final text"
+
+
+def test_macos_auto_paste_controls_are_hidden_off_macos() -> None:
+    qml = Path("src/viska/ui/Main.qml").read_text(encoding="utf-8")
+    auto_paste = qml.split('text: qsTr("Auto-paste after background dictation")', 1)[0].rsplit(
+        "Switch {", 1
+    )[1]
+    accessibility = qml.split('text: qsTr("Request Accessibility")', 1)[0].rsplit(
+        "RowLayout {", 1
+    )[1]
+
+    assert "visible: root.isMacOS" in auto_paste
+    assert "visible: root.isMacOS" in accessibility

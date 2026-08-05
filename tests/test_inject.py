@@ -15,6 +15,7 @@ from viska.core.inject.backends import (
     default_ladder_backends,
 )
 from viska.core.inject.base import InjectionLadder, InjectorBackend
+from viska.core.inject.macos import MacOSPasteBackend, _ax_value
 from viska.core.inject.router import OutputRouter
 from viska.core.settings import SettingsService
 from viska.core.status import BackendStatus
@@ -90,9 +91,9 @@ class TestBackends:
         rungs = default_ladder_backends()
         assert rungs[-1].id == "clipboard"
 
-    def test_macos_ladder_is_clipboard_only(self, qapp, monkeypatch) -> None:
+    def test_macos_ladder_uses_accessibility_then_clipboard(self, qapp, monkeypatch) -> None:
         monkeypatch.setattr("viska.core.inject.backends.sys.platform", "darwin")
-        assert [backend.id for backend in default_ladder_backends()] == ["clipboard"]
+        assert [backend.id for backend in default_ladder_backends()] == ["macos-paste", "clipboard"]
 
     def test_ydotool_always_pastes_via_clipboard(self, qapp, monkeypatch) -> None:
         """`ydotool type` assumes US layout: "I'm" → "Iäm", "?" → "_" on a
@@ -174,6 +175,17 @@ class TestRouter:
         assert QGuiApplication.clipboard().text() == "hej från Viska"
         assert deliveries == [("clipboard", ""), ("in-app", "")]
 
+    def test_macos_auto_paste_requires_explicit_opt_in(self, router_env, monkeypatch) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        rung.id = "macos-paste"
+        monkeypatch.setattr("viska.core.inject.router.sys.platform", "darwin")
+        router.deliver("clipboard only")
+        assert rung.calls == []
+        settings.autoPaste = True
+        router.deliver("paste this")
+        assert rung.calls == ["paste this"]
+
     def test_in_app_mode_does_nothing_extra(self, router_env) -> None:
         settings, rung, router, _ = router_env
         settings.outputMode = "in_app"
@@ -196,3 +208,100 @@ class TestRouter:
         settings.outputMode = "type"
         router.deliver("")
         assert rung.calls == []
+
+
+class TestMacOSPasteBackend:
+    def test_ax_value_uses_pyobjc_error_value_return_tuple(self) -> None:
+        class FakeApplicationServices:
+            @staticmethod
+            def AXUIElementCopyAttributeValue(element, attribute, out):
+                assert (element, attribute, out) == ("element", "attribute", None)
+                return 0, "value"
+
+        assert _ax_value(FakeApplicationServices, "element", "attribute") == "value"
+
+    def test_ax_value_rejects_application_services_error(self) -> None:
+        class FakeApplicationServices:
+            @staticmethod
+            def AXUIElementCopyAttributeValue(element, attribute, out):
+                return -25204, None
+
+        with pytest.raises(RuntimeError, match="-25204"):
+            _ax_value(FakeApplicationServices, "element", "attribute")
+
+    def test_permission_denial_is_reported(self, qapp, monkeypatch) -> None:
+        monkeypatch.setattr("viska.core.inject.macos.sys.platform", "darwin")
+        monkeypatch.setattr(
+            "viska.core.inject.macos._load_quartz",
+            lambda: type(
+                "Quartz", (), {"CGPreflightPostEventAccess": staticmethod(lambda: False)}
+            )(),
+        )
+        status = MacOSPasteBackend().probe()
+        assert not status.usable
+        assert "Accessibility" in status.detail
+
+    def test_focus_mismatch_refuses_paste(self, qapp, monkeypatch) -> None:
+        backend = MacOSPasteBackend()
+        targets = iter([("com.example.one", 1), ("com.example.two", 2)])
+        monkeypatch.setattr(backend, "_frontmost_target", lambda: next(targets))
+        backend.capture_target()
+        assert not backend.inject("do not paste")
+
+    def test_self_focus_and_secure_field_refuse_paste(self, qapp, monkeypatch) -> None:
+        backend = MacOSPasteBackend(own_window_active=lambda: True)
+        backend._target = ("com.example.target", 1)
+        assert not backend.inject("do not paste")
+        backend = MacOSPasteBackend()
+        target = ("com.example.target", 1)
+        backend._target = target
+        monkeypatch.setattr(backend, "_frontmost_target", lambda: target)
+        monkeypatch.setattr(backend, "_secure_field_focused", lambda: True)
+        assert not backend.inject("do not paste")
+
+    def test_runtime_failure_keeps_clipboard_copy(self, qapp, monkeypatch) -> None:
+        backend = MacOSPasteBackend()
+        backend._target = ("com.example.target", 1)
+        monkeypatch.setattr(backend, "_frontmost_target", lambda: backend._target)
+        monkeypatch.setattr(backend, "_secure_field_focused", lambda: False)
+        monkeypatch.setattr("viska.core.inject.macos.set_clipboard", lambda text: True)
+        def broken_quartz():
+            raise RuntimeError()
+
+        monkeypatch.setattr("viska.core.inject.macos._load_quartz", broken_quartz)
+        assert not backend.inject("copied first")
+        assert not backend.should_demote_on_failure()
+
+    def test_auto_paste_copies_before_posting_command_v(self, qapp, monkeypatch) -> None:
+        events: list[str] = []
+
+        class FakeQuartz:
+            kCGEventFlagMaskCommand = 1
+            kCGHIDEventTap = 2
+
+            @staticmethod
+            def CGEventCreateKeyboardEvent(source, key, pressed):
+                events.append("create")
+                return object()
+
+            @staticmethod
+            def CGEventSetFlags(event, flags):
+                events.append("flags")
+
+            @staticmethod
+            def CGEventPost(tap, event):
+                events.append("post")
+
+        backend = MacOSPasteBackend()
+        target = ("com.example.target", 1)
+        backend._target = target
+        monkeypatch.setattr(backend, "_frontmost_target", lambda: target)
+        monkeypatch.setattr(backend, "_own_process_id", lambda: None)
+        monkeypatch.setattr(backend, "_secure_field_focused", lambda: False)
+        monkeypatch.setattr(
+            "viska.core.inject.macos.set_clipboard", lambda text: events.append("clipboard") or True
+        )
+        monkeypatch.setattr("viska.core.inject.macos._load_quartz", lambda: FakeQuartz)
+        assert backend.inject("final text")
+        assert events[0] == "clipboard"
+        assert backend._target is None

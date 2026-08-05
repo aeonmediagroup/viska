@@ -13,9 +13,9 @@ uv pip install --python .venv/bin/python "pyinstaller>=6.14"
 open "dist/macos/Viska.app"
 ```
 
-The app bundle includes Viska's QML, data files, PySide6 runtime, Quartz bridge, and local
-STT runtime from the active virtual environment. Rebuild it after source or dependency
-changes.
+The app bundle includes Viska's QML, data files, proofreading prompt JSON files, PySide6
+runtime, Quartz bridge, and local STT runtime from the active virtual environment. Rebuild
+it after source or dependency changes.
 
 The compact Apple Silicon preview deliberately omits the optional ONNX/Silero
 voice-activity runtime. Viska falls back to its built-in amplitude detector when
@@ -36,4 +36,5 @@ On first use, macOS can request:
   **Viska** under **System Settings → Privacy & Security → Input Monitoring**, quit
   the app completely, and open it again.
 
-Accessibility is not required for this clipboard-first development build.
+Accessibility is not required for the default clipboard path. It is requested
+only when the user enables auto-paste into a captured background app.

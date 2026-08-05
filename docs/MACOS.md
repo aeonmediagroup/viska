@@ -17,8 +17,12 @@ bundle yet.
 - The configurable `Command+Shift+D` global shortcut remains available as a fallback.
 - A compact, non-activating, always-on-top status overlay is shown while Viska is recording
   or transcribing, even when another app has focus.
-- Finished text uses the macOS clipboard path and is ready for `Command+V`. Automatic event
-  injection is deliberately not part of this slice.
+- Finished text uses the macOS clipboard path and is ready for `Command+V` by default.
+  An explicit **Auto-paste after background dictation** setting can use the
+  Accessibility-backed paste backend. It records the external frontmost app when
+  recording stops, checks that it is still frontmost, never pastes while Viska
+  is active, and refuses detectable secure fields. Any failed check leaves the
+  final text on the clipboard and shows a notification.
 - The menu-bar tray, system theme, Keychain-backed secrets, local models, cloud providers,
   proofreading, history, and usage views reuse the cross-platform Qt application.
 
@@ -76,11 +80,11 @@ blocker, not something a source checkout can validate completely.
 
 ### Accessibility and synthetic input
 
-This slice does **not** request Accessibility or post keyboard events. Finished text is
-copied to the clipboard. A future automatic insertion backend must be isolated from the
-listener, use the narrower event-posting permission, disclose why it is needed, and be
-tested in normal fields, secure fields, Terminal, and sandboxed apps before becoming an
-option.
+Auto-paste is off by default. When enabled, Viska requests the separate
+event-posting Accessibility permission (`CGPreflightPostEventAccess` /
+`CGRequestPostEventAccess`); this is distinct from Input Monitoring, which is
+still used only by the passive hotkey listener. Use **Request Accessibility**
+and **Open Accessibility Settings** in System-wide setup, then **Re-check**.
 
 ## Fallbacks
 
@@ -107,6 +111,9 @@ real macOS hardware:
       dictation.
 - [ ] Double-left-Command starts and stops recording cleanly.
 - [ ] Finished Swedish text is present on the clipboard and pastes with `Command+V`.
+- [ ] With Auto-paste enabled, a normal external field receives one paste; changing
+      focus, focusing Viska, denying Accessibility, or selecting a secure field leaves
+      the text on the clipboard without injecting it.
 - [ ] Revoking Input Monitoring degrades safely after restart.
 - [ ] Microphone denial becomes a recoverable recorder error with a useful hint.
 

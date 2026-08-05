@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from typing import cast
 
 from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl
 from PySide6.QtGui import QIcon
@@ -14,11 +15,12 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from viska import APP_ID, __version__
 from viska.core.cloudproviders import CloudProvidersController
+from viska.core.delivery import FinalizationPipeline
 from viska.core.dictation import DictationService
 from viska.core.history import HistoryController
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
-from viska.core.inject.backends import default_ladder_backends
+from viska.core.inject.backends import default_ladder_backends, set_clipboard
 from viska.core.inject.base import InjectionLadder
 from viska.core.inject.router import OutputRouter
 from viska.core.ipc import SingleInstance
@@ -98,7 +100,7 @@ class ViskaShell:
         self.injection.probe_all()
         self.router = OutputRouter(self.settings, self.injection, self._notify, parent=app)
         self.router.own_window_active = self._windowIsActive
-        self.dictation.finalText.connect(self.router.deliver)
+        self.dictation.preparingDelivery.connect(self.router.captureExternalTarget)
         # A model downloaded in the wizard becomes selectable immediately.
         self.onboarding.stateChanged.connect(
             lambda _state: self.dictation.refreshModelStatus()
@@ -125,12 +127,17 @@ class ViskaShell:
             parent=app,
         )
         context.setContextProperty("proofreadController", self.proofread)
+        self.finalization = FinalizationPipeline(self.settings, self.proofread, parent=app)
+        self.dictation.finalText.connect(self.finalization.finalize)
+        self.finalization.finalText.connect(self._deliverFinalText)
+        context.setContextProperty("finalizationPipeline", self.finalization)
         # Confirm blind language toggles (tray/shortcut) when the window is hidden.
         self.settings.activeLanguageChanged.connect(self._onLanguageSwitched)
         self.history = HistoryController(self.settings, parent=app)
-        self.dictation.finalText.connect(
+        self.finalization.finalText.connect(
             lambda text: self.history.record(text, self.dictation._get_model_name())
         )
+        self.finalization.finalText.connect(self._onFinalText)
         context.setContextProperty("historyController", self.history)
         context.setContextProperty("appVersion", __version__)
         from viska.core.log import log_file_path
@@ -190,6 +197,16 @@ class ViskaShell:
         self._notify(
             QCoreApplication.translate("Shell", "Dictation language"), name
         )
+
+    def _onFinalText(self, text: str) -> None:
+        if not self.settings.notifications_enabled_value() or self.router.fallbackNotified:
+            return
+        preview = text if len(text) <= 80 else text[:77] + "…"
+        self._notify(QCoreApplication.translate("DictationService", "Transcription ready"), preview)
+
+    def _deliverFinalText(self, text: str) -> None:
+        copied = bool(cast(bool, self.settings.autoCopy) and set_clipboard(text))
+        self.router.deliverFinal(text, clipboard_prepared=copied)
 
     @property
     def window(self) -> QQuickWindow | None:
