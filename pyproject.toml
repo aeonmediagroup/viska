@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viska"
-version = "0.5.52"
+version = "0.5.53"
 description = "System-wide speech-to-text for Linux and macOS. Local Whisper models, cloud providers, proofreading."
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
@@ -38,6 +38,7 @@ stt = [
 ct2 = ["faster-whisper>=1.2"]
 cuda = [
     "faster-whisper>=1.2",
+    "ctranslate2>=4.6.3",
     "nvidia-cublas-cu12; platform_system == 'Linux'",
     "nvidia-cudnn-cu12==9.*; platform_system == 'Linux'",
 ]

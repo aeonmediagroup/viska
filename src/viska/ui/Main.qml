@@ -2118,19 +2118,32 @@ ApplicationWindow {
                         }
                     }
 
-                    Label { color: pal.textMuted; text: qsTr("Auto after dictation") }
-                    Switch {
+                    Label { color: pal.textMuted; text: qsTr("Automatic proofreading") }
+                    ComboBox {
+                        id: autoProofreadModeBox
                         Layout.fillWidth: true
-                        text: qsTr("Proofread locally before delivery")
-                        checked: settingsService ? settingsService.autoProofreadEnabled : false
-                        onToggled: if (settingsService)
-                            settingsService.autoProofreadEnabled = checked
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Off — deliver the transcript unchanged"), value: "off" },
+                            { label: qsTr("Local — proofread privately with Ollama"), value: "local" },
+                            { label: qsTr("Cloud — use the selected provider"), value: "cloud" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.autoProofreadMode : "off"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.autoProofreadMode = currentValue
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Automatic proofreading level") }
                     ComboBox {
                         id: autoProofreadLevelBox
                         Layout.fillWidth: true
+                        enabled: autoProofreadModeBox.currentValue !== "off"
                         textRole: "label"
                         valueRole: "value"
                         model: [
@@ -2146,6 +2159,30 @@ ApplicationWindow {
                         onModelChanged: sync()
                         onActivated:
                             if (settingsService) settingsService.autoProofreadLevel = currentValue
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: autoProofreadModeBox.currentValue === "cloud"
+                           ? "#f9a825" : pal.textMuted
+                    text: {
+                        if (autoProofreadModeBox.currentValue === "local") {
+                            var localModel = settingsService
+                                    && settingsService.proofreadLocalModel.length > 0
+                                    ? settingsService.proofreadLocalModel : "gemma3"
+                            return qsTr("Runs locally through Ollama. Effective model: %1.")
+                                    .arg(localModel)
+                        }
+                        if (autoProofreadModeBox.currentValue === "cloud") {
+                            var cloudProvider = settingsService
+                                    ? settingsService.proofreadCloudProvider : "openrouter"
+                            return qsTr("Sends each finished transcript to %1 for proofreading. The provider's data and cost terms apply.")
+                                    .arg(cloudProvider)
+                        }
+                        return qsTr("No automatic post-processing. The original transcript is delivered unchanged.")
                     }
                 }
 
@@ -2332,6 +2369,7 @@ ApplicationWindow {
         property bool showAllModels: false
         property real modelScrollY: 0
         property bool restoringModelScroll: false
+        property bool nvidiaCommandCopied: false
 
         ListModel { id: visibleModelRows }
 
@@ -2396,6 +2434,7 @@ ApplicationWindow {
             return row.installed
                 || row.recommended
                 || row.external
+                || (mc && mc.nvidiaReady && row.id.indexOf("-ct2") >= 0)
                 || row.id === "whisper-large-v3-turbo-ggml-q5"
         }
 
@@ -2490,21 +2529,128 @@ ApplicationWindow {
             return hidden
         }
 
-        onOpened: syncVisibleModelRows(false)
+        onOpened: {
+            if (mc) mc.refreshAcceleration()
+            syncVisibleModelRows(false)
+        }
         onShowAllModelsChanged: syncVisibleModelRows(false)
+
+        Timer {
+            id: nvidiaCopyReset
+            interval: 1800
+            onTriggered: modelsDialog.nvidiaCommandCopied = false
+        }
 
         Connections {
             target: modelsDialog.mc
             function onRowsChanged() { modelsDialog.syncVisibleModelRows(true) }
             function onProgressChanged(modelId) { modelsDialog.updateProgressRow(modelId) }
+            function onAccelerationChanged() { modelsDialog.syncVisibleModelRows(true) }
         }
 
         ColumnLayout {
             anchors.fill: parent
             spacing: 8
 
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !root.isMacOS
+                implicitHeight: nvidiaSetupColumn.implicitHeight + 20
+                radius: 8
+                color: pal.surface
+                border.color: modelsDialog.mc && modelsDialog.mc.nvidiaReady
+                              ? "#2e7d32" : pal.border
+                border.width: 1
+
+                ColumnLayout {
+                    id: nvidiaSetupColumn
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Rectangle {
+                            width: 10; height: 10; radius: 5
+                            color: modelsDialog.mc && modelsDialog.mc.nvidiaReady
+                                   ? "#2e7d32" : "#f9a825"
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            font.bold: true
+                            color: pal.text
+                            text: qsTr("NVIDIA acceleration")
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: modelsDialog.mc && modelsDialog.mc.nvidiaReady
+                               ? "#2e7d32" : pal.textMuted
+                        text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: modelsDialog.mc ? modelsDialog.mc.nvidiaAction : ""
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: modelsDialog.mc
+                                 && modelsDialog.mc.nvidiaSetupAvailable
+                                 && !modelsDialog.mc.nvidiaReady
+                        text: modelsDialog.mc ? modelsDialog.mc.nvidiaSetupCommand : ""
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        color: pal.text
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                        color: pal.danger
+                        text: modelsDialog.mc ? modelsDialog.mc.nvidiaDetail : ""
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Button {
+                            visible: modelsDialog.mc
+                                     && modelsDialog.mc.nvidiaSetupAvailable
+                                     && !modelsDialog.mc.nvidiaReady
+                            text: modelsDialog.nvidiaCommandCopied
+                                  ? qsTr("Copied") : qsTr("Copy setup command")
+                            onClicked: {
+                                if (modelsDialog.mc
+                                        && modelsDialog.mc.copyNvidiaSetupCommand()) {
+                                    modelsDialog.nvidiaCommandCopied = true
+                                    nvidiaCopyReset.restart()
+                                }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            text: qsTr("Re-check NVIDIA")
+                            onClicked: if (modelsDialog.mc)
+                                modelsDialog.mc.refreshAcceleration()
+                        }
+                    }
+                }
+            }
+
             Label {
                 Layout.fillWidth: true
+                visible: root.isMacOS
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
                 color: modelsDialog.mc && modelsDialog.mc.gpuKind === "cuda"
@@ -3190,7 +3336,20 @@ ApplicationWindow {
                     visible: root.isMacOS
                     text: qsTr("Auto-paste after background dictation")
                     checked: settingsService ? settingsService.autoPaste : false
-                    onToggled: if (settingsService) settingsService.autoPaste = checked
+                    onToggled: {
+                        if (settingsService) settingsService.autoPaste = checked
+                        if (checked && systemDialog.inj)
+                            systemDialog.inj.requestMacOSAccessibility()
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.isMacOS
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Automatic paste requires Viska to be enabled separately under macOS Privacy & Security → Accessibility. Input Monitoring only enables the global shortcut.")
                 }
 
                 Label {
@@ -3249,13 +3408,18 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: root.isMacOS
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("1. Input Monitoring — global shortcut")
+                        }
                         Button {
                             text: qsTr("Request Input Monitoring")
                             onClicked: if (systemDialog.hk)
                                 systemDialog.hk.requestMacOSInputMonitoring()
                         }
                         Button {
-                            text: qsTr("Open Privacy Settings")
+                            text: qsTr("Open Input Monitoring Settings")
                             onClicked: if (systemDialog.hk)
                                 systemDialog.hk.openMacOSInputMonitoringSettings()
                         }
@@ -3263,6 +3427,11 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: root.isMacOS
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("2. Accessibility — automatic paste")
+                        }
                         Button {
                             text: qsTr("Request Accessibility")
                             onClicked: if (systemDialog.inj)

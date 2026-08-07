@@ -47,12 +47,18 @@ class FinalizationPipeline(QObject):
         if self._pending is not None or not self._queued or self._proofread.busy:
             return
         raw_text = self._queued.pop(0)
-        if not self._settings.autoProofreadEnabled:
+        mode = cast(str, self._settings.autoProofreadMode)
+        if mode == "off":
             self._deliver(raw_text)
             self._start_next()
             return
         level = cast(str, self._settings.autoProofreadLevel)
-        if not self._proofread.request_automatic(raw_text, level):
+        provider_id = (
+            "ollama"
+            if mode == "local"
+            else cast(str, self._settings.proofreadCloudProvider)
+        )
+        if not self._proofread.request_automatic(raw_text, level, provider_id):
             self.statusChanged.emit(
                 self.tr("Automatic proofreading was unavailable; delivered original text.")
             )

@@ -5,7 +5,8 @@ English is the source language (no .qm needed); other languages load
 session locale and falls back to English when no translation is bundled.
 
 Translation workflow (run from the repo root):
-    pyside6-lupdate $(git ls-files 'src/viska/**/*.py' 'src/viska/**/*.qml') \
+    pyside6-lupdate $(git ls-files 'src/viska/*.py' 'src/viska/**/*.py' \
+        'src/viska/**/*.qml') \
         -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts
     # translate in Qt Linguist or by editing the XML
 

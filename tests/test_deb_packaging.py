@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import subprocess
 import sys
 import tarfile
 import tomllib
@@ -99,6 +100,7 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
     assert set(data) >= {
         "opt/viska/viska-0.5.52-py3-none-any.whl",
         "usr/bin/viska",
+        "usr/bin/viska-gpu-setup",
         "usr/share/applications/se.idealvision.viska.desktop",
         "usr/share/metainfo/se.idealvision.viska.metainfo.xml",
         "usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png",
@@ -110,3 +112,18 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
             "viska/core/proofread/prompts/en.json",
             "viska/core/proofread/prompts/sv.json",
         }
+
+    launcher = data["usr/bin/viska"]
+    assert b"nvidia/cublas/lib" in launcher
+    assert b"nvidia/cudnn/lib" in launcher
+    assert b"LD_LIBRARY_PATH" in launcher
+
+    helper = data["usr/bin/viska-gpu-setup"]
+    assert b"status|install" in helper
+    assert b"$wheel[cuda]" in helper
+    assert b"cuda_runtime --json --require-cuda" in helper
+    assert b"set_cuda_paths" in helper
+    assert b"sudo viska-gpu-setup install" in helper
+    assert b"apt" not in helper and b"nvidia-driver" not in helper
+    shell_check = subprocess.run(["sh", "-n"], input=helper, capture_output=True, check=False)
+    assert shell_check.returncode == 0, shell_check.stderr.decode()

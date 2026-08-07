@@ -21,12 +21,24 @@ How the package works:
   onnxruntime, evdev, pynput) — **installation needs internet** and pulls a
   few hundred MB. The distro Qt bindings lag too far behind, hence PyPI.
 - `/usr/bin/viska` is a thin wrapper around the venv entrypoint.
+- `/usr/bin/viska` also adds pip-installed cuBLAS/cuDNN directories to the process library
+  path when the optional NVIDIA accelerator is present. CPU-only launch is unchanged.
+- `/usr/bin/viska-gpu-setup` provides fixed `status` and `install` operations. `install`
+  adds the wheel's `[cuda]` extra to `/opt/viska/venv` and verifies CTranslate2 against a
+  real CUDA device; it deliberately never installs an NVIDIA driver.
 - `postrm` removes the venv on uninstall/purge.
 
 Install on the target machine:
 
 ```sh
 sudo apt install ./viska_*_all.deb
+```
+
+Optional NVIDIA acceleration after installing a distribution-supported driver:
+
+```sh
+sudo viska-gpu-setup install
+viska-gpu-setup status
 ```
 
 Notes:

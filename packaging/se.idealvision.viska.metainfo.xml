@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.53" date="2026-08-07">
+      <description>
+        <p>Adds a guided optional NVIDIA CUDA accelerator for Debian-family
+        Linux packages, including real CTranslate2 verification and Blackwell
+        FP16 compatibility; adds explicit Off, Local, and Cloud automatic
+        proofreading modes; and clarifies macOS automatic-paste permissions.</p>
+      </description>
+    </release>
     <release version="0.5.52" date="2026-08-03">
       <description>
         <p>Adds optional local automatic proofreading before finished text is

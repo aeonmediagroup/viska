@@ -32,14 +32,26 @@ class FasterWhisperEngine(STTEngine):
         self._model: Any = None
 
     def _resolve_device(self) -> tuple[str, str]:
-        """(device, compute_type): the [cuda] extra unlocks NVIDIA (S5-7)."""
+        """Return a CUDA device only after CTranslate2 confirms it is usable."""
         device = self._device
+        runtime = None
         if device == "auto":
-            from viska.core.gpu import detect_gpu
+            from viska.core.cuda_runtime import probe_cuda_runtime
 
-            device = "cuda" if detect_gpu().kind == "cuda" else "cpu"
-        compute = "int8_float16" if device == "cuda" else "auto"
-        return device, compute
+            runtime = probe_cuda_runtime()
+            device = "cuda" if runtime.cuda_ready else "cpu"
+        if device != "cuda":
+            return device, "auto"
+
+        if runtime is None:
+            from viska.core.cuda_runtime import probe_cuda_runtime
+
+            runtime = probe_cuda_runtime()
+        if "int8_float16" in runtime.supported_compute_types:
+            return device, "int8_float16"
+        if "float16" in runtime.supported_compute_types:
+            return device, "float16"
+        return device, "auto"
 
     @property
     def is_loaded(self) -> bool:

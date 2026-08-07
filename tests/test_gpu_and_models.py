@@ -7,7 +7,8 @@ import pytest
 from test_downloader import CONTENT, RangeHandler, make_model
 
 import viska.core.gpu as gpu_mod
-from viska.core.gpu import GpuStatus, detect_gpu
+from viska.core.cuda_runtime import CudaRuntimeStatus
+from viska.core.gpu import detect_gpu
 from viska.core.models.catalog import CatalogModel, ModelLicense, load_catalog
 from viska.core.models.controller import ModelsController, auto_assign_language
 from viska.core.models.downloader import DownloadManager
@@ -46,7 +47,8 @@ class TestEngineDevice:
         from viska.core.engines.fasterwhisper import FasterWhisperEngine
 
         monkeypatch.setattr(
-            "viska.core.gpu.detect_gpu", lambda: GpuStatus("none")
+            "viska.core.cuda_runtime.probe_cuda_runtime",
+            lambda: type("Runtime", (), {"cuda_ready": False, "supported_compute_types": ()})(),
         )
         engine = FasterWhisperEngine(tmp_path, device="auto")
         assert engine._resolve_device() == ("cpu", "auto")
@@ -56,10 +58,37 @@ class TestEngineDevice:
         from viska.core.engines.fasterwhisper import FasterWhisperEngine
 
         monkeypatch.setattr(
-            "viska.core.gpu.detect_gpu", lambda: GpuStatus("cuda", "RTX")
+            "viska.core.cuda_runtime.probe_cuda_runtime",
+            lambda: type(
+                "Runtime", (), {"cuda_ready": True, "supported_compute_types": ("int8_float16",)}
+            )(),
         )
         engine = FasterWhisperEngine(tmp_path, device="auto")
         assert engine._resolve_device() == ("cuda", "int8_float16")
+
+    def test_auto_falls_back_to_cpu_when_ct2_cuda_probe_fails(self, monkeypatch, tmp_path) -> None:
+        pytest.importorskip("numpy")
+        from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+        monkeypatch.setattr(
+            "viska.core.cuda_runtime.probe_cuda_runtime",
+            lambda: type("Runtime", (), {"cuda_ready": False, "supported_compute_types": ()})(),
+        )
+        engine = FasterWhisperEngine(tmp_path, device="auto")
+        assert engine._resolve_device() == ("cpu", "auto")
+
+    def test_auto_uses_float16_when_blackwell_disables_int8(self, monkeypatch, tmp_path) -> None:
+        pytest.importorskip("numpy")
+        from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+        monkeypatch.setattr(
+            "viska.core.cuda_runtime.probe_cuda_runtime",
+            lambda: type(
+                "Runtime", (), {"cuda_ready": True, "supported_compute_types": ("float16",)}
+            )(),
+        )
+        engine = FasterWhisperEngine(tmp_path, device="auto")
+        assert engine._resolve_device() == ("cuda", "float16")
 
     def test_explicit_cpu_wins(self, tmp_path) -> None:
         pytest.importorskip("numpy")
@@ -168,6 +197,27 @@ class TestModelsController:
         controller, *_ = models_env
         assert controller.gpuKind in ("cuda", "vulkan", "none")
         assert controller.gpuSummary
+
+    def test_verified_cuda_status_is_exposed_to_qml(self, models_env) -> None:
+        controller, *_ = models_env
+        controller._cuda_status = CudaRuntimeStatus(
+            system="Linux",
+            architecture="x86_64",
+            nvidia_smi_found=True,
+            gpu_names=("GeForce RTX 5090",),
+            driver_version="590.1",
+            faster_whisper_installed=True,
+            ctranslate2_installed=True,
+            cuda_device_count=1,
+            supported_compute_types=("float16",),
+            state="ready",
+            action="ready",
+        )
+
+        assert controller.nvidiaReady is True
+        assert controller.gpuKind == "cuda"
+        assert "RTX 5090" in controller.gpuSummary
+        assert controller.nvidiaSetupCommand == "sudo viska-gpu-setup install"
 
     def test_nemotron_row_warns_when_runtime_missing(self, qapp, tmp_path, monkeypatch) -> None:
         import viska.core.models.controller as controller_mod

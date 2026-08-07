@@ -219,6 +219,16 @@ class TestController:
         assert tracker.daily_summary()[0].provider == "anthropic"
         tracker.close()
 
+    def test_automatic_request_routes_to_explicit_cloud_provider(
+        self, qapp, tmp_path, qtbot
+    ) -> None:
+        controller, tracker = self.make(qapp, tmp_path)
+        with qtbot.waitSignal(controller.automaticReady, timeout=5000):
+            assert controller.request_automatic("text", "standard", "openrouter")
+        assert self.requested_providers == ["openrouter"]
+        assert tracker.daily_summary()[0].provider == "openrouter"
+        tracker.close()
+
     def test_custom_prompt_reaches_provider(self, qapp, tmp_path, qtbot) -> None:
         controller, tracker = self.make(qapp, tmp_path)
         self.settings.proofreadCustomPrompt = "Gör texten formell."

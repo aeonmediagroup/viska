@@ -17,6 +17,9 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 - **Local-first dictation.** Curated catalog of downloadable models — KBLab kb-whisper for
   best-in-class Swedish, the OpenAI Whisper family for everything else. One click: download,
   verify, configure, select.
+- **Optional NVIDIA acceleration on Linux.** The Debian package can add faster-whisper,
+  CUDA 12 libraries and a matching CT2 model through a guided setup, while keeping the
+  normal CPU installation small and leaving kernel-bound NVIDIA drivers to the distribution.
 - **System-wide.** Dictate into whatever window has focus — a layered injection strategy
   (ydotool → IBus commit → wtype → xdotool → clipboard) chosen by runtime probing, so it
   degrades gracefully instead of failing silently.
@@ -43,6 +46,21 @@ native `.deb` validation target; Fedora and broader Linux support should go thro
 Flatpak first so the Python, Qt and speech-model dependencies stay predictable. macOS is
 a separate platform adapter over the shared application core and must not weaken Linux
 behavior.
+
+### NVIDIA accelerator for Debian-family Linux
+
+Install the normal Viska package first and open **Models → NVIDIA acceleration**. Viska
+checks the GPU driver and the actual CTranslate2 runtime separately. When an NVIDIA GPU is
+present, copy and run the fixed command shown by the app:
+
+```sh
+sudo viska-gpu-setup install
+```
+
+The helper changes only `/opt/viska/venv`: it installs Viska's `cuda` extra (faster-whisper,
+CTranslate2, cuBLAS and cuDNN), then fails unless a real CUDA device and supported compute
+type can be opened. It never installs or changes the NVIDIA driver. Re-open Models, choose
+**Re-check NVIDIA**, download a CT2 model and leave the transcription device on **Auto**.
 
 ## Documentation
 

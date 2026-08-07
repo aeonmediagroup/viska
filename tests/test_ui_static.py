@@ -42,6 +42,14 @@ def test_auto_paste_lives_in_system_setup_not_main_menu() -> None:
     system_dialog = text.split("id: systemDialog", 1)[1].split("ViskaDialog {", 1)[0]
     assert "Auto-paste after background dictation" not in main_menu
     assert "Auto-paste after background dictation" in system_dialog
+    assert "1. Input Monitoring — global shortcut" in system_dialog
+    assert "2. Accessibility — automatic paste" in system_dialog
+    assert "Open Input Monitoring Settings" in system_dialog
+    assert "Automatic paste requires Viska to be enabled separately" in system_dialog
+    auto_paste = system_dialog.split(
+        'text: qsTr("Auto-paste after background dictation")', 1
+    )[1].split("Label {", 1)[0]
+    assert "systemDialog.inj.requestMacOSAccessibility()" in auto_paste
 
 
 def test_auto_copy_remains_in_settings_not_main_menu() -> None:
@@ -63,8 +71,15 @@ def test_auto_proofreading_is_configured_in_settings_not_qml_delivery() -> None:
         "id: modelsDialog", 1
     )[0]
     assert "onFinalText" not in dictation_connections
-    assert "Proofread locally before delivery" in settings_dialog
+    assert "id: autoProofreadModeBox" in settings_dialog
+    assert "settingsService.autoProofreadMode = currentValue" in settings_dialog
+    assert "Off — deliver the transcript unchanged" in settings_dialog
+    assert "Local — proofread privately with Ollama" in settings_dialog
+    assert "Cloud — use the selected provider" in settings_dialog
+    assert "The provider's data and cost terms apply" in settings_dialog
+    assert 'settingsService.proofreadLocalModel : "gemma3"' in settings_dialog
     assert "Automatic proofreading level" in settings_dialog
+    assert 'enabled: autoProofreadModeBox.currentValue !== "off"' in settings_dialog
 
 
 def test_proofread_prompt_editor_shows_effective_prompt_and_global_override() -> None:
@@ -116,6 +131,20 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     assert "modelScrollY" in models_block
     assert "restoringModelScroll" in models_block
     assert "onContentYChanged" in models_block
+
+
+def test_models_dialog_guides_optional_nvidia_setup() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    models_block = text.split("id: modelsDialog", 1)[1].split(
+        "id: modelDependencyDialog", 1
+    )[0]
+
+    assert 'qsTr("NVIDIA acceleration")' in models_block
+    assert "modelsDialog.mc.nvidiaReady" in models_block
+    assert "modelsDialog.mc.nvidiaSetupCommand" in models_block
+    assert "modelsDialog.mc.copyNvidiaSetupCommand()" in models_block
+    assert "modelsDialog.mc.refreshAcceleration()" in models_block
+    assert 'row.id.indexOf("-ct2") >= 0' in models_block
 
 
 def test_model_download_progress_has_unknown_fallback() -> None:

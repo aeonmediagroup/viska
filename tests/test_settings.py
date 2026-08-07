@@ -19,6 +19,7 @@ class TestDefaults:
         assert s.welcomeSeen is False
         assert s.autoCopy is True
         assert s.autoPaste is False
+        assert s.autoProofreadMode == "off"
         assert s.autoProofreadEnabled is False
         assert s.autoProofreadLevel == "standard"
         assert s.macosDoubleTapEnabled is True
@@ -62,6 +63,12 @@ class TestPersistence:
             "active_language": "en",
         }))
         assert SettingsService(path).activeLanguage == "en"
+
+    def test_auto_proofread_mode_round_trips(self, qapp, tmp_path) -> None:
+        first = service(tmp_path)
+        first.autoProofreadMode = "cloud"
+        assert json.loads(first.path.read_text())["auto_proofread_mode"] == "cloud"
+        assert service(tmp_path).autoProofreadMode == "cloud"
 
     def test_file_is_valid_sorted_json(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
@@ -147,14 +154,30 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 6
+    assert Settings().schema_version == 7
 
 
-def test_legacy_auto_proofread_level_migrates_to_switch_and_level(qapp, tmp_path) -> None:
+def test_legacy_auto_proofread_enabled_migrates_to_local_mode(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"schema_version": 6, "auto_proofread_enabled": True}))
+    settings = SettingsService(path)
+    assert settings.autoProofreadMode == "local"
+    assert settings.autoProofreadEnabled is True
+
+
+def test_legacy_disabled_auto_proofread_migrates_to_off_mode(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"schema_version": 6, "auto_proofread_enabled": False}))
+    settings = SettingsService(path)
+    assert settings.autoProofreadMode == "off"
+    assert settings.autoProofreadEnabled is False
+
+
+def test_legacy_auto_proofread_level_migrates_to_local_mode(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"schema_version": 5, "proofread_auto_level": "light"}))
     settings = SettingsService(path)
-    assert settings.autoProofreadEnabled is True
+    assert settings.autoProofreadMode == "local"
     assert settings.autoProofreadLevel == "light"
 
 
@@ -162,8 +185,19 @@ def test_legacy_disabled_auto_proofread_stays_disabled(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"schema_version": 5, "proofread_auto_level": "off"}))
     settings = SettingsService(path)
+    assert settings.autoProofreadMode == "off"
     assert settings.autoProofreadEnabled is False
     assert settings.autoProofreadLevel == "standard"
+
+
+def test_legacy_migration_never_enables_cloud_mode(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "schema_version": 6,
+        "auto_proofread_enabled": True,
+        "proofread_cloud_provider": "anthropic",
+    }))
+    assert SettingsService(path).autoProofreadMode == "local"
 
 
 def test_existing_macos_double_tap_opt_out_is_preserved(qapp, tmp_path) -> None:

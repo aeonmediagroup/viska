@@ -6,8 +6,9 @@ Run top to bottom for every release; nothing ships with an unchecked box.
 
 - [ ] `ruff check . && mypy src && pytest` green on Python 3.11 and 3.13
 - [ ] CI green on GitHub Actions (both matrix legs)
-- [ ] `viska_sv.ts` has zero unfinished entries (enforced by pytest, double-check
-      after any string change: `pyside6-lupdate … && grep unfinished`)
+- [ ] `viska_sv.ts` has zero unfinished entries (enforced by pytest; after any
+      string change use the full extraction command in `docs/TESTING.md`, including
+      top-level `src/viska/*.py`, then check for unfinished entries)
 
 ## Kubuntu VM (docs/TESTING.md — full E2E)
 

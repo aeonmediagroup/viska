@@ -14,7 +14,8 @@ Qt tests run headless: `QT_QPA_PLATFORM=offscreen pytest`.
 a milestone ships). After adding or changing UI strings:
 
 ```sh
-pyside6-lupdate $(git ls-files 'src/viska/**/*.py' 'src/viska/**/*.qml') \
+pyside6-lupdate $(git ls-files 'src/viska/*.py' 'src/viska/**/*.py' \
+    'src/viska/**/*.qml') \
     -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts
 ```
 
@@ -78,8 +79,12 @@ Targets: Kate, Firefox (textarea), Konsole (expect Ctrl+Shift+V note), LibreOffi
 - [ ] Viska's own window focused → no self-injection loop
 
 ### Models & GPU (S5-7) — needs NVIDIA hardware for the CUDA row
-- [ ] Models dialog: download kb-whisper-small-ct2 on an NVIDIA box; `nvidia-smi` shows
-      GPU usage during transcription; pulling the [cuda] libs missing → clean CPU fallback
+- [ ] Models dialog distinguishes a detected NVIDIA driver from a verified CTranslate2
+      runtime; `sudo viska-gpu-setup install` ends in a `ready` JSON status
+- [ ] Download kb-whisper-small-ct2 on an NVIDIA box; `nvidia-smi` shows GPU usage during
+      transcription; missing/broken CUDA libs produce a clean CPU fallback
+- [ ] RTX 50-series/Blackwell: probe exposes `float16`, dictation does not request disabled
+      `int8_float16`, and a same-file benchmark is recorded against CPU and Apple Metal
 - [ ] Vulkan hint shown on AMD; source-built pywhispercpp picks up the GPU
 - [ ] Tray icon SV/EN letters legible at panel size (22 px), dark and light panels
 

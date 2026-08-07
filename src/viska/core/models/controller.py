@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import shutil
 from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from viska.core.cuda_runtime import CudaRuntimeStatus, probe_cuda_runtime
 from viska.core.engines.nvidia import nvidia_setup_command
 from viska.core.gpu import detect_gpu
 from viska.core.models.catalog import CatalogModel, load_catalog
@@ -48,6 +50,7 @@ def _display_mb(byte_count: int) -> float:
 class ModelsController(QObject):
     rowsChanged = Signal()
     progressChanged = Signal(str)
+    accelerationChanged = Signal()
 
     def __init__(
         self,
@@ -66,6 +69,7 @@ class ModelsController(QObject):
         self._progress_totals: dict[str, int] = {}
         self._progress_ticks: dict[str, tuple[int, int]] = {}
         self._states: dict[str, str] = {}
+        self._cuda_status = probe_cuda_runtime()
         downloads.progressChanged.connect(self._on_progress)
         downloads.stateChanged.connect(self._on_state)
         downloads.downloadFinished.connect(self._on_finished)
@@ -165,6 +169,18 @@ class ModelsController(QObject):
     def refresh(self) -> None:
         self.rowsChanged.emit()
 
+    @Slot()
+    def refreshAcceleration(self) -> None:
+        """Re-run the real CTranslate2 CUDA probe after optional setup."""
+        self._cuda_status = probe_cuda_runtime()
+        self.accelerationChanged.emit()
+
+    @Slot(result=bool)
+    def copyNvidiaSetupCommand(self) -> bool:
+        from viska.core.inject.backends import set_clipboard
+
+        return set_clipboard(self._get_nvidia_setup_command())
+
     # -- QML data -----------------------------------------------------------
 
     def _get_rows(self) -> list[dict[str, Any]]:
@@ -215,15 +231,77 @@ class ModelsController(QObject):
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]
 
     def _get_gpu_summary(self) -> str:
-        status = detect_gpu()
-        if status.kind == "cuda":
-            return self.tr("NVIDIA GPU detected: %1").replace("%1", status.detail)
-        if status.kind == "vulkan":
-            return self.tr("Vulkan GPU detected — %1").replace("%1", status.fix_hint)
-        return status.detail + (f" — {status.fix_hint}" if status.fix_hint else "")
+        status = self._cuda_status
+        gpu_name = status.gpu_names[0] if status.gpu_names else "NVIDIA GPU"
+        if status.cuda_ready:
+            compute = ", ".join(status.supported_compute_types)
+            return (
+                self.tr("NVIDIA acceleration ready: %1 via CTranslate2 (%2).")
+                .replace("%1", gpu_name)
+                .replace("%2", compute)
+            )
+        if status.system == "Linux" and status.gpu_names:
+            return self.tr(
+                "NVIDIA GPU detected: %1. The optional Viska CUDA runtime is not ready yet."
+            ).replace("%1", gpu_name)
+        legacy = detect_gpu()
+        if legacy.kind == "cuda":
+            return self.tr("NVIDIA GPU detected: %1").replace("%1", legacy.detail)
+        if legacy.kind == "vulkan":
+            return self.tr("Vulkan GPU detected — %1").replace("%1", legacy.fix_hint)
+        return legacy.detail + (f" — {legacy.fix_hint}" if legacy.fix_hint else "")
 
     def _get_gpu_kind(self) -> str:
-        return detect_gpu().kind
+        if self._cuda_status.cuda_ready:
+            return "cuda"
+        legacy = detect_gpu()
+        return "vulkan" if legacy.kind == "vulkan" else "none"
 
-    gpuSummary = Property(str, _get_gpu_summary, constant=True)
-    gpuKind = Property(str, _get_gpu_kind, constant=True)
+    def _get_nvidia_state(self) -> str:
+        return self._cuda_status.state
+
+    def _get_nvidia_ready(self) -> bool:
+        return self._cuda_status.cuda_ready
+
+    def _get_nvidia_setup_available(self) -> bool:
+        return Path("/usr/bin/viska-gpu-setup").is_file()
+
+    def _get_nvidia_setup_command(self) -> str:
+        return "sudo viska-gpu-setup install"
+
+    def _get_nvidia_action(self) -> str:
+        status: CudaRuntimeStatus = self._cuda_status
+        if status.cuda_ready:
+            return self.tr(
+                "Choose a faster-whisper CT2 model below and leave the "
+                "transcription device on Auto."
+            )
+        if status.system != "Linux":
+            return self.tr(
+                "The guided NVIDIA accelerator is available in the Linux Debian package."
+            )
+        if not status.gpu_names:
+            return self.tr(
+                "Install the NVIDIA driver through your Linux distribution first. "
+                "Viska never changes GPU drivers."
+            )
+        if self._get_nvidia_setup_available():
+            return self.tr(
+                "Copy and run the fixed setup command in a terminal. It installs "
+                "CUDA libraries only inside Viska."
+            )
+        return self.tr(
+            "Install the current Viska Debian package to get the guided NVIDIA setup helper."
+        )
+
+    def _get_nvidia_detail(self) -> str:
+        return self._cuda_status.detail
+
+    gpuSummary = Property(str, _get_gpu_summary, notify=accelerationChanged)
+    gpuKind = Property(str, _get_gpu_kind, notify=accelerationChanged)
+    nvidiaState = Property(str, _get_nvidia_state, notify=accelerationChanged)
+    nvidiaReady = Property(bool, _get_nvidia_ready, notify=accelerationChanged)
+    nvidiaSetupAvailable = Property(bool, _get_nvidia_setup_available, constant=True)
+    nvidiaSetupCommand = Property(str, _get_nvidia_setup_command, constant=True)
+    nvidiaAction = Property(str, _get_nvidia_action, notify=accelerationChanged)
+    nvidiaDetail = Property(str, _get_nvidia_detail, notify=accelerationChanged)

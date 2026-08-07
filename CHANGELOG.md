@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.53] - 2026-08-07
+
+### Added
+
+- Added a guided optional NVIDIA accelerator for Debian-family Linux packages.
+  The Models view reports the real CTranslate2/CUDA state and provides a fixed
+  `sudo viska-gpu-setup install` command that installs faster-whisper, cuBLAS
+  and cuDNN only inside Viska's private environment.
+
+### Changed
+
+- CUDA auto-selection now requires a successful CTranslate2 runtime probe
+  instead of relying only on `nvidia-smi`. RTX 50-series Blackwell cards use
+  FP16 when their runtime does not expose mixed INT8/FP16 computation.
+- The Debian launcher discovers pip-installed NVIDIA libraries automatically;
+  CPU transcription remains the safe fallback when acceleration is unavailable.
+- Automatic proofreading now has explicit Off, Local (Ollama), and Cloud modes.
+  It defaults to Off, legacy opt-ins migrate only to Local, and Cloud sends the
+  finished transcript to the selected provider only after the user selects it.
+- macOS system-wide setup now separates Input Monitoring for shortcuts from
+  Accessibility for automatic paste, and requests Accessibility when automatic
+  paste is enabled.
+
 ## [0.5.52] - 2026-08-03
 
 ### Fixed

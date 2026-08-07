@@ -31,13 +31,14 @@ TRANSCRIPTION_MODES = ("streaming", "batch")
 RECORDING_SAVE_MODES = ("ask", "folder")
 RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "ml")
+AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 
 
 @dataclass
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 6
+    schema_version: int = 7
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -71,7 +72,7 @@ class Settings:
     proofread_cloud_provider: str = "openrouter"  # the cloud quick-button target
     proofread_model: str = ""  # cloud model; "" = the provider's default
     proofread_local_model: str = ""  # Ollama tag; "" = provider default (gemma3)
-    auto_proofread_enabled: bool = False  # local Ollama only
+    auto_proofread_mode: str = "off"  # off | local (Ollama) | cloud
     proofread_auto_level: str = "standard"  # light | standard | rewrite
     proofread_custom_prompt: str = ""  # "" = the bundled prompt for the level
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
@@ -129,12 +130,16 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "cuda"):
         settings.stt_device = defaults.stt_device
+    if settings.auto_proofread_mode not in AUTO_PROOFREAD_MODES:
+        settings.auto_proofread_mode = defaults.auto_proofread_mode
     if settings.proofread_auto_level not in ("light", "standard", "rewrite"):
         settings.proofread_auto_level = defaults.proofread_auto_level
-    if "auto_proofread_enabled" not in raw and legacy_auto_proofread in (
-        "light", "standard", "rewrite",
-    ):
-        settings.auto_proofread_enabled = True
+    if "auto_proofread_mode" not in raw:
+        legacy_enabled = raw.get("auto_proofread_enabled")
+        if type(legacy_enabled) is bool:
+            settings.auto_proofread_mode = "local" if legacy_enabled else "off"
+        elif legacy_auto_proofread in ("light", "standard", "rewrite"):
+            settings.auto_proofread_mode = "local"
     if settings.active_language not in ACTIVE_LANGUAGES:
         settings.active_language = defaults.active_language
     if (
@@ -184,6 +189,7 @@ class SettingsService(QObject):
     proofreadModelChanged = Signal(str)
     proofreadLocalModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
+    autoProofreadModeChanged = Signal(str)
     autoProofreadEnabledChanged = Signal(bool)
     proofreadCustomPromptChanged = Signal(str)
     recordingSaveModeChanged = Signal(str)
@@ -471,9 +477,25 @@ class SettingsService(QObject):
         self._settings.proofread_auto_level = value
         self.save()
         self.proofreadAutoLevelChanged.emit(value)
-    _get_auto_proofread_enabled, _set_auto_proofread_enabled = _make_bool(
-        "auto_proofread_enabled", "autoProofreadEnabledChanged"
-    )
+    def _get_auto_proofread_mode(self) -> str:
+        return self._settings.auto_proofread_mode
+
+    def _set_auto_proofread_mode(self, value: str) -> None:
+        if value not in AUTO_PROOFREAD_MODES or value == self._settings.auto_proofread_mode:
+            return
+        was_enabled = self._settings.auto_proofread_mode != "off"
+        self._settings.auto_proofread_mode = value
+        self.save()
+        self.autoProofreadModeChanged.emit(value)
+        if was_enabled != (value != "off"):
+            self.autoProofreadEnabledChanged.emit(value != "off")
+
+    def _get_auto_proofread_enabled(self) -> bool:
+        """Compatibility property for older QML; mode remains authoritative."""
+        return self._settings.auto_proofread_mode != "off"
+
+    def _set_auto_proofread_enabled(self, value: bool) -> None:
+        self._set_auto_proofread_mode("local" if value else "off")
     _get_recording_save_dir, _set_recording_save_dir = _make_str(
         "recording_save_dir", "recordingSaveDirChanged"
     )
@@ -624,6 +646,10 @@ class SettingsService(QObject):
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
+    )
+    autoProofreadMode = Property(
+        str, _get_auto_proofread_mode, _set_auto_proofread_mode,
+        notify=autoProofreadModeChanged,
     )
     autoProofreadEnabled = Property(
         bool, _get_auto_proofread_enabled, _set_auto_proofread_enabled,

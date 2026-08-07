@@ -82,9 +82,11 @@ class ProofreadController(QObject):
         """provider_id: "ollama" for the privacy button, a cloud id otherwise."""
         self._start_request(text, level, provider_id, automatic=False)
 
-    def request_automatic(self, text: str, level: str) -> bool:
-        """Start local automatic proofreading without exposing a preview/diff."""
-        return self._start_request(text, level, "ollama", automatic=True)
+    def request_automatic(
+        self, text: str, level: str, provider_id: str = "ollama"
+    ) -> bool:
+        """Start explicitly configured automatic proofreading without a preview/diff."""
+        return self._start_request(text, level, provider_id, automatic=True)
 
     def _start_request(self, text: str, level: str, provider_id: str, automatic: bool) -> bool:
         if self._busy or not text.strip():
