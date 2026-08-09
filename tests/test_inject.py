@@ -99,6 +99,11 @@ class TestBackends:
         """`ydotool type` assumes US layout: "I'm" → "Iäm", "?" → "_" on a
         Swedish keyboard. Every delivery must go clipboard + Ctrl+V."""
         commands = []
+        monkeypatch.setattr(
+            backends_mod,
+            "prepare_clipboard_for_paste",
+            lambda text: backends_mod.set_clipboard(text),
+        )
         monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
         backend = YdotoolBackend()
         for text in ("hello world?", "I'm here", "räksmörgås"):
@@ -107,6 +112,48 @@ class TestBackends:
             assert QGuiApplication.clipboard().text() == text
             assert commands[0][:2] == ["ydotool", "key"]
             assert not any(c[:2] == ["ydotool", "type"] for c in commands)
+
+    def test_ydotool_never_pastes_when_clipboard_commit_times_out(
+        self, qapp, monkeypatch
+    ) -> None:
+        commands = []
+        monkeypatch.setattr(backends_mod, "prepare_clipboard_for_paste", lambda _text: False)
+        monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
+
+        assert not YdotoolBackend().inject("new transcript")
+        assert commands == []
+
+    def test_delayed_wayland_clipboard_must_be_stable_before_paste(self) -> None:
+        class DelayedClipboard:
+            def __init__(self) -> None:
+                self.reads = 0
+
+            def text(self) -> str:
+                self.reads += 1
+                return "old clipboard" if self.reads < 3 else "new transcript"
+
+        class Clock:
+            def __init__(self) -> None:
+                self.now = -0.02
+
+            def __call__(self) -> float:
+                self.now += 0.02
+                return self.now
+
+        pumps = []
+        clipboard = DelayedClipboard()
+        assert backends_mod._wait_for_clipboard_commit(
+            clipboard,
+            "new transcript",
+            timeout_s=0.30,
+            stable_s=0.06,
+            poll_s=0.0,
+            clock=Clock(),
+            sleep=lambda _seconds: None,
+            process_events=lambda: pumps.append("pump"),
+        )
+        assert clipboard.reads >= 6
+        assert len(pumps) == clipboard.reads
 
     def test_ydotool_probe_reports_missing_daemon(self, qapp, monkeypatch, tmp_path) -> None:
         monkeypatch.setattr(backends_mod.shutil, "which", lambda _: "/usr/bin/ydotool")

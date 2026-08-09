@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.54] - 2026-08-09
+
+### Fixed
+
+- Wait for KDE Plasma/Wayland to commit the finished transcript to the
+  clipboard before `ydotool` sends Ctrl+V. If the new clipboard contents cannot
+  be verified in time, Viska now refuses automatic paste instead of risking
+  insertion of stale clipboard text.
+
 ## [0.5.53] - 2026-08-07
 
 ### Added

@@ -16,8 +16,11 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 
+from PySide6.QtCore import QCoreApplication, QEventLoop
 from PySide6.QtGui import QGuiApplication
 
 from viska.core.hotkeys.base import session_type
@@ -25,6 +28,9 @@ from viska.core.inject.base import InjectorBackend, NotifyFn
 from viska.core.status import BackendStatus
 
 _RUN_TIMEOUT_S = 10
+_CLIPBOARD_COMMIT_TIMEOUT_S = 0.40
+_CLIPBOARD_STABLE_S = 0.08
+_CLIPBOARD_POLL_S = 0.01
 
 # Linux input-event codes for the synthetic paste chord.
 _KEY_LEFTCTRL = 29
@@ -48,6 +54,61 @@ def set_clipboard(text: str) -> bool:
         return False
     clipboard.setText(text)
     return True
+
+
+def _process_clipboard_events() -> None:
+    """Let Qt send pending clipboard ownership changes to the compositor."""
+    QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 10)
+
+
+def _wait_for_clipboard_commit(
+    clipboard: object,
+    text: str,
+    *,
+    timeout_s: float = _CLIPBOARD_COMMIT_TIMEOUT_S,
+    stable_s: float = _CLIPBOARD_STABLE_S,
+    poll_s: float = _CLIPBOARD_POLL_S,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    process_events: Callable[[], None] = _process_clipboard_events,
+) -> bool:
+    """Wait until the new selection survives a compositor event round-trip.
+
+    On Wayland, ``QClipboard.setText()`` updates Qt's local MIME object before
+    KWin has necessarily installed it as the compositor selection.  Sending a
+    synthetic Ctrl+V in that window can make the target request the previous
+    selection.  Requiring a short stable interval after pumping events closes
+    that race.  The injectable timing functions keep this deterministic in
+    regression tests.
+    """
+    deadline = clock() + timeout_s
+    stable_since: float | None = None
+    while True:
+        process_events()
+        now = clock()
+        try:
+            matches = clipboard.text() == text  # type: ignore[attr-defined]
+        except Exception:
+            return False
+        if matches:
+            if stable_since is None:
+                stable_since = now
+            elif now - stable_since >= stable_s:
+                return True
+        else:
+            stable_since = None
+        if now >= deadline:
+            return False
+        sleep(poll_s)
+
+
+def prepare_clipboard_for_paste(text: str) -> bool:
+    """Publish *text* and verify it before any synthetic paste command."""
+    clipboard = QGuiApplication.clipboard()
+    if clipboard is None:
+        return False
+    clipboard.setText(text)
+    return _wait_for_clipboard_commit(clipboard, text)
 
 
 class YdotoolBackend(InjectorBackend):
@@ -80,7 +141,7 @@ class YdotoolBackend(InjectorBackend):
         # became "Iäm" and "?" became "_" (field bug). Pasting is the only
         # layout-independent path. No clipboard restore: there is no
         # race-free way on Wayland.
-        if not set_clipboard(text):
+        if not prepare_clipboard_for_paste(text):
             return False
         chord = [
             f"{_KEY_LEFTCTRL}:1", f"{_KEY_V}:1", f"{_KEY_V}:0", f"{_KEY_LEFTCTRL}:0"

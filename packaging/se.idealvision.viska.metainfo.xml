@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.54" date="2026-08-09">
+      <description>
+        <ul>
+          <li>Waits for KDE Plasma/Wayland clipboard confirmation before
+          automatic ydotool paste, preventing stale clipboard insertion.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.53" date="2026-08-07">
       <description>
         <p>Adds a guided optional NVIDIA CUDA accelerator for Debian-family
