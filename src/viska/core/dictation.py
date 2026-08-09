@@ -17,6 +17,7 @@ import threading
 import time
 import wave
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, cast
@@ -46,6 +47,19 @@ _MACOS_FFMPEG_PATHS = (
     Path("/usr/local/bin/ffmpeg"),
     Path("/opt/local/bin/ffmpeg"),
 )
+
+
+@dataclass
+class _EngineLoad:
+    """One asynchronous local-model load shared by dictation workers."""
+
+    key: tuple[str, ...]
+    engine: Any
+    done: threading.Event
+    started_at: float
+    load_seconds: float = 0.0
+    error: Exception | None = None
+    discarded: bool = False
 
 
 def _is_executable_file(path: Path) -> bool:
@@ -90,6 +104,12 @@ class DictationService(QObject):
         self._recorder: Any = None
         self._engine: Any = None
         self._engine_key: tuple[str, ...] | None = None
+        self._engine_lock = threading.RLock()
+        self._engine_loads: dict[tuple[str, ...], _EngineLoad] = {}
+        self._desired_engine_key: tuple[str, ...] | None = None
+        self._retired_engines: list[Any] = []
+        self._engine_users: dict[int, int] = {}
+        self._recording_prewarm: _EngineLoad | None = None
         self._vad: Any = None
         self._frames: Any = None
         self._autostop: Any = None
@@ -99,16 +119,19 @@ class DictationService(QObject):
         self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
-        settings.modelIdChanged.connect(lambda _: self.modelStatusChanged.emit())
+        settings.modelIdChanged.connect(self._on_local_engine_setting_changed)
         settings.engineChanged.connect(self._on_engine_setting_changed)
-        settings.activeLanguageChanged.connect(lambda _: self.modelStatusChanged.emit())
-        settings.languageModelsChanged.connect(self.modelStatusChanged)
+        settings.activeLanguageChanged.connect(self._on_local_engine_setting_changed)
+        settings.languageModelsChanged.connect(self._on_local_engine_setting_changed)
+        settings.sttDeviceChanged.connect(self._on_local_engine_setting_changed)
 
     def _on_engine_setting_changed(self, _engine_id: str) -> None:
-        if self._engine is not None:
-            self._engine.unload()
-            self._engine = None
-            self._engine_key = None
+        self._invalidate_engine()
+        self.modelStatusChanged.emit()
+
+    def _on_local_engine_setting_changed(self, *_args: object) -> None:
+        """Discard a loaded/prewarming model when its local configuration changes."""
+        self._invalidate_engine()
         self.modelStatusChanged.emit()
 
     def _set_level(self, level: float) -> None:
@@ -192,7 +215,8 @@ class DictationService(QObject):
     def startListening(self) -> None:
         if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
             return
-        if self._settings.engine_value() == "local" and self.current_model() is None:
+        model = self.current_model() if self._settings.engine_value() == "local" else None
+        if self._settings.engine_value() == "local" and model is None:
             self._controller.fail()
             self.errorOccurred.emit(
                 self.tr("No speech model installed"),
@@ -218,6 +242,10 @@ class DictationService(QObject):
             self._controller.fail()
             return
         self._controller.startListening()
+        # Loading a local model can take several seconds for medium/large
+        # variants. Do it only after audio capture is live, on a worker, so
+        # the record button and first samples are never delayed by model I/O.
+        self._recording_prewarm = self._prewarm_local_engine(model) if model is not None else None
         if self._settings.soundCues:
             self._cues.play("start")
 
@@ -264,13 +292,15 @@ class DictationService(QObject):
         self._last_recording = utterance.copy()
         self.latestRecordingChanged.emit()
         model = self.current_model() if self._settings.engine_value() == "local" else None
+        prewarm = self._recording_prewarm
+        self._recording_prewarm = None
         if self._settings.engine_value() == "local" and model is None:
             self._controller.reset()
             return
         self.preparingDelivery.emit()
         self._controller.startTranscribing()
         self._worker = threading.Thread(
-            target=self._transcribe, args=(utterance, model), daemon=True
+            target=self._transcribe, args=(utterance, model, prewarm), daemon=True
         )
         self._worker.start()
 
@@ -464,46 +494,197 @@ class DictationService(QObject):
             return
         self._transcribe(audio, model)
 
+    def _local_engine_key(self, model: CatalogModel) -> tuple[str, ...]:
+        return (
+            "local",
+            model.id,
+            str(self._settings.stt_threads_value()),
+            self._settings.stt_device_value(),
+        )
+
+    def _new_local_engine(self, model: CatalogModel, threads: int, device: str) -> Any:
+        """Construct, but do not load, an engine from one settings snapshot."""
+        directory = models_dir(self._settings.models_dir_value())
+        path = model_path(model, directory)
+        if model.engine == "parakeet":
+            from viska.core.engines.nvidia import ParakeetEngine
+
+            return ParakeetEngine(model)
+        if model.engine == "canary":
+            from viska.core.engines.nvidia import CanaryEngine
+
+            return CanaryEngine(model)
+        if model.engine == "nemotron":
+            from viska.core.engines.nemotron import NemotronAsrEngine
+
+            return NemotronAsrEngine(path, threads=threads)
+        if model.engine == "fasterwhisper":
+            from viska.core.engines.fasterwhisper import FasterWhisperEngine
+
+            return FasterWhisperEngine(path, threads=threads, device=device)
+        from viska.core.engines.whispercpp import WhisperCppEngine
+
+        return WhisperCppEngine(path, threads=threads)
+
+    def _prewarm_local_engine(self, model: CatalogModel) -> _EngineLoad | None:
+        """Start loading the selected local model without blocking recording."""
+        return self._start_local_engine_load(model)
+
+    def _start_local_engine_load(self, model: CatalogModel) -> _EngineLoad | None:
+        """Return the one shared load job for ``model``, starting it if needed."""
+        threads = self._settings.stt_threads_value()
+        device = self._settings.stt_device_value()
+        key: tuple[str, ...] = ("local", model.id, str(threads), device)
+        unload_now: list[Any] = []
+        with self._engine_lock:
+            if self._engine is not None and self._engine_key == key:
+                self._desired_engine_key = key
+                return None
+            existing = self._engine_loads.get(key)
+            if existing is not None and not existing.discarded:
+                self._desired_engine_key = key
+                return existing
+            unload_now = self._retire_current_engine_locked()
+            engine = self._new_local_engine(model, threads, device)
+            self._desired_engine_key = key
+            load = _EngineLoad(
+                key=key,
+                engine=engine,
+                done=threading.Event(),
+                started_at=time.perf_counter(),
+            )
+            self._engine_loads[key] = load
+        self._unload_engines(unload_now)
+        threading.Thread(target=self._load_local_engine, args=(load,), daemon=True).start()
+        return load
+
+    def _load_local_engine(self, load: _EngineLoad) -> None:
+        """Run the expensive load outside the GUI thread and publish it atomically."""
+        try:
+            load.engine.load()
+        except Exception as exc:
+            load.error = exc
+            log.info("model_prewarm_failed key=%s error=%s", load.key, exc)
+        finally:
+            load.load_seconds = time.perf_counter() - load.started_at
+
+        unload_now: list[Any] = []
+        with self._engine_lock:
+            if self._engine_loads.get(load.key) is load:
+                del self._engine_loads[load.key]
+            if (
+                load.error is None
+                and not load.discarded
+                and load.key == self._desired_engine_key
+                and self._engine is None
+            ):
+                self._engine = load.engine
+                self._engine_key = load.key
+            elif load.error is None:
+                unload_now.append(load.engine)
+            load.done.set()
+        self._unload_engines(unload_now)
+
+    def _wait_for_local_engine(
+        self,
+        model: CatalogModel,
+        prewarm: _EngineLoad | None = None,
+        *,
+        reserve: bool = False,
+    ) -> tuple[Any, float, float]:
+        """Get a local engine, waiting for the recording's shared prewarm if needed."""
+        key = self._local_engine_key(model)
+        load = prewarm if prewarm is not None and prewarm.key == key else None
+        if load is None:
+            load = self._start_local_engine_load(model)
+        if load is None:
+            with self._engine_lock:
+                if self._engine is not None and self._engine_key == key:
+                    if reserve:
+                        self._reserve_engine_locked(self._engine)
+                    return self._engine, 0.0, 0.0
+            # A concurrent setting change retired the cached engine. Retry with
+            # the current settings snapshot rather than using a stale engine.
+            return self._wait_for_local_engine(model, reserve=reserve)
+
+        wait_started = time.perf_counter()
+        load.done.wait()
+        wait_seconds = time.perf_counter() - wait_started
+        if load.error is not None:
+            raise load.error
+        if load.discarded:
+            # The user changed model/device/threads while it was loading. The
+            # old model was released by the loader; load the new selection once.
+            return self._wait_for_local_engine(model, reserve=reserve)
+        with self._engine_lock:
+            if self._engine is load.engine and self._engine_key == key:
+                if reserve:
+                    self._reserve_engine_locked(load.engine)
+                return load.engine, load.load_seconds, wait_seconds
+        return self._wait_for_local_engine(model, reserve=reserve)
+
+    def _retire_current_engine_locked(self) -> list[Any]:
+        """Detach the cached engine; active transcriptions release it later."""
+        engine = self._engine
+        self._engine = None
+        self._engine_key = None
+        if engine is None:
+            return []
+        if self._engine_users.get(id(engine), 0):
+            self._retired_engines.append(engine)
+            return []
+        return [engine]
+
+    def _invalidate_engine(self) -> None:
+        """Retire loaded/prewarming engines after any engine-affecting setting change."""
+        with self._engine_lock:
+            self._desired_engine_key = None
+            if self._recording_prewarm is not None:
+                self._recording_prewarm.discarded = True
+            for key, load in tuple(self._engine_loads.items()):
+                load.discarded = True
+                del self._engine_loads[key]
+            unload_now = self._retire_current_engine_locked()
+        self._unload_engines(unload_now)
+
+    def _reserve_engine(self, engine: Any) -> None:
+        with self._engine_lock:
+            self._reserve_engine_locked(engine)
+
+    def _reserve_engine_locked(self, engine: Any) -> None:
+        engine_id = id(engine)
+        self._engine_users[engine_id] = self._engine_users.get(engine_id, 0) + 1
+
+    def _release_engine(self, engine: Any) -> None:
+        unload_now: list[Any] = []
+        with self._engine_lock:
+            engine_id = id(engine)
+            remaining = self._engine_users.get(engine_id, 1) - 1
+            if remaining > 0:
+                self._engine_users[engine_id] = remaining
+            else:
+                self._engine_users.pop(engine_id, None)
+                for retired in tuple(self._retired_engines):
+                    if retired is engine:
+                        self._retired_engines.remove(retired)
+                        unload_now.append(retired)
+                        break
+        self._unload_engines(unload_now)
+
+    @staticmethod
+    def _unload_engines(engines: list[Any]) -> None:
+        for engine in engines:
+            try:
+                engine.unload()
+            except Exception:
+                log.exception("engine_unload_failed engine=%s", getattr(engine, "id", "unknown"))
+
     def _ensure_engine(self, model: CatalogModel | None) -> Any:
         engine_id = self._settings.engine_value()
         if engine_id != "local":
             return self._ensure_cloud_engine(engine_id)
         assert model is not None  # guarded in stopListening
-        threads = self._settings.stt_threads_value()
-        device = self._settings.stt_device_value()
-        key: tuple[str, ...] = ("local", model.id, str(threads), device)
-        if self._engine is not None and self._engine_key == key:
-            return self._engine
-        if self._engine is not None:
-            self._engine.unload()
-            self._engine = None
-        directory = models_dir(self._settings.models_dir_value())
-        path = model_path(model, directory)
-        engine: Any
-        if model.engine == "parakeet":
-            from viska.core.engines.nvidia import ParakeetEngine
-
-            engine = ParakeetEngine(model)
-        elif model.engine == "canary":
-            from viska.core.engines.nvidia import CanaryEngine
-
-            engine = CanaryEngine(model)
-        elif model.engine == "nemotron":
-            from viska.core.engines.nemotron import NemotronAsrEngine
-
-            engine = NemotronAsrEngine(path, threads=threads)
-        elif model.engine == "fasterwhisper":
-            from viska.core.engines.fasterwhisper import FasterWhisperEngine
-
-            engine = FasterWhisperEngine(path, threads=threads, device=device)
-        else:
-            from viska.core.engines.whispercpp import WhisperCppEngine
-
-            engine = WhisperCppEngine(path, threads=threads)
-        engine.load()
-        self._engine = engine
-        self._engine_key = key
-        return engine
+        return self._wait_for_local_engine(model)[0]
 
     def _ensure_cloud_engine(self, engine_id: str) -> Any:
         from viska.core import secrets
@@ -534,9 +715,25 @@ class DictationService(QObject):
         self._engine_key = key
         return engine
 
-    def _transcribe(self, audio: Any, model: CatalogModel | None) -> None:
+    def _transcribe(
+        self,
+        audio: Any,
+        model: CatalogModel | None,
+        prewarm: _EngineLoad | None = None,
+    ) -> None:
+        pipeline_started = time.perf_counter()
+        engine: Any = None
         try:
-            engine = self._ensure_engine(model)
+            if self._settings.engine_value() == "local":
+                assert model is not None  # guarded by the caller
+                engine, model_load_seconds, engine_wait_seconds = self._wait_for_local_engine(
+                    model, prewarm, reserve=True
+                )
+            else:
+                engine = self._ensure_cloud_engine(self._settings.engine_value())
+                model_load_seconds = 0.0
+                engine_wait_seconds = 0.0
+                self._reserve_engine(engine)
             parts: list[str] = []
             last_preview_emit = 0.0
 
@@ -554,7 +751,7 @@ class DictationService(QObject):
 
             language = self.transcription_language()
             preview = self._settings.transcription_mode_value() == "streaming"
-            started = time.perf_counter()
+            inference_started = time.perf_counter()
             result, chunk_count = _transcribe_with_long_form_chunks(
                 engine,
                 audio,
@@ -562,16 +759,22 @@ class DictationService(QObject):
                 on_segment if preview else None,
                 emit_preview if preview else None,
             )
-            elapsed = time.perf_counter() - started
+            inference_seconds = time.perf_counter() - inference_started
+            pipeline_seconds = time.perf_counter() - pipeline_started
             audio_seconds = float(audio.size) / TARGET_RATE if getattr(audio, "size", 0) else 0.0
-            realtime_factor = elapsed / audio_seconds if audio_seconds else 0.0
+            realtime_factor = inference_seconds / audio_seconds if audio_seconds else 0.0
             log.info(
                 "transcription_complete engine=%s model=%s audio_seconds=%.2f "
-                "elapsed_seconds=%.2f realtime_factor=%.3f chunks=%d",
+                "model_load_seconds=%.2f engine_wait_seconds=%.2f "
+                "inference_seconds=%.2f pipeline_seconds=%.2f "
+                "realtime_factor=%.3f chunks=%d",
                 getattr(engine, "id", "unknown"),
                 model.id if model is not None else "unknown",
                 audio_seconds,
-                elapsed,
+                model_load_seconds,
+                engine_wait_seconds,
+                inference_seconds,
+                pipeline_seconds,
                 realtime_factor,
                 chunk_count,
             )
@@ -582,6 +785,9 @@ class DictationService(QObject):
         except Exception as exc:
             hint = getattr(exc, "hint", "")
             self._workDone.emit("", str(exc), hint)
+        finally:
+            if engine is not None:
+                self._release_engine(engine)
 
     def _record_usage(self, engine: Any, model: CatalogModel | None, audio: Any) -> None:
         if self._tracker is None or not self._settings.usage_tracking_enabled_value():
@@ -616,9 +822,8 @@ class DictationService(QObject):
     def shutdown(self) -> None:
         if self._recorder is not None and self._recorder.is_recording:
             self._recorder.stop()
-        if self._engine is not None:
-            self._engine.unload()
-            self._engine = None
+        self._recording_prewarm = None
+        self._invalidate_engine()
         self._cues.shutdown()  # QtMultimedia must die before the app does
 
 

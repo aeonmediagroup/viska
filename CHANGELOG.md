@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.55] - 2026-08-09
+
+### Changed
+
+- Start loading the selected local speech model asynchronously when recording
+  starts, reuse it for transcription, and log separate model-load, inference,
+  and pipeline timings.
+
 ## [0.5.54] - 2026-08-09
 
 ### Fixed

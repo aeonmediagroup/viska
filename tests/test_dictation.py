@@ -1,5 +1,7 @@
 """S1-6: dictation pipeline — full flow with fake recorder and engine."""
 
+import logging
+import threading
 import wave
 from pathlib import Path
 from types import SimpleNamespace
@@ -92,6 +94,8 @@ class FakeRecorder(QObject):
 class FakeEngine:
     instances: list["FakeEngine"] = []
     fail_with: Exception | None = None
+    load_started = threading.Event()
+    load_release: threading.Event | None = None
     transcript = [Segment("Hej", 0, 500), Segment("världen", 500, 900)]
 
     def __init__(self, model_path, threads=0):
@@ -102,6 +106,9 @@ class FakeEngine:
         type(self).instances.append(self)
 
     def load(self):
+        type(self).load_started.set()
+        if type(self).load_release is not None:
+            type(self).load_release.wait(timeout=5)
         if type(self).fail_with is not None:
             raise type(self).fail_with
         self.loaded = True
@@ -142,6 +149,8 @@ def service(qapp, tmp_path, monkeypatch):
 
     FakeEngine.instances = []
     FakeEngine.fail_with = None
+    FakeEngine.load_started = threading.Event()
+    FakeEngine.load_release = None
     monkeypatch.setattr(wcpp, "WhisperCppEngine", FakeEngine)
     monkeypatch.setattr(dictation_mod, "select_model", lambda *a, **kw: FAKE_MODEL)
     settings = SettingsService(tmp_path / "config.json")
@@ -213,6 +222,101 @@ class TestFlow:
             with qtbot.waitSignal(svc.finalText, timeout=5000):
                 svc.stopListening()
         assert len(FakeEngine.instances) == 1
+
+    def test_local_model_prewarm_does_not_block_recording_start(self, service, qtbot) -> None:
+        svc, controller, _ = service
+        FakeEngine.load_release = threading.Event()
+
+        svc.startListening()
+
+        assert controller.app_state is AppState.LISTENING
+        assert svc._recorder.is_recording
+        assert FakeEngine.load_started.wait(timeout=1)
+        assert len(FakeEngine.instances) == 1
+
+        FakeEngine.load_release.set()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+    def test_stop_reuses_inflight_prewarm_without_second_load(self, service, qtbot) -> None:
+        svc, _, _ = service
+        FakeEngine.load_release = threading.Event()
+        svc.startListening()
+        assert FakeEngine.load_started.wait(timeout=1)
+
+        svc.stopListening()
+        assert len(FakeEngine.instances) == 1
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            FakeEngine.load_release.set()
+        assert len(FakeEngine.instances) == 1
+
+    def test_prewarm_failure_is_reported_when_transcribing_not_when_recording(
+        self, service, qtbot
+    ) -> None:
+        svc, controller, _ = service
+        FakeEngine.fail_with = EngineUnavailable("broken", hint="fix it like this")
+
+        with qtbot.assertNotEmitted(svc.errorOccurred, wait=100):
+            svc.startListening()
+        assert controller.app_state is AppState.LISTENING
+
+        with qtbot.waitSignal(svc.errorOccurred, timeout=5000) as blocker:
+            svc.stopListening()
+        assert blocker.args == ["broken", "fix it like this"]
+
+    def test_device_change_retires_cached_engine_before_next_dictation(
+        self, service, qtbot
+    ) -> None:
+        svc, _, settings = service
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        old_engine = FakeEngine.instances[0]
+        assert old_engine.loaded
+
+        settings.sttDevice = "cpu"
+        assert not old_engine.loaded
+
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert len(FakeEngine.instances) == 2
+
+    def test_device_change_while_prewarming_does_not_publish_stale_engine(
+        self, service, qtbot
+    ) -> None:
+        svc, _, settings = service
+        FakeEngine.load_release = threading.Event()
+        svc.startListening()
+        assert FakeEngine.load_started.wait(timeout=1)
+
+        settings.sttDevice = "cpu"
+        svc.stopListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            FakeEngine.load_release.set()
+
+        assert len(FakeEngine.instances) == 2
+        assert not FakeEngine.instances[0].loaded
+        assert FakeEngine.instances[1].loaded
+
+    def test_transcription_log_separates_model_and_inference_timing(
+        self, service, qtbot, caplog
+    ) -> None:
+        svc, _, _ = service
+        with caplog.at_level(logging.INFO, logger="viska.dictation"):
+            svc.startListening()
+            with qtbot.waitSignal(svc.finalText, timeout=5000):
+                svc.stopListening()
+
+        completed = [
+            record.message
+            for record in caplog.records
+            if "transcription_complete" in record.message
+        ]
+        assert completed
+        assert "model_load_seconds=" in completed[-1]
+        assert "inference_seconds=" in completed[-1]
+        assert "pipeline_seconds=" in completed[-1]
 
     def test_too_short_utterance_is_dropped(self, service, qtbot) -> None:
         svc, controller, _ = service
