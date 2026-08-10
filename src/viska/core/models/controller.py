@@ -192,7 +192,7 @@ class ModelsController(QObject):
             # the bar must appear the instant the user clicks Download
             # (field feedback: "no downloading indicator").
             downloading = state_raw.split(":")[0] in (
-                "queued", "downloading", "verifying"
+                "queued", "preparing", "downloading", "verifying"
             )
             received = self._progress_bytes.get(model.id, 0)
             total = self._progress_totals.get(model.id, 0)

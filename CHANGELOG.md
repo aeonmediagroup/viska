@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.59] - 2026-08-10
+
+### Changed
+
+- Model downloads now distinguish local preparation and connection setup from
+  byte transfer, show “Preparing download…” before percentage data is available,
+  and keep the cancel action aligned with that status.
+- Reuse HTTP connections across multi-file models and report preparation and
+  response-start timings in the log for easier download diagnostics.
+
+### Fixed
+
+- Allow cancellation while an existing partial model is hashed for resume, and
+  show its already downloaded byte count before the first new network chunk.
+
 ## [0.5.58] - 2026-08-10
 
 ### Added

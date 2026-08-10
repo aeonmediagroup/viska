@@ -829,6 +829,11 @@
         <translation>Laddar ner…</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="2418"/>
+        <source>Preparing download…</source>
+        <translation>Förbereder nedladdning…</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="2411"/>
         <source>Verifying download…</source>
         <translation>Verifierar nedladdning…</translation>

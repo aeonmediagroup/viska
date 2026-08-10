@@ -10,8 +10,15 @@ from pathlib import Path
 
 import pytest
 
+import viska.core.models.downloader as downloader_mod
 from viska.core.models.catalog import CatalogModel, ModelLicense
-from viska.core.models.downloader import CANCELED, DownloadManager
+from viska.core.models.downloader import (
+    CANCELED,
+    DOWNLOADING,
+    PREPARING,
+    QUEUED,
+    DownloadManager,
+)
 from viska.core.models.registry import is_installed, model_path
 
 CONTENT = bytes(range(256)) * 1024  # 256 KiB deterministic blob
@@ -22,9 +29,11 @@ class RangeHandler(BaseHTTPRequestHandler):
     honor_range = True
     slow = False
     range_requests: list[str] = []
+    request_count = 0
 
     def do_GET(self):  # noqa: N802 — BaseHTTPRequestHandler API
         cls = type(self)
+        cls.request_count += 1
         range_header = self.headers.get("Range")
         if range_header:
             cls.range_requests.append(range_header)
@@ -60,6 +69,7 @@ def server():
     RangeHandler.honor_range = True
     RangeHandler.slow = False
     RangeHandler.range_requests = []
+    RangeHandler.request_count = 0
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -93,6 +103,15 @@ def make_model(url: str, content: bytes = CONTENT, *, sha256: str | None = None,
 
 
 class TestDownload:
+    def test_state_order_includes_preparing_before_downloading(
+        self, manager, server, qtbot
+    ) -> None:
+        states: list[str] = []
+        manager.stateChanged.connect(lambda _id, state, _detail: states.append(state))
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(make_model(server))
+        assert states.index(QUEUED) < states.index(PREPARING) < states.index(DOWNLOADING)
+
     def test_full_download_verifies_and_installs(self, manager, server, tmp_path, qtbot) -> None:
         model = make_model(server)
         with qtbot.waitSignal(manager.downloadFinished, timeout=15000) as blocker:
@@ -133,6 +152,19 @@ class TestResume:
         assert any(r.startswith("bytes=1000-") for r in RangeHandler.range_requests)
         assert model_path(model, tmp_path).read_bytes() == CONTENT
 
+    def test_resume_reports_existing_bytes_before_new_network_chunks(
+        self, manager, server, tmp_path, qtbot
+    ) -> None:
+        existing = 1000
+        (tmp_path / "test-model.part").write_bytes(CONTENT[:existing])
+        progress: list[tuple[int, int]] = []
+        manager.progressChanged.connect(
+            lambda _id, received, total: progress.append((received, total))
+        )
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(make_model(server))
+        assert progress[0] == (existing, len(CONTENT))
+
     def test_server_ignoring_range_restarts_cleanly(
         self, manager, server, tmp_path, qtbot
     ) -> None:
@@ -145,6 +177,41 @@ class TestResume:
 
 
 class TestCancel:
+    def test_cancel_during_part_hashing_keeps_part_and_skips_network(
+        self, manager, server, tmp_path, qtbot, monkeypatch
+    ) -> None:
+        existing = CONTENT[:1000]
+        (tmp_path / "test-model.part").write_bytes(existing)
+        model = make_model(server)
+        hashing_started = threading.Event()
+        release_hash = threading.Event()
+        original_sha256 = hashlib.sha256
+
+        class BlockingDigest:
+            def __init__(self) -> None:
+                self._digest = original_sha256()
+
+            def update(self, chunk: bytes) -> None:
+                hashing_started.set()
+                assert release_hash.wait(timeout=5)
+                self._digest.update(chunk)
+
+            def hexdigest(self) -> str:
+                return self._digest.hexdigest()
+
+        monkeypatch.setattr(downloader_mod.hashlib, "sha256", BlockingDigest)
+        with qtbot.waitSignal(
+            manager.stateChanged,
+            timeout=15000,
+            check_params_cb=lambda _mid, state, _detail: state == CANCELED,
+        ):
+            manager.enqueue(model)
+            assert hashing_started.wait(timeout=5)
+            manager.cancel(model.id)
+            release_hash.set()
+        assert (tmp_path / "test-model.part").read_bytes() == existing
+        assert RangeHandler.request_count == 0
+
     def test_cancel_keeps_part_for_resume(self, manager, server, tmp_path, qtbot) -> None:
         # Big enough that the transfer is still in flight when cancel lands.
         big = bytes(range(256)) * 16384  # 4 MiB
@@ -161,6 +228,17 @@ class TestCancel:
             manager.cancel("test-model")
         assert (tmp_path / "test-model.part").exists()
         assert not model_path(model, tmp_path).exists()
+
+
+def test_model_download_qml_prepares_and_centers_its_only_cancel_button() -> None:
+    qml = Path("src/viska/ui/Main.qml").read_text(encoding="utf-8")
+    assert 'return qsTr("Preparing download…")' in qml
+    assert qml.count("onClicked: modelsDialog.mc.cancel(modelId)") == 1
+    cancel = qml.index("onClicked: modelsDialog.mc.cancel(modelId)")
+    status_row = qml.rfind("RowLayout {", 0, cancel)
+    progress_bar = qml.index("ProgressBar {", cancel)
+    assert status_row < cancel < progress_bar
+    assert "Layout.alignment: Qt.AlignVCenter" in qml[status_row:cancel]
 
 
 class TestUnpack:

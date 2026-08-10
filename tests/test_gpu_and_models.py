@@ -203,6 +203,11 @@ class TestModelsController:
             lambda: settings.language_model_for("sv") == "ui-model", timeout=5000
         )
 
+    def test_preparing_state_keeps_model_row_downloading(self, models_env) -> None:
+        controller, *_ = models_env
+        controller._on_state("ui-model", "preparing", "")
+        assert controller._get_rows()[0]["downloading"] is True
+
     def test_remove_uninstalls(self, models_env, qtbot) -> None:
         controller, settings, fake, tmp_path = models_env
         model_path(fake, tmp_path).write_bytes(CONTENT)

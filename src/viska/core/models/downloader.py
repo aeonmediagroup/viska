@@ -14,11 +14,13 @@ import logging
 import os
 import tarfile
 import threading
+import time
 import zipfile
 from collections import deque
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
+from typing import Any
 
 import httpx
 from PySide6.QtCore import QObject, Signal
@@ -33,6 +35,7 @@ TIMEOUT = httpx.Timeout(30.0, connect=15.0)
 
 # Task states (stateChanged payload)
 QUEUED = "queued"
+PREPARING = "preparing"
 DOWNLOADING = "downloading"
 VERIFYING = "verifying"
 DONE = "done"
@@ -66,6 +69,7 @@ class DownloadManager(QObject):
         self._tasks: dict[str, _Task] = {}
         self._queue: deque[str] = deque()
         self._worker: threading.Thread | None = None
+        self._worker_starting = False
         self._stop = False
 
     @property
@@ -74,6 +78,7 @@ class DownloadManager(QObject):
             return tuple(self._tasks)
 
     def enqueue(self, model: CatalogModel) -> bool:
+        worker_to_start: threading.Thread | None = None
         with self._cv:
             if self._stop or model.id in self._tasks:
                 return False
@@ -81,13 +86,23 @@ class DownloadManager(QObject):
             self._queue.append(model.id)
             log.info("enqueued %s (%d bytes from %s)", model.id, model.size_bytes,
                      model.url or "multi-file")
-            if self._worker is None or not self._worker.is_alive():
+            if self._worker is None or (
+                not self._worker.is_alive() and not self._worker_starting
+            ):
                 self._worker = threading.Thread(
                     target=self._run, name="viska-downloads", daemon=True
                 )
-                self._worker.start()
+                worker_to_start = self._worker
+                self._worker_starting = True
             self._cv.notify()
+        # Emit QUEUED before the worker can advance the task.  Apart from
+        # making the UI state sequence predictable, this prevents a fast
+        # local response from skipping the queued state altogether.
         self.stateChanged.emit(model.id, QUEUED, "")
+        if worker_to_start is not None:
+            with self._cv:
+                worker_to_start.start()
+                self._worker_starting = False
         return True
 
     def cancel(self, model_id: str) -> None:
@@ -141,48 +156,66 @@ class DownloadManager(QObject):
     def _download(self, task: _Task) -> None:
         model = task.model
         self._dir.mkdir(parents=True, exist_ok=True)
-        self.stateChanged.emit(model.id, DOWNLOADING, "")
+        # A model can comprise many Hugging Face artifacts.  Keep one client
+        # for the whole model so redirects and TLS connections can be pooled.
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+            if model.files:
+                target_dir = model_path(model, self._dir)
+                target_dir.mkdir(parents=True, exist_ok=True)
+                done_bytes = 0
+                for item in model.files:
+                    self._fetch_one(
+                        task, client, item.url, item.sha256, item.size_bytes,
+                        dest=target_dir / item.name,
+                        part=target_dir / f"{item.name}.part",
+                        progress_base=done_bytes,
+                        progress_total=model.size_bytes,
+                    )
+                    done_bytes += item.size_bytes
+                record_install(model, self._dir)
+                return
 
-        if model.files:
-            target_dir = model_path(model, self._dir)
-            target_dir.mkdir(parents=True, exist_ok=True)
-            done_bytes = 0
-            for item in model.files:
+            part = self._dir / f"{model.id}.part"
+            final = model_path(model, self._dir)
+            if model.unpack:
                 self._fetch_one(
-                    task, item.url, item.sha256, item.size_bytes,
-                    dest=target_dir / item.name,
-                    part=target_dir / f"{item.name}.part",
-                    progress_base=done_bytes,
-                    progress_total=model.size_bytes,
+                    task, client, model.url, model.sha256, model.size_bytes,
+                    dest=part, part=part, progress_base=0, progress_total=model.size_bytes,
+                    keep_as_part=True,
                 )
-                done_bytes += item.size_bytes
-            record_install(model, self._dir)
-            return
-
-        part = self._dir / f"{model.id}.part"
-        final = model_path(model, self._dir)
-        if model.unpack:
-            self._fetch_one(
-                task, model.url, model.sha256, model.size_bytes,
-                dest=part, part=part, progress_base=0, progress_total=model.size_bytes,
-                keep_as_part=True,
-            )
-            # zip → extract the largest member; tar.bz2 → extract the whole tree.
-            if model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
-                _extract_tar_bz2(part, final)
+                # zip → extract the largest member; tar.bz2 → extract the whole tree.
+                if model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+                    _extract_tar_bz2(part, final)
+                else:
+                    _extract_largest(part, final)
+                part.unlink(missing_ok=True)
             else:
-                _extract_largest(part, final)
-            part.unlink(missing_ok=True)
-        else:
-            self._fetch_one(
-                task, model.url, model.sha256, model.size_bytes,
-                dest=final, part=part, progress_base=0, progress_total=model.size_bytes,
-            )
-        record_install(model, self._dir)
+                self._fetch_one(
+                    task, client, model.url, model.sha256, model.size_bytes,
+                    dest=final, part=part, progress_base=0, progress_total=model.size_bytes,
+                )
+            record_install(model, self._dir)
+
+    @staticmethod
+    def _check_canceled(task: _Task) -> None:
+        if task.cancel.is_set():
+            raise _Canceled()
+
+    def _hash_part(self, task: _Task, part: Path, digest: Any) -> int:
+        """Hash a resumable part, checking cancellation between disk chunks."""
+        received = 0
+        with part.open("rb") as fh:
+            while chunk := fh.read(CHUNK_BYTES):
+                self._check_canceled(task)
+                digest.update(chunk)
+                received += len(chunk)
+        self._check_canceled(task)
+        return received
 
     def _fetch_one(
         self,
         task: _Task,
+        client: httpx.Client,
         url: str,
         sha256: str,
         size_bytes: int,
@@ -194,18 +227,22 @@ class DownloadManager(QObject):
     ) -> None:
         """Download one artifact with Range resume + sha256 verify."""
         model_id = task.model.id
+        preparing_started = time.monotonic()
+        self.stateChanged.emit(model_id, PREPARING, "")
+        self._check_canceled(task)
         digest = hashlib.sha256()
-        received = 0
-        if part.exists():
-            with part.open("rb") as fh:
-                while chunk := fh.read(CHUNK_BYTES):
-                    digest.update(chunk)
-                    received += len(chunk)
+        received = self._hash_part(task, part, digest) if part.exists() else 0
+        log.info(
+            "download %s part preparation completed in %.2fs (%d resume bytes)",
+            model_id,
+            time.monotonic() - preparing_started,
+            received,
+        )
 
+        self._check_canceled(task)
         headers = {"Range": f"bytes={received}-"} if received else {}
-        with httpx.stream(
-            "GET", url, headers=headers, timeout=TIMEOUT, follow_redirects=True
-        ) as response:
+        request_started = time.monotonic()
+        with client.stream("GET", url, headers=headers) as response:
             if response.status_code == 206:
                 mode = "ab"
             elif response.status_code == 200:
@@ -214,11 +251,23 @@ class DownloadManager(QObject):
                 digest = hashlib.sha256()
                 received = 0
             else:
-                raise RuntimeError(f"HTTP {response.status_code} from {url}")
+                raise RuntimeError(
+                    f"HTTP {response.status_code} from {response.url.host or 'unknown host'}"
+                )
+            log.info(
+                "download %s response started in %.2fs from host %s",
+                model_id,
+                time.monotonic() - request_started,
+                response.url.host or "unknown",
+            )
+            self.stateChanged.emit(model_id, DOWNLOADING, "")
+            # A resumed transfer is already determinate before the first new
+            # network chunk reaches us.  This also makes its byte count honest.
+            if received:
+                self.progressChanged.emit(model_id, progress_base + received, progress_total)
             with part.open(mode) as fh:
                 for chunk in response.iter_bytes(CHUNK_BYTES):
-                    if task.cancel.is_set():
-                        raise _Canceled()  # .part is kept for a later resume
+                    self._check_canceled(task)
                     fh.write(chunk)
                     digest.update(chunk)
                     received += len(chunk)

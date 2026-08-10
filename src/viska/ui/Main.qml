@@ -2415,6 +2415,8 @@ ApplicationWindow {
             var phase = downloadPhase(state)
             if (phase === "queued")
                 return qsTr("Queued…")
+            if (phase === "preparing")
+                return qsTr("Preparing download…")
             if (phase === "downloading")
                 return progressStatus(progressKnown, progressPercent,
                                       progressReceivedMb, progressTotalMb)
@@ -2887,7 +2889,7 @@ ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true
                             visible: downloading
-                            Layout.preferredHeight: downloading ? 42 : 0
+                            Layout.preferredHeight: downloading ? 48 : 0
                             spacing: 5
 
                             RowLayout {
@@ -2907,6 +2909,12 @@ ApplicationWindow {
                                           ? modelsDialog.downloadStatus(
                                                 modelState, progressKnown, progressPercent,
                                                 progressReceivedMb, progressTotalMb) : ""
+                                }
+                                Button {
+                                    visible: downloading
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: qsTr("Cancel")
+                                    onClicked: modelsDialog.mc.cancel(modelId)
                                 }
                             }
 
@@ -2946,11 +2954,6 @@ ApplicationWindow {
                                         modelsDialog.mc.download(modelId)
                                     }
                                 }
-                            }
-                            Button {
-                                visible: downloading
-                                text: qsTr("Cancel")
-                                onClicked: modelsDialog.mc.cancel(modelId)
                             }
                             Button {
                                 visible: installed && !downloading
