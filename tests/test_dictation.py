@@ -275,7 +275,10 @@ class TestFlow:
         assert old_engine.loaded
 
         settings.sttDevice = "cpu"
-        assert not old_engine.loaded
+        # finalText is delivered on the Qt thread just before the worker's
+        # finally block releases its engine lease. Wait for that intentional
+        # handoff instead of racing it on faster/slower CI runners.
+        qtbot.waitUntil(lambda: not old_engine.loaded, timeout=1000)
 
         svc.startListening()
         with qtbot.waitSignal(svc.finalText, timeout=5000):

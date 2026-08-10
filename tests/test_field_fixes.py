@@ -249,7 +249,7 @@ def test_logging_setup_is_idempotent(tmp_path, monkeypatch) -> None:
     assert path1 is not None and path1.parent.exists()
 
 
-@pytest.mark.skipif(os.getuid() == 0, reason="root can write anywhere")
+@pytest.mark.skipif(getattr(os, "getuid", lambda: 1)() == 0, reason="root can write anywhere")
 def test_app_icon_is_bundled() -> None:
     from viska.app import APP_ICON
 
