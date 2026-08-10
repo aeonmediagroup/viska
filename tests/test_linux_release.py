@@ -54,5 +54,5 @@ def test_macos_auto_paste_controls_are_hidden_off_macos() -> None:
         "RowLayout {", 1
     )[1]
 
-    assert "visible: root.isMacOS" in auto_paste
+    assert "visible: root.isMacOS || root.isWindows" in auto_paste
     assert "visible: root.isMacOS" in accessibility

@@ -25,3 +25,53 @@ gate:
     - ruff check .
     - mypy src
     - pytest
+
+windows-preview:
+  stage: test
+  tags: [saas-windows-medium-amd64]
+  variables:
+    QT_QPA_PLATFORM: offscreen
+    PIP_CACHE_DIR: $CI_PROJECT_DIR\\.pip-cache
+  cache:
+    key: windows-py311
+    paths: [.pip-cache]
+  rules:
+    # Releases and any Windows/shared platform change run automatically. The
+    # final rule keeps unrelated branch pipelines opt-in to conserve minutes.
+    - if: $CI_COMMIT_TAG
+      when: on_success
+    - changes:
+        - .gitlab-ci.yml
+        - pyproject.toml
+        - packaging/windows/**/*
+        - src/viska/app.py
+        - src/viska/cli.py
+        - src/viska/core/hotkeys/manager.py
+        - src/viska/core/hotkeys/windows.py
+        - src/viska/core/inject/backends.py
+        - src/viska/core/inject/router.py
+        - src/viska/core/inject/windows.py
+        - src/viska/core/sysinfo.py
+        - src/viska/ui/Main.qml
+        - tests/test_windows_*.py
+      when: on_success
+    - when: manual
+      allow_failure: true
+  before_script:
+    - py -3.11 -m pip install --upgrade pip
+    - py -3.11 -m pip install -e ".[dev,stt,vad,windows]"
+    - py -3.11 -m pip install "pyinstaller>=6.14"
+  script:
+    - py -3.11 -m ruff check .
+    - py -3.11 -m mypy src
+    # pywhispercpp can segfault in its native model loader; its pure selection
+    # tests still run while CI validates the Windows import/build surface.
+    - py -3.11 -m pytest -k "not load_transcribe_silence_unload"
+    - py -3.11 packaging/windows/build_windows.py
+    - '& dist/windows/Viska/Viska.exe --version'
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - dist/windows/Viska/
+      - dist/windows/Viska-windows-x64.zip

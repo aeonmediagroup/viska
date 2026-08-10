@@ -20,6 +20,8 @@ ApplicationWindow {
     readonly property bool listening: appController ? appController.listening : false
     readonly property bool transcribing: root.dictationState === "transcribing"
     readonly property bool isMacOS: Qt.platform.os === "osx"
+    readonly property bool isWindows: Qt.platform.os === "windows"
+    readonly property bool isLinux: Qt.platform.os === "linux"
     // Qt's custom QML cursors use a pixmap conversion path on macOS. Keep the
     // native arrow there; other platforms retain the useful hover feedback.
     readonly property int pointingCursorShape: isMacOS
@@ -1513,7 +1515,9 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: root.isMacOS
                           ? qsTr("On macOS, finished text is copied to the clipboard for Command+V. Double-Command and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.")
-                          : qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
+                          : root.isWindows
+                            ? qsTr("Windows uses the native Ctrl+Alt+D global shortcut. Finished text can be pasted safely into the external window that was active when recording stopped.")
+                            : qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
                 }
 
                 Label {
@@ -1923,7 +1927,7 @@ ApplicationWindow {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    visible: !root.isMacOS
+                    visible: root.isLinux
                     columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
@@ -1961,7 +1965,7 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
-                    visible: !root.isMacOS
+                    visible: root.isLinux
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
@@ -1970,7 +1974,7 @@ ApplicationWindow {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    visible: !root.isMacOS
+                    visible: root.isLinux
                     spacing: 10
                     Switch {
                         id: settingsEvdevSwitch
@@ -2012,7 +2016,7 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
-                    visible: !root.isMacOS
+                    visible: root.isLinux
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
@@ -3334,6 +3338,8 @@ ApplicationWindow {
                             {
                                 label: root.isMacOS
                                        ? qsTr("Clipboard (macOS default)")
+                                       : root.isWindows
+                                         ? qsTr("Clipboard + optional auto-paste")
                                        : qsTr("Type into the focused window"),
                                 value: "type"
                             },
@@ -3358,17 +3364,19 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: root.isMacOS
                           ? qsTr("macOS copies finished text to the clipboard by default. Enable auto-paste only when dictating into another app; Viska never pastes while its own window is active.")
-                          : qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
+                          : root.isWindows
+                            ? qsTr("Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.")
+                            : qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
                 }
 
                 Switch {
                     Layout.fillWidth: true
-                    visible: root.isMacOS
+                    visible: root.isMacOS || root.isWindows
                     text: qsTr("Auto-paste after background dictation")
                     checked: settingsService ? settingsService.autoPaste : false
                     onToggled: {
                         if (settingsService) settingsService.autoPaste = checked
-                        if (checked && systemDialog.inj)
+                        if (root.isMacOS && checked && systemDialog.inj)
                             systemDialog.inj.requestMacOSAccessibility()
                     }
                 }
@@ -3423,7 +3431,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Switch {
                         id: evdevSwitch
-                        visible: !root.isMacOS
+                        visible: root.isLinux
                         text: qsTr("Double-tap modifier hotkey (advanced)")
                         checked: settingsService ? settingsService.evdevEnabled : false
                         onToggled: {

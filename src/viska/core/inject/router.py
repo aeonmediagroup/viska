@@ -57,14 +57,15 @@ class OutputRouter(QObject):
 
     @Slot()
     def captureExternalTarget(self) -> None:
-        """Capture the macOS paste target as the recording stops."""
-        if sys.platform != "darwin":
+        """Capture the native paste target as recording stops."""
+        if sys.platform not in ("darwin", "win32"):
             return
         for backend in self._ladder.backends:
             capture = getattr(backend, "capture_target", None)
             if callable(capture):
-                macos_backend: Any = backend
-                macos_backend.own_window_active = self._self_focused
+                native_backend: Any = backend
+                if sys.platform == "darwin":
+                    native_backend.own_window_active = self._self_focused
                 capture()
 
     @Slot(result=bool)
@@ -94,16 +95,19 @@ class OutputRouter(QObject):
         if (clipboard_prepared or set_clipboard(text)) and self.notify is not None:
             from PySide6.QtCore import QCoreApplication
 
+            shortcut = "Command+V" if sys.platform == "darwin" else "Ctrl+V"
             self.notify(
                 QCoreApplication.translate("Inject", "Text copied to clipboard"),
-                QCoreApplication.translate("Inject", "Paste with Command+V."),
+                QCoreApplication.translate("Inject", "Paste with %1.").replace("%1", shortcut),
             )
             self.fallbackNotified = True
 
-    def _has_macos_paste_backend(self) -> bool:
-        return any(backend.id == "macos-paste" for backend in self._ladder.backends)
+    def _has_native_paste_backend(self) -> bool:
+        return any(
+            backend.id in ("macos-paste", "windows-paste") for backend in self._ladder.backends
+        )
 
-    def _clear_macos_targets(self) -> None:
+    def _clear_native_targets(self) -> None:
         for backend in self._ladder.backends:
             clear = getattr(backend, "clear_target", None)
             if callable(clear):
@@ -119,7 +123,7 @@ class OutputRouter(QObject):
         finally:
             # A captured background target belongs to exactly one live
             # dictation. Never let a later file import reuse it.
-            self._clear_macos_targets()
+            self._clear_native_targets()
 
     def _deliver_final(self, text: str, clipboard_prepared: bool = False) -> None:
         if not text:
@@ -129,8 +133,8 @@ class OutputRouter(QObject):
         if mode == "in_app":
             return  # the editor already has it
         if (
-            sys.platform == "darwin"
-            and self._has_macos_paste_backend()
+            sys.platform in ("darwin", "win32")
+            and self._has_native_paste_backend()
             and mode in ("type", "both")
         ):
             if self._self_focused() or not self._settings.autoPaste:

@@ -15,7 +15,6 @@ from PySide6.QtCore import QCoreApplication
 
 from viska import APP_ID, __version__
 from viska.core.ipc import SingleInstance
-from viska.dbusapi import OBJECT_PATH
 
 VERBS = ("toggle", "start", "stop", "settings")
 
@@ -51,7 +50,11 @@ def picked_verb(args: argparse.Namespace) -> str | None:
 
 
 def _deliver_dbus(verb: str) -> bool:
+    if sys.platform == "win32":
+        return False
     from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+
+    from viska.dbusapi import OBJECT_PATH
 
     bus = QDBusConnection.sessionBus()
     if not bus.isConnected():

@@ -266,6 +266,10 @@ def default_ladder_backends(notify: NotifyFn | None = None) -> list[InjectorBack
         from viska.core.inject.macos import MacOSPasteBackend
 
         return [MacOSPasteBackend(), ClipboardBackend(notify)]
+    if sys.platform == "win32":
+        from viska.core.inject.windows import WindowsPasteBackend
+
+        return [WindowsPasteBackend(), ClipboardBackend(notify)]
     if session_type() == "x11":
         ladder: list[InjectorBackend] = [XdotoolBackend()]
     else:

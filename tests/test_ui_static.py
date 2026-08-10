@@ -340,7 +340,7 @@ def test_macos_hotkey_settings_keep_linux_evdev_controls_isolated() -> None:
     settings = text.split("id: settingsDialog", 1)[1].split("id: modelsDialog", 1)[0]
     assert "settingsService.macosDoubleTapEnabled" in settings
     assert "settingsService.macosFallbackHotkey" in settings
-    assert "visible: !root.isMacOS" in settings
+    assert "visible: root.isLinux" in settings
     system = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
     assert "requestMacOSInputMonitoring" in system
     assert "openMacOSInputMonitoringSettings" in system

@@ -1,0 +1,76 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""One-folder PyInstaller definition for the Windows x64 preview."""
+
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
+
+
+ROOT = Path(SPECPATH).parents[1]
+ICON = ROOT / "build" / "windows" / "viska.ico"
+
+analysis = Analysis(
+    [str(ROOT / "packaging" / "windows" / "launcher.py")],
+    pathex=[str(ROOT / "src")],
+    binaries=[
+        *collect_dynamic_libs("sounddevice"),
+        *collect_dynamic_libs("onnxruntime"),
+    ],
+    datas=[
+        (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
+        (str(ROOT / "src" / "viska" / "data"), "viska/data"),
+        (
+            str(ROOT / "src" / "viska" / "core" / "proofread" / "prompts"),
+            "viska/core/proofread/prompts",
+        ),
+    ],
+    hiddenimports=[
+        *collect_submodules("keyring.backends"),
+        *collect_submodules("pywhispercpp"),
+        "onnxruntime",
+        "sounddevice",
+    ],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[
+        "ApplicationServices",
+        "AppKit",
+        "Quartz",
+        "evdev",
+        "pynput",
+        "PySide6.QtDBus",
+    ],
+    noarchive=False,
+    optimize=0,
+)
+
+# QtWebEngine is not part of Viska and would make the preview needlessly large.
+analysis.binaries = [entry for entry in analysis.binaries if "QtWebEngine" not in entry[0]]
+analysis.datas = [entry for entry in analysis.datas if "QtWebEngine" not in entry[0]]
+
+pyz = PYZ(analysis.pure)
+
+executable = EXE(
+    pyz,
+    analysis.scripts,
+    [],
+    exclude_binaries=True,
+    name="Viska",
+    icon=str(ICON),
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+)
+
+collected = COLLECT(
+    executable,
+    analysis.binaries,
+    analysis.datas,
+    strip=False,
+    upx=False,
+    name="Viska",
+)

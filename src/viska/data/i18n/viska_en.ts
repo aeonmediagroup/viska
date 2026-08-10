@@ -172,6 +172,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../core/inject/router.py" line="99"/>
+        <source>Paste with %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../core/inject/backends.py" line="197"/>
         <source>Paste with Ctrl+V (Ctrl+Shift+V in terminals).</source>
         <translation type="unfinished"></translation>
@@ -514,6 +519,11 @@
     <message>
         <location filename="../../ui/Main.qml" line="1511"/>
         <source>Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1519"/>
+        <source>Windows uses the native Ctrl+Alt+D global shortcut. Finished text can be pasted safely into the external window that was active when recording stopped.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1239,6 +1249,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="3341"/>
+        <source>Clipboard + optional auto-paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="3310"/>
         <source>Clipboard only</source>
         <translation type="unfinished"></translation>
@@ -1256,6 +1271,11 @@
     <message>
         <location filename="../../ui/Main.qml" line="3331"/>
         <source>Note: terminals usually paste with Ctrl+Shift+V.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3367"/>
+        <source>Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -1,10 +1,10 @@
 # Viska
 
-> *Viska* (Swedish: "to whisper") — local-first, system-wide speech-to-text for Linux
-> and macOS.
+> *Viska* (Swedish: "to whisper") — local-first, system-wide speech-to-text for Linux,
+> macOS and Windows.
 
 **Status: pre-alpha, moving fast.** Linux remains the release reference while the macOS
-port is under active development. In-app dictation works (M0–M1 done): Qt Quick app
+port and Windows x64 preview are under active development. In-app dictation works (M0–M1 done): Qt Quick app
 with tray, onboarding that downloads a verified model, whisper.cpp transcription with
 live partials, Swedish + English UI. System-wide hotkeys and text injection (M2) are
 code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -29,6 +29,10 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 - **Native macOS hotkey path.** A passive Quartz listener uses `Command+Shift+D` by
   default, with double-left-Command enabled on macOS and explicit Input Monitoring guidance. Finished text
   is copied for Command+V, with a visible recording/transcribing overlay.
+- **Windows x64 preview.** Native `Ctrl+Alt+D` global toggle and safe clipboard-first
+  `Ctrl+V` output to the external foreground window captured when recording stops.
+  See [packaging/windows/README.md](packaging/windows/README.md); it is unsigned and
+  awaits hosted Windows CI runtime validation.
 - **Optional cloud STT.** Bring your own API key for Groq, OpenAI, OpenRouter, Deepgram,
   ElevenLabs, Mistral, xAI or Gemini — with an opt-in usage tracker that shows real costs
   in USD, SEK or EUR.

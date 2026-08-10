@@ -35,7 +35,6 @@ from viska.core.state import AppController
 from viska.core.theme import ThemeController
 from viska.core.usage.controller import UsageController
 from viska.core.usage.tracker import UsageTracker
-from viska.dbusapi import ViskaDBusService, register_dbus
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
@@ -160,16 +159,25 @@ class ViskaShell:
         app.setQuitOnLastWindowClosed(self.tray is None)
         self.translations.languageChanged.connect(self._onLanguageChanged)
 
-        self.dbus = ViskaDBusService(
-            self.controller,
-            actions=self.dictation,
-            show_settings=self.focusWindow,
-            parent=app,
-        )
-        self.dbus_status = register_dbus(self.dbus)
-        if not self.dbus_status.available:
-            # Not fatal: CLI verbs fall back to the local socket channel.
-            print(f"viska: D-Bus service unavailable: {self.dbus_status.detail}", file=sys.stderr)
+        self.dbus: object | None = None
+        self.dbus_status: object | None = None
+        if sys.platform != "win32":
+            # QtDBus is optional in PySide's Windows wheels. The local socket
+            # channel remains the cross-platform single-instance control path.
+            from viska.dbusapi import ViskaDBusService, register_dbus
+
+            self.dbus = ViskaDBusService(
+                self.controller,
+                actions=self.dictation,
+                show_settings=self.focusWindow,
+                parent=app,
+            )
+            self.dbus_status = register_dbus(self.dbus)
+            if not self.dbus_status.available:
+                # Not fatal: CLI verbs fall back to the local socket channel.
+                print(
+                    f"viska: D-Bus service unavailable: {self.dbus_status.detail}", file=sys.stderr
+                )
         app.aboutToQuit.connect(self.shutdown)
 
     def _onLanguageChanged(self) -> None:

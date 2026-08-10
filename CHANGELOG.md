@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.57] - 2026-08-10
+
+### Added
+
+- Added the first Windows x64 preview: a native Ctrl+Alt+D global toggle,
+  foreground-window-validated Ctrl+V delivery, hosted Windows CI, and an
+  unsigned one-folder `Viska.exe` plus zip packaging path.
+
+### Changed
+
+- Windows now avoids Linux portal/evdev guidance and macOS privacy controls.
+  Push-to-talk is not yet offered in this first Windows preview.
+
 ## [0.5.56] - 2026-08-09
 
 ### Changed

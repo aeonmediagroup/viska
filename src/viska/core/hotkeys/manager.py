@@ -13,10 +13,6 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from viska.core.hotkeys.base import HotkeyBackend
-from viska.core.hotkeys.evdev import EvdevHotkeyBackend
-from viska.core.hotkeys.macos import MacOSHotkeyBackend
-from viska.core.hotkeys.portal import PortalHotkeyBackend
-from viska.core.hotkeys.x11 import X11HotkeyBackend
 from viska.core.settings import SettingsService
 
 
@@ -44,6 +40,8 @@ class HotkeyManager(QObject):
     def _build_defaults(self) -> list[HotkeyBackend]:
         """Built fresh on every start() so combo edits in Settings apply."""
         if sys.platform == "darwin":
+            from viska.core.hotkeys.macos import MacOSHotkeyBackend
+
             return [
                 MacOSHotkeyBackend(
                     fallback_combo=self._settings.macos_fallback_hotkey_value(),
@@ -51,6 +49,14 @@ class HotkeyManager(QObject):
                     parent=self,
                 )
             ]
+        if sys.platform == "win32":
+            from viska.core.hotkeys.windows import WindowsHotkeyBackend
+
+            return [WindowsHotkeyBackend(self._settings.hotkey_toggle_value(), parent=self)]
+        from viska.core.hotkeys.evdev import EvdevHotkeyBackend
+        from viska.core.hotkeys.portal import PortalHotkeyBackend
+        from viska.core.hotkeys.x11 import X11HotkeyBackend
+
         toggle = self._settings.hotkey_toggle_value()
         ptt = self._settings.hotkey_ptt_value()
         return [
@@ -126,8 +132,11 @@ class HotkeyManager(QObject):
     def requestMacOSInputMonitoring(self) -> bool:
         """Request the narrow listen-event permission, then refresh status."""
         for backend in self._backends:
-            if isinstance(backend, MacOSHotkeyBackend):
-                status = backend.request_input_monitoring_access()
+            if backend.id == "macos":
+                request_access = getattr(backend, "request_input_monitoring_access", None)
+                if not callable(request_access):
+                    return False
+                status = request_access()
                 self.statusesChanged.emit()
                 if status.usable and self._settings.hotkeys_enabled_value():
                     return self.start()

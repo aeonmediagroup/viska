@@ -181,6 +181,11 @@
         <translation>Klistra in med Kommando+V.</translation>
     </message>
     <message>
+        <location filename="../../core/inject/router.py" line="99"/>
+        <source>Paste with %1.</source>
+        <translation>Klistra in med %1.</translation>
+    </message>
+    <message>
         <location filename="../../core/inject/router.py" line="178"/>
         <source>Typing failed</source>
         <translation>Inskrivningen misslyckades</translation>
@@ -673,6 +678,11 @@
         <location filename="../../ui/Main.qml" line="1511"/>
         <source>Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.</source>
         <translation>Använd Inställningar för att välja om text ska skrivas i det aktiva fönstret, kopieras till urklipp, både och, eller stanna i appen. På KDE Plasma och Wayland kan systembreda genvägar kräva portalinställningen som visas under Systembred installation.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1519"/>
+        <source>Windows uses the native Ctrl+Alt+D global shortcut. Finished text can be pasted safely into the external window that was active when recording stopped.</source>
+        <translation>Windows använder den inbyggda globala genvägen Ctrl+Alt+D. Färdig text kan klistras in säkert i det externa fönster som var aktivt när inspelningen stoppades.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1518"/>
@@ -1319,6 +1329,11 @@
         <translation>Skriv i fokuserat fönster</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="3341"/>
+        <source>Clipboard + optional auto-paste</source>
+        <translation>Urklipp + valfri automatisk inklistring</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="3310"/>
         <source>Clipboard only</source>
         <translation>Endast urklipp</translation>
@@ -1337,6 +1352,11 @@
         <location filename="../../ui/Main.qml" line="3331"/>
         <source>Note: terminals usually paste with Ctrl+Shift+V.</source>
         <translation>Obs: terminaler klistrar oftast in med Ctrl+Skift+V.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3367"/>
+        <source>Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.</source>
+        <translation>Windows kopierar transkriptionen och skickar sedan Ctrl+V bara om samma externa fönster fortfarande är i förgrunden. Ingen Windows-behörighet för hjälpmedel krävs.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3352"/>
