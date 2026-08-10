@@ -119,7 +119,11 @@ class YdotoolBackend(InjectorBackend):
         env = os.environ.get("YDOTOOL_SOCKET")
         if env:
             return Path(env)
-        return Path(f"/run/user/{os.getuid()}/.ydotool_socket")
+        # `os.getuid` is absent from Windows' runtime and type surface. This
+        # backend is Linux-only, but keeping the lookup lazy lets the shared
+        # module still type-check and package natively on Windows.
+        uid = int(getattr(os, "getuid", lambda: 0)())
+        return Path(f"/run/user/{uid}/.ydotool_socket")
 
     def probe(self) -> BackendStatus:
         if shutil.which("ydotool") is None:
