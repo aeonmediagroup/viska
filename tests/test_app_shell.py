@@ -1,7 +1,9 @@
 """S0-1: app shell — controller state, single instance, QML window, tray."""
 
+import sys
 import uuid
 
+import pytest
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from test_dictation import FakeRecorder
@@ -59,6 +61,8 @@ class TestSingleInstance:
             first.release()
 
     def test_verb_reaches_primary(self, qapp, qtbot) -> None:
+        if sys.platform == "win32":
+            pytest.skip("same-thread QLocalServer blocks Windows named-pipe acceptance")
         name = f"viska-test-{uuid.uuid4().hex}"
         first = SingleInstance(name)
         second = SingleInstance(name)
@@ -134,6 +138,8 @@ class TestShell:
         assert window.isVisible()
 
     def test_dbus_status_is_surfaced(self, qapp, tmp_path) -> None:
+        if sys.platform == "win32":
+            pytest.skip("D-Bus is not a Windows backend")
         shell = make_shell(qapp, tmp_path)
         assert shell.dbus_status.detail
 

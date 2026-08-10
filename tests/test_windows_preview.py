@@ -46,6 +46,7 @@ def test_hotkey_message_rejects_extra_modifiers() -> None:
 
 def test_windows_hotkey_probe_reports_platform_and_invalid_shortcut(qapp, monkeypatch) -> None:
     backend = WindowsHotkeyBackend("ctrl+alt+d")
+    monkeypatch.setattr("viska.core.hotkeys.windows.sys.platform", "linux")
     assert backend.probe().state == "unavailable"
     monkeypatch.setattr("viska.core.hotkeys.windows.sys.platform", "win32")
     assert backend.probe().usable
@@ -211,6 +212,7 @@ def test_windows_packaging_and_ci_keep_the_preview_isolated() -> None:
     assert '"viska.ico"' in spec
     assert "ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)" in build
     assert 'DIST / "Viska"' in build and 'Viska-windows-x64' in build
+    assert "compile_translations(I18N_DIR)" in build
     assert "saas-windows-medium-amd64" in ci
     assert "packaging/windows/**/*" in ci
     assert "py -3.11 packaging/windows/build_windows.py" in ci

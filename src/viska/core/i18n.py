@@ -59,9 +59,16 @@ def _find_lrelease() -> str | None:
     found = shutil.which("pyside6-lrelease")
     if found:
         return found
-    # Tests and `viska` launched by absolute path miss the venv bin on PATH.
-    sibling = Path(sys.executable).parent / "pyside6-lrelease"
-    return str(sibling) if sibling.exists() else None
+    # Tests and `viska` launched by absolute path miss the environment's script
+    # directory on PATH.  On POSIX the wrapper is beside the interpreter in a
+    # venv; a system Windows interpreter installs it under Scripts with .exe.
+    executable_dir = Path(sys.executable).parent
+    candidates = (
+        executable_dir / "pyside6-lrelease",
+        executable_dir / "pyside6-lrelease.exe",
+        executable_dir / "Scripts" / "pyside6-lrelease.exe",
+    )
+    return next((str(candidate) for candidate in candidates if candidate.exists()), None)
 
 
 def compile_translations(i18n_dir: Path | None = None) -> bool:

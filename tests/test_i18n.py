@@ -8,6 +8,7 @@ from PySide6.QtCore import QCoreApplication, QLocale
 from viska.core.i18n import (
     I18N_DIR,
     TranslationManager,
+    _find_lrelease,
     available_languages,
     compile_translations,
     resolve_language,
@@ -30,6 +31,16 @@ def settings_with_language(tmp_path: Path, language: str) -> SettingsService:
     s = SettingsService(tmp_path / "config.json")
     s.language = language
     return s
+
+
+def test_finds_windows_lrelease_outside_path(tmp_path, monkeypatch) -> None:
+    python = tmp_path / "python.exe"
+    lrelease = tmp_path / "Scripts" / "pyside6-lrelease.exe"
+    lrelease.parent.mkdir()
+    lrelease.touch()
+    monkeypatch.setattr("viska.core.i18n.shutil.which", lambda _name: None)
+    monkeypatch.setattr("viska.core.i18n.sys.executable", str(python))
+    assert _find_lrelease() == str(lrelease)
 
 
 class TestResolveLanguage:

@@ -17,7 +17,10 @@ def test_bundle_uses_cache_busted_vector_derived_icon() -> None:
     assert '"viska-mint-0548.icns"' in spec
     assert "viska-icon-final.svg" in readme
     assert "Finder/Dock resource identity" in readme
-    assert hashlib.sha256(vector_icon.read_bytes()).hexdigest() == (
+    # Git for Windows may materialize text assets with CRLF. The SVG rendering
+    # and source identity are unchanged, so hash its canonical LF form.
+    canonical_svg = vector_icon.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(canonical_svg).hexdigest() == (
             "c0fa1037b4fa599cbc3a5e33992739674db42fe55fede67b15f8b72e411b350e"
     )
     runtime_icon = Path("src/viska/data/icons/viska.png")

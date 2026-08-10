@@ -1,5 +1,6 @@
 """S0-5: CLI verbs — parsing and delivery to the running instance."""
 
+import sys
 import uuid
 
 import pytest
@@ -32,6 +33,8 @@ class TestParser:
 
 class TestDelivery:
     def test_verb_reaches_primary_via_local_socket(self, qapp, qtbot, monkeypatch) -> None:
+        if sys.platform == "win32":
+            pytest.skip("same-thread QLocalServer blocks Windows named-pipe acceptance")
         monkeypatch.setattr(cli, "_deliver_dbus", lambda verb: False)
         name = f"viska-test-{uuid.uuid4().hex}"
         primary = SingleInstance(name)

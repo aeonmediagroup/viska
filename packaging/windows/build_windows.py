@@ -33,6 +33,12 @@ def main() -> int:
         import PyInstaller.__main__
     except ImportError as exc:
         raise SystemExit('Install the build dependency: pip install "pyinstaller>=6.14"') from exc
+    from viska.core.i18n import I18N_DIR, compile_translations
+
+    # The frozen app does not ship Qt's developer tools. Compile the committed
+    # translation sources before PyInstaller snapshots viska/data.
+    if not compile_translations(I18N_DIR):
+        raise SystemExit("Could not compile the bundled translations with pyside6-lrelease.")
 
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,7 @@
+import sys
 from types import SimpleNamespace
+
+import pytest
 
 from viska.core import filechooser
 from viska.core.filechooser import NativeAudioFileChooser, _folder_for_zenity, _folder_path
@@ -71,8 +74,12 @@ def test_zenity_used_when_kdialog_missing(monkeypatch, qapp) -> None:
 
 
 def test_folder_path_accepts_file_urls() -> None:
+    if sys.platform == "win32":
+        pytest.skip("asserts a POSIX file URL")
     assert _folder_path("file:///tmp").startswith("/tmp")
 
 
 def test_zenity_folder_has_trailing_slash() -> None:
+    if sys.platform == "win32":
+        pytest.skip("Zenity is a Linux backend")
     assert _folder_for_zenity("/tmp") == "/tmp/"
