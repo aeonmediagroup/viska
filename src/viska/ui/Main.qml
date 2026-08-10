@@ -2380,6 +2380,7 @@ ApplicationWindow {
         property real modelScrollY: 0
         property bool restoringModelScroll: false
         property bool nvidiaCommandCopied: false
+        property bool nvidiaCheckConfirmed: false
 
         ListModel { id: visibleModelRows }
 
@@ -2464,6 +2465,7 @@ ApplicationWindow {
             return {
                 modelId: row.id, name: row.name, group: row.group, blurb: row.blurb,
                 sizeMb: row.sizeMb, recommended: row.recommended, gpu: row.gpu,
+                ct2: row.ct2,
                 downloadable: row.downloadable, external: row.external,
                 installed: row.installed, downloading: row.downloading,
                 progress: row.progress, progressKnown: row.progressKnown,
@@ -2547,6 +2549,12 @@ ApplicationWindow {
             id: nvidiaCopyReset
             interval: 1800
             onTriggered: modelsDialog.nvidiaCommandCopied = false
+        }
+
+        Timer {
+            id: nvidiaCheckReset
+            interval: 1800
+            onTriggered: modelsDialog.nvidiaCheckConfirmed = false
         }
 
         Connections {
@@ -2648,9 +2656,13 @@ ApplicationWindow {
                         }
                         Item { Layout.fillWidth: true }
                         Button {
-                            text: qsTr("Re-check NVIDIA")
-                            onClicked: if (modelsDialog.mc)
+                            text: modelsDialog.nvidiaCheckConfirmed
+                                  ? qsTr("NVIDIA checked") : qsTr("Re-check NVIDIA")
+                            onClicked: if (modelsDialog.mc) {
                                 modelsDialog.mc.refreshAcceleration()
+                                modelsDialog.nvidiaCheckConfirmed = true
+                                nvidiaCheckReset.restart()
+                            }
                         }
                     }
                 }
@@ -2851,7 +2863,7 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     font.pixelSize: 10
                                     color: "white"
-                                    text: "GPU"
+                                    text: ct2 ? "GPU · CT2" : "GPU"
                                 }
                             }
                             Label {

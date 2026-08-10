@@ -124,6 +124,23 @@ class TestCatalogCuration:
             assert model.blurb_for("en"), model.id
             assert model.blurb_for("sv"), model.id
 
+    def test_large_ct2_models_exist_for_swedish_and_multilingual(self, tmp_path) -> None:
+        catalog = load_catalog(user_path=tmp_path / "none.json")
+        expected = {
+            "kb-whisper-medium-ct2": ("sv",),
+            "kb-whisper-large-ct2": ("sv",),
+            "whisper-large-v3-ct2": ("multi",),
+            "whisper-large-v3-turbo-ct2": ("multi",),
+        }
+        for model_id, languages in expected.items():
+            model = catalog.by_id(model_id)
+            assert model is not None
+            assert model.engine == "fasterwhisper"
+            assert model.format == "ct2-fp16"
+            assert model.languages == languages
+            assert model.files
+            assert sum(item.size_bytes for item in model.files) == model.size_bytes
+
     def test_blurb_falls_back_to_english(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")
         model = catalog.models[0]
@@ -197,6 +214,20 @@ class TestModelsController:
         controller, *_ = models_env
         assert controller.gpuKind in ("cuda", "vulkan", "none")
         assert controller.gpuSummary
+
+    def test_rows_identify_ct2_gpu_models(self, qapp, tmp_path, monkeypatch) -> None:
+        import viska.core.models.controller as controller_mod
+
+        monkeypatch.setattr(controller_mod, "models_dir", lambda override="": tmp_path)
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = ModelsController(settings, manager)
+        try:
+            rows = {row["id"]: row for row in controller._get_rows()}
+            assert rows["kb-whisper-medium-ct2"]["ct2"] is True
+            assert rows["kb-whisper-medium-ggml-q5"]["ct2"] is False
+        finally:
+            manager.shutdown()
 
     def test_verified_cuda_status_is_exposed_to_qml(self, models_env) -> None:
         controller, *_ = models_env

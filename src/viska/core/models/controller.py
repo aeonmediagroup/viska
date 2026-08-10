@@ -206,6 +206,7 @@ class ModelsController(QObject):
                     "sizeMb": round(model.size_bytes / 1e6),
                     "recommended": model.recommended,
                     "gpu": model.engine in ("fasterwhisper", "parakeet", "canary"),
+                    "ct2": model.engine == "fasterwhisper",
                     "downloadable": model.downloadable,
                     "external": not model.downloadable,
                     "installed": is_installed(model, directory),

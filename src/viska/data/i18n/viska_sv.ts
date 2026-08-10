@@ -1319,6 +1319,11 @@
         <translation>Kontrollera NVIDIA igen</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="2660"/>
+        <source>NVIDIA checked</source>
+        <translation>NVIDIA kontrollerat</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="3296"/>
         <source>Output mode</source>
         <translation>Utmatningsläge</translation>

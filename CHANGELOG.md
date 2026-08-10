@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.58] - 2026-08-10
+
+### Added
+
+- Added pinned CTranslate2 downloads for KB-Whisper Medium and Large in Swedish,
+  plus multilingual Whisper Large V3 and Large V3 Turbo for faster-whisper on
+  NVIDIA GPUs.
+
+### Changed
+
+- CT2-capable model cards now retain the existing green GPU badge while naming
+  the format explicitly, and the NVIDIA re-check button confirms that its probe
+  has completed.
+
 ## [0.5.57] - 2026-08-10
 
 ### Added

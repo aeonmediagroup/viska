@@ -92,8 +92,9 @@ Status: `[ ]` pending · `[x]` done
 
 ## M5 — Packaging & polish → 1.0
 
-- [x] S5-1 faster-whisper as optional second engine (`[ct2]` extra) reusing kb-whisper CT2
-      catalog entries. (tiny + small CT2 pinned; more tiers are catalog changes, D9.)
+- [x] S5-1 faster-whisper as optional second engine (`[ct2]` extra) with pinned Swedish
+      KB-Whisper tiny, small, medium and large models plus multilingual Whisper Large V3
+      and Large V3 Turbo.
 - [x] S5-2 Flatpak manifest (portal-first inside the sandbox; document ydotool socket
       caveat) + deb for Ubuntu/Kubuntu/Debian-family installs. RPM later only if native
       Fedora packaging is still useful after Flatpak. (Flatpak builds versioned and

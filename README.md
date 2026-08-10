@@ -65,6 +65,9 @@ The helper changes only `/opt/viska/venv`: it installs Viska's `cuda` extra (fas
 CTranslate2, cuBLAS and cuDNN), then fails unless a real CUDA device and supported compute
 type can be opened. It never installs or changes the NVIDIA driver. Re-open Models, choose
 **Re-check NVIDIA**, download a CT2 model and leave the transcription device on **Auto**.
+The catalog includes Swedish KB-Whisper Small, Medium and Large CT2 models, plus multilingual
+Whisper Large V3 and Large V3 Turbo. Only cards carrying the green **GPU · CT2** badge use
+this faster-whisper/CUDA path; GGML models continue to use whisper.cpp on the CPU.
 
 ## Documentation
 

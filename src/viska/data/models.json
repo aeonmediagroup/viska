@@ -348,6 +348,214 @@
       }
     },
     {
+      "id": "kb-whisper-medium-ct2",
+      "name": "KB-Whisper Medium CT2 (svenska, faster-whisper)",
+      "engine": "fasterwhisper",
+      "format": "ct2-fp16",
+      "languages": [
+        "sv"
+      ],
+      "tier": "medium",
+      "recommended": false,
+      "url": "https://huggingface.co/KBLab/kb-whisper-medium",
+      "files": [
+        {
+          "name": "model.bin",
+          "url": "https://huggingface.co/KBLab/kb-whisper-medium/resolve/0abe10b9d7f75d0902656e5c06c5c4d549604dc5/model.bin",
+          "sha256": "4a4a32952026bcfa0bcfaa76b0b006f232ffba6a8f5bccbcb12e4a1153a40494",
+          "size_bytes": 1527906492
+        },
+        {
+          "name": "config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-medium/resolve/0abe10b9d7f75d0902656e5c06c5c4d549604dc5/config.json",
+          "sha256": "11dcf5ae76605d0870db8e1cbb5edcb2d150d61adec08160800bdd17240572c4",
+          "size_bytes": 3592
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-medium/resolve/0abe10b9d7f75d0902656e5c06c5c4d549604dc5/tokenizer.json",
+          "sha256": "b2eda7f36f7ca45f3be94a568f1623453b4246083013dfe5db3fe43b9b35dd1b",
+          "size_bytes": 3931232
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-medium/resolve/0abe10b9d7f75d0902656e5c06c5c4d549604dc5/vocabulary.json",
+          "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47",
+          "size_bytes": 1068103
+        },
+        {
+          "name": "preprocessor_config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-medium/resolve/0abe10b9d7f75d0902656e5c06c5c4d549604dc5/preprocessor_config.json",
+          "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+          "size_bytes": 339
+        }
+      ],
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-medium"
+      },
+      "blurb": {
+        "en": "Higher-accuracy Swedish in CT2 format for fast NVIDIA GPUs — about 1.5 GB.",
+        "sv": "Svenska med högre träffsäkerhet i CT2-format för snabba NVIDIA-kort — cirka 1,5 GB."
+      }
+    },
+    {
+      "id": "kb-whisper-large-ct2",
+      "name": "KB-Whisper Large CT2 (svenska, faster-whisper)",
+      "engine": "fasterwhisper",
+      "format": "ct2-fp16",
+      "languages": [
+        "sv"
+      ],
+      "tier": "large",
+      "recommended": false,
+      "url": "https://huggingface.co/KBLab/kb-whisper-large",
+      "files": [
+        {
+          "name": "model.bin",
+          "url": "https://huggingface.co/KBLab/kb-whisper-large/resolve/d5d5984b4d8f7c4847a8ea203f1976285fb28300/model.bin",
+          "sha256": "69ed56887f68417f651d50fd5f225c60dfc0f9515bef85bb0f1404825c6f01de",
+          "size_bytes": 3087284276
+        },
+        {
+          "name": "config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-large/resolve/d5d5984b4d8f7c4847a8ea203f1976285fb28300/config.json",
+          "sha256": "48be972f94e790720e32b8711ad54860b1d06d5434079d3fcdfdfe1254d29c69",
+          "size_bytes": 3717
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-large/resolve/d5d5984b4d8f7c4847a8ea203f1976285fb28300/tokenizer.json",
+          "sha256": "d06d0c877b5143ccdcb761407d5650b18a6afc33f9261fcb7e0dd44acbc1c262",
+          "size_bytes": 3931383
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-large/resolve/d5d5984b4d8f7c4847a8ea203f1976285fb28300/vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "size_bytes": 1068114
+        },
+        {
+          "name": "preprocessor_config.json",
+          "url": "https://huggingface.co/KBLab/kb-whisper-large/resolve/d5d5984b4d8f7c4847a8ea203f1976285fb28300/preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "size_bytes": 340
+        }
+      ],
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/KBLab/kb-whisper-large"
+      },
+      "blurb": {
+        "en": "KBLab's most accurate Swedish model, in CT2 FP16 for high-end NVIDIA GPUs — about 3.1 GB.",
+        "sv": "KBLabs mest träffsäkra svenska modell, i CT2 FP16 för kraftfulla NVIDIA-kort — cirka 3,1 GB."
+      }
+    },
+    {
+      "id": "whisper-large-v3-ct2",
+      "name": "Whisper Large V3 CT2 (multilingual, faster-whisper)",
+      "engine": "fasterwhisper",
+      "format": "ct2-fp16",
+      "languages": [
+        "multi"
+      ],
+      "tier": "large",
+      "recommended": false,
+      "url": "https://huggingface.co/Systran/faster-whisper-large-v3",
+      "files": [
+        {
+          "name": "model.bin",
+          "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/model.bin",
+          "sha256": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1",
+          "size_bytes": 3087284237
+        },
+        {
+          "name": "config.json",
+          "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/config.json",
+          "sha256": "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9",
+          "size_bytes": 2394
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/tokenizer.json",
+          "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+          "size_bytes": 2480617
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "size_bytes": 1068114
+        },
+        {
+          "name": "preprocessor_config.json",
+          "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "size_bytes": 340
+        }
+      ],
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/Systran/faster-whisper-large-v3"
+      },
+      "blurb": {
+        "en": "Full multilingual Whisper Large V3 accuracy in official faster-whisper CT2 format — about 3.1 GB.",
+        "sv": "Full flerspråkig Whisper Large V3-träffsäkerhet i officiellt faster-whisper-CT2-format — cirka 3,1 GB."
+      }
+    },
+    {
+      "id": "whisper-large-v3-turbo-ct2",
+      "name": "Whisper Large V3 Turbo CT2 (multilingual, faster-whisper)",
+      "engine": "fasterwhisper",
+      "format": "ct2-fp16",
+      "languages": [
+        "multi"
+      ],
+      "tier": "large",
+      "recommended": false,
+      "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo",
+      "files": [
+        {
+          "name": "model.bin",
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin",
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+          "size_bytes": 1617884929
+        },
+        {
+          "name": "config.json",
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json",
+          "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+          "size_bytes": 2263
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json",
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "size_bytes": 2710337
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "size_bytes": 1068114
+        },
+        {
+          "name": "preprocessor_config.json",
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "size_bytes": 340
+        }
+      ],
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo"
+      },
+      "blurb": {
+        "en": "A much faster multilingual Large V3 derivative in CT2 format — the best speed/quality starting point for a strong NVIDIA GPU.",
+        "sv": "En mycket snabbare flerspråkig Large V3-variant i CT2-format — bästa utgångspunkten för fart och kvalitet på ett kraftfullt NVIDIA-kort."
+      }
+    },
+    {
       "id": "whisper-tiny-en-ggml-q5",
       "name": "Whisper Tiny EN (English)",
       "engine": "whispercpp",
