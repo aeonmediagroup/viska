@@ -34,7 +34,7 @@ dependencies = [
 stt = [
     "pywhispercpp>=1.2",
     "sounddevice>=0.4.7",
-    "numpy>=1.26",
+    "numpy>=1.26,<2.4",
 ]
 ct2 = ["faster-whisper>=1.2"]
 cuda = [

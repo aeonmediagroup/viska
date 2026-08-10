@@ -58,6 +58,10 @@ windows-preview:
     - when: manual
       allow_failure: true
   before_script:
+    # The hosted image ships a Python launcher but not necessarily the
+    # project-supported 3.11 runtime. Chocolatey is part of GitLab's image.
+    - choco install python311 -y --no-progress
+    - py -3.11 --version
     - py -3.11 -m pip install --upgrade pip
     - py -3.11 -m pip install -e ".[dev,stt,vad,windows]"
     - py -3.11 -m pip install "pyinstaller>=6.14"

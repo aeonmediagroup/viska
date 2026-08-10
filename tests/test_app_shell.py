@@ -4,6 +4,7 @@ import uuid
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
+from test_dictation import FakeRecorder
 
 from viska.app import ViskaShell
 from viska.core.ipc import SingleInstance
@@ -111,6 +112,11 @@ class TestShell:
 
     def test_dictation_verbs_drive_controller(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
+        # The shell routing test must not depend on a CI runner having a model
+        # or physical microphone. A zero-length fake also makes stop return to
+        # idle without starting an asynchronous transcription.
+        shell.settings.engine = "groq"
+        shell.dictation._recorder = FakeRecorder(utterance_seconds=0)
         shell.handleVerb("toggle")
         assert shell.controller.app_state is AppState.LISTENING
         shell.handleVerb("stop")

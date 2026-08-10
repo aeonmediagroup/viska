@@ -102,6 +102,9 @@ class TestReadOnlyInstallTranslations:
             i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache)
         )
         src.chmod(stat.S_IRUSR | stat.S_IXUSR)  # read-only, like /opt/viska
+        # Root inside a CI container can write through mode bits, so chmod is
+        # not by itself a hermetic simulation of a root-owned installation.
+        monkeypatch.setattr(i18n_mod.os, "access", lambda path, mode: path != src)
         try:
             assert qm_output_dir(src) == cache / "i18n"
             assert compile_translations(src)

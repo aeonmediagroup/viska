@@ -7,6 +7,8 @@ import runpy
 import struct
 from pathlib import Path
 
+import pytest
+
 import viska.core.inject.windows as windows_inject
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.hotkeys.windows import (
@@ -220,6 +222,7 @@ def test_windows_packaging_and_ci_keep_the_preview_isolated() -> None:
 
 
 def test_windows_icon_writer_creates_an_ico_with_the_shared_png(tmp_path) -> None:
+    pytest.importorskip("PIL.Image", reason="Pillow is a Windows packaging dependency")
     build = runpy.run_path("packaging/windows/build_windows.py")
     icon = tmp_path / "viska.ico"
     build["write_windows_icon"](icon)
