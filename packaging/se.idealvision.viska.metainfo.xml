@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.56" date="2026-08-09">
+      <description>
+        <p>Expands the speech-model catalog with collapsible active-model
+        selectors and a persistent full-catalog toggle, and avoids a macOS Qt
+        custom-cursor path that could crash Viska while moving the pointer
+        across interactive controls.</p>
+      </description>
+    </release>
     <release version="0.5.55" date="2026-08-09">
       <description>
         <p>Loads the selected local speech model asynchronously when recording

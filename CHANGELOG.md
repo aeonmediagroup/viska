@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.56] - 2026-08-09
+
+### Changed
+
+- Give the speech-model catalog most of the Models dialog by default, with a
+  larger dialog and collapsible, compact active-model selectors.
+
+### Fixed
+
+- Avoid Qt's unstable custom-cursor conversion path on macOS, which could
+  crash Viska while the pointer moved across interactive QML controls.
+- Keep the full-catalog toggle available after expanding the Models list, so
+  users can return to the recommended and installed model selection.
+
 ## [0.5.55] - 2026-08-09
 
 ### Changed

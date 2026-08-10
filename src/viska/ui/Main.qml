@@ -20,6 +20,11 @@ ApplicationWindow {
     readonly property bool listening: appController ? appController.listening : false
     readonly property bool transcribing: root.dictationState === "transcribing"
     readonly property bool isMacOS: Qt.platform.os === "osx"
+    // Qt's custom QML cursors use a pixmap conversion path on macOS. Keep the
+    // native arrow there; other platforms retain the useful hover feedback.
+    readonly property int pointingCursorShape: isMacOS
+                                            ? Qt.ArrowCursor : Qt.PointingHandCursor
+    readonly property int dragCursorShape: isMacOS ? Qt.ArrowCursor : Qt.SizeAllCursor
     readonly property var dictation:
         (typeof dictationService !== "undefined" && dictationService) ? dictationService : null
     readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
@@ -276,7 +281,7 @@ ApplicationWindow {
             }
             MouseArea {
                 anchors.fill: parent
-                cursorShape: Qt.SizeAllCursor
+                cursorShape: root.dragCursorShape
                 property real pressX: 0
                 property real pressY: 0
                 onPressed: mouse => { pressX = mouse.x; pressY = mouse.y }
@@ -480,7 +485,7 @@ ApplicationWindow {
 
                             MouseArea {
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
+                                cursorShape: root.pointingCursorShape
                                 onClicked: {
                                     if (fileIsDir) {
                                         fileDlg.selectedUrl = fileUrl
@@ -942,7 +947,7 @@ ApplicationWindow {
 
                     MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: root.pointingCursorShape
                         hoverEnabled: true
                         enabled: root.availableLanguages.length > 1
                         onClicked: root.toggleLanguage()
@@ -1041,7 +1046,7 @@ ApplicationWindow {
                     id: recordMouse
                     anchors.fill: parent
                     enabled: !root.transcribing && root.dictation !== null
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    cursorShape: enabled ? root.pointingCursorShape : Qt.ArrowCursor
                     onClicked: root.dictation.toggle()
                 }
             }
@@ -1290,7 +1295,7 @@ ApplicationWindow {
 
                 MouseArea {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
+                    cursorShape: root.pointingCursorShape
                     hoverEnabled: true
                     enabled: root.availableLanguages.length > 1
                     onClicked: root.toggleLanguage()
@@ -2360,13 +2365,14 @@ ApplicationWindow {
     ViskaDialog {
         id: modelsDialog
         objectName: "modelsDialog"
-        width: Math.min(parent.width - 48, 640)
-        height: Math.min(parent.height - 48, 520)
+        width: Math.min(parent.width - 32, 760)
+        height: Math.min(parent.height - 32, 620)
         title: qsTr("Speech models")
         standardButtons: Dialog.Close
         property string dependencyTitle: ""
         property string dependencyText: ""
         property bool showAllModels: false
+        property bool activeModelsExpanded: false
         property real modelScrollY: 0
         property bool restoringModelScroll: false
         property bool nvidiaCommandCopied: false
@@ -2519,8 +2525,6 @@ ApplicationWindow {
 
         function hiddenModelCount() {
             var rows = mc ? mc.rows : []
-            if (showAllModels)
-                return 0
             var hidden = 0
             for (var i = 0; i < rows.length; i++) {
                 if (!isFeatured(rows[i]))
@@ -2658,66 +2662,91 @@ ApplicationWindow {
                 text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
             }
 
-            Label {
+            ToolButton {
+                Layout.fillWidth: true
+                text: (modelsDialog.activeModelsExpanded ? "▾ " : "▸ ")
+                      + qsTr("Active models")
                 font.bold: true
                 font.pixelSize: 15
-                color: pal.accent
-                text: qsTr("Active models")
+                Accessible.name: qsTr("Active models")
+                Accessible.description: qsTr("Active models")
+                onClicked: modelsDialog.activeModelsExpanded
+                           = !modelsDialog.activeModelsExpanded
+
+                contentItem: Label {
+                    text: parent.text
+                    font: parent.font
+                    color: pal.accent
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
 
             // Language → model mapping (S5-8)
             GridLayout {
                 Layout.fillWidth: true
-                columns: width < 520 ? 1 : 2
+                visible: modelsDialog.activeModelsExpanded
+                columns: width >= 620 ? 3 : (width >= 400 ? 2 : 1)
                 columnSpacing: 8
                 rowSpacing: 8
 
-                Label { color: pal.textMuted; text: qsTr("Model for Svenska") }
-                ComboBox {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: modelsDialog.installedFor("sv")
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.languageModelFor("sv") : ""))
+                    spacing: 4
+                    Label { color: pal.textMuted; text: qsTr("Model for Svenska") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: modelsDialog.installedFor("sv")
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.languageModelFor("sv") : ""))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.setLanguageModel("sv", currentValue)
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated: if (settingsService)
-                        settingsService.setLanguageModel("sv", currentValue)
                 }
 
-                Label { color: pal.textMuted; text: qsTr("Model for English") }
-                ComboBox {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: modelsDialog.installedFor("en")
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.languageModelFor("en") : ""))
+                    spacing: 4
+                    Label { color: pal.textMuted; text: qsTr("Model for English") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: modelsDialog.installedFor("en")
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.languageModelFor("en") : ""))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.setLanguageModel("en", currentValue)
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated: if (settingsService)
-                        settingsService.setLanguageModel("en", currentValue)
                 }
 
-                Label { color: pal.textMuted; text: qsTr("Model for Multilingual") }
-                ComboBox {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: modelsDialog.installedFor("ml")
-                    function sync() {
-                        currentIndex = Math.max(0, indexOfValue(
-                            settingsService ? settingsService.languageModelFor("ml") : ""))
+                    spacing: 4
+                    Label { color: pal.textMuted; text: qsTr("Model for Multilingual") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: modelsDialog.installedFor("ml")
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.languageModelFor("ml") : ""))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService)
+                            settingsService.setLanguageModel("ml", currentValue)
                     }
-                    Component.onCompleted: sync()
-                    onModelChanged: sync()
-                    onActivated: if (settingsService)
-                        settingsService.setLanguageModel("ml", currentValue)
                 }
             }
 
@@ -2746,6 +2775,7 @@ ApplicationWindow {
                 id: modelList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 220
                 clip: true
                 spacing: 8
                 boundsBehavior: Flickable.DragAndOvershootBounds

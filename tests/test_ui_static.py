@@ -112,6 +112,28 @@ def test_record_button_is_center_anchored_not_row_distributed() -> None:
     assert "id: rightTopControls" in top_controls
 
 
+def test_macos_uses_native_arrow_instead_of_qml_pixmap_cursors() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+
+    assert (
+        "readonly property int pointingCursorShape: isMacOS\n"
+        "                                            ? Qt.ArrowCursor : Qt.PointingHandCursor"
+        in text
+    )
+    assert (
+        "readonly property int dragCursorShape: isMacOS ? Qt.ArrowCursor : Qt.SizeAllCursor"
+        in text
+    )
+    cursor_bindings = re.findall(r"^\s*cursorShape:\s*(.+)$", text, re.MULTILINE)
+    assert cursor_bindings == [
+        "root.dragCursorShape",
+        "root.pointingCursorShape",
+        "root.pointingCursorShape",
+        "enabled ? root.pointingCursorShape : Qt.ArrowCursor",
+        "root.pointingCursorShape",
+    ]
+
+
 def test_settings_and_models_preserve_scroll_feedback() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     settings_start = text.split("id: settingsScroll", 1)[0]
@@ -131,6 +153,21 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     assert "modelScrollY" in models_block
     assert "restoringModelScroll" in models_block
     assert "onContentYChanged" in models_block
+    assert "width: Math.min(parent.width - 32, 760)" in models_block
+    assert "height: Math.min(parent.height - 32, 620)" in models_block
+    assert "property bool activeModelsExpanded: false" in models_block
+    assert "visible: modelsDialog.activeModelsExpanded" in models_block
+    assert "columns: width >= 620 ? 3 : (width >= 400 ? 2 : 1)" in models_block
+    assert "Layout.minimumHeight: 220" in models_block
+    hidden_count = models_block.split("function hiddenModelCount()", 1)[1].split(
+        "onOpened:", 1
+    )[0]
+    assert "if (showAllModels)" not in hidden_count
+    toggle_text = (
+        "text: modelsDialog.showAllModels\n"
+        '                          ? qsTr("Show recommended")'
+    )
+    assert toggle_text in models_block
 
 
 def test_models_dialog_guides_optional_nvidia_setup() -> None:
