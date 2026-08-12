@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, cast
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -22,8 +23,34 @@ from viska.core.inject.base import InjectionLadder, NotifyFn
 from viska.core.settings import SettingsService
 
 
+@dataclass(frozen=True)
+class DeliveryResult:
+    """The outcome of one final-text delivery.
+
+    ``append_to_editor`` is deliberately independent of the output backend.
+    A background dictation must never re-enter Viska's editor merely because
+    the editor contains old text or the target program changes focus while the
+    transcript is being produced.
+    """
+
+    mode: str
+    backend_id: str = ""
+    append_to_editor: bool = False
+    fallback: bool = False
+    external: bool = False
+
+
+@dataclass(frozen=True)
+class DeliveryContext:
+    """Focus and native target captured at one recording's stop event."""
+
+    external: bool
+    native_targets: tuple[tuple[str, Any], ...] = ()
+
+
 class OutputRouter(QObject):
     delivered = Signal(str, str)  # mode used ("type"/"clipboard"/…), backend id or ""
+    editorReady = Signal(str)  # only finals that belong in Viska's editor
 
     def __init__(
         self,
@@ -39,7 +66,7 @@ class OutputRouter(QObject):
         self.fallbackNotified = False
         # Returns True while Viska's own window has focus. Injecting then
         # would type into our own editor and double the text (Kubuntu
-        # field test) — the editor already shows the transcript.
+        # field test) — the editor receives an explicit signal instead.
         self.own_window_active: Callable[[], bool] | None = None
 
     @property
@@ -55,11 +82,17 @@ class OutputRouter(QObject):
         except Exception:
             return False
 
-    @Slot()
-    def captureExternalTarget(self) -> None:
-        """Capture the native paste target as recording stops."""
+    def captureExternalTarget(self) -> DeliveryContext:
+        """Freeze whether this recording belongs to Viska or another app.
+
+        Native targets are captured on macOS/Windows as before.  The
+        in-app/external decision is captured on every OS, including KDE,
+        because finalization/proofreading can finish after focus has changed.
+        """
+        external = not self._self_focused()
         if sys.platform not in ("darwin", "win32"):
-            return
+            return DeliveryContext(external)
+        targets: list[tuple[str, Any]] = []
         for backend in self._ladder.backends:
             capture = getattr(backend, "capture_target", None)
             if callable(capture):
@@ -67,6 +100,26 @@ class OutputRouter(QObject):
                 if sys.platform == "darwin":
                     native_backend.own_window_active = self._self_focused
                 capture()
+                take = getattr(backend, "take_target", None)
+                if callable(take):
+                    target = take()
+                    if target is not None:
+                        targets.append((backend.id, target))
+        return DeliveryContext(external, tuple(targets))
+
+    @Slot()
+    def clearDeliveryContext(self) -> None:
+        """Discard a target captured for a dictation that never completed."""
+        self._clear_native_targets()
+
+    def _restore_native_targets(self, context: DeliveryContext | None) -> None:
+        if context is None:
+            return
+        targets = dict(context.native_targets)
+        for backend in self._ladder.backends:
+            restore = getattr(backend, "set_target", None)
+            if callable(restore):
+                restore(targets.get(backend.id))
 
     @Slot(result=bool)
     def requestMacOSAccessibility(self) -> bool:
@@ -91,8 +144,9 @@ class OutputRouter(QObject):
             QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
         )
 
-    def _clipboard_fallback(self, text: str, clipboard_prepared: bool = False) -> None:
-        if (clipboard_prepared or set_clipboard(text)) and self.notify is not None:
+    def _clipboard_fallback(self, text: str, clipboard_prepared: bool = False) -> bool:
+        copied = clipboard_prepared or set_clipboard(text)
+        if copied and self.notify is not None:
             from PySide6.QtCore import QCoreApplication
 
             shortcut = "Command+V" if sys.platform == "darwin" else "Ctrl+V"
@@ -101,6 +155,7 @@ class OutputRouter(QObject):
                 QCoreApplication.translate("Inject", "Paste with %1.").replace("%1", shortcut),
             )
             self.fallbackNotified = True
+        return copied
 
     def _has_native_paste_backend(self) -> bool:
         return any(
@@ -117,61 +172,98 @@ class OutputRouter(QObject):
     def deliver(self, text: str) -> None:
         self.deliverFinal(text)
 
-    def deliverFinal(self, text: str, clipboard_prepared: bool = False) -> None:
+    def deliverFinal(
+        self,
+        text: str,
+        clipboard_prepared: bool = False,
+        context: DeliveryContext | None = None,
+    ) -> DeliveryResult:
         try:
-            self._deliver_final(text, clipboard_prepared)
+            self._restore_native_targets(context)
+            result = self._deliver_final(text, clipboard_prepared, context)
         finally:
             # A captured background target belongs to exactly one live
             # dictation. Never let a later file import reuse it.
             self._clear_native_targets()
+        if result.append_to_editor:
+            self.editorReady.emit(text)
+        return result
 
-    def _deliver_final(self, text: str, clipboard_prepared: bool = False) -> None:
+    def _deliver_final(
+        self,
+        text: str,
+        clipboard_prepared: bool = False,
+        context: DeliveryContext | None = None,
+    ) -> DeliveryResult:
         if not text:
-            return
+            return DeliveryResult("empty")
         self.fallbackNotified = False
         mode = cast(str, self._settings.outputMode)
+        external = context.external if context is not None else not self._self_focused()
+        # "Only in app" is an explicit override: it remains useful when the
+        # user starts the global hotkey while another app is active.
         if mode == "in_app":
-            return  # the editor already has it
+            self.delivered.emit("in-app", "")
+            return DeliveryResult("in-app", append_to_editor=True, external=external)
+
+        # A foreground dictation belongs to Viska.  Do not route it through
+        # the injection ladder even if focus happens to change later.
+        if not external:
+            if mode in ("clipboard", "both"):
+                if not clipboard_prepared:
+                    set_clipboard(text)
+                self.delivered.emit("clipboard", "")
+            elif mode == "type" and sys.platform == "darwin":
+                # Preserve macOS's clipboard-first in-app workflow without
+                # ever sending Command+V back into Viska.
+                set_clipboard(text)
+                self.delivered.emit("clipboard", "")
+            self.delivered.emit("in-app", "")
+            return DeliveryResult("in-app", append_to_editor=True, external=False)
+
+        # The recording started outside Viska.  If the user brought Viska to
+        # the foreground during transcription, never self-inject: preserve
+        # the text on the system clipboard instead, while keeping the editor
+        # untouched for this external delivery.
+        if self._self_focused() and mode in ("type", "both"):
+            self._clipboard_fallback(text, clipboard_prepared)
+            self.delivered.emit("clipboard-fallback", "")
+            return DeliveryResult("clipboard-fallback", fallback=True, external=True)
         if (
             sys.platform in ("darwin", "win32")
             and self._has_native_paste_backend()
             and mode in ("type", "both")
         ):
-            if self._self_focused() or not self._settings.autoPaste:
+            if not self._settings.autoPaste:
                 self._clipboard_fallback(text, clipboard_prepared)
                 self.delivered.emit("clipboard", "")
-                if self._self_focused():
-                    self.delivered.emit("in-app", "")
-                return
+                return DeliveryResult("clipboard", external=True)
             ok, backend_id = self._ladder.inject(text)
             if ok and backend_id != "clipboard":
                 self.delivered.emit("type", backend_id)
+                return DeliveryResult("type", backend_id, external=True)
             elif ok:
                 self.fallbackNotified = True
                 self.delivered.emit("clipboard-fallback", "")
+                return DeliveryResult("clipboard-fallback", fallback=True, external=True)
             else:
                 self._clipboard_fallback(text, clipboard_prepared)
                 self.delivered.emit("clipboard-fallback", "")
-            return
+                return DeliveryResult("clipboard-fallback", fallback=True, external=True)
         if mode in ("clipboard", "both"):
             if not clipboard_prepared:
                 set_clipboard(text)
             self.delivered.emit("clipboard", "")
-        if mode in ("type", "both") and self._self_focused():
-            # No self-injection loop: dictating into our own window must
-            # not type the text a second time.
-            if mode == "type" and sys.platform == "darwin":
-                # macOS is clipboard-first. The self-focus guard must not
-                # prevent the completed transcript from reaching Command+V.
-                set_clipboard(text)
-                self.delivered.emit("clipboard", "")
-            self.delivered.emit("in-app", "")
-            return
+            if mode == "clipboard":
+                return DeliveryResult("clipboard", external=True)
         if mode in ("type", "both"):
             ok, backend_id = self._ladder.inject(text)
             if ok:
                 self.fallbackNotified = backend_id == "clipboard"
                 self.delivered.emit("type", backend_id)
+                return DeliveryResult(
+                    "type", backend_id, fallback=backend_id == "clipboard", external=True
+                )
             else:
                 # Bottom rung normally catches everything; this is belt and
                 # braces for a clipboard-less environment.
@@ -188,3 +280,5 @@ class OutputRouter(QObject):
                     )
                     self.fallbackNotified = True
                 self.delivered.emit("clipboard-fallback", "")
+                return DeliveryResult("clipboard-fallback", fallback=True, external=True)
+        return DeliveryResult(mode, external=True)

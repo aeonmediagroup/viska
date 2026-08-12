@@ -81,6 +81,10 @@ def _resolve_ffmpeg() -> str | None:
 class DictationService(QObject):
     partialText = Signal(str)  # accumulated transcript of the utterance in flight
     finalText = Signal(str)
+    # Keeps the public finalText signal stable while letting the shell route
+    # recording and file-import results differently.
+    finalTextForDelivery = Signal(str, bool)  # text, came_from_live_recording
+    deliveryAborted = Signal(bool)  # came_from_live_recording
     levelChanged = Signal(float)
     errorOccurred = Signal(str, str)  # message, fix hint
     modelStatusChanged = Signal()
@@ -114,6 +118,7 @@ class DictationService(QObject):
         self._frames: Any = None
         self._autostop: Any = None
         self._worker: threading.Thread | None = None
+        self._work_is_live_recording = False
         self._level = 0.0
         self._last_recording: Any = None
         self._audio_file_chooser = NativeAudioFileChooser(self)
@@ -298,6 +303,7 @@ class DictationService(QObject):
             self._controller.reset()
             return
         self.preparingDelivery.emit()
+        self._work_is_live_recording = True
         self._controller.startTranscribing()
         self._worker = threading.Thread(
             target=self._transcribe, args=(utterance, model, prewarm), daemon=True
@@ -328,6 +334,7 @@ class DictationService(QObject):
             )
             return False
         self._controller.startTranscribing()
+        self._work_is_live_recording = False
         self._worker = threading.Thread(
             target=self._transcribe_file, args=(path, model), daemon=True
         )
@@ -809,15 +816,23 @@ class DictationService(QObject):
     # -- back on the GUI thread -------------------------------------------
 
     def _on_work_done(self, text: str, error: str, hint: str) -> None:
+        is_live_recording = self._work_is_live_recording
+        self._work_is_live_recording = False
         if error:
             self._controller.fail()
             self.errorOccurred.emit(error, hint)
+            self.deliveryAborted.emit(is_live_recording)
             if self._settings.soundCues:
                 self._cues.play("error")
             return
         self._controller.reset()
         if text:
             self.finalText.emit(text)
+            self.finalTextForDelivery.emit(text, is_live_recording)
+        else:
+            # A successful engine run can still produce no speech.  Its
+            # captured target must never leak into the next dictation/import.
+            self.deliveryAborted.emit(is_live_recording)
 
     def shutdown(self) -> None:
         if self._recorder is not None and self._recorder.is_recording:

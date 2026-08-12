@@ -129,6 +129,17 @@ def test_windows_paste_refuses_focus_change_without_touching_clipboard(monkeypat
     assert called == []
 
 
+def test_windows_target_snapshot_can_be_detached_and_restored() -> None:
+    backend = WindowsPasteBackend()
+    target = (101, 202)
+    backend._target = target
+
+    assert backend.take_target() == target
+    assert backend._target is None
+    backend.set_target(target)
+    assert backend._target == target
+
+
 def test_windows_paste_requires_clipboard_commit_before_sendinput(monkeypatch) -> None:
     backend = WindowsPasteBackend()
     target = (101, 202)

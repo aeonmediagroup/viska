@@ -84,6 +84,15 @@ class WindowsPasteBackend(InjectorBackend):
     def clear_target(self) -> None:
         self._target = None
 
+    def take_target(self) -> tuple[int, int] | None:
+        """Detach the target so multiple async recordings cannot overwrite it."""
+        target = self._target
+        self._target = None
+        return target
+
+    def set_target(self, target: tuple[int, int] | None) -> None:
+        self._target = target
+
     def inject(self, text: str) -> bool:
         target = self._target
         self.clear_target()

@@ -103,6 +103,23 @@ def test_automatic_requests_are_finalized_in_order(qapp, tmp_path) -> None:
     assert delivered == ["first final", "second final"]
 
 
+def test_automatic_requests_keep_their_delivery_contexts_in_order(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    delivered: list[tuple[str, object]] = []
+    pipeline.finalTextWithContext.connect(lambda text, context: delivered.append((text, context)))
+    first_context = object()
+    second_context = object()
+    pipeline.finalize("first raw", first_context)
+    pipeline.finalize("second raw", second_context)
+
+    proofreader.automaticReady.emit("first raw", "first final")
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+    proofreader.automaticReady.emit("second raw", "second final")
+
+    assert delivered == [("first final", first_context), ("second final", second_context)]
+
+
 def test_cloud_mode_routes_to_explicit_provider(qapp, tmp_path) -> None:
     settings = SettingsService(tmp_path / "config.json")
     settings.autoProofreadMode = "cloud"

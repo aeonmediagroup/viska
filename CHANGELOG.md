@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.60] - 2026-08-12
+
+### Added
+
+- Add a session-only recent-segments clipboard, enabled by default with the
+  five newest finalized transcripts, configurable from one to fifty entries.
+- Add a dedicated Recent segments view with copy, insert and clear actions;
+  entries are never written to disk and remain separate from opt-in History.
+
+### Fixed
+
+- Keep each recording's external or in-app delivery target attached through
+  asynchronous proofreading, so background dictation is pasted exactly once
+  without also changing Viska's editor.
+- Prevent pre-existing editor text, late focus changes, empty results and file
+  imports from reusing a stale external target; failed injection safely falls
+  back to the system clipboard.
+
 ## [0.5.59] - 2026-08-10
 
 ### Changed

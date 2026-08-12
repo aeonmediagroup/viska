@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.60" date="2026-08-12">
+      <description>
+        <p>Keeps background dictation bound to its captured external target so
+        it never also changes Viska's editor, and adds a configurable,
+        session-only clipboard for the most recent finalized segments.</p>
+      </description>
+    </release>
     <release version="0.5.59" date="2026-08-10">
       <description>
         <p>Clarifies model download preparation before byte progress begins,

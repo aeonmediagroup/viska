@@ -241,6 +241,88 @@ class TestRouter:
         assert rung.calls == []
         assert QGuiApplication.clipboard().text() == "untouched"
 
+    def test_captured_external_delivery_never_emits_editor_text(self, router_env) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        editor_texts = []
+        router.editorReady.connect(editor_texts.append)
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+
+        result = router.deliverFinal("latest external segment", context=context)
+
+        assert result.external is True
+        assert result.append_to_editor is False
+        assert rung.calls == ["latest external segment"]
+        assert editor_texts == []
+
+    def test_captured_in_app_delivery_appends_once_without_injecting(self, router_env) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        editor_texts = []
+        router.editorReady.connect(editor_texts.append)
+        router.own_window_active = lambda: True
+        context = router.captureExternalTarget()
+        # The user can switch away while transcription runs.  The destination
+        # remains Viska because that was the focus at recording stop.
+        router.own_window_active = lambda: False
+
+        result = router.deliverFinal("in app segment", context=context)
+
+        assert result.append_to_editor is True
+        assert rung.calls == []
+        assert editor_texts == ["in app segment"]
+
+    def test_external_target_that_returns_to_viska_falls_back_without_editor(
+        self, router_env
+    ) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        editor_texts = []
+        router.editorReady.connect(editor_texts.append)
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+        # Do not inject an external transcript into Viska if it was focused
+        # again while an asynchronous finalization step was running.
+        router.own_window_active = lambda: True
+
+        result = router.deliverFinal("new transcript", context=context)
+
+        assert result.external is True
+        assert result.fallback is True
+        assert rung.calls == []
+        assert QGuiApplication.clipboard().text() == "new transcript"
+        assert editor_texts == []
+
+    def test_in_app_mode_appends_even_for_an_external_capture(self, router_env) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "in_app"
+        editor_texts = []
+        router.editorReady.connect(editor_texts.append)
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+
+        assert router.deliverFinal("only in Viska", context=context).append_to_editor
+        assert rung.calls == []
+        assert editor_texts == ["only in Viska"]
+
+    def test_explicit_context_survives_a_later_capture(self, router_env) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        editor_texts = []
+        router.editorReady.connect(editor_texts.append)
+        router.own_window_active = lambda: False
+        first = router.captureExternalTarget()
+        router.own_window_active = lambda: True
+        second = router.captureExternalTarget()
+
+        router.own_window_active = lambda: False
+        router.deliverFinal("first external", context=first)
+        router.deliverFinal("second in app", context=second)
+
+        assert rung.calls == ["first external"]
+        assert editor_texts == ["second in app"]
+
     def test_failed_type_falls_back_to_clipboard_with_note(self, router_env) -> None:
         settings, rung, router, notes = router_env
         settings.outputMode = "type"
@@ -258,6 +340,16 @@ class TestRouter:
 
 
 class TestMacOSPasteBackend:
+    def test_target_snapshot_can_be_detached_and_restored(self) -> None:
+        backend = MacOSPasteBackend()
+        target = ("com.example.target", 42)
+        backend._target = target
+
+        assert backend.take_target() == target
+        assert backend._target is None
+        backend.set_target(target)
+        assert backend._target == target
+
     def test_ax_value_uses_pyobjc_error_value_return_tuple(self) -> None:
         class FakeApplicationServices:
             @staticmethod

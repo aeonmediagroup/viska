@@ -186,6 +186,20 @@ class TestFlow:
         assert controller.app_state is AppState.IDLE
         assert partials and partials[-1] == "Hej världen"
 
+    def test_empty_live_result_aborts_its_delivery_context(self, service, qtbot) -> None:
+        svc, _, _ = service
+        svc._work_is_live_recording = True
+        with qtbot.waitSignal(svc.deliveryAborted, timeout=1000) as blocker:
+            svc._on_work_done("", "", "")
+        assert blocker.args == [True]
+
+    def test_file_result_is_marked_in_app_for_delivery(self, service, qtbot) -> None:
+        svc, _, _ = service
+        svc._work_is_live_recording = False
+        with qtbot.waitSignal(svc.finalTextForDelivery, timeout=1000) as blocker:
+            svc._on_work_done("imported text", "", "")
+        assert blocker.args == ["imported text", False]
+
     def test_toggle_round_trip(self, service, qtbot) -> None:
         svc, controller, _ = service
         svc.toggle()

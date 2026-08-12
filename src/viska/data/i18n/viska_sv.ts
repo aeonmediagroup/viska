@@ -1679,6 +1679,36 @@
         <source>Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:</source>
         <translation>Prompt som skickas till modellen. Om du redigerar den skapas en egen prompt som ersätter de medföljande prompterna för alla nivåer:</translation>
     </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1343"/>
+        <source>Recent segments</source>
+        <translation>Senaste segment</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3134"/>
+        <source>Saved only for this session. Recent segments are not stored in History or on disk.</source>
+        <translation>Sparas bara under den här sessionen. Senaste segment lagras inte i Historik eller på disk.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3142"/>
+        <source>Keep recent segments</source>
+        <translation>Spara senaste segment</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3148"/>
+        <source>Keep</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3158"/>
+        <source>segments</source>
+        <translation>segment</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3198"/>
+        <source>Clear recent segments</source>
+        <translation>Rensa senaste segment</translation>
+    </message>
 </context>
 <context>
     <name>ModelsController</name>

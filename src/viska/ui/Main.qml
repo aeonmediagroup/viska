@@ -844,9 +844,17 @@ ApplicationWindow {
                 ? finalizationPipeline : null
         function onFinalText(text) {
             root.partial = ""
-            root.appendToEditor(text)
         }
         function onStatusChanged(message) { root.lastError = message }
+    }
+
+    // The router, rather than every finalization, decides whether text belongs
+    // in Viska's editor.  A global/background recording must not append here
+    // after it has been delivered to another application.
+    Connections {
+        target: (typeof outputRouter !== "undefined" && outputRouter)
+                ? outputRouter : null
+        function onEditorReady(text) { root.appendToEditor(text) }
     }
 
     Connections {
@@ -1122,6 +1130,7 @@ ApplicationWindow {
 
                 TextEdit {
                     id: editor
+                    objectName: "editor"
                     width: Math.max(0, editorFlick.width - 20)
                     height: Math.max(editorFlick.height, contentHeight)
                     wrapMode: TextEdit.Wrap
@@ -1337,6 +1346,10 @@ ApplicationWindow {
                                 modelsController.refresh()
                             modelsDialog.open()
                         }
+                    }
+                    MenuItem {
+                        text: qsTr("Recent segments")
+                        onTriggered: recentSegmentsDialog.open()
                     }
                     MenuItem {
                         text: qsTr("History")
@@ -3095,6 +3108,97 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Delete all history")
                 onClicked: if (historyDialog.hc) historyDialog.hc.purge()
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: recentSegmentsDialog
+        objectName: "recentSegmentsDialog"
+        width: Math.min(parent.width - 48, 600)
+        height: Math.min(parent.height - 48, 460)
+        title: qsTr("Recent segments")
+        standardButtons: Dialog.Close
+
+        readonly property var rc:
+            (typeof recentSegmentsController !== "undefined" && recentSegmentsController)
+            ? recentSegmentsController : null
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("Saved only for this session. Recent segments are not stored in History or on disk.")
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Switch {
+                    text: qsTr("Keep recent segments")
+                    checked: settingsService ? settingsService.recentSegmentsEnabled : true
+                    onToggled:
+                        if (settingsService) settingsService.recentSegmentsEnabled = checked
+                }
+                Item { Layout.fillWidth: true }
+                Label { color: pal.textMuted; text: qsTr("Keep") }
+                SpinBox {
+                    from: 1; to: 50
+                    enabled: settingsService ? settingsService.recentSegmentsEnabled : true
+                    value: settingsService ? settingsService.recentSegmentsLimit : 5
+                    onValueModified:
+                        if (settingsService) settingsService.recentSegmentsLimit = value
+                }
+                Label { color: pal.textMuted; text: qsTr("segments") }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: recentSegmentsDialog.rc ? recentSegmentsDialog.rc.rows : []
+                ScrollBar.vertical: ViskaScrollBar {}
+                delegate: ColumnLayout {
+                    width: ListView.view.width
+                    spacing: 2
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            font.pixelSize: 11
+                            color: pal.textMuted
+                            text: modelData.ts + " · " + modelData.source
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            text: qsTr("Copy")
+                            flat: true
+                            onClicked:
+                                if (recentSegmentsDialog.rc) recentSegmentsDialog.rc.copy(modelData.text)
+                        }
+                        Button {
+                            text: qsTr("Insert")
+                            flat: true
+                            onClicked: root.appendToEditor(modelData.text)
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.text
+                        text: modelData.text
+                    }
+                }
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Clear recent segments")
+                onClicked: if (recentSegmentsDialog.rc) recentSegmentsDialog.rc.clear()
             }
         }
     }

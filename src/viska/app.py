@@ -22,7 +22,7 @@ from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
 from viska.core.inject.backends import default_ladder_backends, set_clipboard
 from viska.core.inject.base import InjectionLadder
-from viska.core.inject.router import OutputRouter
+from viska.core.inject.router import DeliveryContext, OutputRouter
 from viska.core.ipc import SingleInstance
 from viska.core.mictest import MicTester
 from viska.core.models.controller import ModelsController
@@ -30,6 +30,7 @@ from viska.core.models.downloader import DownloadManager
 from viska.core.models.registry import models_dir
 from viska.core.onboarding import OnboardingController
 from viska.core.proofread.controller import ProofreadController
+from viska.core.recent_segments import RecentSegmentsController
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
@@ -99,7 +100,11 @@ class ViskaShell:
         self.injection.probe_all()
         self.router = OutputRouter(self.settings, self.injection, self._notify, parent=app)
         self.router.own_window_active = self._windowIsActive
-        self.dictation.preparingDelivery.connect(self.router.captureExternalTarget)
+        self._delivery_contexts: list[DeliveryContext] = []
+        self.dictation.preparingDelivery.connect(self._captureDeliveryContext)
+        # A failed/empty recording must not leave its captured native target
+        # around for a later import or recording.
+        self.dictation.deliveryAborted.connect(self._discardLatestDeliveryContext)
         # A model downloaded in the wizard becomes selectable immediately.
         self.onboarding.stateChanged.connect(
             lambda _state: self.dictation.refreshModelStatus()
@@ -127,17 +132,24 @@ class ViskaShell:
         )
         context.setContextProperty("proofreadController", self.proofread)
         self.finalization = FinalizationPipeline(self.settings, self.proofread, parent=app)
-        self.dictation.finalText.connect(self.finalization.finalize)
-        self.finalization.finalText.connect(self._deliverFinalText)
+        self.dictation.finalTextForDelivery.connect(self._finalizeDictationText)
+        self.finalization.finalTextWithContext.connect(self._deliverFinalText)
         context.setContextProperty("finalizationPipeline", self.finalization)
         # Confirm blind language toggles (tray/shortcut) when the window is hidden.
         self.settings.activeLanguageChanged.connect(self._onLanguageSwitched)
         self.history = HistoryController(self.settings, parent=app)
+        self.recentSegments = RecentSegmentsController(self.settings, parent=app)
         self.finalization.finalText.connect(
             lambda text: self.history.record(text, self.dictation._get_model_name())
         )
-        self.finalization.finalText.connect(self._onFinalText)
+        self.finalization.finalText.connect(
+            lambda text: self.recentSegments.record(text, self.dictation._get_model_name())
+        )
+        self.finalization.finalTextWithContext.connect(
+            lambda text, _context: self._onFinalText(text)
+        )
         context.setContextProperty("historyController", self.history)
+        context.setContextProperty("recentSegmentsController", self.recentSegments)
         context.setContextProperty("appVersion", __version__)
         from viska.core.log import log_file_path
 
@@ -212,9 +224,28 @@ class ViskaShell:
         preview = text if len(text) <= 80 else text[:77] + "…"
         self._notify(QCoreApplication.translate("DictationService", "Transcription ready"), preview)
 
-    def _deliverFinalText(self, text: str) -> None:
+    def _captureDeliveryContext(self) -> None:
+        self._delivery_contexts.append(self.router.captureExternalTarget())
+
+    def _discardLatestDeliveryContext(self, was_live_recording: bool) -> None:
+        if was_live_recording and self._delivery_contexts:
+            self._delivery_contexts.pop()
+        self.router.clearDeliveryContext()
+
+    def _finalizeDictationText(self, text: str, was_live_recording: bool) -> None:
+        # Imports have no captured external target and must be delivered to
+        # Viska, even if the user changes application while a long file runs.
+        context = (
+            self._delivery_contexts.pop(0)
+            if was_live_recording and self._delivery_contexts
+            else DeliveryContext(external=False)
+        )
+        self.finalization.finalize(text, context)
+
+    def _deliverFinalText(self, text: str, context: object) -> None:
         copied = bool(cast(bool, self.settings.autoCopy) and set_clipboard(text))
-        self.router.deliverFinal(text, clipboard_prepared=copied)
+        delivery_context = context if isinstance(context, DeliveryContext) else None
+        self.router.deliverFinal(text, clipboard_prepared=copied, context=delivery_context)
 
     @property
     def window(self) -> QQuickWindow | None:

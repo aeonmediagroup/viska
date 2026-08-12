@@ -38,7 +38,7 @@ AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 7
+    schema_version: int = 8
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -77,6 +77,8 @@ class Settings:
     proofread_custom_prompt: str = ""  # "" = the bundled prompt for the level
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
     history_retention_days: int = 30
+    recent_segments_enabled: bool = True  # session-only working clipboard
+    recent_segments_limit: int = 5  # kept in memory, newest first
     language_models: dict[str, str] = field(default_factory=dict)  # lang code → model id
     active_language: str = "sv"  # the dictation language the toggle switches (S5-8)
     recording_save_mode: str = "ask"  # ask | folder
@@ -142,6 +144,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
             settings.auto_proofread_mode = "local"
     if settings.active_language not in ACTIVE_LANGUAGES:
         settings.active_language = defaults.active_language
+    settings.recent_segments_limit = max(1, min(50, settings.recent_segments_limit))
     if (
         not has_active_language
         and settings.language in ("sv", "en")
@@ -197,6 +200,8 @@ class SettingsService(QObject):
     recordingSaveDirChanged = Signal(str)
     historyEnabledChanged = Signal(bool)
     historyRetentionChanged = Signal(int)
+    recentSegmentsEnabledChanged = Signal(bool)
+    recentSegmentsLimitChanged = Signal(int)
     activeLanguageChanged = Signal(str)
     languageModelsChanged = Signal()
     sttDeviceChanged = Signal(str)
@@ -277,6 +282,12 @@ class SettingsService(QObject):
 
     def history_retention_days_value(self) -> int:
         return self._settings.history_retention_days
+
+    def recent_segments_enabled_value(self) -> bool:
+        return self._settings.recent_segments_enabled
+
+    def recent_segments_limit_value(self) -> int:
+        return self._settings.recent_segments_limit
 
     # -- language → model mapping (S5-8) ---------------------------------
 
@@ -534,6 +545,21 @@ class SettingsService(QObject):
         self._settings.history_retention_days = clamped
         self.save()
         self.historyRetentionChanged.emit(clamped)
+
+    _get_recent_segments_enabled, _set_recent_segments_enabled = _make_bool(
+        "recent_segments_enabled", "recentSegmentsEnabledChanged"
+    )
+
+    def _get_recent_segments_limit(self) -> int:
+        return self._settings.recent_segments_limit
+
+    def _set_recent_segments_limit(self, value: int) -> None:
+        clamped = max(1, min(50, int(value)))
+        if clamped == self._settings.recent_segments_limit:
+            return
+        self._settings.recent_segments_limit = clamped
+        self.save()
+        self.recentSegmentsLimitChanged.emit(clamped)
     _get_usage_tracking, _set_usage_tracking = _make_bool(
         "usage_tracking_enabled", "usageTrackingChanged"
     )
@@ -671,6 +697,18 @@ class SettingsService(QObject):
     )
     historyRetentionDays = Property(
         int, _get_history_retention, _set_history_retention, notify=historyRetentionChanged
+    )
+    recentSegmentsEnabled = Property(
+        bool,
+        _get_recent_segments_enabled,
+        _set_recent_segments_enabled,
+        notify=recentSegmentsEnabledChanged,
+    )
+    recentSegmentsLimit = Property(
+        int,
+        _get_recent_segments_limit,
+        _set_recent_segments_limit,
+        notify=recentSegmentsLimitChanged,
     )
 
     def _get_active_language(self) -> str:

@@ -24,6 +24,8 @@ class TestDefaults:
         assert s.autoProofreadLevel == "standard"
         assert s.macosDoubleTapEnabled is True
         assert s.macosFallbackHotkey == "cmd+shift+d"
+        assert s.recentSegmentsEnabled is True
+        assert s.recentSegmentsLimit == 5
 
     def test_default_path_is_viska_config_json(self) -> None:
         path = default_config_path()
@@ -69,6 +71,14 @@ class TestPersistence:
         first.autoProofreadMode = "cloud"
         assert json.loads(first.path.read_text())["auto_proofread_mode"] == "cloud"
         assert service(tmp_path).autoProofreadMode == "cloud"
+
+    def test_recent_segment_preferences_round_trip(self, qapp, tmp_path) -> None:
+        first = service(tmp_path)
+        first.recentSegmentsEnabled = False
+        first.recentSegmentsLimit = 12
+        second = service(tmp_path)
+        assert second.recentSegmentsEnabled is False
+        assert second.recentSegmentsLimit == 12
 
     def test_file_is_valid_sorted_json(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
@@ -126,6 +136,13 @@ class TestValidation:
         assert s.sttDevice == "auto"
         assert not s.path.exists()
 
+    def test_recent_segment_limit_is_clamped_when_loading_config(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"recent_segments_limit": 99}))
+        assert SettingsService(path).recentSegmentsLimit == 50
+        path.write_text(json.dumps({"recent_segments_limit": 0}))
+        assert SettingsService(path).recentSegmentsLimit == 1
+
     def test_active_language_rejects_unknown_values(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
         s.activeLanguage = "sv"
@@ -154,7 +171,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 7
+    assert Settings().schema_version == 8
 
 
 def test_legacy_auto_proofread_enabled_migrates_to_local_mode(qapp, tmp_path) -> None:

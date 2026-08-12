@@ -8,7 +8,8 @@ from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from test_dictation import FakeRecorder
 
-from viska.app import ViskaShell
+from viska.app import MAIN_QML, ViskaShell
+from viska.core.inject.router import DeliveryContext
 from viska.core.ipc import SingleInstance
 from viska.core.settings import SettingsService
 from viska.core.state import AppController, AppState
@@ -106,6 +107,13 @@ class TestShell:
         dialog.open()
         qtbot.waitUntil(lambda: bool(dialog.property("visible")))
 
+    def test_recent_segments_dialog_and_controller_are_available(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        assert shell.recentSegments.rows == []
+        source = MAIN_QML.read_text(encoding="utf-8")
+        assert 'objectName: "recentSegmentsDialog"' in source
+        assert "recentSegmentsController" in source
+
     def test_focus_verb_shows_window(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
         window = shell.window
@@ -147,15 +155,78 @@ class TestShell:
         shell = make_shell(qapp, tmp_path)
         shell.settings.outputMode = "in_app"
         shell.settings.autoCopy = True
-        shell.finalization.finalText.emit("effective final")
+        shell.finalization.finalize("effective final")
         assert QGuiApplication.clipboard().text() == "effective final"
 
     def test_clipboard_output_works_when_auto_copy_is_off(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
         shell.settings.outputMode = "clipboard"
         shell.settings.autoCopy = False
-        shell.finalization.finalText.emit("explicit clipboard output")
+        shell.finalization.finalize("explicit clipboard output")
         assert QGuiApplication.clipboard().text() == "explicit clipboard output"
+
+    def test_file_import_is_delivered_to_editor_even_when_viska_is_inactive(
+        self, qapp, tmp_path
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "type"
+        shell.router.own_window_active = lambda: False
+        editor_texts = []
+        shell.router.editorReady.connect(editor_texts.append)
+
+        shell._finalizeDictationText("long file result", False)
+
+        assert editor_texts == ["long file result"]
+
+    def test_external_delivery_leaves_prefilled_editor_unchanged(
+        self, qapp, tmp_path
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "clipboard"
+        window = shell.window
+        assert window is not None
+        editor = window.findChild(QObject, "editor")
+        assert editor is not None
+        editor.setProperty("text", "existing Viska text")
+        shell._delivery_contexts.append(DeliveryContext(external=True))
+
+        shell._finalizeDictationText("latest external segment", True)
+        qapp.processEvents()
+
+        assert editor.property("text") == "existing Viska text"
+        assert QGuiApplication.clipboard().text() == "latest external segment"
+
+    def test_in_app_delivery_appends_to_prefilled_editor_once(
+        self, qapp, tmp_path
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "type"
+        window = shell.window
+        assert window is not None
+        editor = window.findChild(QObject, "editor")
+        assert editor is not None
+        editor.setProperty("text", "existing Viska text")
+        shell._delivery_contexts.append(DeliveryContext(external=False))
+
+        shell._finalizeDictationText("new in-app segment", True)
+        qapp.processEvents()
+
+        assert editor.property("text") == "existing Viska text new in-app segment"
+
+    def test_aborted_recording_context_is_not_reused_for_a_file_import(
+        self, qapp, tmp_path
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.router.own_window_active = lambda: False
+        shell._captureDeliveryContext()
+        assert len(shell._delivery_contexts) == 1
+        shell._discardLatestDeliveryContext(True)
+        assert shell._delivery_contexts == []
+
+        editor_texts = []
+        shell.router.editorReady.connect(editor_texts.append)
+        shell._finalizeDictationText("import after empty recording", False)
+        assert editor_texts == ["import after empty recording"]
 
     def test_shutdown_destroys_qml_before_app_teardown(self, qapp, tmp_path) -> None:
         import shiboken6

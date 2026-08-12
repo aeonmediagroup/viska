@@ -86,6 +86,15 @@ class MacOSPasteBackend(InjectorBackend):
         """Forget a captured target after one final transcript delivery."""
         self._target = None
 
+    def take_target(self) -> tuple[str, int] | None:
+        """Detach the target so multiple async recordings cannot overwrite it."""
+        target = self._target
+        self._target = None
+        return target
+
+    def set_target(self, target: tuple[str, int] | None) -> None:
+        self._target = target
+
     def inject(self, text: str) -> bool:
         target = self._target
         self.clear_target()
