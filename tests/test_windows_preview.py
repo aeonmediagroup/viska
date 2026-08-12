@@ -225,7 +225,10 @@ def test_windows_packaging_and_ci_keep_the_preview_isolated() -> None:
     assert 'DIST / "Viska"' in build and 'Viska-windows-x64' in build
     assert "compile_translations(I18N_DIR)" in build
     assert "saas-windows-medium-amd64" in ci
-    assert "packaging/windows/**/*" in ci
+    windows_job = ci.split("windows-preview:", 1)[1]
+    assert "- when: manual" in windows_job
+    assert "CI_COMMIT_TAG" not in windows_job
+    assert "changes:" not in windows_job
     assert "py -3.11 packaging/windows/build_windows.py" in ci
     assert "Viska.exe --version" in ci
     assert "readonly property bool isWindows" in qml

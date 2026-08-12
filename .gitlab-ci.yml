@@ -36,25 +36,10 @@ windows-preview:
     key: windows-py311
     paths: [.pip-cache]
   rules:
-    # Releases and any Windows/shared platform change run automatically. The
-    # final rule keeps unrelated branch pipelines opt-in to conserve minutes.
-    - if: $CI_COMMIT_TAG
-      when: on_success
-    - changes:
-        - .gitlab-ci.yml
-        - pyproject.toml
-        - packaging/windows/**/*
-        - src/viska/app.py
-        - src/viska/cli.py
-        - src/viska/core/hotkeys/manager.py
-        - src/viska/core/hotkeys/windows.py
-        - src/viska/core/inject/backends.py
-        - src/viska/core/inject/router.py
-        - src/viska/core/inject/windows.py
-        - src/viska/core/sysinfo.py
-        - src/viska/ui/Main.qml
-        - tests/test_windows_*.py
-      when: on_success
+    # Windows is a preview and consumes substantially more CI time than the
+    # Linux/macOS release gate. Run it explicitly from GitLab only when a
+    # Windows preview needs validation; tags and shared app changes must not
+    # trigger it automatically.
     - when: manual
       allow_failure: true
   before_script:
