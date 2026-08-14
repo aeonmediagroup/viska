@@ -307,8 +307,10 @@ class OutputRouter(QObject):
                 )
             else:
                 # Bottom rung normally catches everything; this is belt and
-                # braces for a clipboard-less environment.
-                if set_clipboard(text) and self.notify is not None:
+                # braces for an injection ladder without its clipboard rung.
+                # The verified external selection above must not be replaced
+                # here by a fresh, Qt-only setText on Wayland.
+                if clipboard_prepared and self.notify is not None:
                     from PySide6.QtCore import QCoreApplication
 
                     self.notify(

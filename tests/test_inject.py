@@ -88,6 +88,11 @@ class TestBackends:
         shortcut = "Command+V" if sys.platform == "darwin" else "Ctrl+V"
         assert received and shortcut in received[0][1]
 
+    def test_clipboard_fallback_mentions_the_terminal_paste_chord(self, qapp, monkeypatch) -> None:
+        monkeypatch.setattr(backends_mod.sys, "platform", "linux")
+
+        assert "Ctrl+Shift+V" in ClipboardBackend._tr_body()
+
     def test_default_ladder_ends_with_clipboard(self, qapp) -> None:
         rungs = default_ladder_backends()
         assert rungs[-1].id == "clipboard"
@@ -123,6 +128,108 @@ class TestBackends:
 
         assert not YdotoolBackend().inject("new transcript")
         assert commands == []
+
+    def test_wl_clipboard_round_trip_replaces_old_text_with_exact_multiline_utf8(
+        self, monkeypatch
+    ) -> None:
+        old = b"old clipboard"
+        text = "ny rad 1\nny rad 2 — r\u00e4ksm\u00f6rg\u00e5s\n"
+        encoded = text.encode("utf-8")
+        commands: list[tuple[list[str], bytes | None]] = []
+
+        monkeypatch.setattr(
+            backends_mod.shutil,
+            "which",
+            lambda name: {"wl-copy": "/usr/bin/wl-copy", "wl-paste": "/usr/bin/wl-paste"}.get(name),
+        )
+
+        def run(cmd: list[str], *, input_bytes: bytes | None = None) -> tuple[bool, bytes]:
+            commands.append((cmd, input_bytes))
+            if cmd[0].endswith("wl-copy"):
+                return True, b""
+            assert old != encoded
+            return True, encoded
+
+        monkeypatch.setattr(backends_mod, "_run_clipboard_command", run)
+
+        assert backends_mod._publish_wl_clipboard(text) is True
+        assert commands == [
+            (
+                ["/usr/bin/wl-copy", "--type", "text/plain;charset=utf-8"],
+                encoded,
+            ),
+            (
+                ["/usr/bin/wl-paste", "--no-newline", "--type", "text/plain;charset=utf-8"],
+                None,
+            ),
+        ]
+
+    def test_wl_clipboard_rejects_a_readback_of_the_previous_selection(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            backends_mod.shutil,
+            "which",
+            lambda name: {"wl-copy": "/usr/bin/wl-copy", "wl-paste": "/usr/bin/wl-paste"}.get(name),
+        )
+
+        def run(cmd: list[str], *, input_bytes: bytes | None = None) -> tuple[bool, bytes]:
+            if cmd[0].endswith("wl-copy"):
+                return True, b""
+            return True, b"old clipboard"
+
+        monkeypatch.setattr(backends_mod, "_run_clipboard_command", run)
+
+        assert backends_mod._publish_wl_clipboard("new transcript") is False
+
+    def test_wayland_preparation_fails_closed_when_external_readback_times_out(
+        self, qapp, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(backends_mod.sys, "platform", "linux")
+        monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
+        monkeypatch.setattr(backends_mod, "_publish_wl_clipboard", lambda _text: False)
+        monkeypatch.setattr(backends_mod, "_wait_for_clipboard_commit", lambda *_args: True)
+
+        assert not backends_mod.prepare_clipboard_for_paste("new transcript")
+        # Qt can already see its local update, but that alone is not accepted
+        # as proof that another Wayland client sees the new selection.
+        assert QGuiApplication.clipboard().text() == "new transcript"
+
+    def test_wayland_preparation_uses_qt_fallback_without_wl_clipboard(
+        self, qapp, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(backends_mod.sys, "platform", "linux")
+        monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
+        monkeypatch.setattr(backends_mod, "_publish_wl_clipboard", lambda _text: None)
+        monkeypatch.setattr(backends_mod, "_wait_for_clipboard_commit", lambda *_args: True)
+
+        assert backends_mod.prepare_clipboard_for_paste("Qt fallback")
+        assert QGuiApplication.clipboard().text() == "Qt fallback"
+
+    def test_clipboard_backend_uses_wayland_preparation(self, qapp, monkeypatch) -> None:
+        calls: list[str] = []
+        monkeypatch.setattr(backends_mod.sys, "platform", "linux")
+        monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
+        monkeypatch.setattr(
+            backends_mod,
+            "prepare_clipboard_for_paste",
+            lambda text: calls.append(text) or True,
+        )
+
+        assert ClipboardBackend().inject("clipboard only")
+        assert calls == ["clipboard only"]
+
+    def test_clipboard_backend_reports_unverified_qt_fallback_on_wayland(
+        self, qapp, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(backends_mod.sys, "platform", "linux")
+        monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
+        monkeypatch.setattr(backends_mod.shutil, "which", lambda _name: None)
+
+        status = ClipboardBackend().probe()
+
+        assert status.state == "degraded"
+        assert "wl-clipboard" in status.fix_hint
 
     def test_wtype_is_not_offered_on_kde_wayland(self, qapp, monkeypatch) -> None:
         """KWin lacks wtype's virtual-keyboard protocol and may still exit 0."""
@@ -341,6 +448,29 @@ class TestRouter:
         # presented to the user as paste-ready if KWin never commits it.
         assert attempts == ["cannot verify", "cannot verify"]
         assert notes == []
+
+    def test_wayland_typing_failure_keeps_the_verified_clipboard_selection(
+        self, router_env, monkeypatch
+    ) -> None:
+        settings, rung, router, notes = router_env
+        settings.outputMode = "type"
+        rung.succeed = False
+        monkeypatch.setattr(router_mod.sys, "platform", "linux")
+        monkeypatch.setattr(router_mod, "session_type", lambda: "wayland")
+        publications: list[str] = []
+        monkeypatch.setattr(
+            router_mod,
+            "prepare_clipboard_for_paste",
+            lambda text: publications.append(text) or True,
+        )
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+
+        result = router.deliverFinal("keep verified selection", context=context)
+
+        assert result.fallback is True
+        assert publications == ["keep verified selection"]
+        assert notes and "Ctrl+Shift+V" in notes[0][1]
 
     def test_captured_in_app_delivery_appends_once_without_injecting(self, router_env) -> None:
         settings, rung, router, _ = router_env

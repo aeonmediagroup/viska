@@ -31,7 +31,7 @@ Architecture: all
 Maintainer: Ideal Vision <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
 Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2
-Recommends: xdg-desktop-portal, ydotool, ibus, pipewire,
+Recommends: xdg-desktop-portal, ydotool, ibus, wl-clipboard, pipewire,
  pipewire-bin | pulseaudio-utils | alsa-utils, ffmpeg
 Section: sound
 Priority: optional

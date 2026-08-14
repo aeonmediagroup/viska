@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.62] - 2026-08-14
+
+### Changed
+
+- Recommend `wl-clipboard` in Debian-family installations and report when a
+  KDE/Wayland system is limited to the less reliable Qt-only clipboard path.
+- Keep terminal fallback guidance explicit: paste manually with Ctrl+Shift+V
+  when the focused terminal does not accept the normal Ctrl+V chord.
+
+### Fixed
+
+- Publish background transcripts through `wl-copy` on Wayland and verify the
+  exact UTF-8 bytes through the independent `wl-paste` client before claiming
+  that the system clipboard is ready or attempting automatic insertion.
+- Preserve the externally verified Wayland selection if later input injection
+  fails instead of replacing it with another unverified Qt-only clipboard write.
+
 ## [0.5.61] - 2026-08-14
 
 ### Changed

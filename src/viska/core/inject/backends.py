@@ -31,6 +31,7 @@ _RUN_TIMEOUT_S = 10
 _CLIPBOARD_COMMIT_TIMEOUT_S = 0.40
 _CLIPBOARD_STABLE_S = 0.08
 _CLIPBOARD_POLL_S = 0.01
+_WL_CLIPBOARD_MIME = "text/plain;charset=utf-8"
 
 # Linux input-event codes for the synthetic paste chord.
 _KEY_LEFTCTRL = 29
@@ -54,6 +55,52 @@ def set_clipboard(text: str) -> bool:
         return False
     clipboard.setText(text)
     return True
+
+
+def _run_clipboard_command(
+    cmd: list[str], *, input_bytes: bytes | None = None
+) -> tuple[bool, bytes]:
+    """Run an optional clipboard helper without involving a shell."""
+    try:
+        result = subprocess.run(
+            cmd,
+            input=input_bytes,
+            capture_output=True,
+            timeout=_RUN_TIMEOUT_S,
+            check=False,
+        )
+    except Exception:
+        return False, b""
+    return result.returncode == 0, bytes(result.stdout)
+
+
+def _publish_wl_clipboard(text: str) -> bool | None:
+    """Publish and read back a Wayland selection through wl-clipboard.
+
+    Qt can immediately read back the MIME data it has just assigned locally;
+    that does not prove KWin/Klipper has made the selection available to a
+    second client.  When the paired ``wl-copy``/``wl-paste`` tools are already
+    installed, use them as an external compositor round-trip.  ``None`` means
+    the optional helper is absent, while ``False`` is a real publish or
+    read-back failure.
+    """
+    wl_copy = shutil.which("wl-copy")
+    wl_paste = shutil.which("wl-paste")
+    if wl_copy is None or wl_paste is None:
+        return None
+    encoded = text.encode("utf-8")
+    # wl-copy forks a background selection owner by default.  Deliberately do
+    # not pass --foreground: subprocess.run then returns after publication
+    # while the helper keeps serving the compositor-owned clipboard data.
+    copied, _ = _run_clipboard_command(
+        [wl_copy, "--type", _WL_CLIPBOARD_MIME], input_bytes=encoded
+    )
+    if not copied:
+        return False
+    pasted, received = _run_clipboard_command(
+        [wl_paste, "--no-newline", "--type", _WL_CLIPBOARD_MIME]
+    )
+    return pasted and received == encoded
 
 
 def _process_clipboard_events() -> None:
@@ -103,11 +150,20 @@ def _wait_for_clipboard_commit(
 
 
 def prepare_clipboard_for_paste(text: str) -> bool:
-    """Publish *text* and verify it before any synthetic paste command."""
+    """Publish *text* and verify it before any synthetic paste command.
+
+    On Wayland, use wl-clipboard when available to prove another client can
+    read the exact bytes.  The Qt-only check remains a compatibility fallback
+    for systems that do not have that optional helper installed.
+    """
     clipboard = QGuiApplication.clipboard()
     if clipboard is None:
         return False
     clipboard.setText(text)
+    if sys.platform.startswith("linux") and session_type() == "wayland":
+        external_commit = _publish_wl_clipboard(text)
+        if external_commit is not None:
+            return external_commit
     return _wait_for_clipboard_commit(clipboard, text)
 
 
@@ -247,10 +303,23 @@ class ClipboardBackend(InjectorBackend):
                 "ready",
                 "macOS default — transcript is copied for Command+V",
             )
+        if sys.platform.startswith("linux") and session_type() == "wayland":
+            if shutil.which("wl-copy") is not None and shutil.which("wl-paste") is not None:
+                return BackendStatus("ready", "verified through wl-clipboard")
+            return BackendStatus(
+                "degraded",
+                "Qt clipboard fallback cannot be read back by another Wayland client",
+                "Install the recommended wl-clipboard package for verified clipboard delivery.",
+            )
         return BackendStatus("ready", "fallback — text is copied, you paste")
 
     def inject(self, text: str) -> bool:
-        if not set_clipboard(text):
+        copy = (
+            prepare_clipboard_for_paste(text)
+            if sys.platform.startswith("linux") and session_type() == "wayland"
+            else set_clipboard(text)
+        )
+        if not copy:
             return False
         if self.notify is not None:
             self.notify(

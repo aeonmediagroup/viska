@@ -12,6 +12,11 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 > **Terminal tip:** when Viska falls back to the clipboard, terminals usually paste with
 > **Ctrl+Shift+V**, not Ctrl+V.
 
+> **KDE Plasma/Wayland:** the Debian package recommends `wl-clipboard`. When it is
+> available, Viska verifies the finished text through `wl-copy` and `wl-paste` before
+> attempting automatic paste. Viska does not guess that the focused window is a terminal;
+> use Ctrl+Shift+V there if automatic paste is unavailable.
+
 ## What Viska will be
 
 - **Local-first dictation.** Curated catalog of downloadable models — KBLab kb-whisper for

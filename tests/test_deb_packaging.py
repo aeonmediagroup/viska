@@ -99,6 +99,7 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
 
     assert b"Version: 0.5.52" in control["control"]
     assert b"Architecture: all" in control["control"]
+    assert b"wl-clipboard" in control["control"]
     assert b"[stt,vad]" in control["postinst"]
     assert b"[linux]" in control["postinst"]
     assert set(data) >= {
