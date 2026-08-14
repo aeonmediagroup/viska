@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtGui import QGuiApplication
 
 import viska.core.inject.backends as backends_mod
+import viska.core.inject.router as router_mod
 from viska.core.inject.backends import (
     ClipboardBackend,
     IBusBackend,
@@ -122,6 +123,16 @@ class TestBackends:
 
         assert not YdotoolBackend().inject("new transcript")
         assert commands == []
+
+    def test_wtype_is_not_offered_on_kde_wayland(self, qapp, monkeypatch) -> None:
+        """KWin lacks wtype's virtual-keyboard protocol and may still exit 0."""
+        monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+
+        status = WtypeBackend().probe()
+
+        assert not status.usable
+        assert "KWin" in status.detail
 
     def test_delayed_wayland_clipboard_must_be_stable_before_paste(self) -> None:
         class DelayedClipboard:
@@ -255,6 +266,81 @@ class TestRouter:
         assert result.append_to_editor is False
         assert rung.calls == ["latest external segment"]
         assert editor_texts == []
+
+    def test_external_type_always_publishes_clipboard_before_ladder(self, router_env) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        QGuiApplication.clipboard().setText("old clipboard")
+        observed_clipboards: list[str] = []
+
+        def inject(text: str) -> bool:
+            observed_clipboards.append(QGuiApplication.clipboard().text())
+            rung.calls.append(text)
+            return True
+
+        rung.inject = inject  # type: ignore[method-assign]
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+
+        router.deliverFinal("new external transcript", context=context)
+
+        assert observed_clipboards == ["new external transcript"]
+        assert rung.calls == ["new external transcript"]
+        assert QGuiApplication.clipboard().text() == "new external transcript"
+
+    def test_wayland_external_delivery_verifies_clipboard_before_injection(
+        self, router_env, monkeypatch
+    ) -> None:
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        events: list[tuple[str, str]] = []
+        monkeypatch.setattr(router_mod.sys, "platform", "linux")
+        monkeypatch.setattr(router_mod, "session_type", lambda: "wayland")
+        monkeypatch.setattr(
+            router_mod,
+            "prepare_clipboard_for_paste",
+            lambda text: events.append(("clipboard", text)) or True,
+        )
+
+        def inject(text: str) -> bool:
+            events.append(("inject", text))
+            return True
+
+        rung.inject = inject  # type: ignore[method-assign]
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+
+        router.deliverFinal("verified transcript", context=context)
+
+        assert events == [
+            ("clipboard", "verified transcript"),
+            ("inject", "verified transcript"),
+        ]
+
+    def test_wayland_commit_timeout_never_injects_or_claims_clipboard_ready(
+        self, router_env, monkeypatch
+    ) -> None:
+        settings, rung, router, notes = router_env
+        settings.outputMode = "type"
+        monkeypatch.setattr(router_mod.sys, "platform", "linux")
+        monkeypatch.setattr(router_mod, "session_type", lambda: "wayland")
+        attempts: list[str] = []
+        monkeypatch.setattr(
+            router_mod,
+            "prepare_clipboard_for_paste",
+            lambda text: attempts.append(text) or False,
+        )
+        router.own_window_active = lambda: False
+        context = router.captureExternalTarget()
+
+        result = router.deliverFinal("cannot verify", context=context)
+
+        assert result.fallback is True
+        assert rung.calls == []
+        # One initial publication and one verified fallback retry; neither is
+        # presented to the user as paste-ready if KWin never commits it.
+        assert attempts == ["cannot verify", "cannot verify"]
+        assert notes == []
 
     def test_captured_in_app_delivery_appends_once_without_injecting(self, router_env) -> None:
         settings, rung, router, _ = router_env

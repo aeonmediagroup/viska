@@ -61,7 +61,11 @@ def test_recent_segments_are_session_only(qapp, tmp_path) -> None:
 
 
 def test_copy_publishes_exact_segment_to_system_clipboard(qapp, tmp_path) -> None:
-    recent = RecentSegmentsController(SettingsService(tmp_path / "config.json"))
+    settings = SettingsService(tmp_path / "config.json")
+    recent = RecentSegmentsController(settings)
+    # The editor's Copy action reuses this controller even when the optional
+    # session list itself has been disabled.
+    settings.recentSegmentsEnabled = False
 
     assert recent.copy("corrected final text") is True
     assert QGuiApplication.clipboard().text() == "corrected final text"

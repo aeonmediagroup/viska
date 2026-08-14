@@ -251,6 +251,16 @@
         <translation>Kopiera</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="3190"/>
+        <source>Copy segment</source>
+        <translation>Kopiera segment</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3198"/>
+        <source>Insert into Viska</source>
+        <translation>Infoga i Viska</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1160"/>
         <source>Cut all</source>
         <translation>Klipp ut allt</translation>

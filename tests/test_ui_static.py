@@ -317,10 +317,31 @@ def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> No
     assert "root.isMacOS" not in action_component
     assert "root.isMacOS" not in controls
     assert "destructive: true" in controls
-    assert "onTriggered: { editor.selectAll(); editor.copy(); editor.deselect() }" in controls
+    assert "onTriggered: root.copyEditorText()" in controls
     assert "onTriggered: editor.clear()" in controls
     assert "onTriggered: root.transcribeAudioFile()" in controls
     assert "onTriggered: root.saveLatestRecording()" in controls
+
+
+def test_editor_copy_uses_the_complete_current_editor_value() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    copy_function = text.split("function copyEditorText() {", 1)[1].split(
+        "function dialogWidth", 1
+    )[0]
+
+    assert "rc.copy(editor.text)" in copy_function
+    assert "editor.selectedText" not in copy_function
+
+
+def test_recent_segment_actions_are_explicit_buttons() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    recent_dialog = text.split('id: recentSegmentsDialog', 1)[1].split(
+        "ViskaDialog {", 1
+    )[0]
+
+    assert 'text: qsTr("Copy segment")' in recent_dialog
+    assert 'text: qsTr("Insert into Viska")' in recent_dialog
+    assert recent_dialog.count("flat: false") >= 2
 
 
 def test_hidden_file_dialog_does_not_scan_recording_folder_at_startup() -> None:

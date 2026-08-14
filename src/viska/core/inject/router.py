@@ -18,7 +18,8 @@ from typing import Any, cast
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from viska.core.inject.backends import set_clipboard
+from viska.core.hotkeys.base import session_type
+from viska.core.inject.backends import prepare_clipboard_for_paste, set_clipboard
 from viska.core.inject.base import InjectionLadder, NotifyFn
 from viska.core.settings import SettingsService
 
@@ -144,8 +145,23 @@ class OutputRouter(QObject):
             QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
         )
 
-    def _clipboard_fallback(self, text: str, clipboard_prepared: bool = False) -> bool:
-        copied = clipboard_prepared or set_clipboard(text)
+    def _clipboard_fallback(
+        self,
+        text: str,
+        clipboard_prepared: bool = False,
+        *,
+        verify_commit: bool = False,
+    ) -> bool:
+        """Keep a recoverable system-clipboard copy and notify when verified.
+
+        ``verify_commit`` is used after a KDE/Wayland commit timeout.  In
+        that case a bare Qt ``setText`` is not evidence that KWin owns the
+        new selection yet, so retry the verified publication instead of
+        falsely telling the user that Ctrl+V is safe.
+        """
+        copied = clipboard_prepared or (
+            self._prepare_external_clipboard(text) if verify_commit else set_clipboard(text)
+        )
         if copied and self.notify is not None:
             from PySide6.QtCore import QCoreApplication
 
@@ -156,6 +172,20 @@ class OutputRouter(QObject):
             )
             self.fallbackNotified = True
         return copied
+
+    def _prepare_external_clipboard(self, text: str) -> bool:
+        """Publish an external result before attempting any input injection.
+
+        This is deliberately independent of the optional ``autoCopy``
+        preference.  A background dictation must leave the finished text in
+        the system clipboard even when the selected injector cannot reach the
+        target application.  KDE/Wayland additionally needs a compositor
+        round-trip before ``ydotool`` can send Ctrl+V; otherwise the target
+        can paste the previous clipboard selection.
+        """
+        if sys.platform.startswith("linux") and session_type() == "wayland":
+            return prepare_clipboard_for_paste(text)
+        return set_clipboard(text)
 
     def _has_native_paste_backend(self) -> bool:
         return any(
@@ -220,6 +250,17 @@ class OutputRouter(QObject):
                 self.delivered.emit("clipboard", "")
             self.delivered.emit("in-app", "")
             return DeliveryResult("in-app", append_to_editor=True, external=False)
+
+        # Always put a successful background dictation on the *system*
+        # clipboard before trying to paste it.  Recent Segments is a separate
+        # session-only list and must never become the sole copy of a result.
+        # On Wayland, fail closed rather than risk sending Ctrl+V before KWin
+        # has committed the new clipboard selection.
+        clipboard_prepared = self._prepare_external_clipboard(text)
+        if not clipboard_prepared:
+            self._clipboard_fallback(text, verify_commit=True)
+            self.delivered.emit("clipboard-fallback", "")
+            return DeliveryResult("clipboard-fallback", fallback=True, external=True)
 
         # The recording started outside Viska.  If the user brought Viska to
         # the foreground during transcription, never self-inject: preserve

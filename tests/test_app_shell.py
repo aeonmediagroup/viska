@@ -196,6 +196,19 @@ class TestShell:
         assert editor.property("text") == "existing Viska text"
         assert QGuiApplication.clipboard().text() == "latest external segment"
 
+    def test_external_type_delivery_copies_even_with_auto_copy_disabled(
+        self, qapp, tmp_path
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "type"
+        shell.settings.autoCopy = False
+        shell._delivery_contexts.append(DeliveryContext(external=True))
+
+        shell._finalizeDictationText("background result", True)
+        qapp.processEvents()
+
+        assert QGuiApplication.clipboard().text() == "background result"
+
     def test_in_app_delivery_appends_to_prefilled_editor_once(
         self, qapp, tmp_path
     ) -> None:

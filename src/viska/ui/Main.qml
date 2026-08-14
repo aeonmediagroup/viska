@@ -626,7 +626,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: root.isMacOS ? "Meta+Shift+C" : "Ctrl+Shift+C"
-        onActivated: { editor.selectAll(); editor.copy(); editor.deselect() }
+        onActivated: root.copyEditorText()
     }
     Shortcut {
         sequence: root.isMacOS ? "Meta+P" : "Ctrl+P"
@@ -658,6 +658,22 @@ ApplicationWindow {
         if (existing.length > 0 && !existing.endsWith(" ") && !existing.endsWith("\n"))
             editor.insert(editor.length, " ")
         editor.insert(editor.length, text)
+    }
+
+    function copyEditorText() {
+        // Copy the full current editor value directly.  Using the shared
+        // clipboard controller avoids a focus/selection-dependent TextArea
+        // copy when several dictated segments have been appended.
+        if (!editor || editor.text.length === 0) return
+        var rc = (typeof recentSegmentsController !== "undefined" && recentSegmentsController)
+                 ? recentSegmentsController : null
+        if (rc) {
+            rc.copy(editor.text)
+            return
+        }
+        editor.selectAll()
+        editor.copy()
+        editor.deselect()
     }
 
     function dialogWidth(maxWidth) {
@@ -975,7 +991,7 @@ ApplicationWindow {
                     actionEnabled: editor.length > 0
                     accessibleName: qsTr("Copy")
                     accessibleDescription: qsTr("Copy all text to the clipboard")
-                    onTriggered: { editor.selectAll(); editor.copy(); editor.deselect() }
+                    onTriggered: root.copyEditorText()
                 }
             }
 
@@ -3175,14 +3191,14 @@ ApplicationWindow {
                         }
                         Item { Layout.fillWidth: true }
                         Button {
-                            text: qsTr("Copy")
-                            flat: true
+                            text: qsTr("Copy segment")
+                            flat: false
                             onClicked:
                                 if (recentSegmentsDialog.rc) recentSegmentsDialog.rc.copy(modelData.text)
                         }
                         Button {
-                            text: qsTr("Insert")
-                            flat: true
+                            text: qsTr("Insert into Viska")
+                            flat: false
                             onClicked: root.appendToEditor(modelData.text)
                         }
                     }

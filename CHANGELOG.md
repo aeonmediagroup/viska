@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.61] - 2026-08-14
+
+### Changed
+
+- Put every completed background dictation on the system clipboard before
+  attempting delivery, independently of the optional automatic-copy setting.
+- Make the Recent segments actions more explicit and ensure the main Copy
+  action always copies the editor's complete current contents.
+
+### Fixed
+
+- Wait for KDE Plasma/Wayland to commit the new clipboard selection before
+  sending synthetic Ctrl+V, preventing stale clipboard content from being
+  pasted after background dictation.
+- Skip `wtype` on KWin, where its unsupported virtual-keyboard path could
+  falsely report success without inserting the transcript.
+
 ## [0.5.60] - 2026-08-12
 
 ### Added

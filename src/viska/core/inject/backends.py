@@ -186,6 +186,19 @@ class WtypeBackend(InjectorBackend):
     def probe(self) -> BackendStatus:
         if session_type() != "wayland":
             return BackendStatus("unavailable", "not a Wayland session")
+        desktop = " ".join(
+            os.environ.get(name, "")
+            for name in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION")
+        ).lower()
+        if "kde" in desktop or "plasma" in desktop:
+            # KWin does not implement the virtual-keyboard protocol that
+            # wtype needs.  Treating its exit code as delivery success made
+            # the ladder stop before its clipboard fallback on KDE Plasma.
+            return BackendStatus(
+                "unavailable",
+                "KWin does not support wtype virtual-keyboard injection",
+                "Use ydotoold for automatic paste, or paste from the clipboard.",
+            )
         if shutil.which("wtype") is None:
             return BackendStatus(
                 "unavailable", "wtype is not installed", "Install the wtype package."
