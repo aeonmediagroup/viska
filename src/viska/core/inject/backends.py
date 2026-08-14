@@ -31,6 +31,7 @@ _RUN_TIMEOUT_S = 10
 _CLIPBOARD_COMMIT_TIMEOUT_S = 0.40
 _CLIPBOARD_STABLE_S = 0.08
 _CLIPBOARD_POLL_S = 0.01
+_CLIPBOARD_COMMAND_TIMEOUT_S = 0.50
 _WL_CLIPBOARD_MIME = "text/plain;charset=utf-8"
 
 # Linux input-event codes for the synthetic paste chord.
@@ -58,20 +59,25 @@ def set_clipboard(text: str) -> bool:
 
 
 def _run_clipboard_command(
-    cmd: list[str], *, input_bytes: bytes | None = None
+    cmd: list[str], *, input_bytes: bytes | None = None, capture_stdout: bool = False
 ) -> tuple[bool, bytes]:
-    """Run an optional clipboard helper without involving a shell."""
+    """Run an optional clipboard helper without involving a shell or long pipes."""
     try:
         result = subprocess.run(
             cmd,
             input=input_bytes,
-            capture_output=True,
-            timeout=_RUN_TIMEOUT_S,
+            stdout=subprocess.PIPE if capture_stdout else subprocess.DEVNULL,
+            # wl-copy forks a long-lived clipboard owner. Its child must not
+            # inherit a pipe that communicate() waits to reach EOF on.
+            stderr=subprocess.DEVNULL,
+            timeout=_CLIPBOARD_COMMAND_TIMEOUT_S,
             check=False,
         )
     except Exception:
         return False, b""
-    return result.returncode == 0, bytes(result.stdout)
+    if result.returncode != 0:
+        return False, b""
+    return True, bytes(result.stdout or b"") if capture_stdout else b""
 
 
 def _publish_wl_clipboard(text: str) -> bool | None:
@@ -93,12 +99,12 @@ def _publish_wl_clipboard(text: str) -> bool | None:
     # not pass --foreground: subprocess.run then returns after publication
     # while the helper keeps serving the compositor-owned clipboard data.
     copied, _ = _run_clipboard_command(
-        [wl_copy, "--type", _WL_CLIPBOARD_MIME], input_bytes=encoded
+        [wl_copy, "--type", _WL_CLIPBOARD_MIME], input_bytes=encoded, capture_stdout=False
     )
     if not copied:
         return False
     pasted, received = _run_clipboard_command(
-        [wl_paste, "--no-newline", "--type", _WL_CLIPBOARD_MIME]
+        [wl_paste, "--no-newline", "--type", _WL_CLIPBOARD_MIME], capture_stdout=True
     )
     return pasted and received == encoded
 

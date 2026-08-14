@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.63] - 2026-08-14
+
+### Fixed
+
+- Prevent `wl-copy`'s long-lived background clipboard owner from inheriting
+  captured output pipes that could keep the Qt UI thread waiting and make the
+  application appear frozen after a Wayland dictation.
+- Give `wl-copy` and `wl-paste` a dedicated half-second fail-safe timeout while
+  preserving exact independent clipboard verification.
+
 ## [0.5.62] - 2026-08-14
 
 ### Changed

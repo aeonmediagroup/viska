@@ -135,7 +135,7 @@ class TestBackends:
         old = b"old clipboard"
         text = "ny rad 1\nny rad 2 — r\u00e4ksm\u00f6rg\u00e5s\n"
         encoded = text.encode("utf-8")
-        commands: list[tuple[list[str], bytes | None]] = []
+        commands: list[tuple[list[str], bytes | None, bool]] = []
 
         monkeypatch.setattr(
             backends_mod.shutil,
@@ -143,8 +143,10 @@ class TestBackends:
             lambda name: {"wl-copy": "/usr/bin/wl-copy", "wl-paste": "/usr/bin/wl-paste"}.get(name),
         )
 
-        def run(cmd: list[str], *, input_bytes: bytes | None = None) -> tuple[bool, bytes]:
-            commands.append((cmd, input_bytes))
+        def run(
+            cmd: list[str], *, input_bytes: bytes | None = None, capture_stdout: bool = False
+        ) -> tuple[bool, bytes]:
+            commands.append((cmd, input_bytes, capture_stdout))
             if cmd[0].endswith("wl-copy"):
                 return True, b""
             assert old != encoded
@@ -157,10 +159,12 @@ class TestBackends:
             (
                 ["/usr/bin/wl-copy", "--type", "text/plain;charset=utf-8"],
                 encoded,
+                False,
             ),
             (
                 ["/usr/bin/wl-paste", "--no-newline", "--type", "text/plain;charset=utf-8"],
                 None,
+                True,
             ),
         ]
 
@@ -173,7 +177,9 @@ class TestBackends:
             lambda name: {"wl-copy": "/usr/bin/wl-copy", "wl-paste": "/usr/bin/wl-paste"}.get(name),
         )
 
-        def run(cmd: list[str], *, input_bytes: bytes | None = None) -> tuple[bool, bytes]:
+        def run(
+            cmd: list[str], *, input_bytes: bytes | None = None, capture_stdout: bool = False
+        ) -> tuple[bool, bytes]:
             if cmd[0].endswith("wl-copy"):
                 return True, b""
             return True, b"old clipboard"
@@ -181,6 +187,43 @@ class TestBackends:
         monkeypatch.setattr(backends_mod, "_run_clipboard_command", run)
 
         assert backends_mod._publish_wl_clipboard("new transcript") is False
+
+    def test_wl_copy_discards_child_output_but_wl_paste_captures_readback(
+        self, monkeypatch
+    ) -> None:
+        calls: list[dict[str, object]] = []
+
+        class Result:
+            returncode = 0
+            stdout = b"readback"
+
+        def run(cmd: list[str], **kwargs: object) -> Result:
+            calls.append({"cmd": cmd, **kwargs})
+            return Result()
+
+        monkeypatch.setattr(backends_mod.subprocess, "run", run)
+
+        assert backends_mod._run_clipboard_command(
+            ["wl-copy"], input_bytes=b"text", capture_stdout=False
+        ) == (True, b"")
+        assert backends_mod._run_clipboard_command(
+            ["wl-paste"], capture_stdout=True
+        ) == (True, b"readback")
+        assert calls[0]["stdout"] is backends_mod.subprocess.DEVNULL
+        assert calls[0]["stderr"] is backends_mod.subprocess.DEVNULL
+        assert calls[0]["timeout"] == backends_mod._CLIPBOARD_COMMAND_TIMEOUT_S
+        assert calls[1]["stdout"] is backends_mod.subprocess.PIPE
+
+    def test_clipboard_subprocess_timeout_fails_closed(self, monkeypatch) -> None:
+        def timeout(*_args: object, **_kwargs: object) -> None:
+            raise backends_mod.subprocess.TimeoutExpired("wl-paste", 0.5)
+
+        monkeypatch.setattr(backends_mod.subprocess, "run", timeout)
+
+        assert backends_mod._run_clipboard_command(["wl-paste"], capture_stdout=True) == (
+            False,
+            b"",
+        )
 
     def test_wayland_preparation_fails_closed_when_external_readback_times_out(
         self, qapp, monkeypatch
