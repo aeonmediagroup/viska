@@ -35,7 +35,6 @@ vulkan-wheel:
     DEBIAN_FRONTEND: noninteractive
     PIP_CACHE_DIR: $CI_PROJECT_DIR/.pip-cache
     GGML_VULKAN: "1"
-    VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
   cache:
     key: vulkan-wheel-py311
     paths: [.pip-cache]
@@ -55,7 +54,9 @@ vulkan-wheel:
     - test -n "$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
     - python -m venv /tmp/viska-vulkan-venv
     - /tmp/viska-vulkan-venv/bin/pip install --no-deps numpy dist/vulkan/pywhispercpp-*.whl
-    - VK_ICD_FILENAMES=$VK_ICD_FILENAMES vulkaninfo --summary
+    - export VK_ICD_FILENAMES="$(find /usr/share/vulkan -type f -name '*lvp*.json' -print -quit)"
+    - test -n "$VK_ICD_FILENAMES"
+    - vulkaninfo --summary
     - hatch build
     - python packaging/deb/build_deb.py dist/viska-*.whl --vulkan-wheel dist/vulkan/pywhispercpp-*.whl
     - find /tmp/viska-vulkan-venv -name '*.so' -print0 | xargs -0 -r ldd | tee /tmp/viska-vulkan-ldd.txt
