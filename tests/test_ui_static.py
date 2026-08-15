@@ -182,8 +182,12 @@ def test_models_dialog_guides_optional_nvidia_setup() -> None:
     assert "modelsDialog.mc.copyNvidiaSetupCommand()" in models_block
     assert "modelsDialog.mc.refreshAcceleration()" in models_block
     assert 'row.id.indexOf("-ct2") >= 0' in models_block
-    assert 'text: ct2 ? "GPU · CT2" : "GPU"' in models_block
-    assert 'qsTr("NVIDIA checked")' in models_block
+    assert "acceleratorLabel" in models_block
+    assert "gpuActive" in models_block
+    assert 'text: acceleratorLabel' in models_block
+    assert 'qsTr("Acceleration checked")' in models_block
+    assert 'qsTr("Re-check acceleration")' in models_block
+    assert "acceleratorState === \"active\"" in models_block
 
 
 def test_model_download_progress_has_unknown_fallback() -> None:

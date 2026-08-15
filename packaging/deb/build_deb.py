@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Build the Viska .deb — pure Python, no dpkg needed (runs on macOS too).
+"""Build the Linux amd64 Viska .deb, optionally bundling a Vulkan wheel.
 
-The package is Architecture: all. It ships the pure-Python wheel plus the
-desktop integration files; postinst creates a virtualenv under /opt/viska
-and installs the wheel with the [stt,vad,linux] extras from PyPI (the
-native pieces — PySide6, pywhispercpp, sounddevice — arrive as wheels for
-the target architecture). Installation therefore needs internet.
-
-Usage:  python3 packaging/deb/build_deb.py dist/viska-*.whl
-Output: dist/viska_<version>_all.deb
+Release CI passes ``--vulkan-wheel`` with Viska's pinned pywhispercpp build.
+The post-install script never compiles native code: it installs that verified
+wheel after the regular Python dependencies. The optional argument preserves
+source-package tests while release packages must supply the wheel.
 """
 
 from __future__ import annotations
@@ -22,17 +18,17 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXTRAS = "stt,vad"  # required; [linux] remains best-effort in postinst
-DEPS_MARKER = "stt-vad-linux-v2"
+DEPS_MARKER = "stt-vad-linux-v3-vulkan"
 
 CONTROL_TEMPLATE = """\
 Package: viska
 Version: {version}
-Architecture: all
+Architecture: amd64
 Maintainer: Ideal Vision <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
-Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2
+Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2, libvulkan1
 Recommends: xdg-desktop-portal, ydotool, ibus, wl-clipboard, pipewire,
- pipewire-bin | pulseaudio-utils | alsa-utils, ffmpeg
+ pipewire-bin | pulseaudio-utils | alsa-utils, ffmpeg, mesa-vulkan-drivers, vulkan-tools
 Section: sound
 Priority: optional
 Homepage: https://github.com/aeonmediagroup/viska
@@ -41,8 +37,9 @@ Description: System-wide speech-to-text dictation
  (KBLab kb-whisper), cloud strictly opt-in, no telemetry.
  .
  This package installs Python dependencies from PyPI into /opt/viska/venv
- during first configuration. Upgrades reuse the existing virtualenv when
- the dependency set has not changed.
+ during first configuration and includes Viska's Vulkan-enabled whisper.cpp
+ wheel for AMD Radeon and compatible integrated Ryzen graphics. Upgrades reuse
+ the existing virtualenv when the dependency set has not changed.
 """
 
 POSTINST = f"""\
@@ -56,12 +53,23 @@ case "$1" in
       echo "Viska: reusing existing Python environment"
       echo "Viska: installing updated app wheel only"
       /opt/viska/venv/bin/pip install --no-deps --upgrade "/opt/viska/{{wheel_name}}"
+      if [ -n "{{vulkan_wheel_name}}" ]; then
+        /opt/viska/venv/bin/pip install --no-deps --force-reinstall \
+          "/opt/viska/{{vulkan_wheel_name}}"
+      fi
     else
       echo "Viska: creating /opt/viska/venv and installing Python dependencies"
       echo "Viska: (PySide6 etc. — a few hundred MB from PyPI, this takes a while)"
       python3 -m venv /opt/viska/venv
       /opt/viska/venv/bin/pip install --upgrade pip
       /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[{EXTRAS}]"
+      if [ -n "{{vulkan_wheel_name}}" ]; then
+        echo "Viska: installing its bundled Vulkan whisper.cpp runtime"
+        /opt/viska/venv/bin/pip install --no-deps --force-reinstall \
+          "/opt/viska/{{vulkan_wheel_name}}"
+      else
+        echo "Viska: no bundled Vulkan wheel in this non-release package"
+      fi
       # evdev/pynput power the opt-in double-tap hotkey; they compile C and
       # must never block the install (first VM run: missing Python.h).
       /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[linux]" \\
@@ -112,8 +120,8 @@ exec /opt/viska/venv/bin/viska "$@"
 
 GPU_SETUP = """\
 #!/bin/sh
-# This helper deliberately installs only Viska's optional CUDA Python extra.
-# NVIDIA drivers remain the administrator's responsibility.
+# This helper reports every detected Viska accelerator. `install` deliberately
+# adds only the optional CUDA Python extra; graphics drivers stay untouched.
 set -eu
 
 venv_python=/opt/viska/venv/bin/python
@@ -142,7 +150,7 @@ case "$1" in
   status)
     [ -x "$venv_python" ] || {{ echo "Viska is not configured yet." >&2; exit 1; }}
     set_cuda_paths
-    exec "$venv_python" -m viska.core.cuda_runtime --json
+    exec "$venv_python" -m viska.core.acceleration_runtime --json
     ;;
   install)
     [ -x "$venv_python" ] || {{ echo "Viska is not configured yet." >&2; exit 1; }}
@@ -154,7 +162,7 @@ case "$1" in
     echo "Viska: NVIDIA drivers are not installed by this helper."
     "$venv_python" -m pip install --upgrade "$wheel[cuda]"
     set_cuda_paths
-    exec "$venv_python" -m viska.core.cuda_runtime --json --require-cuda
+    exec "$venv_python" -m viska.core.acceleration_runtime --json --require-cuda
     ;;
   *) usage ;;
 esac
@@ -187,6 +195,7 @@ def make_tar(members: list[tuple[str, bytes, int]], mtime: int) -> bytes:
     buf = io.BytesIO()
     seen_dirs: set[str] = set()
     with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.GNU_FORMAT) as tar:
+
         def add_dirs(path: str) -> None:
             parts = path.lstrip("./").split("/")[:-1]
             built = "."
@@ -214,20 +223,28 @@ def make_tar(members: list[tuple[str, bytes, int]], mtime: int) -> bytes:
 
 
 def ar_member(name: str, data: bytes, mtime: int) -> bytes:
-    header = (
-        f"{name:<16}{mtime:<12}{0:<6}{0:<6}{100644:<8}{len(data):<10}`\n"
-    ).encode("ascii")
+    header = (f"{name:<16}{mtime:<12}{0:<6}{0:<6}{100644:<8}{len(data):<10}`\n").encode("ascii")
     body = data if len(data) % 2 == 0 else data + b"\n"
     return header + body
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 2
-    wheel = Path(sys.argv[1]).resolve()
+    wheel = Path(args.pop(0)).resolve()
+    vulkan_wheel: Path | None = None
+    if args:
+        if len(args) != 2 or args[0] != "--vulkan-wheel":
+            print("usage: build_deb.py dist/viska-*.whl [--vulkan-wheel dist/pywhispercpp-*.whl]")
+            return 2
+        vulkan_wheel = Path(args[1]).resolve()
     if not wheel.exists():
         print(f"wheel not found: {wheel}")
+        return 2
+    if vulkan_wheel is not None and not vulkan_wheel.exists():
+        print(f"Vulkan wheel not found: {vulkan_wheel}")
         return 2
     version = debian_version()
     mtime = int(time.time())
@@ -253,13 +270,20 @@ def main() -> int:
         ),
         ("./usr/share/doc/viska/copyright", COPYRIGHT.encode(), 0o644),
     ]
+    if vulkan_wheel is not None:
+        data_members.append((f"./opt/viska/{vulkan_wheel.name}", vulkan_wheel.read_bytes(), 0o644))
     installed_size_kb = sum(len(d) for _, d, _ in data_members) // 1024 + 1
-    control = CONTROL_TEMPLATE.format(
-        version=version, installed_size_kb=installed_size_kb
-    )
+    control = CONTROL_TEMPLATE.format(version=version, installed_size_kb=installed_size_kb)
     control_members = [
         ("./control", control.encode(), 0o644),
-        ("./postinst", POSTINST.format(wheel_name=wheel.name).encode(), 0o755),
+        (
+            "./postinst",
+            POSTINST.format(
+                wheel_name=wheel.name,
+                vulkan_wheel_name=vulkan_wheel.name if vulkan_wheel is not None else "",
+            ).encode(),
+            0o755,
+        ),
         ("./postrm", POSTRM.encode(), 0o755),
     ]
 
@@ -268,7 +292,7 @@ def main() -> int:
     deb += ar_member("control.tar.gz", make_tar(control_members, mtime), mtime)
     deb += ar_member("data.tar.gz", make_tar(data_members, mtime), mtime)
 
-    out = REPO / "dist" / f"viska_{version}_all.deb"
+    out = REPO / "dist" / f"viska_{version}_amd64.deb"
     out.parent.mkdir(exist_ok=True)
     out.write_bytes(deb)
     print(f"built {out} ({len(deb) // 1024} KiB)")

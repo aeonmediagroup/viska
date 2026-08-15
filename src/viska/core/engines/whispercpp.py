@@ -26,10 +26,39 @@ class WhisperCppEngine(STTEngine):
     id = "whispercpp"
     name = "whisper.cpp"
 
-    def __init__(self, model_path: Path, threads: int = 0) -> None:
+    def __init__(self, model_path: Path, threads: int = 0, device: str = "auto") -> None:
         self._model_path = model_path
         self._threads = threads if threads > 0 else default_threads()
+        self._device = device
         self._model: Any = None
+        self.requested_accelerator = device
+        self.active_accelerator = "cpu"
+        self.accelerator_device = ""
+        self.accelerator_driver = ""
+        self.accelerator_fallback = ""
+
+    def _resolve_accelerator(self) -> str:
+        from viska.core.gpu import resolve_ggml_accelerator
+
+        accelerator, status = resolve_ggml_accelerator(self._device)
+        self.accelerator_device = status.device_name
+        self.accelerator_driver = status.driver
+        if accelerator == "cpu" and self._device not in ("auto", "cpu"):
+            self.accelerator_fallback = status.detail or "Requested accelerator is unavailable"
+        return accelerator
+
+    def _load_model(self, Model: Any, accelerator: str) -> Any:
+        # pywhispercpp 1.4 exposes whisper.cpp context options through this
+        # mapping; `n_gpu_layers` is a CLI/C-API option and is not accepted by
+        # Model(). The compiled backend determines Metal versus Vulkan.
+        return Model(
+            str(self._model_path),
+            n_threads=self._threads,
+            context_params={"use_gpu": accelerator != "cpu", "gpu_device": 0},
+            print_realtime=False,
+            print_progress=False,
+            redirect_whispercpp_logs_to=None,
+        )
 
     @property
     def is_loaded(self) -> bool:
@@ -50,13 +79,28 @@ class WhisperCppEngine(STTEngine):
                 f"pywhispercpp is not installed: {exc}",
                 hint='Install the local STT extra: pip install "viska[stt]"',
             ) from exc
-        self._model = Model(
-            str(self._model_path),
-            n_threads=self._threads,
-            print_realtime=False,
-            print_progress=False,
-            redirect_whispercpp_logs_to=None,
-        )
+        accelerator = self._resolve_accelerator()
+        try:
+            self._model = self._load_model(Model, accelerator)
+            self.active_accelerator = accelerator
+        except Exception as exc:
+            if accelerator == "cpu":
+                raise EngineUnavailable(
+                    f"whisper.cpp failed to load: {exc}",
+                    hint="Re-download the model from the Models page.",
+                ) from exc
+            # Native GPU initialization can fail after detection because a
+            # driver was reset or a Vulkan device rejected the model. Exactly
+            # one CPU retry keeps dictation available without an init loop.
+            self.accelerator_fallback = str(exc)
+            try:
+                self._model = self._load_model(Model, "cpu")
+                self.active_accelerator = "cpu"
+            except Exception as cpu_exc:
+                raise EngineUnavailable(
+                    f"whisper.cpp GPU and CPU fallback failed: {cpu_exc}",
+                    hint="Re-download the model from the Models page.",
+                ) from cpu_exc
 
     def unload(self) -> None:
         self._model = None  # whisper context frees with the wrapper

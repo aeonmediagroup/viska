@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.64] - 2026-08-15
+
+### Added
+
+- Make Apple Silicon's existing whisper.cpp Metal path visible and selectable,
+  and add a bundled Linux amd64 Vulkan whisper.cpp runtime for AMD Radeon and
+  compatible integrated Ryzen graphics. Hardware is only marked active after
+  Viska verifies the matching native backend.
+- Add multilingual Whisper Large V3 Q5 GGML as an accuracy-oriented Metal and
+  Vulkan option, alongside the existing faster Large V3 Turbo model.
+
+### Changed
+
+- Unify local acceleration controls as Auto, CPU, Apple Metal, Vulkan and
+  NVIDIA CUDA. GGML models use Metal/Vulkan; CTranslate2 CT2 remains the
+  NVIDIA CUDA path, so CT2 cards are no longer painted green on Mac or AMD.
+- Extend transcription diagnostics with requested and active accelerator,
+  device/driver, fallback, load time, inference time and real-time factor.
+
+### Fixed
+
+- Fall back from one failed native GPU initialization to CPU without crashing
+  or reporting CPU inference as active GPU acceleration.
+
 ## [0.5.63] - 2026-08-14
 
 ### Fixed

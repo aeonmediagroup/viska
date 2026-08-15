@@ -59,11 +59,15 @@ class TestPersistence:
 
     def test_existing_active_language_survives_migration(self, qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
-        path.write_text(json.dumps({
-            "schema_version": 2,
-            "language": "sv",
-            "active_language": "en",
-        }))
+        path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "language": "sv",
+                    "active_language": "en",
+                }
+            )
+        )
         assert SettingsService(path).activeLanguage == "en"
 
     def test_auto_proofread_mode_round_trips(self, qapp, tmp_path) -> None:
@@ -111,13 +115,17 @@ class TestValidation:
 
     def test_bad_values_fall_back_per_field(self, qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
-        path.write_text(json.dumps({
-            "theme": "neon",
-            "language": "sv",
-            "recording_save_mode": "silent",
-            "recording_format": "mp3",
-            "junk": 1,
-        }))
+        path.write_text(
+            json.dumps(
+                {
+                    "theme": "neon",
+                    "language": "sv",
+                    "recording_save_mode": "silent",
+                    "recording_format": "mp3",
+                    "junk": 1,
+                }
+            )
+        )
         s = SettingsService(path)
         assert s.theme == "system"
         assert s.language == "sv"
@@ -171,7 +179,14 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 8
+    assert Settings().schema_version == 9
+
+
+def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
+    settings = service(tmp_path)
+    for device in ("metal", "vulkan", "cuda", "cpu", "auto"):
+        settings.sttDevice = device
+        assert settings.sttDevice == device
 
 
 def test_legacy_auto_proofread_enabled_migrates_to_local_mode(qapp, tmp_path) -> None:
@@ -209,36 +224,52 @@ def test_legacy_disabled_auto_proofread_stays_disabled(qapp, tmp_path) -> None:
 
 def test_legacy_migration_never_enables_cloud_mode(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({
-        "schema_version": 6,
-        "auto_proofread_enabled": True,
-        "proofread_cloud_provider": "anthropic",
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 6,
+                "auto_proofread_enabled": True,
+                "proofread_cloud_provider": "anthropic",
+            }
+        )
+    )
     assert SettingsService(path).autoProofreadMode == "local"
 
 
 def test_existing_macos_double_tap_opt_out_is_preserved(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({
-        "schema_version": 4,
-        "macos_double_tap_enabled": False,
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 4,
+                "macos_double_tap_enabled": False,
+            }
+        )
+    )
     assert SettingsService(path).macosDoubleTapEnabled is False
 
 
 def test_legacy_silence_autostop_default_migrates_off(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({
-        "schema_version": 1,
-        "silence_autostop_seconds": 2.0,
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "silence_autostop_seconds": 2.0,
+            }
+        )
+    )
     assert SettingsService(path).silenceAutostopSeconds == 0.0
 
 
 def test_legacy_custom_silence_autostop_is_kept(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({
-        "schema_version": 1,
-        "silence_autostop_seconds": 4.0,
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "silence_autostop_seconds": 4.0,
+            }
+        )
+    )
     assert SettingsService(path).silenceAutostopSeconds == 4.0

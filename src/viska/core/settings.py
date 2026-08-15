@@ -38,7 +38,7 @@ AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 8
+    schema_version: int = 9
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -49,7 +49,7 @@ class Settings:
     models_dir: str = ""  # storage override; "" = XDG data dir
     language_hint: str = "auto"  # transcription language, "auto" = detect
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
-    stt_device: str = "auto"  # auto | cpu | cuda (auto = cuda when detected)
+    stt_device: str = "auto"  # auto | cpu | metal | vulkan | cuda
     auto_copy: bool = True  # copy the transcript to the clipboard automatically
     auto_paste: bool = False  # macOS only; paste into a captured external target
     sound_cues: bool = True  # start/stop/error beeps
@@ -130,7 +130,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_save_mode = defaults.recording_save_mode
     if settings.recording_format not in RECORDING_FORMATS:
         settings.recording_format = defaults.recording_format
-    if settings.stt_device not in ("auto", "cpu", "cuda"):
+    if settings.stt_device not in ("auto", "cpu", "metal", "vulkan", "cuda"):
         settings.stt_device = defaults.stt_device
     if settings.auto_proofread_mode not in AUTO_PROOFREAD_MODES:
         settings.auto_proofread_mode = defaults.auto_proofread_mode
@@ -476,6 +476,7 @@ class SettingsService(QObject):
         self._settings.proofread_local_model = cleaned
         self.save()
         self.proofreadLocalModelChanged.emit(cleaned)
+
     def _get_proofread_auto(self) -> str:
         return self._settings.proofread_auto_level
 
@@ -488,6 +489,7 @@ class SettingsService(QObject):
         self._settings.proofread_auto_level = value
         self.save()
         self.proofreadAutoLevelChanged.emit(value)
+
     def _get_auto_proofread_mode(self) -> str:
         return self._settings.auto_proofread_mode
 
@@ -507,6 +509,7 @@ class SettingsService(QObject):
 
     def _set_auto_proofread_enabled(self, value: bool) -> None:
         self._set_auto_proofread_mode("local" if value else "off")
+
     _get_recording_save_dir, _set_recording_save_dir = _make_str(
         "recording_save_dir", "recordingSaveDirChanged"
     )
@@ -560,6 +563,7 @@ class SettingsService(QObject):
         self._settings.recent_segments_limit = clamped
         self.save()
         self.recentSegmentsLimitChanged.emit(clamped)
+
     _get_usage_tracking, _set_usage_tracking = _make_bool(
         "usage_tracking_enabled", "usageTrackingChanged"
     )
@@ -599,7 +603,10 @@ class SettingsService(QObject):
         return self._settings.stt_device
 
     def _set_stt_device(self, value: str) -> None:
-        if value not in ("auto", "cpu", "cuda") or value == self._settings.stt_device:
+        if (
+            value not in ("auto", "cpu", "metal", "vulkan", "cuda")
+            or value == self._settings.stt_device
+        ):
             return
         self._settings.stt_device = value
         self.save()
@@ -609,9 +616,7 @@ class SettingsService(QObject):
     theme = Property(str, _get_theme, _set_theme, notify=themeChanged)
     audioDevice = Property(str, _get_audio_device, _set_audio_device, notify=audioDeviceChanged)
     modelId = Property(str, _get_model_id, _set_model_id, notify=modelIdChanged)
-    languageHint = Property(
-        str, _get_language_hint, _set_language_hint, notify=languageHintChanged
-    )
+    languageHint = Property(str, _get_language_hint, _set_language_hint, notify=languageHintChanged)
     autoCopy = Property(bool, _get_auto_copy, _set_auto_copy, notify=autoCopyChanged)
     autoPaste = Property(bool, _get_auto_paste, _set_auto_paste, notify=autoPasteChanged)
     soundCues = Property(bool, _get_sound_cues, _set_sound_cues, notify=soundCuesChanged)
@@ -621,8 +626,7 @@ class SettingsService(QObject):
     onboardingDone = Property(
         bool, _get_onboarding_done, _set_onboarding_done, notify=onboardingDoneChanged
     )
-    welcomeSeen = Property(bool, _get_welcome_seen, _set_welcome_seen,
-                           notify=welcomeSeenChanged)
+    welcomeSeen = Property(bool, _get_welcome_seen, _set_welcome_seen, notify=welcomeSeenChanged)
     vadEnabled = Property(bool, _get_vad_enabled, _set_vad_enabled, notify=vadEnabledChanged)
     evdevEnabled = Property(
         bool, _get_evdev_enabled, _set_evdev_enabled, notify=evdevEnabledChanged
@@ -630,8 +634,7 @@ class SettingsService(QObject):
     hotkeysEnabled = Property(
         bool, _get_hotkeys_enabled, _set_hotkeys_enabled, notify=hotkeysEnabledChanged
     )
-    hotkeyToggle = Property(str, _get_hotkey_toggle, _set_hotkey_toggle,
-                            notify=hotkeyToggleChanged)
+    hotkeyToggle = Property(str, _get_hotkey_toggle, _set_hotkey_toggle, notify=hotkeyToggleChanged)
     hotkeyPtt = Property(str, _get_hotkey_ptt, _set_hotkey_ptt, notify=hotkeyPttChanged)
     evdevModifier = Property(
         str, _get_evdev_modifier, _set_evdev_modifier, notify=evdevModifierChanged
@@ -663,33 +666,45 @@ class SettingsService(QObject):
         str, _get_proofread_model, _set_proofread_model, notify=proofreadModelChanged
     )
     proofreadLocalModel = Property(
-        str, _get_proofread_local_model, _set_proofread_local_model,
+        str,
+        _get_proofread_local_model,
+        _set_proofread_local_model,
         notify=proofreadLocalModelChanged,
     )
     proofreadCustomPrompt = Property(
-        str, _get_custom_prompt_raw, _set_custom_prompt_raw,
+        str,
+        _get_custom_prompt_raw,
+        _set_custom_prompt_raw,
         notify=proofreadCustomPromptChanged,
     )
     autoProofreadLevel = Property(
         str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
     )
     autoProofreadMode = Property(
-        str, _get_auto_proofread_mode, _set_auto_proofread_mode,
+        str,
+        _get_auto_proofread_mode,
+        _set_auto_proofread_mode,
         notify=autoProofreadModeChanged,
     )
     autoProofreadEnabled = Property(
-        bool, _get_auto_proofread_enabled, _set_auto_proofread_enabled,
+        bool,
+        _get_auto_proofread_enabled,
+        _set_auto_proofread_enabled,
         notify=autoProofreadEnabledChanged,
     )
     recordingSaveMode = Property(
-        str, _get_recording_save_mode, _set_recording_save_mode,
+        str,
+        _get_recording_save_mode,
+        _set_recording_save_mode,
         notify=recordingSaveModeChanged,
     )
     recordingFormat = Property(
         str, _get_recording_format, _set_recording_format, notify=recordingFormatChanged
     )
     recordingSaveDir = Property(
-        str, _get_recording_save_dir, _set_recording_save_dir,
+        str,
+        _get_recording_save_dir,
+        _set_recording_save_dir,
         notify=recordingSaveDirChanged,
     )
     historyEnabled = Property(
@@ -729,6 +744,8 @@ class SettingsService(QObject):
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
     )
     transcriptionMode = Property(
-        str, _get_transcription_mode, _set_transcription_mode,
+        str,
+        _get_transcription_mode,
+        _set_transcription_mode,
         notify=transcriptionModeChanged,
     )

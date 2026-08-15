@@ -200,6 +200,28 @@
       }
     },
     {
+      "id": "whisper-large-v3-ggml-q5",
+      "name": "Whisper Large v3 Q5 (multilingual)",
+      "engine": "whispercpp",
+      "format": "ggml-q5_0",
+      "languages": [
+        "multi"
+      ],
+      "tier": "large",
+      "recommended": false,
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-large-v3-q5_0.bin",
+      "sha256": "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",
+      "size_bytes": 1080000000,
+      "license": {
+        "id": "MIT",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp"
+      },
+      "blurb": {
+        "en": "Full Whisper Large V3 quality for multilingual accuracy — about 1.08 GB; ideal when Metal or Vulkan is available.",
+        "sv": "Full Whisper Large V3-kvalitet för flerspråkig träffsäkerhet — cirka 1,08 GB; idealisk med Metal eller Vulkan."
+      }
+    },
+    {
       "id": "whisper-large-v3-turbo-ggml-q5",
       "name": "Whisper Large v3 Turbo (multilingual)",
       "engine": "whispercpp",

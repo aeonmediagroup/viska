@@ -32,11 +32,11 @@ def _ar_members(deb: bytes) -> dict[str, bytes]:
     members: dict[str, bytes] = {}
     offset = 8
     while offset < len(deb):
-        header = deb[offset:offset + 60]
+        header = deb[offset : offset + 60]
         name = header[:16].decode("ascii").strip().rstrip("/")
         size = int(header[48:58])
         start = offset + 60
-        members[name] = deb[start:start + size]
+        members[name] = deb[start : start + size]
         offset = start + size + size % 2
     return members
 
@@ -89,21 +89,31 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
         archive.writestr("viska/core/proofread/prompts/sv.json", '{"light": "Svenska"}')
 
     monkeypatch.setattr(builder, "REPO", repo)
-    monkeypatch.setattr(sys, "argv", [str(BUILD_SCRIPT), str(wheel)])
+    vulkan = tmp_path / "pywhispercpp-1.4.1-viska-vulkan-linux_x86_64.whl"
+    with zipfile.ZipFile(vulkan, "w") as archive:
+        archive.writestr("pywhispercpp/libggml-vulkan.so", "test")
+
+    monkeypatch.setattr(sys, "argv", [str(BUILD_SCRIPT), str(wheel), "--vulkan-wheel", str(vulkan)])
     assert builder.main() == 0
 
-    deb = repo / "dist" / "viska_0.5.52_all.deb"
+    deb = repo / "dist" / "viska_0.5.52_amd64.deb"
     ar_members = _ar_members(deb.read_bytes())
     control = _tar_members(ar_members["control.tar.gz"])
     data = _tar_members(ar_members["data.tar.gz"])
 
     assert b"Version: 0.5.52" in control["control"]
-    assert b"Architecture: all" in control["control"]
+    assert b"Architecture: amd64" in control["control"]
+    assert b"libvulkan1" in control["control"]
+    assert b"mesa-vulkan-drivers" in control["control"]
+    description = control["control"].decode("utf-8").split("Description:", 1)[1]
+    assert all(line.startswith(" ") for line in description.splitlines() if line)
     assert b"wl-clipboard" in control["control"]
     assert b"[stt,vad]" in control["postinst"]
+    assert b"bundled Vulkan whisper.cpp runtime" in control["postinst"]
     assert b"[linux]" in control["postinst"]
     assert set(data) >= {
         "opt/viska/viska-0.5.52-py3-none-any.whl",
+        "opt/viska/pywhispercpp-1.4.1-viska-vulkan-linux_x86_64.whl",
         "usr/bin/viska",
         "usr/bin/viska-gpu-setup",
         "usr/share/applications/se.idealvision.viska.desktop",
@@ -126,7 +136,7 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
     helper = data["usr/bin/viska-gpu-setup"]
     assert b"status|install" in helper
     assert b"$wheel[cuda]" in helper
-    assert b"cuda_runtime --json --require-cuda" in helper
+    assert b"acceleration_runtime --json --require-cuda" in helper
     assert b"set_cuda_paths" in helper
     assert b"sudo viska-gpu-setup install" in helper
     assert b"apt" not in helper and b"nvidia-driver" not in helper

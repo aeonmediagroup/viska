@@ -98,9 +98,10 @@ class FakeEngine:
     load_release: threading.Event | None = None
     transcript = [Segment("Hej", 0, 500), Segment("världen", 500, 900)]
 
-    def __init__(self, model_path, threads=0):
+    def __init__(self, model_path, threads=0, device="auto"):
         self.model_path = model_path
         self.threads = threads
+        self.device = device
         self.loaded = False
         self.language = None
         type(self).instances.append(self)

@@ -2069,11 +2069,33 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
-                        model: [
-                            { label: qsTr("Auto — use NVIDIA CUDA when available"), value: "auto" },
-                            { label: qsTr("CPU only"), value: "cpu" },
-                            { label: qsTr("NVIDIA CUDA"), value: "cuda" }
-                        ]
+                        model: {
+                            var profile = (typeof modelsController !== "undefined"
+                                           && modelsController)
+                                          ? modelsController.acceleratorProfile : "cpu"
+                            if (root.isMacOS)
+                                return [
+                                    { label: qsTr("Auto — use Apple Metal when available"), value: "auto" },
+                                    { label: qsTr("Apple Metal"), value: "metal" },
+                                    { label: qsTr("CPU only"), value: "cpu" }
+                                ]
+                            if (profile === "vulkan")
+                                return [
+                                    { label: qsTr("Auto — use Vulkan when available"), value: "auto" },
+                                    { label: qsTr("Vulkan"), value: "vulkan" },
+                                    { label: qsTr("CPU only"), value: "cpu" }
+                                ]
+                            if (profile !== "nvidia-cuda")
+                                return [
+                                    { label: qsTr("Auto — use CPU"), value: "auto" },
+                                    { label: qsTr("CPU only"), value: "cpu" }
+                                ]
+                            return [
+                                { label: qsTr("Auto — use NVIDIA CUDA when available"), value: "auto" },
+                                { label: qsTr("NVIDIA CUDA"), value: "cuda" },
+                                { label: qsTr("CPU only"), value: "cpu" }
+                            ]
+                        }
                         function sync() {
                             currentIndex = Math.max(0, indexOfValue(
                                 settingsService ? settingsService.sttDevice : "auto"))
@@ -2089,7 +2111,7 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("CPU works on all supported machines and is the safe fallback. NVIDIA CUDA is used by faster-whisper models when CUDA is available. AMD Radeon and Intel GPUs can only accelerate local Whisper through a Vulkan-enabled whisper.cpp/pywhispercpp build; otherwise Viska uses CPU for those models.")
+                    text: qsTr("CPU works on all supported machines and is the safe fallback. Apple Silicon uses Metal with GGML models. AMD Radeon and compatible Ryzen graphics use Viska's Vulkan GGML runtime when it is verified. NVIDIA CUDA is used by faster-whisper CT2 models.")
                 }
 
                 Label {
@@ -2477,6 +2499,7 @@ ApplicationWindow {
                 || row.recommended
                 || row.external
                 || (mc && mc.nvidiaReady && row.id.indexOf("-ct2") >= 0)
+                || (root.isMacOS && row.id === "kb-whisper-medium-ggml-q5")
                 || row.id === "whisper-large-v3-turbo-ggml-q5"
         }
 
@@ -2496,6 +2519,8 @@ ApplicationWindow {
             return {
                 modelId: row.id, name: row.name, group: row.group, blurb: row.blurb,
                 sizeMb: row.sizeMb, recommended: row.recommended, gpu: row.gpu,
+                gpuActive: row.gpuActive, gpuDetected: row.gpuDetected,
+                acceleratorLabel: row.acceleratorLabel,
                 ct2: row.ct2,
                 downloadable: row.downloadable, external: row.external,
                 installed: row.installed, downloading: row.downloading,
@@ -2605,7 +2630,7 @@ ApplicationWindow {
                 implicitHeight: nvidiaSetupColumn.implicitHeight + 20
                 radius: 8
                 color: pal.surface
-                border.color: modelsDialog.mc && modelsDialog.mc.nvidiaReady
+                border.color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
                               ? "#2e7d32" : pal.border
                 border.width: 1
 
@@ -2620,14 +2645,15 @@ ApplicationWindow {
                         spacing: 8
                         Rectangle {
                             width: 10; height: 10; radius: 5
-                            color: modelsDialog.mc && modelsDialog.mc.nvidiaReady
+                            color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
                                    ? "#2e7d32" : "#f9a825"
                         }
                         Label {
                             Layout.fillWidth: true
                             font.bold: true
                             color: pal.text
-                            text: qsTr("NVIDIA acceleration")
+                            text: modelsDialog.mc && modelsDialog.mc.acceleratorProfile === "vulkan"
+                                  ? qsTr("Vulkan acceleration") : qsTr("NVIDIA acceleration")
                         }
                     }
 
@@ -2635,7 +2661,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
-                        color: modelsDialog.mc && modelsDialog.mc.nvidiaReady
+                        color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
                                ? "#2e7d32" : pal.textMuted
                         text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
                     }
@@ -2645,12 +2671,15 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                         color: pal.textMuted
+                        visible: modelsDialog.mc
+                                 && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
                         text: modelsDialog.mc ? modelsDialog.mc.nvidiaAction : ""
                     }
 
                     Label {
                         Layout.fillWidth: true
                         visible: modelsDialog.mc
+                                 && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
                                  && modelsDialog.mc.nvidiaSetupAvailable
                                  && !modelsDialog.mc.nvidiaReady
                         text: modelsDialog.mc ? modelsDialog.mc.nvidiaSetupCommand : ""
@@ -2661,7 +2690,9 @@ ApplicationWindow {
 
                     Label {
                         Layout.fillWidth: true
-                        visible: text.length > 0
+                        visible: modelsDialog.mc
+                                 && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
+                                 && text.length > 0
                         wrapMode: Text.WordWrap
                         font.pixelSize: 11
                         color: pal.danger
@@ -2673,6 +2704,7 @@ ApplicationWindow {
                         spacing: 8
                         Button {
                             visible: modelsDialog.mc
+                                     && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
                                      && modelsDialog.mc.nvidiaSetupAvailable
                                      && !modelsDialog.mc.nvidiaReady
                             text: modelsDialog.nvidiaCommandCopied
@@ -2688,7 +2720,7 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
                         Button {
                             text: modelsDialog.nvidiaCheckConfirmed
-                                  ? qsTr("NVIDIA checked") : qsTr("Re-check NVIDIA")
+                                  ? qsTr("Acceleration checked") : qsTr("Re-check acceleration")
                             onClicked: if (modelsDialog.mc) {
                                 modelsDialog.mc.refreshAcceleration()
                                 modelsDialog.nvidiaCheckConfirmed = true
@@ -2704,7 +2736,7 @@ ApplicationWindow {
                 visible: root.isMacOS
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
-                color: modelsDialog.mc && modelsDialog.mc.gpuKind === "cuda"
+                color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
                        ? "#2e7d32" : pal.textMuted
                 text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
             }
@@ -2884,7 +2916,7 @@ ApplicationWindow {
                                 }
                             }
                             Rectangle {
-                                visible: gpu
+                                visible: gpuActive
                                 radius: height / 2
                                 color: "#2e7d32"
                                 implicitWidth: gpuBadge.implicitWidth + 10
@@ -2894,8 +2926,14 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     font.pixelSize: 10
                                     color: "white"
-                                    text: ct2 ? "GPU · CT2" : "GPU"
+                                    text: acceleratorLabel
                                 }
+                            }
+                            Label {
+                                visible: acceleratorLabel.length > 0 && !gpuActive
+                                font.pixelSize: 10
+                                color: pal.textMuted
+                                text: acceleratorLabel
                             }
                             Label {
                                 font.pixelSize: 12

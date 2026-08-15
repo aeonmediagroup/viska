@@ -531,7 +531,7 @@ class DictationService(QObject):
             return FasterWhisperEngine(path, threads=threads, device=device)
         from viska.core.engines.whispercpp import WhisperCppEngine
 
-        return WhisperCppEngine(path, threads=threads)
+        return WhisperCppEngine(path, threads=threads, device=device)
 
     def _prewarm_local_engine(self, model: CatalogModel) -> _EngineLoad | None:
         """Start loading the selected local model without blocking recording."""
@@ -771,11 +771,18 @@ class DictationService(QObject):
             audio_seconds = float(audio.size) / TARGET_RATE if getattr(audio, "size", 0) else 0.0
             realtime_factor = inference_seconds / audio_seconds if audio_seconds else 0.0
             log.info(
-                "transcription_complete engine=%s model=%s audio_seconds=%.2f "
+                "transcription_complete engine=%s requested_accelerator=%s "
+                "active_accelerator=%s gpu_name=%s gpu_driver=%s fallback=%s "
+                "model=%s audio_seconds=%.2f "
                 "model_load_seconds=%.2f engine_wait_seconds=%.2f "
                 "inference_seconds=%.2f pipeline_seconds=%.2f "
                 "realtime_factor=%.3f chunks=%d",
                 getattr(engine, "id", "unknown"),
+                getattr(engine, "requested_accelerator", self._settings.stt_device_value()),
+                getattr(engine, "active_accelerator", "cpu"),
+                getattr(engine, "accelerator_device", ""),
+                getattr(engine, "accelerator_driver", ""),
+                getattr(engine, "accelerator_fallback", ""),
                 model.id if model is not None else "unknown",
                 audio_seconds,
                 model_load_seconds,
@@ -803,8 +810,12 @@ class DictationService(QObject):
             usage = getattr(engine, "last_usage", None)
             if usage is not None:  # cloud: provider-reported numbers
                 self._tracker.record(
-                    usage.provider, usage.model, usage.audio_ms,
-                    usage.tokens_in, usage.tokens_out, usage.cost_uusd,
+                    usage.provider,
+                    usage.model,
+                    usage.audio_ms,
+                    usage.tokens_in,
+                    usage.tokens_out,
+                    usage.cost_uusd,
                 )
             else:
                 model_id = model.id if model is not None else "unknown"

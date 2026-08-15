@@ -1,32 +1,49 @@
-"""GPU detection for local STT acceleration (S5-7).
+"""Cross-platform local-STT accelerator detection.
 
-NVIDIA (CUDA) is the first-class path: faster-whisper + the pip-installed
-CUDA libraries from the [cuda] extra. Vulkan-capable systems (AMD/Intel/
-NVIDIA) can run whisper.cpp with GPU offload, but that requires a source
-build of pywhispercpp — detection surfaces the instructions instead of
-pretending. Detection must never raise; results are cached per process.
+Detection is deliberately conservative: a driver being visible is *detected*,
+but acceleration becomes *active* only when the matching Viska native backend
+is present. This prevents a green GPU label from promising a CPU fallback.
 """
 
 from __future__ import annotations
 
 import functools
+import importlib.util
+import platform
+import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 _PROBE_TIMEOUT_S = 5
-
-VULKAN_BUILD_HINT = (
-    "whisper.cpp can use Vulkan after a source build: "
-    'GGML_VULKAN=1 pip install --force-reinstall --no-binary :all: pywhispercpp'
-)
 
 
 @dataclass(frozen=True)
 class GpuStatus:
+    """Compatibility summary used by onboarding and older QML bindings."""
+
     kind: str  # "cuda" | "vulkan" | "none"
     detail: str = ""
     fix_hint: str = ""
+
+
+@dataclass(frozen=True)
+class AcceleratorStatus:
+    """The requested-backend-safe accelerator state for local models."""
+
+    profile: str  # cpu | apple-metal | vulkan | nvidia-cuda
+    state: str  # active | detected | unavailable
+    device_name: str = ""
+    driver: str = ""
+    backend_available: bool = False
+    integrated: bool = False
+    detail: str = ""
+
+    @property
+    def active(self) -> bool:
+        return self.state == "active" and self.backend_available
 
 
 def _run_ok(cmd: list[str]) -> tuple[bool, str]:
@@ -39,25 +56,198 @@ def _run_ok(cmd: list[str]) -> tuple[bool, str]:
         return False, str(exc)
 
 
-def _detect() -> GpuStatus:
-    if shutil.which("nvidia-smi") is not None:
-        ok, out = _run_ok(
-            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]
+def _runtime_library_roots() -> tuple[Path, ...]:
+    """Return package and frozen-app roots that may hold ggml backends."""
+    roots: list[Path] = []
+    for module_name in ("pywhispercpp", "_pywhispercpp"):
+        try:
+            spec = importlib.util.find_spec(module_name)
+        except (ImportError, ValueError, AttributeError):
+            spec = None
+        if spec is not None and spec.submodule_search_locations:
+            roots.extend(Path(root) for root in spec.submodule_search_locations)
+        if spec is not None and spec.origin and spec.origin not in ("built-in", "frozen"):
+            roots.append(Path(spec.origin).parent)
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if isinstance(frozen_root, str) and frozen_root:
+        roots.append(Path(frozen_root))
+    executable = Path(sys.executable)
+    roots.extend((executable.parent / "Frameworks", executable.parent.parent / "Frameworks"))
+    unique: list[Path] = []
+    for root in roots:
+        if root not in unique:
+            unique.append(root)
+    return tuple(unique)
+
+
+def _package_has_library(fragment: str) -> bool:
+    """Look for a packaged whisper.cpp backend without importing native code."""
+    for root in _runtime_library_roots():
+        try:
+            if any(fragment in item.name.lower() for item in root.glob("*")):
+                return True
+            # `_pywhispercpp` lives in the site-packages root. Do not recurse
+            # through every installed dependency at app launch; package and
+            # frozen Framework roots are small and may legitimately nest libs.
+            if root.name != "site-packages" and any(
+                fragment in item.name.lower() for item in root.rglob("*")
+            ):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def whispercpp_metal_backend_available() -> bool:
+    """Whether the installed pywhispercpp bundle contains the Metal backend."""
+    return _package_has_library("ggml-metal")
+
+
+def whispercpp_vulkan_backend_available() -> bool:
+    """Whether the installed Linux pywhispercpp wheel contains Vulkan support."""
+    if _package_has_library("ggml-vulkan"):
+        return True
+    # Some pywhispercpp builds link the backend directly into their extension
+    # instead of shipping a separate libggml-vulkan shared object.
+    try:
+        for root in _runtime_library_roots():
+            extensions = list(root.glob("*.so"))
+            if root.name != "site-packages":
+                extensions.extend(root.rglob("*.so"))
+            for extension in extensions:
+                ok, output = _run_ok(["ldd", str(extension)])
+                if ok and "libvulkan" in output.lower():
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def _vulkan_device() -> tuple[bool, str, str, bool]:
+    """Return Vulkan availability, device/driver text and a best-effort APU flag."""
+    if shutil.which("vulkaninfo") is None:
+        return False, "", "", False
+    ok, output = _run_ok(["vulkaninfo", "--summary"])
+    if not ok:
+        return False, "", "", False
+    line = next(
+        (
+            item.strip()
+            for item in output.splitlines()
+            if re.search(r"GPU\\d*\\s*:|deviceName", item)
+        ),
+        "Vulkan compute device",
+    )
+    name = line.split(":", 1)[-1].strip() or "Vulkan compute device"
+    driver_line = next(
+        (item.strip() for item in output.splitlines() if "driverVersion" in item), ""
+    )
+    integrated = any(
+        token in name.lower() for token in ("apu", "integrated", "vega", "radeon graphics")
+    )
+    return True, name, driver_line.split(":", 1)[-1].strip(), integrated
+
+
+def _nvidia_status() -> AcceleratorStatus | None:
+    try:
+        from viska.core.cuda_runtime import probe_cuda_runtime
+
+        runtime = probe_cuda_runtime()
+    except Exception:
+        return None
+    if runtime.cuda_ready:
+        return AcceleratorStatus(
+            "nvidia-cuda",
+            "active",
+            runtime.gpu_names[0] if runtime.gpu_names else "NVIDIA GPU",
+            runtime.driver_version or "",
+            True,
+            False,
+            "CTranslate2 CUDA runtime verified",
         )
-        if ok and out:
-            return GpuStatus("cuda", out.splitlines()[0].strip())
-    if shutil.which("vulkaninfo") is not None:
-        ok, _ = _run_ok(["vulkaninfo", "--summary"])
-        if ok:
-            return GpuStatus(
+    if runtime.gpu_names:
+        return AcceleratorStatus(
+            "nvidia-cuda",
+            "detected",
+            runtime.gpu_names[0],
+            runtime.driver_version or "",
+            False,
+            False,
+            runtime.action,
+        )
+    return None
+
+
+def _detect_acceleration() -> AcceleratorStatus:
+    system = platform.system()
+    machine = platform.machine().lower()
+    if system == "Darwin" and machine in ("arm64", "aarch64"):
+        backend = whispercpp_metal_backend_available()
+        return AcceleratorStatus(
+            "apple-metal",
+            "active" if backend else "detected",
+            "Apple Silicon",
+            "",
+            backend,
+            True,
+            "whisper.cpp Metal backend " + ("verified" if backend else "not packaged"),
+        )
+    if system == "Linux":
+        nvidia = _nvidia_status()
+        if nvidia is not None:
+            return nvidia
+        found, name, driver, integrated = _vulkan_device()
+        if found:
+            backend = whispercpp_vulkan_backend_available()
+            return AcceleratorStatus(
                 "vulkan",
-                "Vulkan-capable GPU detected",
-                VULKAN_BUILD_HINT,
+                "active" if backend else "detected",
+                name,
+                driver,
+                backend,
+                integrated,
+                "Viska Vulkan whisper.cpp backend "
+                + ("verified" if backend else "is not installed"),
             )
+    return AcceleratorStatus("cpu", "unavailable", detail="No verified local GPU accelerator")
+
+
+@functools.lru_cache(maxsize=1)
+def detect_acceleration() -> AcceleratorStatus:
+    return _detect_acceleration()
+
+
+def resolve_ggml_accelerator(requested: str) -> tuple[str, AcceleratorStatus]:
+    """Resolve a GGML model request to CPU, Metal or Vulkan without guessing."""
+    status = detect_acceleration()
+    if requested == "cpu":
+        return "cpu", status
+    expected = {"metal": "apple-metal", "vulkan": "vulkan"}.get(requested)
+    if requested == "auto":
+        expected = status.profile
+    if expected in ("apple-metal", "vulkan") and status.profile == expected and status.active:
+        return expected, status
+    return "cpu", status
+
+
+def _detect() -> GpuStatus:
+    """Legacy portable GPU summary. New code should use detect_acceleration."""
+    # Preserve onboarding's historical driver hint. The models controller uses
+    # detect_acceleration/CTranslate2 for the stricter active state.
+    if shutil.which("nvidia-smi") is not None:
+        ok, out = _run_ok(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"])
+        if ok and out:
+            return GpuStatus("cuda", out.splitlines()[0].strip(), "CUDA runtime not verified")
+    status = detect_acceleration()
+    if status.profile == "nvidia-cuda":
+        return GpuStatus("cuda", status.device_name, status.detail)
+    if status.profile == "vulkan":
+        return GpuStatus("vulkan", status.device_name, status.detail)
     return GpuStatus(
         "none",
         "no GPU acceleration detected — using CPU",
-        "NVIDIA: install drivers + the [cuda] extra. AMD/Intel: " + VULKAN_BUILD_HINT,
+        "NVIDIA requires the optional CUDA runtime; AMD uses the bundled Vulkan runtime. "
+        + status.detail,
     )
 
 

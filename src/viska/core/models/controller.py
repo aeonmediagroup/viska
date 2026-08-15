@@ -16,7 +16,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.cuda_runtime import CudaRuntimeStatus, probe_cuda_runtime
 from viska.core.engines.nvidia import nvidia_setup_command
-from viska.core.gpu import detect_gpu
+from viska.core.gpu import detect_acceleration, detect_gpu
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.downloader import DownloadManager
 from viska.core.models.registry import (
@@ -70,6 +70,7 @@ class ModelsController(QObject):
         self._progress_ticks: dict[str, tuple[int, int]] = {}
         self._states: dict[str, str] = {}
         self._cuda_status = probe_cuda_runtime()
+        self._accelerator_status = detect_acceleration()
         downloads.progressChanged.connect(self._on_progress)
         downloads.stateChanged.connect(self._on_state)
         downloads.downloadFinished.connect(self._on_finished)
@@ -95,7 +96,7 @@ class ModelsController(QObject):
         return self.tr(
             "Nemotron requires the optional sherpa-onnx runtime. Install the "
             "Viska package that includes Nemotron support, or in a source "
-            "install run: pip install \"viska[nemotron]\"."
+            'install run: pip install "viska[nemotron]".'
         )
 
     # -- download plumbing -------------------------------------------------
@@ -171,8 +172,11 @@ class ModelsController(QObject):
 
     @Slot()
     def refreshAcceleration(self) -> None:
-        """Re-run the real CTranslate2 CUDA probe after optional setup."""
+        """Re-run native accelerator probes after an optional setup change."""
         self._cuda_status = probe_cuda_runtime()
+        detect_acceleration.cache_clear()
+        detect_gpu.cache_clear()
+        self._accelerator_status = detect_acceleration()
         self.accelerationChanged.emit()
 
     @Slot(result=bool)
@@ -183,16 +187,48 @@ class ModelsController(QObject):
 
     # -- QML data -----------------------------------------------------------
 
+    def _model_acceleration(self, model: CatalogModel) -> tuple[str, bool, bool]:
+        """Return display label, active state and detected state for one card."""
+        status = self._accelerator_status
+        requested = self._settings.stt_device_value()
+        if model.engine == "fasterwhisper":
+            active = self._cuda_status.cuda_ready and requested in ("auto", "cuda")
+            return "NVIDIA CUDA · CT2", active, bool(self._cuda_status.gpu_names)
+        if model.engine != "whispercpp":
+            return "", False, False
+        if status.profile == "apple-metal":
+            return (
+                "Apple Metal · GGML",
+                status.active and requested in ("auto", "metal"),
+                (status.state == "detected"),
+            )
+        if status.profile == "vulkan":
+            label = "Vulkan · GGML"
+            if status.device_name:
+                label += f" · {status.device_name}"
+            return (
+                label,
+                status.active and requested in ("auto", "vulkan"),
+                (status.state == "detected"),
+            )
+        return "CPU · GGML", False, False
+
     def _get_rows(self) -> list[dict[str, Any]]:
         directory = self._dir()
         rows: list[dict[str, Any]] = []
         for model in self._catalog.models:
+            accelerator_label, accelerator_active, accelerator_detected = self._model_acceleration(
+                model
+            )
             state_raw = self._states.get(model.id, "")
             # Derived from the download state, NOT from progress arrival —
             # the bar must appear the instant the user clicks Download
             # (field feedback: "no downloading indicator").
             downloading = state_raw.split(":")[0] in (
-                "queued", "preparing", "downloading", "verifying"
+                "queued",
+                "preparing",
+                "downloading",
+                "verifying",
             )
             received = self._progress_bytes.get(model.id, 0)
             total = self._progress_totals.get(model.id, 0)
@@ -205,7 +241,13 @@ class ModelsController(QObject):
                     "blurb": model.blurb_for(self._ui_language),
                     "sizeMb": round(model.size_bytes / 1e6),
                     "recommended": model.recommended,
-                    "gpu": model.engine in ("fasterwhisper", "parakeet", "canary"),
+                    # Green means this exact model/runtime can use an active
+                    # accelerator now. Capability without the native backend
+                    # is intentionally not painted green.
+                    "gpu": accelerator_active,
+                    "gpuActive": accelerator_active,
+                    "gpuDetected": accelerator_detected,
+                    "acceleratorLabel": accelerator_label,
                     "ct2": model.engine == "fasterwhisper",
                     "downloadable": model.downloadable,
                     "external": not model.downloadable,
@@ -224,9 +266,7 @@ class ModelsController(QObject):
         # Swedish first, then English, then multilingual; recommended on
         # top of its group, then small before large.
         order = {"sv": 0, "en": 1, "multi": 2}
-        rows.sort(
-            key=lambda r: (order.get(r["group"], 3), not r["recommended"], r["sizeMb"])
-        )
+        rows.sort(key=lambda r: (order.get(r["group"], 3), not r["recommended"], r["sizeMb"]))
         return rows
 
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]
@@ -241,6 +281,29 @@ class ModelsController(QObject):
                 .replace("%1", gpu_name)
                 .replace("%2", compute)
             )
+        acceleration = self._accelerator_status
+        if acceleration.profile == "apple-metal":
+            state = (
+                self.tr("ready")
+                if acceleration.active
+                else self.tr("detected, backend unavailable")
+            )
+            return (
+                self.tr("Apple Metal %1 for GGML models (%2).")
+                .replace("%1", state)
+                .replace("%2", acceleration.device_name)
+            )
+        if acceleration.profile == "vulkan":
+            state = (
+                self.tr("ready")
+                if acceleration.active
+                else self.tr("detected, backend unavailable")
+            )
+            return (
+                self.tr("Vulkan %1 for GGML models (%2).")
+                .replace("%1", state)
+                .replace("%2", acceleration.device_name)
+            )
         if status.system == "Linux" and status.gpu_names:
             return self.tr(
                 "NVIDIA GPU detected: %1. The optional Viska CUDA runtime is not ready yet."
@@ -253,10 +316,20 @@ class ModelsController(QObject):
         return legacy.detail + (f" — {legacy.fix_hint}" if legacy.fix_hint else "")
 
     def _get_gpu_kind(self) -> str:
+        if self._accelerator_status.profile == "apple-metal":
+            return "metal"
         if self._cuda_status.cuda_ready:
             return "cuda"
-        legacy = detect_gpu()
-        return "vulkan" if legacy.kind == "vulkan" else "none"
+        return "vulkan" if self._accelerator_status.profile == "vulkan" else "none"
+
+    def _get_accelerator_profile(self) -> str:
+        return self._accelerator_status.profile
+
+    def _get_accelerator_state(self) -> str:
+        return self._accelerator_status.state
+
+    def _get_accelerator_detail(self) -> str:
+        return self._accelerator_status.detail
 
     def _get_nvidia_state(self) -> str:
         return self._cuda_status.state
@@ -300,6 +373,9 @@ class ModelsController(QObject):
 
     gpuSummary = Property(str, _get_gpu_summary, notify=accelerationChanged)
     gpuKind = Property(str, _get_gpu_kind, notify=accelerationChanged)
+    acceleratorProfile = Property(str, _get_accelerator_profile, notify=accelerationChanged)
+    acceleratorState = Property(str, _get_accelerator_state, notify=accelerationChanged)
+    acceleratorDetail = Property(str, _get_accelerator_detail, notify=accelerationChanged)
     nvidiaState = Property(str, _get_nvidia_state, notify=accelerationChanged)
     nvidiaReady = Property(bool, _get_nvidia_ready, notify=accelerationChanged)
     nvidiaSetupAvailable = Property(bool, _get_nvidia_setup_available, constant=True)

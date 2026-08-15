@@ -24,6 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.64" date="2026-08-15">
+      <description>
+        <p>Makes Apple Silicon Metal acceleration explicit, adds a bundled
+        Vulkan whisper.cpp runtime for compatible Linux Radeon and Ryzen
+        graphics, and adds multilingual Whisper Large V3 Q5. Accelerator
+        indicators now distinguish detected hardware, an active native backend
+        and a safe CPU fallback.</p>
+      </description>
+    </release>
     <release version="0.5.63" date="2026-08-14">
       <description>
         <p>Prevents the Wayland clipboard helper's background owner from

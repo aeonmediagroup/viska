@@ -1,5 +1,5 @@
 # The gate (ruff + mypy + pytest, Qt offscreen) on both supported Pythons.
-stages: [test]
+stages: [test, package]
 
 gate:
   stage: test
@@ -25,6 +25,53 @@ gate:
     - ruff check .
     - mypy src
     - pytest
+
+# Linux release-only native runtime. This produces a pinned amd64 Vulkan
+# pywhispercpp wheel; no end-user installation compiles native code.
+vulkan-wheel:
+  stage: package
+  image: python:3.11
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    PIP_CACHE_DIR: $CI_PROJECT_DIR/.pip-cache
+    GGML_VULKAN: "1"
+    VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+  cache:
+    key: vulkan-wheel-py311
+    paths: [.pip-cache]
+  rules:
+    # Native release artifacts are intentionally not rebuilt for ordinary app
+    # changes. Windows remains its separate, manual preview job below.
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq build-essential cmake curl libvulkan-dev libvulkan1
+      mesa-vulkan-drivers ripgrep vulkan-tools unzip
+    - pip install --upgrade pip hatch
+  script:
+    - mkdir -p dist/vulkan
+    - GGML_VULKAN=1 pip wheel --no-deps --no-binary pywhispercpp
+      --wheel-dir dist/vulkan "pywhispercpp==1.5.0"
+    - test -n "$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
+    - python -m venv /tmp/viska-vulkan-venv
+    - /tmp/viska-vulkan-venv/bin/pip install --no-deps numpy dist/vulkan/pywhispercpp-*.whl
+    - VK_ICD_FILENAMES=$VK_ICD_FILENAMES vulkaninfo --summary
+    - hatch build
+    - python packaging/deb/build_deb.py dist/viska-*.whl --vulkan-wheel dist/vulkan/pywhispercpp-*.whl
+    - find /tmp/viska-vulkan-venv -name '*.so' -print0 | xargs -0 -r ldd | tee /tmp/viska-vulkan-ldd.txt
+    - '! rg -i "not found" /tmp/viska-vulkan-ldd.txt'
+    - curl --fail --location --retry 3 --output /tmp/viska-tiny.bin
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+    - echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+    # Lavapipe proves that the packaged wheel starts the Vulkan backend. It is
+    # software verification only, never an AMD performance benchmark.
+    - VK_ICD_FILENAMES=$VK_ICD_FILENAMES /tmp/viska-vulkan-venv/bin/python -c "import numpy as n; from pywhispercpp.model import Model; m=Model('/tmp/viska-tiny.bin', n_threads=1, context_params={'use_gpu': True, 'gpu_device': 0}, print_realtime=False, print_progress=False); list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+    - /tmp/viska-vulkan-venv/bin/python -c "from pywhispercpp.model import Model; m=Model('/tmp/viska-tiny.bin', n_threads=1, context_params={'use_gpu': False, 'gpu_device': 0}, print_realtime=False, print_progress=False); assert m is not None"
+  artifacts:
+    expire_in: 14 days
+    paths:
+      - dist/viska_*_amd64.deb
+      - dist/vulkan/pywhispercpp-*.whl
 
 windows-preview:
   stage: test

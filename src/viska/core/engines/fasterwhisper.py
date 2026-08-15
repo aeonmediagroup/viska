@@ -30,6 +30,11 @@ class FasterWhisperEngine(STTEngine):
         self._threads = threads
         self._device = device
         self._model: Any = None
+        self.requested_accelerator = device
+        self.active_accelerator = "cpu"
+        self.accelerator_device = ""
+        self.accelerator_driver = ""
+        self.accelerator_fallback = ""
 
     def _resolve_device(self) -> tuple[str, str]:
         """Return a CUDA device only after CTranslate2 confirms it is usable."""
@@ -40,8 +45,12 @@ class FasterWhisperEngine(STTEngine):
 
             runtime = probe_cuda_runtime()
             device = "cuda" if runtime.cuda_ready else "cpu"
+        # CTranslate2's packaged GPU path is CUDA-only. Metal and Vulkan are
+        # GGML/whisper.cpp profiles, never pretend they apply to CT2.
         if device != "cuda":
-            return device, "auto"
+            if device not in ("auto", "cpu"):
+                self.accelerator_fallback = "CT2 models require NVIDIA CUDA; using CPU"
+            return "cpu", "auto"
 
         if runtime is None:
             from viska.core.cuda_runtime import probe_cuda_runtime
@@ -78,12 +87,13 @@ class FasterWhisperEngine(STTEngine):
             kwargs["cpu_threads"] = self._threads
         try:
             self._model = WhisperModel(str(self._model_dir), **kwargs)
+            self.active_accelerator = "nvidia-cuda" if device == "cuda" else "cpu"
         except Exception as exc:
             if device != "cpu":
                 # Missing CUDA libs/driver trouble must never block dictation.
-                self._model = WhisperModel(
-                    str(self._model_dir), device="cpu", compute_type="auto"
-                )
+                self._model = WhisperModel(str(self._model_dir), device="cpu", compute_type="auto")
+                self.active_accelerator = "cpu"
+                self.accelerator_fallback = str(exc)
             else:
                 raise EngineUnavailable(
                     f"faster-whisper failed to load: {exc}",
