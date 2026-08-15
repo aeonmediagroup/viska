@@ -54,7 +54,7 @@ vulkan-wheel:
       --wheel-dir dist/vulkan "pywhispercpp==1.5.0"
     - test -n "$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
     - python -m venv /tmp/viska-vulkan-venv
-    - /tmp/viska-vulkan-venv/bin/pip install --no-deps numpy dist/vulkan/pywhispercpp-*.whl
+    - /tmp/viska-vulkan-venv/bin/pip install --no-deps numpy platformdirs dist/vulkan/pywhispercpp-*.whl
     - export VK_ICD_FILENAMES="$(find /usr/share/vulkan -type f -name '*lvp*.json' -print -quit)"
     - test -n "$VK_ICD_FILENAMES"
     - vulkaninfo --summary
