@@ -65,8 +65,21 @@ vulkan-wheel:
     - echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
     # Lavapipe proves that the packaged wheel starts the Vulkan backend. It is
     # software verification only, never an AMD performance benchmark.
-    - VK_ICD_FILENAMES=$VK_ICD_FILENAMES /tmp/viska-vulkan-venv/bin/python -c "import numpy as n; from pywhispercpp.model import Model; m=Model('/tmp/viska-tiny.bin', n_threads=1, context_params={'use_gpu': True, 'gpu_device': 0}, print_realtime=False, print_progress=False); list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
-    - /tmp/viska-vulkan-venv/bin/python -c "from pywhispercpp.model import Model; m=Model('/tmp/viska-tiny.bin', n_threads=1, context_params={'use_gpu': False, 'gpu_device': 0}, print_realtime=False, print_progress=False); assert m is not None"
+    - >-
+      VK_ICD_FILENAMES=$VK_ICD_FILENAMES
+      /tmp/viska-vulkan-venv/bin/python -c
+      "import numpy as n; from pywhispercpp.model import Model;
+      m=Model('/tmp/viska-tiny.bin', n_threads=1,
+      context_params={'use_gpu': True, 'gpu_device': 0},
+      print_realtime=False, print_progress=False);
+      list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+    - >-
+      /tmp/viska-vulkan-venv/bin/python -c
+      "from pywhispercpp.model import Model;
+      m=Model('/tmp/viska-tiny.bin', n_threads=1,
+      context_params={'use_gpu': False, 'gpu_device': 0},
+      print_realtime=False, print_progress=False);
+      assert m is not None"
   artifacts:
     expire_in: 14 days
     paths:
