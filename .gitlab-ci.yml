@@ -45,7 +45,7 @@ vulkan-wheel:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq build-essential cmake curl libvulkan-dev libvulkan1
+    - apt-get install -y -qq build-essential cmake curl glslc libvulkan-dev libvulkan1
       mesa-vulkan-drivers ripgrep vulkan-tools unzip
     - pip install --upgrade pip hatch
   script:
