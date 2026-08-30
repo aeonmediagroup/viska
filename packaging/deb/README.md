@@ -1,21 +1,25 @@
 # Debian/Ubuntu packaging (S5-2)
 
 `build_deb.py` builds an **amd64** package with no dpkg tooling required
-(pure Python — works on the macOS dev machine too). Release CI supplies the
-prebuilt Vulkan pywhispercpp wheel:
+(pure Python — works on the macOS dev machine too). Release CI supplies
+prebuilt Vulkan pywhispercpp wheels for CPython 3.11, 3.12 and 3.13:
 
 ```sh
 uv build --wheel          # or: python3 -m build --wheel
 python3 packaging/deb/build_deb.py dist/viska-*.whl \
-  --vulkan-wheel dist/vulkan/pywhispercpp-*.whl
+  --vulkan-wheel dist/vulkan/pywhispercpp-*-cp311-cp311-linux_x86_64.whl \
+  dist/vulkan/pywhispercpp-*-cp312-cp312-linux_x86_64.whl \
+  dist/vulkan/pywhispercpp-*-cp313-cp313-linux_x86_64.whl
 # → dist/viska_<version>_amd64.deb
 ```
 
 How the package works:
 
-- Ships the Viska wheel, a Vulkan-enabled pywhispercpp wheel, desktop file,
-  AppStream metainfo and icon. Vulkan is cross-vendor: Radeon and compatible
-  integrated Ryzen graphics use it when Mesa/RADV exposes a working device.
+- Ships the Viska wheel, ABI-specific Vulkan-enabled pywhispercpp wheels,
+  desktop file, AppStream metainfo and icon. `postinst` selects only the wheel
+  matching the virtualenv's exact CPython ABI; it never installs a cp311 wheel
+  into Python 3.12. Vulkan is cross-vendor: Radeon and compatible integrated
+  Ryzen graphics use it when Mesa/RADV exposes a working device.
 - The wheel also carries the bundled English and Swedish proofreading prompts.
   Optional local automatic proofreading finishes before the editor, history,
   output delivery, clipboard and notification consume a transcript, just as it
@@ -23,9 +27,14 @@ How the package works:
 - `postinst` creates `/opt/viska/venv` and installs the wheel with the
   `[stt,vad,linux]` extras from PyPI (PySide6, pywhispercpp, sounddevice,
   onnxruntime, evdev, pynput) — **installation needs internet** and pulls a
-  few hundred MB. The bundled Vulkan wheel is force-installed afterwards, so
-  user machines do not compile native whisper.cpp code. The distro Qt bindings
-  lag too far behind, hence PyPI.
+  few hundred MB. After all dependency extras finish, the matching bundled
+  Vulkan wheel is force-installed, so user machines do not compile native
+  whisper.cpp code. If the system Python ABI has no bundled Vulkan wheel, the
+  standard CPU pywhispercpp runtime is kept or requested as a binary-only
+  wheel. An unsupported Python ABI needs a published binary CPU wheel; when
+  PyPI has none, `pip` fails during package configuration rather than compiling
+  native code or leaving an incomplete speech-to-text installation. The distro
+  Qt bindings lag too far behind, hence PyPI.
 - `/usr/bin/viska` is a thin wrapper around the venv entrypoint.
 - `/usr/bin/viska` also adds pip-installed cuBLAS/cuDNN directories to the process library
   path when the optional NVIDIA accelerator is present. CPU-only launch is unchanged.
@@ -59,3 +68,7 @@ Notes:
   alone — is the compatibility check.
 - AUR comes later (roadmap: "AUR later"); Flatpak manifest lives in
   `packaging/flatpak/` for the Flathub route.
+- This source and CI configuration expects release CI to build and validate all
+  three ABI wheels. It does not retroactively add cp312/cp313 wheels to an
+  already published `.deb`; rebuild and clean-target validation are required
+  before publishing a fixed release.

@@ -871,6 +871,9 @@ ApplicationWindow {
         target: (typeof outputRouter !== "undefined" && outputRouter)
                 ? outputRouter : null
         function onEditorReady(text) { root.appendToEditor(text) }
+        function onDeliveryFailed(message, hint) {
+            root.lastError = hint.length > 0 ? message + " — " + hint : message
+        }
     }
 
     Connections {

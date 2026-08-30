@@ -1940,4 +1940,15 @@
         <translation>macOS kunde inte återaktivera tangentövervakningen</translation>
     </message>
 </context>
+<context>
+    <name>OutputRouter</name>
+    <message>
+        <source>Could not update the system clipboard.</source>
+        <translation>Kunde inte uppdatera systemets klippbord.</translation>
+    </message>
+    <message>
+        <source>Automatic paste was not attempted. Your text remains in Recent segments if enabled. Check System-wide setup and try Copy segment again.</source>
+        <translation>Automatisk inklistring försöktes inte. Texten finns kvar i Senaste segment om funktionen är aktiverad. Kontrollera Systembred diktering och försök med Kopiera segment igen.</translation>
+    </message>
+</context>
 </TS>

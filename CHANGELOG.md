@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.65.dev2] - 2026-08-31
+
+Private regression build; not promoted to public downloads.
+
+### Fixed
+
+- Publish each background dictation through one clipboard owner before passing
+  it to the injection ladder. Automatic copying, ydotool and the clipboard
+  fallback no longer compete by repeatedly replacing the verified selection.
+- Prefer KDE Klipper's existing session service on Wayland, with exact text
+  readback, then fall back to wl-clipboard. Never treat a background Qt-local
+  clipboard value as proof of system clipboard publication.
+- Continue automatic paste after a successful clipboard retry. Report an
+  explicit error when neither attempt succeeds, retaining Recent segments when
+  enabled. Log delivery metadata without recording dictated text.
+- Match the bundled Linux Vulkan wheel to the virtual environment's CPython
+  ABI. Include 3.11/3.12/3.13 wheel variants in the release packaging workflow;
+  an incompatible wheel must not break Debian package configuration.
+
+### Tests
+
+- Cover two consecutive background dictations with empty and prefilled editors,
+  auto-copy on/off, successful/failed injection, clipboard retries, Klipper
+  errors and exact Unicode text. Preserve the full-editor Copy behavior.
+
 ## [0.5.65.dev1] - 2026-08-30
 
 Private audit build; not promoted to public downloads.

@@ -247,8 +247,18 @@ class ViskaShell:
     def _deliverFinalText(self, text: str, context: object) -> None:
         if self._shutdown_started:
             return
-        copied = bool(cast(bool, self.settings.autoCopy) and set_clipboard(text))
         delivery_context = context if isinstance(context, DeliveryContext) else None
+        external = (
+            delivery_context.external
+            if delivery_context is not None
+            else not self._windowIsActive()
+        )
+        # The external router owns clipboard publication. A preceding Qt write
+        # can compete with its Wayland owner, especially while Viska is hidden.
+        router_owns_clipboard = external and self.settings.outputMode != "in_app"
+        copied = bool(
+            not router_owns_clipboard and cast(bool, self.settings.autoCopy) and set_clipboard(text)
+        )
         self.router.deliverFinal(text, clipboard_prepared=copied, context=delivery_context)
 
     @property

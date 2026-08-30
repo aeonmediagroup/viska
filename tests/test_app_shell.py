@@ -4,7 +4,7 @@ import sys
 import uuid
 
 import pytest
-from PySide6.QtCore import QObject, QPointF
+from PySide6.QtCore import QMetaObject, QObject, QPointF
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem
 from test_dictation import FakeRecorder
@@ -303,6 +303,90 @@ class TestShell:
         qapp.processEvents()
 
         assert QGuiApplication.clipboard().text() == "background result"
+
+    @pytest.mark.parametrize("existing", ["", "Gammal text\nÅäö\n"])
+    @pytest.mark.parametrize("auto_copy", [True, False])
+    @pytest.mark.parametrize("injection_succeeds", [True, False])
+    def test_two_background_segments_ignore_editor_and_publish_once(
+        self, qapp, tmp_path, monkeypatch, existing, auto_copy, injection_succeeds
+    ):
+        import viska.app as app_mod
+        from viska.core.inject.base import InjectionLadder, InjectorBackend
+        from viska.core.status import BackendStatus
+
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "type"
+        shell.settings.autoCopy = auto_copy
+        shell.router.own_window_active = lambda: False
+        window = shell.window
+        assert window is not None
+        editor = window.findChild(QObject, "editor")
+        assert editor is not None
+        editor.setProperty("text", existing)
+        published = []
+        attempts = []
+        system_clipboard = {"text": "old system clipboard"}
+
+        def publish(text):
+            system_clipboard["text"] = text
+            published.append(text)
+            return True
+
+        class Target(InjectorBackend):
+            id = "test-target"
+
+            def probe(self):
+                return BackendStatus("ready", "test target")
+
+            def inject(self, text):
+                assert system_clipboard["text"] == text
+                attempts.append(text)
+                return injection_succeeds
+
+        monkeypatch.setattr(shell.router, "_prepare_external_clipboard", publish)
+        redundant_copies = []
+        monkeypatch.setattr(app_mod, "set_clipboard", lambda text: redundant_copies.append(text))
+        shell.router._ladder = InjectionLadder([Target()], reprobe_cooldown=0)
+        expected = ["Ny transkribering ett", "Ny transkribering två\n"]
+        for text in expected:
+            shell._captureDeliveryContext()
+            shell._finalizeDictationText(text, True)
+            qapp.processEvents()
+            assert system_clipboard["text"] == text
+            assert editor.property("text") == existing
+
+        assert attempts == expected
+        assert published == expected
+        assert redundant_copies == []
+
+    def test_clipboard_failure_is_visible_and_keeps_latest_segment(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "type"
+        shell.router.own_window_active = lambda: False
+        monkeypatch.setattr(shell.router, "_prepare_external_clipboard", lambda text: False)
+        window = shell.window
+        assert window is not None
+        shell._captureDeliveryContext()
+        shell._finalizeDictationText("recoverable segment", True)
+        qapp.processEvents()
+
+        assert "Could not update the system clipboard" in window.property("lastError")
+        assert shell.recentSegments.rows[0]["text"] == "recoverable segment"
+
+    def test_editor_copy_uses_all_accumulated_text(self, qapp, tmp_path):
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "in_app"
+        shell.settings.autoCopy = False
+        window = shell.window
+        assert window is not None
+        shell._finalizeDictationText("Första stycket.", False)
+        shell._finalizeDictationText("Andra stycket.", False)
+        qapp.processEvents()
+
+        assert QMetaObject.invokeMethod(window, "copyEditorText")
+        assert QGuiApplication.clipboard().text() == "Första stycket. Andra stycket."
 
     def test_in_app_delivery_appends_to_prefilled_editor_once(
         self, qapp, tmp_path

@@ -73,6 +73,20 @@ class TestLadder:
         # the re-probe keeps it unusable
         assert ladder.inject("x") == (False, "")
 
+    def test_adapter_exception_reaches_fallback_without_logging_text(self, qapp, caplog):
+        class Broken(FakeInjector):
+            def inject(self, text):
+                raise RuntimeError(text)
+
+        fallback = FakeInjector("safe-fallback")
+        ladder = InjectionLadder([Broken("broken"), fallback])
+        assert ladder.inject("private dictated words", clipboard_prepared=True) == (
+            True, "safe-fallback"
+        )
+        assert fallback.calls == ["private dictated words"]
+        assert "private dictated words" not in caplog.text
+        assert "RuntimeError" in caplog.text
+
 
 class TestBackends:
     def test_probes_never_raise_here(self, qapp) -> None:
@@ -228,26 +242,28 @@ class TestBackends:
     def test_wayland_preparation_fails_closed_when_external_readback_times_out(
         self, qapp, monkeypatch
     ) -> None:
+        QGuiApplication.clipboard().setText("previous clipboard")
         monkeypatch.setattr(backends_mod.sys, "platform", "linux")
         monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
         monkeypatch.setattr(backends_mod, "_publish_wl_clipboard", lambda _text: False)
         monkeypatch.setattr(backends_mod, "_wait_for_clipboard_commit", lambda *_args: True)
 
         assert not backends_mod.prepare_clipboard_for_paste("new transcript")
-        # Qt can already see its local update, but that alone is not accepted
-        # as proof that another Wayland client sees the new selection.
-        assert QGuiApplication.clipboard().text() == "new transcript"
+        # No queued Qt ownership change may compete with the next external
+        # publication attempt. The router explicitly reports this failure.
+        assert QGuiApplication.clipboard().text() == "previous clipboard"
 
-    def test_wayland_preparation_uses_qt_fallback_without_wl_clipboard(
+    def test_wayland_preparation_rejects_qt_only_without_external_owner(
         self, qapp, monkeypatch
     ) -> None:
+        QGuiApplication.clipboard().setText("previous clipboard")
         monkeypatch.setattr(backends_mod.sys, "platform", "linux")
         monkeypatch.setattr(backends_mod, "session_type", lambda: "wayland")
         monkeypatch.setattr(backends_mod, "_publish_wl_clipboard", lambda _text: None)
         monkeypatch.setattr(backends_mod, "_wait_for_clipboard_commit", lambda *_args: True)
 
-        assert backends_mod.prepare_clipboard_for_paste("Qt fallback")
-        assert QGuiApplication.clipboard().text() == "Qt fallback"
+        assert not backends_mod.prepare_clipboard_for_paste("Qt fallback")
+        assert QGuiApplication.clipboard().text() == "previous clipboard"
 
     def test_clipboard_backend_uses_wayland_preparation(self, qapp, monkeypatch) -> None:
         calls: list[str] = []
@@ -490,7 +506,52 @@ class TestRouter:
         # One initial publication and one verified fallback retry; neither is
         # presented to the user as paste-ready if KWin never commits it.
         assert attempts == ["cannot verify", "cannot verify"]
-        assert notes == []
+        assert not result.clipboard_ready
+        assert notes and notes[0][0] == "Could not update the system clipboard."
+        assert "Text copied" not in str(notes)
+
+    def test_wayland_retry_success_continues_to_injection(self, router_env, monkeypatch):
+        settings, rung, router, _ = router_env
+        settings.outputMode = "type"
+        outcomes = iter([False, True])
+        monkeypatch.setattr(router, "_prepare_external_clipboard", lambda text: next(outcomes))
+        router.own_window_active = lambda: False
+
+        result = router.deliverFinal(
+            "recovered publication", context=router.captureExternalTarget()
+        )
+
+        assert rung.calls == ["recovered publication"]
+        assert not result.fallback
+
+    @pytest.mark.parametrize("injects", [True, False])
+    def test_prepared_selection_survives_entire_ladder(self, router_env, monkeypatch, injects):
+        settings, _, router, notes = router_env
+        settings.outputMode = "type"
+        ydotool = YdotoolBackend()
+        fallback = ClipboardBackend(notify=lambda t, b: notes.append((t, b)))
+        ydotool.status = BackendStatus("ready", "fake daemon")
+        fallback.status = BackendStatus("ready", "fake clipboard")
+        router._ladder = InjectionLadder([ydotool, fallback])
+        publications = []
+        monkeypatch.setattr(
+            router, "_prepare_external_clipboard",
+            lambda text: publications.append(text) or True,
+        )
+        # Once published, no rung may change ownership again. Simulate an
+        # unavailable helper on a second publication (the original regression).
+        monkeypatch.setattr(backends_mod, "prepare_clipboard_for_paste", lambda text: False)
+        monkeypatch.setattr(backends_mod, "set_clipboard", lambda text: False)
+        commands = []
+        monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or injects)
+        router.own_window_active = lambda: False
+
+        result = router.deliverFinal("latest exact text", context=router.captureExternalTarget())
+
+        assert publications == ["latest exact text"]
+        assert len(commands) == 1
+        assert result.fallback is not injects
+        assert result.backend_id == ("ydotool" if injects else "clipboard")
 
     def test_wayland_typing_failure_keeps_the_verified_clipboard_selection(
         self, router_env, monkeypatch

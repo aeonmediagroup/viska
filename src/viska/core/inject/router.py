@@ -3,7 +3,7 @@
 type   — inject into the focused window via the ladder
 clipboard — copy only
 both   — inject and copy
-in_app — editor only (the editor always receives the text regardless)
+in_app — editor only (background delivery never appends to the editor)
 
 A failed type-delivery falls back to the clipboard with a notification:
 dictated text is never lost silently.
@@ -11,6 +11,7 @@ dictated text is never lost silently.
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ from viska.core.hotkeys.base import session_type
 from viska.core.inject.backends import prepare_clipboard_for_paste, set_clipboard
 from viska.core.inject.base import InjectionLadder, NotifyFn
 from viska.core.settings import SettingsService
+
+log = logging.getLogger("viska.inject.router")
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class DeliveryResult:
     append_to_editor: bool = False
     fallback: bool = False
     external: bool = False
+    clipboard_ready: bool = False
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,7 @@ class DeliveryContext:
 class OutputRouter(QObject):
     delivered = Signal(str, str)  # mode used ("type"/"clipboard"/…), backend id or ""
     editorReady = Signal(str)  # only finals that belong in Viska's editor
+    deliveryFailed = Signal(str, str)  # actionable clipboard failure, never a success claim
 
     def __init__(
         self,
@@ -217,6 +222,11 @@ class OutputRouter(QObject):
             self._clear_native_targets()
         if result.append_to_editor:
             self.editorReady.emit(text)
+        log.info(
+            "Delivery mode=%s external=%s backend=%s clipboard_ready=%s fallback=%s editor=%s",
+            result.mode, result.external, result.backend_id or "none",
+            result.clipboard_ready, result.fallback, result.append_to_editor,
+        )
         return result
 
     def _deliver_final(
@@ -234,22 +244,28 @@ class OutputRouter(QObject):
         # user starts the global hotkey while another app is active.
         if mode == "in_app":
             self.delivered.emit("in-app", "")
-            return DeliveryResult("in-app", append_to_editor=True, external=external)
+            return DeliveryResult(
+                "in-app", append_to_editor=True, external=external,
+                clipboard_ready=clipboard_prepared,
+            )
 
         # A foreground dictation belongs to Viska.  Do not route it through
         # the injection ladder even if focus happens to change later.
         if not external:
             if mode in ("clipboard", "both"):
                 if not clipboard_prepared:
-                    set_clipboard(text)
+                    clipboard_prepared = set_clipboard(text)
                 self.delivered.emit("clipboard", "")
             elif mode == "type" and sys.platform == "darwin":
                 # Preserve macOS's clipboard-first in-app workflow without
                 # ever sending Command+V back into Viska.
-                set_clipboard(text)
+                clipboard_prepared = clipboard_prepared or set_clipboard(text)
                 self.delivered.emit("clipboard", "")
             self.delivered.emit("in-app", "")
-            return DeliveryResult("in-app", append_to_editor=True, external=False)
+            return DeliveryResult(
+                "in-app", append_to_editor=True, external=False,
+                clipboard_ready=clipboard_prepared,
+            )
 
         # Always put a successful background dictation on the *system*
         # clipboard before trying to paste it.  Recent Segments is a separate
@@ -258,7 +274,19 @@ class OutputRouter(QObject):
         # has committed the new clipboard selection.
         clipboard_prepared = self._prepare_external_clipboard(text)
         if not clipboard_prepared:
-            self._clipboard_fallback(text, verify_commit=True)
+            # A successful retry is a real publication: continue to paste it,
+            # rather than silently stopping at the old clipboard-fallback path.
+            clipboard_prepared = self._prepare_external_clipboard(text)
+        if not clipboard_prepared:
+            message = self.tr("Could not update the system clipboard.")
+            hint = self.tr(
+                "Automatic paste was not attempted. Your text remains in Recent segments "
+                "if enabled. Check System-wide setup and try Copy segment again."
+            )
+            self.deliveryFailed.emit(message, hint)
+            if self.notify is not None:
+                self.notify(message, hint)
+            self.fallbackNotified = True
             self.delivered.emit("clipboard-fallback", "")
             return DeliveryResult("clipboard-fallback", fallback=True, external=True)
 
@@ -269,7 +297,9 @@ class OutputRouter(QObject):
         if self._self_focused() and mode in ("type", "both"):
             self._clipboard_fallback(text, clipboard_prepared)
             self.delivered.emit("clipboard-fallback", "")
-            return DeliveryResult("clipboard-fallback", fallback=True, external=True)
+            return DeliveryResult(
+                "clipboard-fallback", fallback=True, external=True, clipboard_ready=True
+            )
         if (
             sys.platform in ("darwin", "win32")
             and self._has_native_paste_backend()
@@ -278,32 +308,37 @@ class OutputRouter(QObject):
             if not self._settings.autoPaste:
                 self._clipboard_fallback(text, clipboard_prepared)
                 self.delivered.emit("clipboard", "")
-                return DeliveryResult("clipboard", external=True)
-            ok, backend_id = self._ladder.inject(text)
+                return DeliveryResult("clipboard", external=True, clipboard_ready=True)
+            ok, backend_id = self._ladder.inject(text, clipboard_prepared=True)
             if ok and backend_id != "clipboard":
                 self.delivered.emit("type", backend_id)
-                return DeliveryResult("type", backend_id, external=True)
+                return DeliveryResult("type", backend_id, external=True, clipboard_ready=True)
             elif ok:
                 self.fallbackNotified = True
                 self.delivered.emit("clipboard-fallback", "")
-                return DeliveryResult("clipboard-fallback", fallback=True, external=True)
+                return DeliveryResult(
+                    "clipboard-fallback", fallback=True, external=True, clipboard_ready=True
+                )
             else:
                 self._clipboard_fallback(text, clipboard_prepared)
                 self.delivered.emit("clipboard-fallback", "")
-                return DeliveryResult("clipboard-fallback", fallback=True, external=True)
+                return DeliveryResult(
+                    "clipboard-fallback", fallback=True, external=True, clipboard_ready=True
+                )
         if mode in ("clipboard", "both"):
             if not clipboard_prepared:
                 set_clipboard(text)
             self.delivered.emit("clipboard", "")
             if mode == "clipboard":
-                return DeliveryResult("clipboard", external=True)
+                return DeliveryResult("clipboard", external=True, clipboard_ready=True)
         if mode in ("type", "both"):
-            ok, backend_id = self._ladder.inject(text)
+            ok, backend_id = self._ladder.inject(text, clipboard_prepared=True)
             if ok:
                 self.fallbackNotified = backend_id == "clipboard"
                 self.delivered.emit("type", backend_id)
                 return DeliveryResult(
-                    "type", backend_id, fallback=backend_id == "clipboard", external=True
+                    "type", backend_id, fallback=backend_id == "clipboard", external=True,
+                    clipboard_ready=True,
                 )
             else:
                 # Bottom rung normally catches everything; this is belt and
@@ -323,5 +358,7 @@ class OutputRouter(QObject):
                     )
                     self.fallbackNotified = True
                 self.delivered.emit("clipboard-fallback", "")
-                return DeliveryResult("clipboard-fallback", fallback=True, external=True)
-        return DeliveryResult(mode, external=True)
+                return DeliveryResult(
+                    "clipboard-fallback", fallback=True, external=True, clipboard_ready=True
+                )
+        return DeliveryResult(mode, external=True, clipboard_ready=True)

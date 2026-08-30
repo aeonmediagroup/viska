@@ -1762,4 +1762,15 @@
         <translation>macOS did not re-enable the event tap</translation>
     </message>
 </context>
+<context>
+    <name>OutputRouter</name>
+    <message>
+        <source>Could not update the system clipboard.</source>
+        <translation>Could not update the system clipboard.</translation>
+    </message>
+    <message>
+        <source>Automatic paste was not attempted. Your text remains in Recent segments if enabled. Check System-wide setup and try Copy segment again.</source>
+        <translation>Automatic paste was not attempted. Your text remains in Recent segments if enabled. Check System-wide setup and try Copy segment again.</translation>
+    </message>
+</context>
 </TS>

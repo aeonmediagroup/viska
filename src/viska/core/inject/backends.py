@@ -6,12 +6,13 @@ Platform notes (docs/RESEARCH.md §3):
 - wtype is dead on KWin/Mutter (no zwp_virtual_keyboard) — wlroots only.
 - xdotool exits 0 while typing into the void for native Wayland windows;
   only trustworthy on real X11 sessions.
-- The clipboard rung always works and always notifies (text is never
-  lost silently — CLAUDE.md rule).
+- The clipboard rung notifies only after successful publication; the router
+  reports failures so the user can recover from Recent segments.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QCoreApplication, QEventLoop
 from PySide6.QtGui import QGuiApplication
@@ -27,11 +29,14 @@ from viska.core.hotkeys.base import session_type
 from viska.core.inject.base import InjectorBackend, NotifyFn
 from viska.core.status import BackendStatus
 
+log = logging.getLogger("viska.inject")
+
 _RUN_TIMEOUT_S = 10
 _CLIPBOARD_COMMIT_TIMEOUT_S = 0.40
 _CLIPBOARD_STABLE_S = 0.08
 _CLIPBOARD_POLL_S = 0.01
 _CLIPBOARD_COMMAND_TIMEOUT_S = 0.50
+_KLIPPER_CALL_TIMEOUT_MS = 500
 _WL_CLIPBOARD_MIME = "text/plain;charset=utf-8"
 
 # Linux input-event codes for the synthetic paste chord.
@@ -51,10 +56,28 @@ def _run(cmd: list[str]) -> bool:
 
 
 def set_clipboard(text: str) -> bool:
-    clipboard = QGuiApplication.clipboard()
-    if clipboard is None:
+    if _is_linux_wayland():
+        if _publish_wayland_clipboard(text):
+            return True
+        _set_qt_clipboard(text)
+        # A background Qt application cannot verify that it owns the Wayland
+        # selection. Keep the compatibility copy, but never claim success.
         return False
-    clipboard.setText(text)
+    return _set_qt_clipboard(text)
+
+
+def _is_linux_wayland() -> bool:
+    return sys.platform.startswith("linux") and session_type() == "wayland"
+
+
+def _set_qt_clipboard(text: str) -> bool:
+    try:
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is None:
+            return False
+        clipboard.setText(text)
+    except Exception:
+        return False
     return True
 
 
@@ -109,6 +132,76 @@ def _publish_wl_clipboard(text: str) -> bool | None:
     return pasted and received == encoded
 
 
+def _klipper_dbus() -> tuple[Any, Any, Any] | None:
+    """Return the Klipper session bus and message class without autostarting it."""
+    if not _is_linux_wayland():
+        return None
+    try:
+        from PySide6.QtDBus import QDBus, QDBusConnection, QDBusMessage
+
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return None
+        return bus, QDBusMessage, QDBus.CallMode.Block
+    except Exception:
+        return None
+
+
+def _publish_klipper_clipboard(text: str) -> bool | None:
+    """Ask an existing Klipper instance to own text, then read it back.
+
+    Klipper's readback is history-top verification, not an end-to-end
+    compositor proof. It is nevertheless an external owner and avoids a
+    background Qt process pretending that its local MIME object is global.
+    """
+    if not _is_linux_wayland():
+        return None
+    dbus = _klipper_dbus()
+    if dbus is None:
+        return None
+    bus, message_class, block_mode = dbus
+    try:
+        def call(method: str, arguments: list[str]) -> Any:
+            message = message_class.createMethodCall(
+                "org.kde.klipper", "/klipper", "org.kde.klipper.klipper", method
+            )
+            message.setAutoStartService(False)
+            message.setArguments(arguments)
+            return bus.call(message, block_mode, _KLIPPER_CALL_TIMEOUT_MS)
+
+        set_reply = call("setClipboardContents", [text])
+        if set_reply.type() == message_class.MessageType.ErrorMessage:
+            return False
+        read_reply = call("getClipboardContents", [])
+        if read_reply.type() == message_class.MessageType.ErrorMessage:
+            return False
+        arguments = read_reply.arguments()
+        return len(arguments) == 1 and arguments[0] == text
+    except Exception:
+        return False
+
+
+def _publish_wayland_clipboard(text: str) -> bool:
+    """Publish through an external owner, preferring KDE's Klipper service."""
+    klipper = _publish_klipper_clipboard(text)
+    if klipper is True:
+        log.info("Wayland clipboard backend=klipper status=verified")
+        return True
+    log.info(
+        "Wayland clipboard backend=klipper status=%s",
+        "missing" if klipper is None else "failed",
+    )
+    wl_clipboard = _publish_wl_clipboard(text)
+    if wl_clipboard is True:
+        log.info("Wayland clipboard backend=wl-clipboard status=verified")
+        return True
+    log.info(
+        "Wayland clipboard backend=wl-clipboard status=%s",
+        "missing" if wl_clipboard is None else "failed",
+    )
+    return False
+
+
 def _process_clipboard_events() -> None:
     """Let Qt send pending clipboard ownership changes to the compositor."""
     QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 10)
@@ -158,18 +251,16 @@ def _wait_for_clipboard_commit(
 def prepare_clipboard_for_paste(text: str) -> bool:
     """Publish *text* and verify it before any synthetic paste command.
 
-    On Wayland, use wl-clipboard when available to prove another client can
-    read the exact bytes.  The Qt-only check remains a compatibility fallback
-    for systems that do not have that optional helper installed.
+    Wayland uses Klipper or wl-clipboard as an external owner. Never enqueue a
+    Qt ownership change on failure: it could race the router's next attempt.
+    The Qt stable-text check is retained only for other display systems.
     """
+    if _is_linux_wayland():
+        return _publish_wayland_clipboard(text)
     clipboard = QGuiApplication.clipboard()
     if clipboard is None:
         return False
     clipboard.setText(text)
-    if sys.platform.startswith("linux") and session_type() == "wayland":
-        external_commit = _publish_wl_clipboard(text)
-        if external_commit is not None:
-            return external_commit
     return _wait_for_clipboard_commit(clipboard, text)
 
 
@@ -209,6 +300,11 @@ class YdotoolBackend(InjectorBackend):
         # race-free way on Wayland.
         if not prepare_clipboard_for_paste(text):
             return False
+        return self.inject_prepared(text)
+
+    def inject_prepared(self, text: str) -> bool:
+        """Paste a clipboard selection already verified by the delivery router."""
+        del text
         chord = [
             f"{_KEY_LEFTCTRL}:1", f"{_KEY_V}:1", f"{_KEY_V}:0", f"{_KEY_LEFTCTRL}:0"
         ]
@@ -294,7 +390,7 @@ class XdotoolBackend(InjectorBackend):
 
 
 class ClipboardBackend(InjectorBackend):
-    """The bottom rung: always usable, always tells the user."""
+    """The bottom rung: publish text and notify only on success."""
 
     id = "clipboard"
     name = "Clipboard"
@@ -320,13 +416,14 @@ class ClipboardBackend(InjectorBackend):
         return BackendStatus("ready", "fallback — text is copied, you paste")
 
     def inject(self, text: str) -> bool:
-        copy = (
-            prepare_clipboard_for_paste(text)
-            if sys.platform.startswith("linux") and session_type() == "wayland"
-            else set_clipboard(text)
-        )
+        copy = prepare_clipboard_for_paste(text) if _is_linux_wayland() else set_clipboard(text)
         if not copy:
             return False
+        return self.inject_prepared(text)
+
+    def inject_prepared(self, text: str) -> bool:
+        """Notify after a caller has already published the clipboard text."""
+        del text
         if self.notify is not None:
             self.notify(
                 self._tr_title(),

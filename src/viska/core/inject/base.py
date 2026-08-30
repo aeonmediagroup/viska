@@ -9,6 +9,7 @@ dictated text is never lost silently.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 
@@ -17,6 +18,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from viska.core.status import UNPROBED, BackendStatus
 
 REPROBE_COOLDOWN_S = 10.0
+log = logging.getLogger("viska.inject")
 
 
 class InjectorBackend:
@@ -34,6 +36,14 @@ class InjectorBackend:
 
     def inject(self, text: str) -> bool:
         raise NotImplementedError
+
+    def inject_prepared(self, text: str) -> bool:
+        """Inject after the router verified this delivery's system clipboard.
+
+        Clipboard-based backends override this to avoid changing ownership
+        again. Other backends retain their usual focus and permission checks.
+        """
+        return self.inject(text)
 
     def should_demote_on_failure(self) -> bool:
         """Whether a failed delivery means this backend is technically unavailable."""
@@ -70,7 +80,7 @@ class InjectionLadder(QObject):
             backend.status = backend.probe()
         self.statusesChanged.emit()
 
-    def inject(self, text: str) -> tuple[bool, str]:
+    def inject(self, text: str, *, clipboard_prepared: bool = False) -> tuple[bool, str]:
         """Walk the ladder; returns (delivered, backend_id)."""
         changed = False
         try:
@@ -81,7 +91,17 @@ class InjectionLadder(QObject):
                     changed = changed or backend.status != old
                     if not backend.status.usable:
                         continue
-                if backend.inject(text):
+                try:
+                    injected = (
+                        backend.inject_prepared(text)
+                        if clipboard_prepared else backend.inject(text)
+                    )
+                except Exception as exc:
+                    # A broken platform adapter must still reach the next rung.
+                    # Do not log its body: it may contain dictated text.
+                    log.warning("Injection backend=%s error=%s", backend.id, type(exc).__name__)
+                    injected = False
+                if injected:
                     return True, backend.id
                 # Runtime failure: demote and fall through to the next rung.
                 if backend.should_demote_on_failure():

@@ -1,4 +1,4 @@
-"""Regression coverage for the architecture-independent Debian package."""
+"""Regression coverage for the amd64 Debian package and CPython wheel selection."""
 
 from __future__ import annotations
 
@@ -50,6 +50,93 @@ def _tar_members(archive: bytes) -> dict[str, bytes]:
         }
 
 
+def _write_vulkan_wheel(
+    path: Path, *, include_vulkan: bool = True, include_extension: bool = True
+) -> None:
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("pywhispercpp/libggml.so", "test")
+        archive.writestr("pywhispercpp/libggml-base.so", "test")
+        archive.writestr("pywhispercpp/libggml-cpu.so", "test")
+        if include_vulkan:
+            archive.writestr("pywhispercpp/libggml-vulkan.so", "test")
+        archive.writestr("pywhispercpp/libwhisper.so", "test")
+        if include_extension:
+            archive.writestr(
+                "pywhispercpp/_pywhispercpp.cpython-313-x86_64-linux-gnu.so", "test"
+            )
+
+
+def _fake_python_script() -> str:
+    return (
+        "#!/bin/sh\n"
+        'if [ "$1" = "-m" ]; then\n'
+        '  printf "%s\\n" "$*" >> "$(dirname "$0")/pip.log"\n'
+        '  case "$*" in\n'
+        '    *"[stt,vad]") [ -z "$VISKA_TEST_FAIL_CPU_WHEEL" ] || exit 1 ;;\n'
+        "  esac\n"
+        "  exit 0\n"
+        "fi\n"
+        "script=$(cat)\n"
+        'case "$script" in\n'
+        '*version_info*) echo "$VISKA_TEST_PYTHON_TAG" ;;\n'
+        "esac\n"
+    )
+
+
+def _run_postinst(
+    postinst: bytes, install_root: Path, python_tag: str
+) -> subprocess.CompletedProcess:
+    bin_dir = install_root / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    (install_root / "venv" / ".viska-deps").write_text(_load_builder().DEPS_MARKER)
+    python = bin_dir / "python"
+    python.write_text(_fake_python_script())
+    python.chmod(0o755)
+    script = install_root.parent / "postinst"
+    script.write_bytes(postinst.replace(b"/opt/viska", str(install_root).encode()))
+    return subprocess.run(
+        ["sh", str(script), "configure"],
+        capture_output=True,
+        check=False,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "VISKA_TEST_PYTHON_TAG": python_tag},
+    )
+
+
+def _run_fresh_postinst(
+    postinst: bytes, install_root: Path, python_tag: str, *, fail_cpu_wheel: bool = False
+) -> subprocess.CompletedProcess:
+    fake_bin = install_root.parent / "fake-bin"
+    fake_bin.mkdir(parents=True)
+    fake_python = fake_bin / "fake-python"
+    fake_python.write_text(_fake_python_script())
+    fake_python.chmod(0o755)
+    python3 = fake_bin / "python3"
+    python3.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then\n'
+        '  mkdir -p "$3/bin"\n'
+        '  cp "$VISKA_TEST_FAKE_PYTHON" "$3/bin/python"\n'
+        '  chmod +x "$3/bin/python"\n'
+        "fi\n"
+    )
+    python3.chmod(0o755)
+    script = install_root.parent / "postinst"
+    script.write_bytes(postinst.replace(b"/opt/viska", str(install_root).encode()))
+    return subprocess.run(
+        ["sh", str(script), "configure"],
+        capture_output=True,
+        check=False,
+        text=True,
+        env={
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "VISKA_TEST_FAKE_PYTHON": str(fake_python),
+            "VISKA_TEST_PYTHON_TAG": python_tag,
+            "VISKA_TEST_FAIL_CPU_WHEEL": "1" if fail_cpu_wheel else "",
+        },
+    )
+
+
 def test_debian_metadata_tracks_the_current_release() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     version = pyproject["project"]["version"]
@@ -89,11 +176,18 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
         archive.writestr("viska/core/proofread/prompts/sv.json", '{"light": "Svenska"}')
 
     monkeypatch.setattr(builder, "REPO", repo)
-    vulkan = tmp_path / "pywhispercpp-1.4.1-viska-vulkan-linux_x86_64.whl"
-    with zipfile.ZipFile(vulkan, "w") as archive:
-        archive.writestr("pywhispercpp/libggml-vulkan.so", "test")
+    vulkan_wheels = [
+        tmp_path / f"pywhispercpp-1.5.0-{tag}-{tag}-linux_x86_64.whl"
+        for tag in ("cp311", "cp312", "cp313")
+    ]
+    for vulkan in vulkan_wheels:
+        _write_vulkan_wheel(vulkan)
 
-    monkeypatch.setattr(sys, "argv", [str(BUILD_SCRIPT), str(wheel), "--vulkan-wheel", str(vulkan)])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(BUILD_SCRIPT), str(wheel), "--vulkan-wheel", *map(str, vulkan_wheels)],
+    )
     assert builder.main() == 0
 
     deb = repo / "dist" / "viska_0.5.52_amd64.deb"
@@ -109,11 +203,12 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
     assert all(line.startswith(" ") for line in description.splitlines() if line)
     assert b"wl-clipboard" in control["control"]
     assert b"[stt,vad]" in control["postinst"]
-    assert b"bundled Vulkan whisper.cpp runtime" in control["postinst"]
+    assert b"select_matching_vulkan_wheel" in control["postinst"]
+    assert b"keeping the standard CPU runtime" in control["postinst"]
     assert b"[linux]" in control["postinst"]
     assert set(data) >= {
         "opt/viska/viska-0.5.52-py3-none-any.whl",
-        "opt/viska/pywhispercpp-1.4.1-viska-vulkan-linux_x86_64.whl",
+        *(f"opt/viska/{vulkan.name}" for vulkan in vulkan_wheels),
         "usr/bin/viska",
         "usr/bin/viska-gpu-setup",
         "usr/share/applications/se.idealvision.viska.desktop",
@@ -142,3 +237,60 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
     assert b"apt" not in helper and b"nvidia-driver" not in helper
     shell_check = subprocess.run(["sh", "-n"], input=helper, capture_output=True, check=False)
     assert shell_check.returncode == 0, shell_check.stderr.decode()
+    postinst_shell_check = subprocess.run(
+        ["sh", "-n"], input=control["postinst"], capture_output=True, check=False
+    )
+    assert postinst_shell_check.returncode == 0, postinst_shell_check.stderr.decode()
+
+    for tag in ("cp311", "cp312", "cp313"):
+        result = _run_postinst(control["postinst"], tmp_path / tag / "opt" / "viska", tag)
+        assert result.returncode == 0, result.stderr
+        pip_log = (tmp_path / tag / "opt" / "viska" / "venv" / "bin" / "pip.log").read_text()
+        selected = f"pywhispercpp-1.5.0-{tag}-{tag}-linux_x86_64.whl"
+        assert pip_log.count(selected) == 1
+        assert "--force-reinstall" in pip_log
+
+    unsupported = _run_postinst(
+        control["postinst"], tmp_path / "cp314" / "opt" / "viska", "cp314"
+    )
+    assert unsupported.returncode == 0
+    assert "keeping the standard CPU runtime" in unsupported.stderr
+    unsupported_log = (
+        tmp_path / "cp314" / "opt" / "viska" / "venv" / "bin" / "pip.log"
+    ).read_text()
+    assert "--force-reinstall" not in unsupported_log
+
+    fresh = _run_fresh_postinst(control["postinst"], tmp_path / "fresh" / "opt" / "viska", "cp312")
+    assert fresh.returncode == 0, fresh.stderr
+    fresh_log = (tmp_path / "fresh" / "opt" / "viska" / "venv" / "bin" / "pip.log").read_text()
+    assert "--only-binary=pywhispercpp" in fresh_log
+    assert fresh_log.index("[linux]") < fresh_log.rindex("--force-reinstall")
+    assert fresh_log.count("pywhispercpp-1.5.0-cp312-cp312-linux_x86_64.whl") == 2
+
+    fresh_unsupported = _run_fresh_postinst(
+        control["postinst"], tmp_path / "fresh-cp314" / "opt" / "viska", "cp314",
+        fail_cpu_wheel=True,
+    )
+    assert fresh_unsupported.returncode != 0
+    assert "keeping the standard CPU runtime" in fresh_unsupported.stderr
+
+
+def test_debian_builder_rejects_incompatible_vulkan_wheels(tmp_path) -> None:
+    builder = _load_builder()
+    wrong_abi = tmp_path / "pywhispercpp-1.5.0-cp311-cp312-linux_x86_64.whl"
+    _write_vulkan_wheel(wrong_abi)
+    missing_vulkan = tmp_path / "pywhispercpp-1.5.0-cp313-cp313-linux_x86_64.whl"
+    _write_vulkan_wheel(missing_vulkan, include_vulkan=False)
+    missing_extension = tmp_path / "pywhispercpp-1.5.0-cp312-cp312-linux_x86_64.whl"
+    _write_vulkan_wheel(missing_extension, include_extension=False)
+    duplicate = tmp_path / "pywhispercpp-1.5.1-cp311-cp311-linux_x86_64.whl"
+    _write_vulkan_wheel(duplicate)
+
+    with pytest.raises(ValueError, match="exact CPython"):
+        builder.validate_vulkan_wheel(wrong_abi)
+    with pytest.raises(ValueError, match="libggml-vulkan"):
+        builder.validate_vulkan_wheel(missing_vulkan)
+    with pytest.raises(ValueError, match="native extension"):
+        builder.validate_vulkan_wheel(missing_extension)
+    with pytest.raises(ValueError, match="Duplicate Vulkan wheel"):
+        builder.vulkan_wheel_paths([duplicate, duplicate])

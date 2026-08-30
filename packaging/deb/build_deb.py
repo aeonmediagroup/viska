@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Build the Linux amd64 Viska .deb, optionally bundling a Vulkan wheel.
+"""Build the Linux amd64 Viska .deb, optionally bundling Vulkan wheels.
 
-Release CI passes ``--vulkan-wheel`` with Viska's pinned pywhispercpp build.
-The post-install script never compiles native code: it installs that verified
-wheel after the regular Python dependencies. The optional argument preserves
-source-package tests while release packages must supply the wheel.
+Release CI passes ``--vulkan-wheel`` with one pinned pywhispercpp build for
+each supported CPython ABI. The post-install script never compiles native
+code: it installs only the wheel matching its virtualenv after the regular
+Python dependencies. The optional argument preserves source-package tests
+while release packages must supply the wheels.
 """
 
 from __future__ import annotations
@@ -14,11 +15,16 @@ import re
 import sys
 import tarfile
 import time
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXTRAS = "stt,vad"  # required; [linux] remains best-effort in postinst
-DEPS_MARKER = "stt-vad-linux-v3-vulkan"
+DEPS_MARKER = "stt-vad-linux-v4-vulkan-abi"
+VULKAN_WHEEL_RE = re.compile(
+    r"^pywhispercpp-[0-9][A-Za-z0-9_.+]*-"
+    r"(?P<python>cp\d+)-(?P<abi>cp\d+)-(?P<platform>linux_x86_64)\.whl$"
+)
 
 CONTROL_TEMPLATE = """\
 Package: viska
@@ -38,43 +44,78 @@ Description: System-wide speech-to-text dictation
  .
  This package installs Python dependencies from PyPI into /opt/viska/venv
  during first configuration and includes Viska's Vulkan-enabled whisper.cpp
- wheel for AMD Radeon and compatible integrated Ryzen graphics. Upgrades reuse
- the existing virtualenv when the dependency set has not changed.
+ wheel matching the installed CPython ABI for AMD Radeon and compatible
+ integrated Ryzen graphics. Upgrades reuse the existing virtualenv when the
+ dependency set has not changed.
 """
 
-POSTINST = f"""\
+POSTINST = """\
 #!/bin/sh
 set -e
 case "$1" in
   configure)
     marker=/opt/viska/venv/.viska-deps
+    venv_python=/opt/viska/venv/bin/python
+    vulkan_wheels="
+{vulkan_wheel_paths}
+"
+
+    select_matching_vulkan_wheel() {{
+      python_tag="$($venv_python - <<'PY'
+import sys
+
+print("cp%d%d" % (sys.version_info.major, sys.version_info.minor))
+PY
+      )"
+      VULKAN_WHEEL=
+      for wheel in $vulkan_wheels; do
+        case "$(basename "$wheel")" in
+          *-"$python_tag"-"$python_tag"-linux_x86_64.whl)
+            VULKAN_WHEEL=$wheel
+            break
+            ;;
+        esac
+      done
+      if [ -z "$VULKAN_WHEEL" ]; then
+        echo "Viska: no bundled Vulkan whisper.cpp wheel matches $python_tag" >&2
+        echo "Viska: keeping the standard CPU runtime" >&2
+      fi
+    }}
+
+    install_selected_vulkan_wheel() {{
+      if [ -n "$VULKAN_WHEEL" ]; then
+        echo "Viska: installing bundled Vulkan whisper.cpp runtime for $python_tag"
+        "$venv_python" -m pip install --no-deps --force-reinstall "$VULKAN_WHEEL"
+      fi
+    }}
+
     if [ -x /opt/viska/venv/bin/python ] && [ -f "$marker" ] \\
-      && [ "$(cat "$marker")" = "{DEPS_MARKER}" ]; then
+      && [ "$(cat "$marker")" = "{deps_marker}" ]; then
       echo "Viska: reusing existing Python environment"
       echo "Viska: installing updated app wheel only"
-      /opt/viska/venv/bin/pip install --no-deps --upgrade "/opt/viska/{{wheel_name}}"
-      if [ -n "{{vulkan_wheel_name}}" ]; then
-        /opt/viska/venv/bin/pip install --no-deps --force-reinstall \
-          "/opt/viska/{{vulkan_wheel_name}}"
-      fi
+      "$venv_python" -m pip install --no-deps --upgrade "/opt/viska/{wheel_name}"
+      select_matching_vulkan_wheel
+      install_selected_vulkan_wheel
     else
       echo "Viska: creating /opt/viska/venv and installing Python dependencies"
       echo "Viska: (PySide6 etc. — a few hundred MB from PyPI, this takes a while)"
       python3 -m venv /opt/viska/venv
-      /opt/viska/venv/bin/pip install --upgrade pip
-      /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[{EXTRAS}]"
-      if [ -n "{{vulkan_wheel_name}}" ]; then
-        echo "Viska: installing its bundled Vulkan whisper.cpp runtime"
-        /opt/viska/venv/bin/pip install --no-deps --force-reinstall \
-          "/opt/viska/{{vulkan_wheel_name}}"
+      "$venv_python" -m pip install --upgrade pip
+      select_matching_vulkan_wheel
+      if [ -n "$VULKAN_WHEEL" ]; then
+        "$venv_python" -m pip install --only-binary=pywhispercpp \
+          "$VULKAN_WHEEL" "/opt/viska/{wheel_name}[{extras}]"
       else
-        echo "Viska: no bundled Vulkan wheel in this non-release package"
+        echo "Viska: requesting the standard binary CPU whisper.cpp runtime" >&2
+        "$venv_python" -m pip install --only-binary=pywhispercpp \
+          "/opt/viska/{wheel_name}[{extras}]"
       fi
       # evdev/pynput power the opt-in double-tap hotkey; they compile C and
       # must never block the install (first VM run: missing Python.h).
-      /opt/viska/venv/bin/pip install "/opt/viska/{{wheel_name}}[linux]" \\
+      "$venv_python" -m pip install "/opt/viska/{wheel_name}[linux]" \\
         || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
-      echo "{DEPS_MARKER}" > "$marker"
+      install_selected_vulkan_wheel
+      echo "{deps_marker}" > "$marker"
     fi
     if ! /opt/viska/venv/bin/python - <<'PY'
 from viska.core.i18n import compile_translations
@@ -228,23 +269,77 @@ def ar_member(name: str, data: bytes, mtime: int) -> bytes:
     return header + body
 
 
+def validate_vulkan_wheel(wheel: Path) -> None:
+    """Reject wheels that cannot be selected safely by the amd64 postinst."""
+    match = VULKAN_WHEEL_RE.fullmatch(wheel.name)
+    if match is None or match["python"] != match["abi"]:
+        raise ValueError(
+            "Vulkan wheel must use an exact CPython linux_x86_64 tag, "
+            f"got {wheel.name}"
+        )
+    try:
+        with zipfile.ZipFile(wheel) as archive:
+            libraries = set(archive.namelist())
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"Vulkan wheel is not a valid wheel archive: {wheel}") from exc
+    library_names = [Path(name).name for name in libraries]
+
+    def has_library(prefix: str) -> bool:
+        return any(
+            re.fullmatch(re.escape(prefix) + r"\.so(?:\.\d+)*", name) is not None
+            for name in library_names
+        )
+
+    required = ("libggml", "libggml-base", "libggml-cpu", "libggml-vulkan", "libwhisper")
+    missing = [prefix for prefix in required if not has_library(prefix)]
+    if missing:
+        raise ValueError(
+            f"Vulkan wheel is missing required runtime libraries ({', '.join(missing)}): {wheel}"
+        )
+    if not any(name.startswith("_pywhispercpp") and name.endswith(".so") for name in library_names):
+        raise ValueError(f"Vulkan wheel is missing the pywhispercpp native extension: {wheel}")
+
+
+def vulkan_wheel_paths(wheels: list[Path]) -> str:
+    """Return validated package-local wheel paths for the POSIX postinst list."""
+    seen_tags: set[str] = set()
+    for wheel in wheels:
+        validate_vulkan_wheel(wheel)
+        match = VULKAN_WHEEL_RE.fullmatch(wheel.name)
+        assert match is not None
+        python_tag = match["python"]
+        if python_tag in seen_tags:
+            raise ValueError(f"Duplicate Vulkan wheel for {python_tag}: {wheel}")
+        seen_tags.add(python_tag)
+    return "\n".join(f"/opt/viska/{wheel.name}" for wheel in wheels)
+
+
 def main() -> int:
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 2
     wheel = Path(args.pop(0)).resolve()
-    vulkan_wheel: Path | None = None
+    vulkan_wheels: list[Path] = []
     if args:
-        if len(args) != 2 or args[0] != "--vulkan-wheel":
-            print("usage: build_deb.py dist/viska-*.whl [--vulkan-wheel dist/pywhispercpp-*.whl]")
+        if len(args) < 2 or args[0] != "--vulkan-wheel":
+            print(
+                "usage: build_deb.py dist/viska-*.whl "
+                "[--vulkan-wheel dist/pywhispercpp-*.whl [...]]"
+            )
             return 2
-        vulkan_wheel = Path(args[1]).resolve()
+        vulkan_wheels = [Path(arg).resolve() for arg in args[1:]]
     if not wheel.exists():
         print(f"wheel not found: {wheel}")
         return 2
-    if vulkan_wheel is not None and not vulkan_wheel.exists():
-        print(f"Vulkan wheel not found: {vulkan_wheel}")
+    for vulkan_wheel in vulkan_wheels:
+        if not vulkan_wheel.exists():
+            print(f"Vulkan wheel not found: {vulkan_wheel}")
+            return 2
+    try:
+        packaged_vulkan_paths = vulkan_wheel_paths(vulkan_wheels)
+    except ValueError as exc:
+        print(exc)
         return 2
     version = debian_version()
     mtime = int(time.time())
@@ -270,7 +365,7 @@ def main() -> int:
         ),
         ("./usr/share/doc/viska/copyright", COPYRIGHT.encode(), 0o644),
     ]
-    if vulkan_wheel is not None:
+    for vulkan_wheel in vulkan_wheels:
         data_members.append((f"./opt/viska/{vulkan_wheel.name}", vulkan_wheel.read_bytes(), 0o644))
     installed_size_kb = sum(len(d) for _, d, _ in data_members) // 1024 + 1
     control = CONTROL_TEMPLATE.format(version=version, installed_size_kb=installed_size_kb)
@@ -279,8 +374,10 @@ def main() -> int:
         (
             "./postinst",
             POSTINST.format(
+                deps_marker=DEPS_MARKER,
+                extras=EXTRAS,
                 wheel_name=wheel.name,
-                vulkan_wheel_name=vulkan_wheel.name if vulkan_wheel is not None else "",
+                vulkan_wheel_paths=packaged_vulkan_paths,
             ).encode(),
             0o755,
         ),
