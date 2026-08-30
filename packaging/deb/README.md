@@ -26,7 +26,12 @@ How the package works:
 - Release CI builds every bundled ABI wheel from Debian Bookworm and passes
   `-DGGML_NATIVE=OFF`, so the native CPU code does not assume instruction sets
   from the build machine. Bookworm's libc baseline is compatible with Ubuntu
-  24.04. CI then installs the finished package in a clean Ubuntu 24.04
+  24.04. Bookworm's Vulkan headers are too old for the pinned pywhispercpp
+  1.5.0 source,
+  so CI checksum-verifies and CMake-installs Vulkan-Headers v1.3.280 under
+  `/usr/local` for the wheel build only; it explicitly selects those headers
+  while retaining the distro `libvulkan1` runtime loader. CI then installs the
+  finished package in a clean Ubuntu 24.04
   container, checks `viska --version`, and loads the pinned tiny model with
   GPU use disabled. This is a CPU runtime smoke test only; it installs no
   graphics driver and does not validate a physical KDE session or GPU.

@@ -47,15 +47,25 @@ vulkan-wheel:
   rules:
     # Native release artifacts are intentionally not rebuilt for ordinary app
     # changes. Windows remains its separate, manual preview job below.
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]+)?$/'
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq build-essential cmake curl glslc libvulkan-dev libvulkan1
       mesa-vulkan-drivers ripgrep vulkan-tools unzip
+    # VK_EXT_layer_settings requires Vulkan Headers 1.3.272+, while Bookworm
+    # provides older headers. Keep the newer build-only headers under /usr/local;
+    # the packaged wheel still links and runs against the distro Vulkan loader.
+    - curl --fail --location --retry 3 --output /tmp/vulkan-headers.tar.gz
+      https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/v1.3.280
+    - echo '717b49c52dbd37c78cf2f7f0fc715292c42e74841219e6cca918cd293ad5dce4  /tmp/vulkan-headers.tar.gz' | sha256sum --check --strict
+    - tar -xzf /tmp/vulkan-headers.tar.gz -C /tmp
+    - cmake -S /tmp/Vulkan-Headers-1.3.280 -B /tmp/vulkan-headers-build
+      -DCMAKE_INSTALL_PREFIX=/usr/local
+    - cmake --install /tmp/vulkan-headers-build
     - pip install --upgrade pip hatch
   script:
     - mkdir -p dist/vulkan
-    - CMAKE_ARGS='-DGGML_VULKAN=1 -DGGML_NATIVE=OFF -DCMAKE_BUILD_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=TRUE'
+    - CMAKE_ARGS='-DGGML_VULKAN=1 -DGGML_NATIVE=OFF -DVulkan_INCLUDE_DIR=/usr/local/include -DCMAKE_BUILD_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=TRUE'
       GGML_VULKAN=1 pip wheel --no-cache-dir --no-deps --no-binary pywhispercpp
       --wheel-dir dist/vulkan "pywhispercpp==1.5.0"
     - wheel="$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
@@ -101,7 +111,7 @@ deb-package:
     key: deb-package-py313
     paths: [.pip-cache]
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]+)?$/'
   needs:
     - job: vulkan-wheel
       artifacts: true
@@ -127,7 +137,7 @@ ubuntu-package-smoke:
   variables:
     DEBIAN_FRONTEND: noninteractive
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]+)?$/'
   needs:
     - job: deb-package
       artifacts: true
