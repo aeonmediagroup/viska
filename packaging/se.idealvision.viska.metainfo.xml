@@ -24,19 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.5.65.dev2" date="2026-08-31" type="development">
+    <release version="0.5.65" date="2026-08-31">
       <description>
-        <p>Private regression build: background clipboard delivery through KDE
+        <p>Improves background clipboard delivery through KDE
         Klipper or wl-clipboard, single publication before paste, actionable
         failure reporting, and Python ABI-aware Linux runtime installation.</p>
-      </description>
-    </release>
-    <release version="0.5.65.dev1" date="2026-08-30" type="development">
-      <description>
-        <p>Private hardening build: isolates recording and proofreading jobs,
+        <p>Isolates recording and proofreading jobs,
         protects recordings during failed exports, safely stops asynchronous
         delivery, improves macOS shortcut recovery and Vulkan detection, and
-        fixes recent-segment action spacing. Not published as a stable release.</p>
+        fixes recent-segment action spacing.</p>
       </description>
     </release>
     <release version="0.5.64" date="2026-08-15">

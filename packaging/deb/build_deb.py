@@ -32,7 +32,9 @@ Version: {version}
 Architecture: amd64
 Maintainer: Ideal Vision <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
-Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2, libvulkan1
+Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2, libvulkan1,
+ libegl1, libgl1, libopengl0, libxkbcommon0, libxkbcommon-x11-0,
+ libdbus-1-3, libfontconfig1, libglib2.0-0, libxcb-cursor0
 Recommends: xdg-desktop-portal, ydotool, ibus, wl-clipboard, pipewire,
  pipewire-bin | pulseaudio-utils | alsa-utils, ffmpeg, mesa-vulkan-drivers, vulkan-tools
 Section: sound
@@ -231,11 +233,18 @@ def debian_version() -> str:
     return match.group(1).replace(".dev", "~dev")
 
 
-def make_tar(members: list[tuple[str, bytes, int]], mtime: int) -> bytes:
-    """A gzipped ustar archive owned by root, with parent dirs included."""
+def make_tar(
+    members: list[tuple[str, bytes, int]], mtime: int, *, compression: str = "gz"
+) -> bytes:
+    """A compressed archive owned by root, with parent dirs included."""
     buf = io.BytesIO()
     seen_dirs: set[str] = set()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.GNU_FORMAT) as tar:
+    # A 32 MiB XZ dictionary shares repeated native libraries within and across
+    # the ABI wheels; gzip's short window cannot deduplicate these large files.
+    options = {"preset": 8} if compression == "xz" else {}
+    with tarfile.open(
+        fileobj=buf, mode=f"w:{compression}", format=tarfile.GNU_FORMAT, **options
+    ) as tar:
 
         def add_dirs(path: str) -> None:
             parts = path.lstrip("./").split("/")[:-1]
@@ -387,7 +396,7 @@ def main() -> int:
     deb = b"!<arch>\n"
     deb += ar_member("debian-binary", b"2.0\n", mtime)
     deb += ar_member("control.tar.gz", make_tar(control_members, mtime), mtime)
-    deb += ar_member("data.tar.gz", make_tar(data_members, mtime), mtime)
+    deb += ar_member("data.tar.xz", make_tar(data_members, mtime, compression="xz"), mtime)
 
     out = REPO / "dist" / f"viska_{version}_amd64.deb"
     out.parent.mkdir(exist_ok=True)

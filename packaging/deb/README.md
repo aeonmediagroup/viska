@@ -20,6 +20,20 @@ How the package works:
   matching the virtualenv's exact CPython ABI; it never installs a cp311 wheel
   into Python 3.12. Vulkan is cross-vendor: Radeon and compatible integrated
   Ryzen graphics use it when Mesa/RADV exposes a working device.
+- Uses standard Debian XZ payload compression with a 32 MiB dictionary to
+  share repeated native library data across the bundled wheels and keep the
+  all-ABI download compact. Wheel contents and checksums are not rewritten.
+- Release CI builds every bundled ABI wheel from Debian Bookworm and passes
+  `-DGGML_NATIVE=OFF`, so the native CPU code does not assume instruction sets
+  from the build machine. Bookworm's libc baseline is compatible with Ubuntu
+  24.04. CI then installs the finished package in a clean Ubuntu 24.04
+  container, checks `viska --version`, and loads the pinned tiny model with
+  GPU use disabled. This is a CPU runtime smoke test only; it installs no
+  graphics driver and does not validate a physical KDE session or GPU.
+- Declares the Qt runtime's system libraries as package dependencies rather
+  than relying on a developer machine's existing desktop packages. The clean
+  install smoke also imports the app and audio modules, starts offscreen Qt,
+  and transcribes synthetic silence without opening a microphone.
 - The wheel also carries the bundled English and Swedish proofreading prompts.
   Optional local automatic proofreading finishes before the editor, history,
   output delivery, clipboard and notification consume a transcript, just as it

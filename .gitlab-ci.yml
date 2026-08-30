@@ -34,7 +34,9 @@ vulkan-wheel:
   image: $PY_IMAGE
   parallel:
     matrix:
-      - PY_IMAGE: ["python:3.11", "python:3.12", "python:3.13"]
+      # Bookworm's glibc baseline is compatible with the Ubuntu 24.04
+      # runtime target while keeping every released CPython ABI consistent.
+      - PY_IMAGE: ["python:3.11-bookworm", "python:3.12-bookworm", "python:3.13-bookworm"]
   variables:
     DEBIAN_FRONTEND: noninteractive
     PIP_CACHE_DIR: $CI_PROJECT_DIR/.pip-cache
@@ -53,8 +55,8 @@ vulkan-wheel:
     - pip install --upgrade pip hatch
   script:
     - mkdir -p dist/vulkan
-    - CMAKE_ARGS='-DGGML_VULKAN=1 -DCMAKE_BUILD_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=TRUE'
-      GGML_VULKAN=1 pip wheel --no-deps --no-binary pywhispercpp
+    - CMAKE_ARGS='-DGGML_VULKAN=1 -DGGML_NATIVE=OFF -DCMAKE_BUILD_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=TRUE'
+      GGML_VULKAN=1 pip wheel --no-cache-dir --no-deps --no-binary pywhispercpp
       --wheel-dir dist/vulkan "pywhispercpp==1.5.0"
     - wheel="$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
     - test -n "$wheel"
@@ -92,7 +94,7 @@ vulkan-wheel:
 
 deb-package:
   stage: package
-  image: python:3.13
+  image: python:3.13-bookworm
   variables:
     PIP_CACHE_DIR: $CI_PROJECT_DIR/.pip-cache
   cache:
@@ -115,6 +117,38 @@ deb-package:
     expire_in: 14 days
     paths:
       - dist/viska_*_amd64.deb
+
+# Install the finished package in the oldest supported Ubuntu target rather
+# than relying only on the Bookworm build environment. This is CPU-only: it
+# neither installs a Vulkan ICD/driver nor claims desktop-session coverage.
+ubuntu-package-smoke:
+  stage: package
+  image: ubuntu:24.04
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+  needs:
+    - job: deb-package
+      artifacts: true
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends ca-certificates curl
+  script:
+    - apt-get install -y --no-install-recommends ./dist/viska_*_amd64.deb
+    - /usr/bin/viska --version
+    - QT_QPA_PLATFORM=offscreen /opt/viska/venv/bin/python -c
+      "import viska.app; import sounddevice; from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a is not None"
+    - curl --fail --location --retry 3 --output /tmp/viska-tiny.bin
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+    - echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+    - >-
+      /opt/viska/venv/bin/python -c
+      "import numpy as n; from pywhispercpp.model import Model;
+      m=Model('/tmp/viska-tiny.bin', n_threads=1,
+      context_params={'use_gpu': False, 'gpu_device': 0},
+      print_realtime=False, print_progress=False);
+      list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
 
 windows-preview:
   stage: test

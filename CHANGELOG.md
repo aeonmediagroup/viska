@@ -7,9 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.65.dev2] - 2026-08-31
-
-Private regression build; not promoted to public downloads.
+## [0.5.65] - 2026-08-31
 
 ### Fixed
 
@@ -25,18 +23,8 @@ Private regression build; not promoted to public downloads.
 - Match the bundled Linux Vulkan wheel to the virtual environment's CPython
   ABI. Include 3.11/3.12/3.13 wheel variants in the release packaging workflow;
   an incompatible wheel must not break Debian package configuration.
-
-### Tests
-
-- Cover two consecutive background dictations with empty and prefilled editors,
-  auto-copy on/off, successful/failed injection, clipboard retries, Klipper
-  errors and exact Unicode text. Preserve the full-editor Copy behavior.
-
-## [0.5.65.dev1] - 2026-08-30
-
-Private audit build; not promoted to public downloads.
-
-### Fixed
+- Declare required Qt system libraries for fresh Linux installs and build native
+  wheels on a portable Bookworm baseline without build-machine CPU tuning.
 
 - Keep the first microphone callback, close partially started streams on errors,
   and ignore callbacks belonging to an earlier recording.
@@ -62,6 +50,12 @@ Private audit build; not promoted to public downloads.
 - Isolate test storage and keyrings from the installed user's data. Native model
   and FFmpeg integration tests are explicit opt-ins; ordinary tests do not load
   an installed user's models or request access to their API keys.
+
+### Tests
+
+- Cover two consecutive background dictations with empty and prefilled editors,
+  auto-copy on/off, successful/failed injection, clipboard retries, Klipper
+  errors and exact Unicode text. Preserve the full-editor Copy behavior.
 
 ## [0.5.64] - 2026-08-15
 
