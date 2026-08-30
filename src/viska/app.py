@@ -233,6 +233,8 @@ class ViskaShell:
         self.router.clearDeliveryContext()
 
     def _finalizeDictationText(self, text: str, was_live_recording: bool) -> None:
+        if self._shutdown_started:
+            return
         # Imports have no captured external target and must be delivered to
         # Viska, even if the user changes application while a long file runs.
         context = (
@@ -243,6 +245,8 @@ class ViskaShell:
         self.finalization.finalize(text, context)
 
     def _deliverFinalText(self, text: str, context: object) -> None:
+        if self._shutdown_started:
+            return
         copied = bool(cast(bool, self.settings.autoCopy) and set_clipboard(text))
         delivery_context = context if isinstance(context, DeliveryContext) else None
         self.router.deliverFinal(text, clipboard_prepared=copied, context=delivery_context)
@@ -288,13 +292,19 @@ class ViskaShell:
             return
         self._shutdown_started = True
         self.hotkeys.stop()
+        # Invalidate queued work before deleting QML or closing its stores.
+        self.finalization.shutdown()
+        self.proofread.shutdown()
+        self.dictation.shutdown()
+        self.micTester.stop()
+        self.downloads.shutdown()
+        self._delivery_contexts.clear()
+        self.router.clearDeliveryContext()
         self._destroy_qml()
         if self.tray is not None:
             self.tray.hide()
             self.tray.deleteLater()
             self.tray = None
-        self.dictation.shutdown()
-        self.downloads.shutdown()
         self.history.close()
         self.usage_tracker.close()
 

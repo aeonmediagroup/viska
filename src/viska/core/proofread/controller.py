@@ -5,7 +5,8 @@ from __future__ import annotations
 import contextlib
 import logging
 import threading
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, cast
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
@@ -15,6 +16,18 @@ from viska.core.proofread.diffview import diff_html
 from viska.core.settings import SettingsService
 
 log = logging.getLogger("viska.proofread")
+
+
+@dataclass(frozen=True)
+class AutomaticProofreadConfig:
+    """Settings captured when an automatic proofreading job is queued."""
+
+    mode: str
+    level: str
+    provider_id: str
+    model: str
+    prompt_language: str
+    custom_prompt: str
 
 
 class ProofreadController(QObject):
@@ -39,8 +52,9 @@ class ProofreadController(QObject):
         self._settings = settings
         self._tracker = tracker
         self._ui_language = ui_language
-        self._factory = provider_factory or self._build_provider
+        self._factory = provider_factory
         self._busy = False
+        self._closed = False
         self._workDone.connect(self._on_work_done)
 
     def _get_busy(self) -> bool:
@@ -53,7 +67,7 @@ class ProofreadController(QObject):
             self._busy = value
             self.busyChanged.emit(value)
 
-    def _build_provider(self, provider_id: str) -> Any:
+    def _build_provider(self, provider_id: str, model: str | None = None) -> Any:
         cls = PROOFREAD_PROVIDERS.get(provider_id)
         if cls is None:
             raise ValueError(f"unknown proofread provider: {provider_id}")
@@ -64,17 +78,40 @@ class ProofreadController(QObject):
                 raise PermissionError(
                     f"no API key stored for {cls.name}"
                 )
-        # Local (Ollama) and cloud models are separate settings — one shared
-        # field meant a cloud model name silently broke the local button.
-        if provider_id == "ollama":
-            model = self._settings.proofread_local_model_value() or None
-        else:
-            model = self._settings.proofread_model_value() or None
-        return cls(api_key=key, model=model)
+        if model is None:
+            # Local (Ollama) and cloud models are separate settings — one shared
+            # field meant a cloud model name silently broke the local button.
+            if provider_id == "ollama":
+                model = self._settings.proofread_local_model_value()
+            else:
+                model = self._settings.proofread_model_value()
+        return cls(api_key=key, model=model or None)
 
     def _prompt_language(self) -> str:
         hint = self._settings.proofread_prompt_language()
         return hint if hint in ("en", "sv") else self._ui_language
+
+    def automatic_config(self) -> AutomaticProofreadConfig:
+        """Capture automatic-proofreading settings before delivery queues work."""
+        mode = cast(str, self._settings.autoProofreadMode)
+        provider_id = (
+            "ollama"
+            if mode == "local"
+            else cast(str, self._settings.proofreadCloudProvider)
+        )
+        model = (
+            self._settings.proofread_local_model_value()
+            if provider_id == "ollama"
+            else self._settings.proofread_model_value()
+        )
+        return AutomaticProofreadConfig(
+            mode=mode,
+            level=cast(str, self._settings.autoProofreadLevel),
+            provider_id=provider_id,
+            model=model,
+            prompt_language=self._prompt_language(),
+            custom_prompt=self._settings.proofread_custom_prompt_value(),
+        )
 
     @Slot(str, str)
     @Slot(str, str, str)
@@ -83,16 +120,33 @@ class ProofreadController(QObject):
         self._start_request(text, level, provider_id, automatic=False)
 
     def request_automatic(
-        self, text: str, level: str, provider_id: str = "ollama"
+        self,
+        text: str,
+        level: str,
+        provider_id: str = "ollama",
+        *,
+        config: AutomaticProofreadConfig | None = None,
     ) -> bool:
         """Start explicitly configured automatic proofreading without a preview/diff."""
-        return self._start_request(text, level, provider_id, automatic=True)
+        return self._start_request(text, level, provider_id, automatic=True, config=config)
 
-    def _start_request(self, text: str, level: str, provider_id: str, automatic: bool) -> bool:
-        if self._busy or not text.strip():
+    def _start_request(
+        self,
+        text: str,
+        level: str,
+        provider_id: str,
+        automatic: bool,
+        config: AutomaticProofreadConfig | None = None,
+    ) -> bool:
+        if self._closed or self._busy or not text.strip():
             return False
+        config = config or self._request_config(level, provider_id)
         try:
-            provider = self._factory(provider_id)
+            provider = (
+                self._factory(config.provider_id)
+                if self._factory is not None
+                else self._build_provider(config.provider_id, config.model)
+            )
         except PermissionError as exc:
             hint = self.tr("Add one under Cloud providers.")
             if automatic:
@@ -107,34 +161,58 @@ class ProofreadController(QObject):
                 self.failed.emit(str(exc), "")
             return False
         self._set_busy(True)
-        prompt_language = self._prompt_language()
-        custom_prompt = self._settings.proofread_custom_prompt_value()
 
         def run() -> None:
+            corrected = ""
+            error = ""
+            hint = ""
             try:
                 result = provider.proofread(
-                    text, level, prompt_language,
-                    on_chunk=self.previewChunk.emit,
-                    system_override=custom_prompt,
+                    text, config.level, config.prompt_language,
+                    on_chunk=self._emit_preview_chunk,
+                    system_override=config.custom_prompt,
                 )
-                self._record_usage(provider_id, provider, result)
-                self._workDone.emit(text, result.text, "", "", automatic)
+                corrected = result.text
+                self._record_usage(config.provider_id, provider, result)
             except Exception as exc:
                 # Do not log the transcript or provider error body: either may contain
                 # dictated text. The event metadata remains useful in viska.log.
                 log.warning(
                     "Proofreading failed (provider=%s, level=%s, automatic=%s, error=%s)",
-                    provider_id,
-                    level,
+                    config.provider_id,
+                    config.level,
                     automatic,
                     type(exc).__name__,
                 )
-                self._workDone.emit(text, "", str(exc), getattr(exc, "hint", ""), automatic)
+                error = str(exc)
+                hint = getattr(exc, "hint", "")
             finally:
-                provider.close()
+                with contextlib.suppress(Exception):
+                    provider.close()
+            if not self._closed:
+                self._workDone.emit(text, corrected, error, hint, automatic)
 
         threading.Thread(target=run, name="viska-proofread", daemon=True).start()
         return True
+
+    def _request_config(self, level: str, provider_id: str) -> AutomaticProofreadConfig:
+        model = (
+            self._settings.proofread_local_model_value()
+            if provider_id == "ollama"
+            else self._settings.proofread_model_value()
+        )
+        return AutomaticProofreadConfig(
+            mode="manual",
+            level=level,
+            provider_id=provider_id,
+            model=model,
+            prompt_language=self._prompt_language(),
+            custom_prompt=self._settings.proofread_custom_prompt_value(),
+        )
+
+    def _emit_preview_chunk(self, text: str) -> None:
+        if not self._closed:
+            self.previewChunk.emit(text)
 
     @Slot(str, result=str)
     def promptPreview(self, level: str) -> str:
@@ -147,7 +225,11 @@ class ProofreadController(QObject):
             return ""
 
     def _record_usage(self, provider_id: str, provider: Any, result: Any) -> None:
-        if self._tracker is None or not self._settings.usage_tracking_enabled_value():
+        if (
+            self._closed
+            or self._tracker is None
+            or not self._settings.usage_tracking_enabled_value()
+        ):
             return
         with contextlib.suppress(Exception):  # stats must never break proofreading
             self._tracker.record(
@@ -159,6 +241,8 @@ class ProofreadController(QObject):
     def _on_work_done(
         self, original: str, corrected: str, error: str, hint: str, automatic: bool
     ) -> None:
+        if self._closed:
+            return
         self._set_busy(False)
         if error:
             if automatic:
@@ -170,3 +254,10 @@ class ProofreadController(QObject):
             self.automaticReady.emit(original, corrected)
         else:
             self.previewReady.emit(original, corrected, diff_html(original, corrected))
+
+    def shutdown(self) -> None:
+        """Stop publishing worker activity without waiting for an in-flight request."""
+        if self._closed:
+            return
+        self._closed = True
+        self._set_busy(False)

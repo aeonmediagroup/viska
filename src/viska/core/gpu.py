@@ -124,28 +124,44 @@ def whispercpp_vulkan_backend_available() -> bool:
 
 
 def _vulkan_device() -> tuple[bool, str, str, bool]:
-    """Return Vulkan availability, device/driver text and a best-effort APU flag."""
+    """Return the first physical integrated or discrete Vulkan device."""
     if shutil.which("vulkaninfo") is None:
         return False, "", "", False
     ok, output = _run_ok(["vulkaninfo", "--summary"])
     if not ok:
         return False, "", "", False
-    line = next(
-        (
-            item.strip()
-            for item in output.splitlines()
-            if re.search(r"GPU\\d*\\s*:|deviceName", item)
-        ),
-        "Vulkan compute device",
-    )
-    name = line.split(":", 1)[-1].strip() or "Vulkan compute device"
-    driver_line = next(
-        (item.strip() for item in output.splitlines() if "driverVersion" in item), ""
-    )
-    integrated = any(
-        token in name.lower() for token in ("apu", "integrated", "vega", "radeon graphics")
-    )
-    return True, name, driver_line.split(":", 1)[-1].strip(), integrated
+    blocks = re.split(r"(?m)^\s*GPU\d+\s*:\s*$", output)
+    for block in blocks[1:]:
+        fields = {
+            match.group(1): match.group(2).strip()
+            for match in re.finditer(
+                r"(?m)^\s*(deviceName|deviceType|driverVersion|driverInfo)\s*=\s*(.*?)\s*$",
+                block,
+            )
+        }
+        device_type = fields.get("deviceType", "")
+        if device_type not in (
+            "PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU",
+            "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU",
+        ):
+            continue
+        name = fields.get("deviceName", "")
+        if not name:
+            continue
+        driver_info = fields.get("driverInfo", "")
+        driver_version = fields.get("driverVersion", "")
+        driver = (
+            f"{driver_info} ({driver_version})"
+            if driver_info and driver_version
+            else driver_info or driver_version
+        )
+        return (
+            True,
+            name,
+            driver,
+            device_type == "PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU",
+        )
+    return False, "", "", False
 
 
 def _nvidia_status() -> AcceleratorStatus | None:

@@ -3,6 +3,7 @@
 from PySide6.QtCore import QObject, Signal
 
 from viska.core.delivery import FinalizationPipeline
+from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
 
 
@@ -11,14 +12,32 @@ class FakeProofreader(QObject):
     automaticFailed = Signal(str, str, str)
     busyChanged = Signal(bool)
 
-    def __init__(self, start: bool = True) -> None:
+    def __init__(self, settings: SettingsService, start: bool = True) -> None:
         super().__init__()
+        self.settings = settings
         self.start = start
         self.busy = False
         self.calls: list[tuple[str, str, str]] = []
+        self.configs: list[AutomaticProofreadConfig] = []
 
-    def request_automatic(self, text: str, level: str, provider_id: str) -> bool:
+    def automatic_config(self) -> AutomaticProofreadConfig:
+        mode = self.settings.autoProofreadMode
+        provider_id = "ollama" if mode == "local" else self.settings.proofreadCloudProvider
+        model = (
+            self.settings.proofread_local_model_value()
+            if provider_id == "ollama"
+            else self.settings.proofread_model_value()
+        )
+        return AutomaticProofreadConfig(
+            mode, self.settings.autoProofreadLevel, provider_id, model, "en",
+            self.settings.proofread_custom_prompt_value(),
+        )
+
+    def request_automatic(
+        self, text: str, level: str, provider_id: str, *, config: AutomaticProofreadConfig
+    ) -> bool:
         self.calls.append((text, level, provider_id))
+        self.configs.append(config)
         if self.start:
             self.busy = True
             self.busyChanged.emit(True)
@@ -29,7 +48,7 @@ def make_pipeline(qapp, tmp_path, mode: str, start: bool = True):
     settings = SettingsService(tmp_path / "config.json")
     settings.autoProofreadMode = mode
     settings.autoProofreadLevel = "light"
-    proofreader = FakeProofreader(start)
+    proofreader = FakeProofreader(settings, start)
     return FinalizationPipeline(settings, proofreader), proofreader
 
 
@@ -120,12 +139,137 @@ def test_automatic_requests_keep_their_delivery_contexts_in_order(qapp, tmp_path
     assert delivered == [("first final", first_context), ("second final", second_context)]
 
 
+def test_identical_queued_requests_keep_their_delivery_contexts(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    delivered: list[tuple[str, object]] = []
+    pipeline.finalTextWithContext.connect(lambda text, context: delivered.append((text, context)))
+    first_context = object()
+    second_context = object()
+    pipeline.finalize("same raw", first_context)
+    pipeline.finalize("same raw", second_context)
+
+    proofreader.automaticReady.emit("same raw", "first final")
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+    proofreader.automaticReady.emit("same raw", "second final")
+
+    assert delivered == [("first final", first_context), ("second final", second_context)]
+
+
+def test_queued_request_keeps_its_original_settings(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    pipeline.finalize("first raw")
+    pipeline.finalize("second raw")
+    proofreader.settings.autoProofreadMode = "cloud"
+    proofreader.settings.proofreadCloudProvider = "anthropic"
+    proofreader.settings.proofreadModel = "new-cloud-model"
+
+    proofreader.automaticReady.emit("first raw", "first final")
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+
+    assert proofreader.calls == [
+        ("first raw", "light", "ollama"),
+        ("second raw", "light", "ollama"),
+    ]
+    assert proofreader.configs[1].model == ""
+
+
+def test_synchronous_factory_failure_delivers_raw_once(qapp, tmp_path) -> None:
+    settings = SettingsService(tmp_path / "config.json")
+    settings.autoProofreadMode = "local"
+    settings.autoProofreadLevel = "light"
+    proofreader = ProofreadController(
+        settings, provider_factory=lambda provider_id: (_ for _ in ()).throw(ValueError("offline"))
+    )
+    pipeline = FinalizationPipeline(settings, proofreader)
+    delivered: list[str] = []
+    statuses: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.statusChanged.connect(statuses.append)
+
+    pipeline.finalize("raw text")
+
+    assert delivered == ["raw text"]
+    assert len(statuses) == 1
+    assert "failed" in statuses[0] and "offline" in statuses[0]
+
+
+def test_synchronous_automatic_success_delivers_corrected_once(qapp, tmp_path) -> None:
+    class SynchronousProofreader(FakeProofreader):
+        def request_automatic(self, text, level, provider_id, *, config):
+            self.calls.append((text, level, provider_id))
+            self.configs.append(config)
+            self.automaticReady.emit(text, "synchronous final")
+            return True
+
+    settings = SettingsService(tmp_path / "config.json")
+    settings.autoProofreadMode = "local"
+    proofreader = SynchronousProofreader(settings)
+    pipeline = FinalizationPipeline(settings, proofreader)
+    delivered: list[str] = []
+    statuses: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.statusChanged.connect(statuses.append)
+
+    pipeline.finalize("raw text")
+
+    assert delivered == ["synchronous final"]
+    assert statuses == []
+
+
+def test_unavailable_queued_request_recovers_with_the_next_request(qapp, tmp_path) -> None:
+    class RecoveringProofreader(FakeProofreader):
+        def request_automatic(self, text, level, provider_id, *, config):
+            self.calls.append((text, level, provider_id))
+            self.configs.append(config)
+            self.busy = True
+            self.busyChanged.emit(True)
+            return True
+
+    settings = SettingsService(tmp_path / "config.json")
+    settings.autoProofreadMode = "local"
+    proofreader = RecoveringProofreader(settings)
+    pipeline = FinalizationPipeline(settings, proofreader)
+    delivered: list[str] = []
+    statuses: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.statusChanged.connect(statuses.append)
+
+    pipeline.finalize("first raw")
+    pipeline.finalize("second raw")
+    proofreader.automaticFailed.emit("first raw", "offline", "")
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+    proofreader.automaticReady.emit("second raw", "second final")
+
+    assert delivered == ["first raw", "second final"]
+    assert len(statuses) == 1
+
+
+def test_shutdown_discards_pending_and_future_delivery(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.finalize("pending")
+    pipeline.finalize("queued")
+
+    pipeline.shutdown()
+    pipeline.shutdown()
+    proofreader.automaticReady.emit("pending", "late")
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+    pipeline.finalize("future")
+
+    assert delivered == []
+
+
 def test_cloud_mode_routes_to_explicit_provider(qapp, tmp_path) -> None:
     settings = SettingsService(tmp_path / "config.json")
     settings.autoProofreadMode = "cloud"
     settings.proofreadCloudProvider = "anthropic"
     settings.autoProofreadLevel = "standard"
-    proofreader = FakeProofreader()
+    proofreader = FakeProofreader(settings)
     pipeline = FinalizationPipeline(settings, proofreader)
 
     pipeline.finalize("private transcript")

@@ -11,6 +11,7 @@ the user enables history, which does not exist yet).
 from __future__ import annotations
 
 import threading
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
@@ -135,71 +136,115 @@ class AudioRecorder(QObject):
         self._stream: Any = None
         self._buffer: list[np.ndarray] = []
         self._lock = threading.Lock()
+        self._lifecycle_lock = threading.Lock()
         self._recording = False
+        self._generation = 0
 
     @property
     def is_recording(self) -> bool:
-        return self._recording
+        with self._lock:
+            return self._recording
 
     @Slot(str)
     def start(self, device_name: str = "default") -> bool:
-        if self._recording:
-            return True
-        device = find_device(device_name)
-        if device is None:
-            self.errorOccurred.emit(self.tr("No microphone found"))
+        error: str | None = None
+        started = False
+        with self._lifecycle_lock:
+            with self._lock:
+                if self._recording:
+                    return True
+            device = find_device(device_name)
+            if device is None:
+                error = self.tr("No microphone found")
+            else:
+                try:
+                    sd = _sounddevice()
+                    src_rate = int(sd.query_devices(device)["default_samplerate"])
+                except Exception as exc:
+                    error = str(exc)
+                else:
+                    with self._lock:
+                        self._buffer = []
+                        self._recording = True
+                        self._generation += 1
+                        generation = self._generation
+                    stream: Any = None
+                    try:
+
+                        def callback(
+                            indata: np.ndarray, frames: int, time, status
+                        ) -> None:  # noqa: ANN001
+                            self.feed(indata.copy(), src_rate, generation)
+
+                        stream = sd.InputStream(
+                            device=device,
+                            channels=1,
+                            samplerate=src_rate,
+                            dtype="float32",
+                            callback=callback,
+                        )
+                        with self._lock:
+                            self._stream = stream
+                        stream.start()
+                    except Exception as exc:
+                        if stream is not None:
+                            with suppress(Exception):
+                                stream.close()
+                        with self._lock:
+                            self._stream = None
+                            self._buffer = []
+                            self._recording = False
+                            self._generation += 1
+                        error = str(exc)
+                    else:
+                        started = True
+        if error is not None:
+            self.errorOccurred.emit(error)
             return False
-        try:
-            sd = _sounddevice()
-            src_rate = int(sd.query_devices(device)["default_samplerate"])
+        if started:
+            self.started.emit()
+        return started
 
-            def callback(indata: np.ndarray, frames: int, time, status) -> None:  # noqa: ANN001
-                self.feed(indata.copy(), src_rate)
-
-            self._stream = sd.InputStream(
-                device=device,
-                channels=1,
-                samplerate=src_rate,
-                dtype="float32",
-                callback=callback,
-            )
-            self._stream.start()
-        except Exception as exc:
-            self._stream = None
-            self.errorOccurred.emit(str(exc))
-            return False
-        with self._lock:
-            self._buffer = []
-        self._recording = True
-        self.started.emit()
-        return True
-
-    def feed(self, block: np.ndarray, src_rate: int) -> None:
+    def feed(
+        self, block: np.ndarray, src_rate: int, generation: int | None = None
+    ) -> None:
         """Process one device block (also the unit-test entry point)."""
+        with self._lock:
+            if not self._recording or (
+                generation is not None and generation != self._generation
+            ):
+                return
         frame = resample(to_mono(block), src_rate)
         with self._lock:
+            if not self._recording or (
+                generation is not None and generation != self._generation
+            ):
+                return
             self._buffer.append(frame)
         self.levelChanged.emit(rms_level(frame))
         self.frameCaptured.emit(frame)
 
     @Slot()
     def stop(self) -> np.ndarray:
-        if self._stream is not None:
-            try:
-                self._stream.stop()
-                self._stream.close()
-            except Exception:
-                pass  # the device may have vanished mid-recording
-            self._stream = None
-        with self._lock:
-            utterance = (
-                np.concatenate(self._buffer)
-                if self._buffer
-                else np.zeros(0, dtype=np.float32)
-            )
-            self._buffer = []
-        was_recording = self._recording
-        self._recording = False
+        with self._lifecycle_lock:
+            with self._lock:
+                stream = self._stream
+                self._stream = None
+                was_recording = self._recording
+                self._recording = False
+                self._generation += 1
+            if stream is not None:
+                with suppress(Exception):
+                    stream.stop()
+                with suppress(Exception):
+                    stream.close()
+            with self._lock:
+                utterance = (
+                    np.concatenate(self._buffer)
+                    if self._buffer
+                    else np.zeros(0, dtype=np.float32)
+                )
+                self._buffer = []
         if was_recording:
             self.levelChanged.emit(0.0)
             self.stopped.emit(utterance)

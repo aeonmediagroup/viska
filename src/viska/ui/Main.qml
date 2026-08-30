@@ -331,7 +331,7 @@ ApplicationWindow {
         property string selectedUrl: ""
         property string fileName: ""
         property int formatIndex: 0
-        signal accepted(string selectedUrl)
+        signal fileSelected(string selectedUrl)
 
         readonly property bool saveMode: mode === "save"
         readonly property bool folderMode: mode === "folder"
@@ -368,7 +368,7 @@ ApplicationWindow {
             }
             if (!result || result.length === 0)
                 return
-            accepted(result)
+            fileSelected(result)
             close()
         }
 
@@ -2405,7 +2405,8 @@ ApplicationWindow {
 
     ViskaFileDialog {
         id: fileDialog
-        onAccepted: function(selectedUrl) {
+        objectName: "recordingFileDialog"
+        onFileSelected: function(selectedUrl) {
             if (mode === "save") {
                 var fmt = root.recordingFormatFromUrl(selectedUrl)
                 if (root.dictation && root.dictation.saveLastRecording(selectedUrl, fmt))
@@ -3216,18 +3217,24 @@ ApplicationWindow {
                 clip: true
                 spacing: 8
                 model: recentSegmentsDialog.rc ? recentSegmentsDialog.rc.rows : []
-                ScrollBar.vertical: ViskaScrollBar {}
+                objectName: "recentSegmentsList"
+                ScrollBar.vertical: ViskaScrollBar {
+                    id: recentSegmentsScrollBar
+                    objectName: "recentSegmentsScrollBar"
+                }
                 delegate: ColumnLayout {
-                    width: ListView.view.width
+                    width: Math.max(0, ListView.view.width - recentSegmentsScrollBar.width - 6)
                     spacing: 2
                     RowLayout {
                         Layout.fillWidth: true
                         Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            elide: Text.ElideRight
                             font.pixelSize: 11
                             color: pal.textMuted
                             text: modelData.ts + " · " + modelData.source
                         }
-                        Item { Layout.fillWidth: true }
                         Button {
                             text: qsTr("Copy segment")
                             flat: false
@@ -3235,6 +3242,7 @@ ApplicationWindow {
                                 if (recentSegmentsDialog.rc) recentSegmentsDialog.rc.copy(modelData.text)
                         }
                         Button {
+                            objectName: "insertRecentSegmentButton"
                             text: qsTr("Insert into Viska")
                             flat: false
                             onClicked: root.appendToEditor(modelData.text)

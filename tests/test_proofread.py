@@ -3,10 +3,12 @@
 import json
 import logging
 import shutil
+import threading
 
 import httpx
 import pytest
 
+from viska.core.delivery import FinalizationPipeline
 from viska.core.proofread import PROOFREAD_PROVIDERS
 from viska.core.proofread import base as proofread_base
 from viska.core.proofread.anthropic import AnthropicProofreader
@@ -288,6 +290,175 @@ class TestController:
         with qtbot.waitSignal(controller.failed, timeout=1000) as blocker:
             controller.request("text", "light")
         assert "API key" in blocker.args[0]
+
+    def test_automatic_config_captures_model_prompt_and_language(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        settings.autoProofreadMode = "cloud"
+        settings.autoProofreadLevel = "light"
+        settings.proofreadCloudProvider = "anthropic"
+        settings.proofreadModel = "old-model"
+        settings.languageHint = "sv"
+        settings.proofreadCustomPrompt = "Old prompt"
+        controller = ProofreadController(
+            settings, provider_factory=lambda provider_id: FakeProvider()
+        )
+
+        config = controller.automatic_config()
+        settings.proofreadModel = "new-model"
+        settings.languageHint = "en"
+        settings.proofreadCustomPrompt = "New prompt"
+
+        assert config.provider_id == "anthropic"
+        assert config.level == "light"
+        assert config.model == "old-model"
+        assert config.prompt_language == "sv"
+        assert config.custom_prompt == "Old prompt"
+
+    def test_shutdown_suppresses_late_worker_output_and_usage(self, qapp, tmp_path, qtbot) -> None:
+        started = threading.Event()
+        release = threading.Event()
+
+        class BlockingProvider(FakeProvider):
+            def __init__(self) -> None:
+                super().__init__()
+                self.closed = 0
+
+            def proofread(self, text, level, prompt_language, on_chunk=None, system_override=""):
+                started.set()
+                assert release.wait(2)
+                if on_chunk:
+                    on_chunk("late chunk")
+                return ProofreadResult("late final", tokens_in=10, tokens_out=2)
+
+            def close(self):
+                self.closed += 1
+
+        settings = SettingsService(tmp_path / "config.json")
+        settings.usageTrackingEnabled = True
+        tracker = UsageTracker(tmp_path / "usage.db")
+        provider = BlockingProvider()
+        controller = ProofreadController(
+            settings, tracker=tracker, provider_factory=lambda provider_id: provider
+        )
+        chunks: list[str] = []
+        automatic_ready: list[tuple[str, str]] = []
+        automatic_failed: list[tuple[str, str, str]] = []
+        busy_changes: list[bool] = []
+        controller.previewChunk.connect(chunks.append)
+        controller.automaticReady.connect(lambda *args: automatic_ready.append(args))
+        controller.automaticFailed.connect(lambda *args: automatic_failed.append(args))
+        controller.busyChanged.connect(busy_changes.append)
+        try:
+            assert controller.request_automatic("text", "light")
+            assert started.wait(1)
+            controller.shutdown()
+            controller.shutdown()
+        finally:
+            controller.shutdown()
+            release.set()
+        qtbot.waitUntil(lambda: provider.closed == 1, timeout=1000)
+
+        assert chunks == []
+        assert automatic_ready == []
+        assert automatic_failed == []
+        assert busy_changes == [True, False]
+        assert tracker.daily_summary() == []
+        tracker.close()
+
+    def test_pipeline_uses_queued_controller_config_and_contexts(
+        self, qapp, tmp_path, qtbot, monkeypatch
+    ) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        built: list[tuple[str, str | None]] = []
+
+        class RecordingProvider(FakeProvider):
+            def __init__(self, corrected: str, block: bool = False) -> None:
+                super().__init__()
+                self.corrected = corrected
+                self.block = block
+                self.requests: list[tuple[str, str, str]] = []
+
+            def proofread(self, text, level, prompt_language, on_chunk=None, system_override=""):
+                self.requests.append((level, prompt_language, system_override))
+                if self.block:
+                    started.set()
+                    assert release.wait(2)
+                return ProofreadResult(self.corrected)
+
+        first = RecordingProvider("first final", block=True)
+        second = RecordingProvider("second final")
+        providers = iter((first, second))
+        settings = SettingsService(tmp_path / "config.json")
+        settings.autoProofreadMode = "local"
+        settings.autoProofreadLevel = "light"
+        settings.proofreadLocalModel = "old-local-model"
+        settings.languageHint = "sv"
+        settings.proofreadCustomPrompt = "Old prompt"
+        controller = ProofreadController(settings)
+
+        def build_provider(provider_id: str, model: str | None = None):
+            built.append((provider_id, model))
+            return next(providers)
+
+        monkeypatch.setattr(controller, "_build_provider", build_provider)
+        pipeline = FinalizationPipeline(settings, controller)
+        first_context = object()
+        second_context = object()
+        delivered: list[tuple[str, object]] = []
+        pipeline.finalTextWithContext.connect(
+            lambda text, context: delivered.append((text, context))
+        )
+        try:
+            pipeline.finalize("same raw", first_context)
+            assert started.wait(1)
+            pipeline.finalize("same raw", second_context)
+            settings.autoProofreadMode = "cloud"
+            settings.proofreadCloudProvider = "anthropic"
+            settings.proofreadModel = "new-cloud-model"
+            settings.proofreadLocalModel = "new-local-model"
+            settings.languageHint = "en"
+            settings.proofreadCustomPrompt = "New prompt"
+        finally:
+            release.set()
+        qtbot.waitUntil(lambda: len(delivered) == 2, timeout=1000)
+
+        assert built == [
+            ("ollama", "old-local-model"),
+            ("ollama", "old-local-model"),
+        ]
+        assert first.requests == [("light", "sv", "Old prompt")]
+        assert second.requests == [("light", "sv", "Old prompt")]
+        assert delivered == [
+            ("first final", first_context),
+            ("second final", second_context),
+        ]
+
+    def test_close_failure_does_not_prevent_retry(self, qapp, tmp_path, qtbot) -> None:
+        providers: list[FakeProvider] = []
+
+        class CloseFailsProvider(FakeProvider):
+            def __init__(self) -> None:
+                super().__init__()
+                self.close_calls = 0
+
+            def close(self):
+                self.close_calls += 1
+                raise RuntimeError("close failed")
+
+        def factory(provider_id):
+            provider = CloseFailsProvider()
+            providers.append(provider)
+            return provider
+
+        settings = SettingsService(tmp_path / "config.json")
+        controller = ProofreadController(settings, provider_factory=factory)
+        with qtbot.waitSignal(controller.previewReady, timeout=1000):
+            controller.request("first", "light")
+        with qtbot.waitSignal(controller.previewReady, timeout=1000):
+            controller.request("second", "light")
+
+        assert [provider.close_calls for provider in providers] == [1, 1]
 
 
 def test_registry() -> None:

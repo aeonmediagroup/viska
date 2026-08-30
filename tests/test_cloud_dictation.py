@@ -1,5 +1,7 @@
 """S3-5/S3-6: cloud engine selection in dictation + usage dashboard."""
 
+import threading
+
 import httpx
 import pytest
 
@@ -10,11 +12,34 @@ from test_secrets import FakeKeyring  # noqa: E402
 
 import viska.core.secrets as secrets_mod  # noqa: E402
 from viska.core.dictation import DictationService  # noqa: E402
+from viska.core.engines.base import Segment, TranscribeResult  # noqa: E402
 from viska.core.settings import SettingsService  # noqa: E402
 from viska.core.state import AppController, AppState  # noqa: E402
 from viska.core.usage.controller import UsageController  # noqa: E402
 from viska.core.usage.currency import CurrencyConverter  # noqa: E402
 from viska.core.usage.tracker import UsageTracker  # noqa: E402
+
+
+class BlockingCloudEngine:
+    id = "groq"
+
+    def __init__(self) -> None:
+        self.loaded = False
+        self.unload_calls = 0
+        self.transcribe_started = threading.Event()
+        self.transcribe_release = threading.Event()
+
+    def load(self) -> None:
+        self.loaded = True
+
+    def unload(self) -> None:
+        self.unload_calls += 1
+        self.loaded = False
+
+    def transcribe(self, audio, language=None, on_segment=None):
+        self.transcribe_started.set()
+        self.transcribe_release.wait(timeout=5)
+        return TranscribeResult(segments=[Segment("blocked cloud", 0, 1000)], language=language)
 
 
 @pytest.fixture
@@ -94,6 +119,50 @@ class TestCloudDictation:
         settings.engine = "local"
         assert svc._engine is None
         assert not svc.isCloud
+
+    def test_dispatched_cloud_file_job_ignores_later_local_selection(
+        self, cloud_service, tmp_path, monkeypatch, qtbot
+    ) -> None:
+        svc, _, settings, _ = cloud_service
+        source = tmp_path / "audio.wav"
+        source.write_bytes(b"audio")
+        decode_started = threading.Event()
+        decode_release = threading.Event()
+        decoded = np.zeros(16_000, dtype=np.float32)
+
+        def blocked_decode(path):
+            assert path == source
+            decode_started.set()
+            decode_release.wait(timeout=5)
+            return decoded
+
+        monkeypatch.setattr(svc, "_decode_audio_file", blocked_decode)
+        assert svc.transcribeAudioFile(str(source))
+        assert decode_started.wait(timeout=1)
+
+        settings.engine = "local"
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            decode_release.set()
+        assert blocker.args == ["moln hej"]
+
+    def test_cloud_lease_survives_setting_change_during_inference(
+        self, cloud_service, monkeypatch, qtbot
+    ) -> None:
+        svc, _, settings, _ = cloud_service
+        engine = BlockingCloudEngine()
+        monkeypatch.setattr(svc, "_new_cloud_engine", lambda engine_id: (engine.load() or engine))
+
+        svc.startListening()
+        svc.stopListening()
+        assert engine.transcribe_started.wait(timeout=1)
+
+        settings.engine = "local"
+        assert engine.loaded
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            engine.transcribe_release.set()
+        assert blocker.args == ["blocked cloud"]
+        qtbot.waitUntil(lambda: not engine.loaded, timeout=1000)
+        assert engine.unload_calls == 1
 
 
 class TestUsageController:

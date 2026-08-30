@@ -4,8 +4,9 @@ import sys
 import uuid
 
 import pytest
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QPointF
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickItem
 from test_dictation import FakeRecorder
 
 from viska.app import MAIN_QML, ViskaShell
@@ -15,11 +16,25 @@ from viska.core.settings import SettingsService
 from viska.core.state import AppController, AppState
 from viska.tray import TrayIcon, make_tray_icon
 
+_shells: list[ViskaShell] = []
+
+
+@pytest.fixture(autouse=True)
+def clean_up_shells():
+    yield
+    for shell in _shells:
+        shell.shutdown()
+    _shells.clear()
+
 
 def make_shell(qapp, tmp_path) -> ViskaShell:
     settings = SettingsService(tmp_path / "config.json")
     settings.language = "en"  # hermetic: a Swedish host locale must not flip the UI
-    return ViskaShell(qapp, settings=settings, with_tray=False)
+    settings.hotkeysEnabled = False  # unit tests must not capture the host keyboard
+    settings.soundCues = False
+    shell = ViskaShell(qapp, settings=settings, with_tray=False)
+    _shells.append(shell)
+    return shell
 
 
 class TestAppController:
@@ -92,6 +107,86 @@ class TestSingleInstance:
 
 
 class TestShell:
+    def test_recent_segment_actions_stay_clear_of_scrollbar(
+        self, qapp, tmp_path, qtbot
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        window = shell.window
+        assert window is not None
+        shell.recentSegments.record("Test transcript", "Long model name " * 20)
+        dialog = window.findChild(QObject, "recentSegmentsDialog")
+        assert dialog is not None
+        dialog.open()
+        qtbot.waitUntil(lambda: bool(dialog.property("visible")))
+        view = window.findChild(QQuickItem, "recentSegmentsList")
+        scrollbar = window.findChild(QQuickItem, "recentSegmentsScrollBar")
+        assert view is not None and scrollbar is not None
+        qtbot.waitUntil(lambda: view.height() > 0)
+
+        def find_action(item):
+            # ListView delegates have a visual parent, not necessarily a QObject parent.
+            if item.objectName() == "insertRecentSegmentButton":
+                return item
+            for child in item.childItems():
+                found = find_action(child)
+                if found is not None:
+                    return found
+            return None
+
+        qtbot.waitUntil(lambda: find_action(view) is not None)
+        button = find_action(view)
+        assert button is not None
+        qtbot.waitUntil(lambda: button.width() > 0)
+        right = button.mapToItem(view, QPointF(button.width(), 0)).x()
+        assert right <= scrollbar.x() - 4
+        assert button.width() >= button.implicitWidth()
+
+    def test_shutdown_stops_workers_and_mic_before_qml_and_stores(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        calls = []
+
+        def track(obj, method, label):
+            original = getattr(obj, method)
+
+            def tracked():
+                calls.append(label)
+                original()
+
+            monkeypatch.setattr(obj, method, tracked)
+
+        for obj, method, label in (
+            (shell.finalization, "shutdown", "finalization"),
+            (shell.proofread, "shutdown", "proofread"),
+            (shell.dictation, "shutdown", "dictation"),
+            (shell.micTester, "stop", "mic"),
+            (shell.downloads, "shutdown", "downloads"),
+            (shell, "_destroy_qml", "qml"),
+            (shell.history, "close", "history"),
+            (shell.usage_tracker, "close", "usage"),
+        ):
+            track(obj, method, label)
+        shell.shutdown()
+        shell.shutdown()
+        assert calls == ["finalization", "proofread", "dictation", "mic", "downloads",
+                         "qml", "history", "usage"]
+
+    def test_recording_folder_selection_does_not_override_dialog_accepted(
+        self, qapp, tmp_path, qtlog
+    ) -> None:
+        shell = make_shell(qapp, tmp_path)
+        window = shell.window
+        assert window is not None
+        dialog = window.findChild(QObject, "recordingFileDialog")
+        assert dialog is not None
+        target = (tmp_path / "saved audio").as_uri()
+        dialog.setProperty("mode", "folder")
+        dialog.setProperty("selectedUrl", target)
+        dialog.acceptCurrent()
+        assert shell.settings.recordingSaveDir == target
+        assert not any("Duplicate signal name" in message.message for message in qtlog.records)
+
     def test_qml_window_loads(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
         window = shell.window

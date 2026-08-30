@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from viska.core.hotkeys.macos import (
     _FLAG_COMMAND,
     _FLAG_CONTROL,
@@ -16,6 +18,37 @@ from viska.core.hotkeys.macos import (
 
 
 class TestMacOSGestureDetector:
+    @pytest.mark.parametrize("keycode,modifier", [
+        (56, _FLAG_SHIFT), (59, _FLAG_CONTROL), (58, _FLAG_OPTION), (54, _FLAG_COMMAND),
+    ])
+    def test_modifier_released_before_command_still_cancels_gesture(self, keycode, modifier):
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        detector.feed(12, keycode, _FLAG_COMMAND | modifier, 0.01)
+        detector.feed(12, keycode, _FLAG_COMMAND, 0.02)
+        assert not detector.feed(12, 55, 0, 0.05)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        assert not detector.feed(12, 55, 0, 0.15)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.20)
+        assert detector.feed(12, 55, 0, 0.25)  # two subsequent clean taps recover
+
+    def test_modifier_between_taps_cancels_gesture(self):
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        detector.feed(12, 55, 0, 0.05)
+        detector.feed(12, 56, _FLAG_SHIFT, 0.06)
+        detector.feed(12, 56, 0, 0.07)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        assert not detector.feed(12, 55, 0, 0.15)
+
+    def test_held_right_command_prevents_bare_left_command_taps(self):
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 54, _FLAG_COMMAND, 0.00)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.01)
+        assert not detector.feed(12, 55, _FLAG_COMMAND, 0.05)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        assert not detector.feed(12, 55, _FLAG_COMMAND, 0.15)
+
     def test_clean_double_left_command_toggles(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
         assert not detector.feed(12, 55, _FLAG_COMMAND, 0.00)
@@ -93,6 +126,47 @@ class TestMacOSGestureDetector:
 
 
 class TestMacOSProbe:
+    def test_disabled_tap_discards_incomplete_gesture(self, qapp):
+        backend = MacOSHotkeyBackend()
+        backend._tap = object()
+        calls = []
+        quartz = SimpleNamespace(CGEventTapEnable=lambda *_args: calls.append("enable"))
+        backend._detector.feed(12, 55, _FLAG_COMMAND, 0.00)
+        backend._detector.feed(12, 55, 0, 0.05)
+        backend._event_callback(quartz, None, -1, None, None)
+        backend._detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        assert not backend._detector.feed(12, 55, 0, 0.15)
+        assert calls == ["enable"]
+
+    def test_disabled_tap_discards_fallback_key_down(self, qapp):
+        backend = MacOSHotkeyBackend()
+        backend._tap = object()
+        quartz = SimpleNamespace(CGEventTapEnable=lambda *_args: None)
+        flags = _FLAG_COMMAND | _FLAG_SHIFT
+        assert backend._detector.feed(10, 2, flags, 0.00)
+        backend._event_callback(quartz, None, -1, None, None)
+        assert backend._detector.feed(10, 2, flags, 0.10)
+
+    def test_failed_tap_reenable_is_reported(self, qapp):
+        backend = MacOSHotkeyBackend()
+        backend._tap = object()
+        quartz = SimpleNamespace(
+            CGEventTapEnable=lambda *_args: None,
+            CGEventTapIsEnabled=lambda *_args: False,
+        )
+        backend._event_callback(quartz, None, -1, None, None)
+        assert backend.status.state == "unavailable"
+        assert "Input Monitoring" in backend.status.fix_hint
+
+    def test_stopped_backend_does_not_reenable_tap(self, qapp):
+        backend = MacOSHotkeyBackend()
+        backend._tap = object()
+        backend.stop()
+        calls = []
+        quartz = SimpleNamespace(CGEventTapEnable=lambda *_args: calls.append("enable"))
+        backend._event_callback(quartz, None, -1, None, None)
+        assert calls == []
+
     def test_probe_is_unavailable_off_macos(self, monkeypatch, qapp) -> None:
         monkeypatch.setattr("viska.core.hotkeys.macos.sys.platform", "linux")
         status = MacOSHotkeyBackend().probe()

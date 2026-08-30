@@ -1755,4 +1755,11 @@
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>MacOSHotkeyBackend</name>
+    <message>
+        <source>macOS did not re-enable the event tap</source>
+        <translation>macOS did not re-enable the event tap</translation>
+    </message>
+</context>
 </TS>

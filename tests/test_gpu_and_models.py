@@ -20,6 +20,11 @@ from viska.core.settings import SettingsService
 
 
 class TestGpuDetection:
+    def _vulkan_device(self, monkeypatch, summary: str):
+        monkeypatch.setattr(gpu_mod.shutil, "which", lambda name: "/usr/bin/vulkaninfo")
+        monkeypatch.setattr(gpu_mod, "_run_ok", lambda cmd: (True, summary))
+        return gpu_mod._vulkan_device()
+
     def test_never_raises_and_caches(self) -> None:
         detect_gpu.cache_clear()
         status = detect_gpu()
@@ -33,6 +38,78 @@ class TestGpuDetection:
         status = gpu_mod._detect()
         assert status.kind == "none"
         assert "cuda" in status.fix_hint.lower() or "NVIDIA" in status.fix_hint
+
+    def test_vulkan_summary_detects_integrated_amd_apu(self, monkeypatch) -> None:
+        result = self._vulkan_device(
+            monkeypatch,
+            """GPU0:
+    deviceName = AMD Radeon 780M
+    deviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+    driverVersion = 24.0.3
+    driverInfo = Mesa 24.0.3
+""",
+        )
+        assert result == (True, "AMD Radeon 780M", "Mesa 24.0.3 (24.0.3)", True)
+
+    def test_vulkan_summary_detects_discrete_device_without_name_heuristics(
+        self, monkeypatch
+    ) -> None:
+        result = self._vulkan_device(
+            monkeypatch,
+            """GPU0:
+    deviceName = Generic graphics adapter
+    deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+    driverVersion = 550.90
+    driverInfo = NVIDIA 550.90
+""",
+        )
+        assert result == (True, "Generic graphics adapter", "NVIDIA 550.90 (550.90)", False)
+
+    def test_vulkan_summary_rejects_cpu_only_before_backend_probe(self, monkeypatch) -> None:
+        summary = """GPU0:
+    deviceName = llvmpipe (LLVM 18.1.0, 256 bits)
+    deviceType = PHYSICAL_DEVICE_TYPE_CPU
+    driverVersion = 1
+    driverInfo = Mesa llvmpipe
+"""
+        assert self._vulkan_device(monkeypatch, summary) == (False, "", "", False)
+        monkeypatch.setattr(gpu_mod.platform, "system", lambda: "Linux")
+        monkeypatch.setattr(gpu_mod, "_nvidia_status", lambda: None)
+
+        def backend_probe() -> bool:
+            raise AssertionError("CPU-only Vulkan must not probe the backend")
+
+        monkeypatch.setattr(gpu_mod, "whispercpp_vulkan_backend_available", backend_probe)
+        status = gpu_mod._detect_acceleration()
+        assert status.profile == "cpu"
+        assert not status.active
+
+    @pytest.mark.parametrize(
+        "summary",
+        (
+            "",
+            "GPU0:\n    deviceName = AMD Radeon 780M\n",
+            "GPU0:\n    deviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n",
+            "not a Vulkan summary",
+        ),
+    )
+    def test_vulkan_summary_rejects_empty_or_malformed_blocks(self, monkeypatch, summary) -> None:
+        assert self._vulkan_device(monkeypatch, summary) == (False, "", "", False)
+
+    def test_vulkan_summary_skips_cpu_block_for_first_real_gpu(self, monkeypatch) -> None:
+        result = self._vulkan_device(
+            monkeypatch,
+            """GPU0:
+    deviceName = lavapipe (LLVM 18.1.0, 256 bits)
+    deviceType = PHYSICAL_DEVICE_TYPE_CPU
+GPU1:
+    deviceName = AMD Radeon RX 7800 XT
+    deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+    driverVersion = 24.1.0
+    driverInfo = Mesa 24.1.0
+""",
+        )
+        assert result == (True, "AMD Radeon RX 7800 XT", "Mesa 24.1.0 (24.1.0)", False)
 
     def test_apple_metal_requires_the_native_backend(self, monkeypatch) -> None:
         gpu_mod.detect_acceleration.cache_clear()

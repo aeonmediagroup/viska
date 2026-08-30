@@ -1,5 +1,8 @@
 """S1-2: VAD — amplitude backend, frame buffer, silence auto-stop, Silero."""
 
+import os
+from pathlib import Path
+
 import pytest
 
 np = pytest.importorskip("numpy")
@@ -11,8 +14,9 @@ from viska.core.vad import (  # noqa: E402
     SilenceAutoStop,
     SileroVad,
     create_vad,
-    silero_model_path,
 )
+
+VAD_MODEL = Path(os.environ.get("VISKA_TEST_VAD_MODEL", "/nonexistent/viska-test-vad.onnx"))
 
 
 def speech_frame() -> "np.ndarray":
@@ -86,12 +90,12 @@ class TestFactory:
 
 
 @pytest.mark.skipif(
-    not silero_model_path().exists(), reason="Silero model not downloaded"
+    not VAD_MODEL.is_file(), reason="Set VISKA_TEST_VAD_MODEL for native Silero integration"
 )
 class TestSilero:
     def test_silence_scores_low_speech_high_noise_low(self) -> None:
         pytest.importorskip("onnxruntime")
-        vad = SileroVad()
+        vad = SileroVad(VAD_MODEL)
         silence = vad.prob(silence_frame())
         assert silence < 0.3
         # Pure tones are not speech; just assert the pipeline returns sane values.
@@ -101,6 +105,6 @@ class TestSilero:
 
     def test_wrong_frame_size_rejected(self) -> None:
         pytest.importorskip("onnxruntime")
-        vad = SileroVad()
+        vad = SileroVad(VAD_MODEL)
         with pytest.raises(ValueError):
             vad.prob(np.zeros(100, dtype=np.float32))

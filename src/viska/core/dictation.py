@@ -38,6 +38,8 @@ LONG_FORM_THRESHOLD_SECONDS = 120
 LONG_FORM_CHUNK_SECONDS = 60
 LONG_FORM_OVERLAP_SECONDS = 2
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
+FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
+FFMPEG_DECODE_TIMEOUT_SECONDS = 300
 
 Notifier = Callable[[str, str], None]
 log = logging.getLogger("viska.dictation")
@@ -60,6 +62,25 @@ class _EngineLoad:
     load_seconds: float = 0.0
     error: Exception | None = None
     discarded: bool = False
+
+
+@dataclass(frozen=True)
+class _TranscriptionJob:
+    """One immutable transcription request, independent of live UI settings."""
+
+    id: int
+    is_live_recording: bool
+    engine_id: str
+    model: CatalogModel | None
+    model_directory: Path
+    threads: int
+    device: str
+    language: str
+    preview: bool
+
+
+class _JobCancelled(Exception):
+    """An in-flight job was invalidated during application shutdown."""
 
 
 def _is_executable_file(path: Path) -> bool:
@@ -91,7 +112,7 @@ class DictationService(QObject):
     latestRecordingChanged = Signal()
     preparingDelivery = Signal()  # capture an external macOS paste target
 
-    _workDone = Signal(str, str, str)  # text, error, hint (worker → GUI thread)
+    _workDone = Signal(int, str, str, str)  # job id, text, error, hint (worker → GUI)
 
     def __init__(
         self,
@@ -118,7 +139,10 @@ class DictationService(QObject):
         self._frames: Any = None
         self._autostop: Any = None
         self._worker: threading.Thread | None = None
-        self._work_is_live_recording = False
+        self._job_lock = threading.Lock()
+        self._active_job: _TranscriptionJob | None = None
+        self._next_job_id = 0
+        self._shutting_down = False
         self._level = 0.0
         self._last_recording: Any = None
         self._audio_file_chooser = NativeAudioFileChooser(self)
@@ -207,6 +231,36 @@ class DictationService(QObject):
     def refreshModelStatus(self) -> None:
         self.modelStatusChanged.emit()
 
+    def _begin_job(
+        self, is_live_recording: bool, engine_id: str, model: CatalogModel | None
+    ) -> _TranscriptionJob | None:
+        """Snapshot dispatch settings and reserve the single worker slot."""
+        with self._job_lock:
+            if self._shutting_down or self._active_job is not None:
+                return None
+            self._next_job_id += 1
+            job = _TranscriptionJob(
+                id=self._next_job_id,
+                is_live_recording=is_live_recording,
+                engine_id=engine_id,
+                model=model,
+                model_directory=models_dir(self._settings.models_dir_value()),
+                threads=self._settings.stt_threads_value(),
+                device=self._settings.stt_device_value(),
+                language=self.transcription_language(),
+                preview=self._settings.transcription_mode_value() == "streaming",
+            )
+            self._active_job = job
+            return job
+
+    def _has_active_job(self) -> bool:
+        with self._job_lock:
+            return self._shutting_down or self._active_job is not None
+
+    def _is_active_job(self, job: _TranscriptionJob) -> bool:
+        with self._job_lock:
+            return not self._shutting_down and self._active_job is job
+
     # -- recording -------------------------------------------------------
 
     @Slot()
@@ -218,7 +272,10 @@ class DictationService(QObject):
 
     @Slot()
     def startListening(self) -> None:
-        if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
+        if self._has_active_job() or self._controller.app_state in (
+            AppState.LISTENING,
+            AppState.TRANSCRIBING,
+        ):
             return
         model = self.current_model() if self._settings.engine_value() == "local" else None
         if self._settings.engine_value() == "local" and model is None:
@@ -271,7 +328,11 @@ class DictationService(QObject):
             pass  # VAD is an optimisation; dictation works without it
 
     def _on_frame(self, block: Any) -> None:
-        if self._vad is None or self._autostop is None:
+        if (
+            self._controller.app_state is not AppState.LISTENING
+            or self._vad is None
+            or self._autostop is None
+        ):
             return
         for frame in self._frames.push(block):
             if self._autostop.feed(self._vad.prob(frame)):
@@ -296,23 +357,30 @@ class DictationService(QObject):
             return
         self._last_recording = utterance.copy()
         self.latestRecordingChanged.emit()
-        model = self.current_model() if self._settings.engine_value() == "local" else None
+        engine_id = self._settings.engine_value()
+        model = self.current_model() if engine_id == "local" else None
         prewarm = self._recording_prewarm
         self._recording_prewarm = None
-        if self._settings.engine_value() == "local" and model is None:
+        if engine_id == "local" and model is None:
+            self._controller.reset()
+            return
+        job = self._begin_job(True, engine_id, model)
+        if job is None:
             self._controller.reset()
             return
         self.preparingDelivery.emit()
-        self._work_is_live_recording = True
         self._controller.startTranscribing()
         self._worker = threading.Thread(
-            target=self._transcribe, args=(utterance, model, prewarm), daemon=True
+            target=self._transcribe, args=(utterance, job, prewarm), daemon=True
         )
         self._worker.start()
 
     @Slot(str, result=bool)
     def transcribeAudioFile(self, source: str) -> bool:
-        if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
+        if self._has_active_job() or self._controller.app_state in (
+            AppState.LISTENING,
+            AppState.TRANSCRIBING,
+        ):
             self.errorOccurred.emit(
                 self.tr("Viska is busy"),
                 self.tr("Stop the current recording or wait for transcription to finish."),
@@ -325,25 +393,35 @@ class DictationService(QObject):
                 self.tr("Choose an existing audio file."),
             )
             return False
-        model = self.current_model() if self._settings.engine_value() == "local" else None
-        if self._settings.engine_value() == "local" and model is None:
+        engine_id = self._settings.engine_value()
+        model = self.current_model() if engine_id == "local" else None
+        if engine_id == "local" and model is None:
             self._controller.fail()
             self.errorOccurred.emit(
                 self.tr("No speech model installed"),
                 self.tr("Run the setup guide or download a model first."),
             )
             return False
+        job = self._begin_job(False, engine_id, model)
+        if job is None:
+            self.errorOccurred.emit(
+                self.tr("Viska is busy"),
+                self.tr("Stop the current recording or wait for transcription to finish."),
+            )
+            return False
         self._controller.startTranscribing()
-        self._work_is_live_recording = False
         self._worker = threading.Thread(
-            target=self._transcribe_file, args=(path, model), daemon=True
+            target=self._transcribe_file, args=(path, job), daemon=True
         )
         self._worker.start()
         return True
 
     @Slot(str, str, result=bool)
     def chooseAudioFileForTranscription(self, folder: str, title: str) -> bool:
-        if self._controller.app_state in (AppState.LISTENING, AppState.TRANSCRIBING):
+        if self._has_active_job() or self._controller.app_state in (
+            AppState.LISTENING,
+            AppState.TRANSCRIBING,
+        ):
             self.errorOccurred.emit(
                 self.tr("Viska is busy"),
                 self.tr("Stop the current recording or wait for transcription to finish."),
@@ -415,23 +493,39 @@ class DictationService(QObject):
 
         pcm = np.clip(audio.astype(np.float32, copy=False), -1.0, 1.0)
         pcm16 = (pcm * 32767.0).astype("<i2")
-        with wave.open(str(path), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(16_000)
-            wf.writeframes(pcm16.tobytes())
+        with NamedTemporaryFile(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent, delete=False
+        ) as tmp:
+            temporary_path = Path(tmp.name)
+        try:
+            with wave.open(str(temporary_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16_000)
+                wf.writeframes(pcm16.tobytes())
+            os.replace(temporary_path, path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
 
     def _write_ogg(self, path: Path, audio: Any) -> None:
         ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
             raise RuntimeError(self.tr("FFmpeg is required for OGG export. Install ffmpeg."))
-        with NamedTemporaryFile(prefix="viska-recording-", suffix=".wav", delete=False) as tmp:
+        with NamedTemporaryFile(
+            prefix=f".{path.name}.", suffix=".wav", dir=path.parent, delete=False
+        ) as tmp:
             wav_path = Path(tmp.name)
+        output_path: Path | None = None
         try:
+            with NamedTemporaryFile(
+                prefix=f".{path.name}.", suffix=".ogg", dir=path.parent, delete=False
+            ) as tmp:
+                output_path = Path(tmp.name)
             self._write_wav(wav_path, audio)
             proc = subprocess.run(
                 [
                     ffmpeg,
+                    "-nostdin",
                     "-y",
                     "-hide_banner",
                     "-loglevel",
@@ -442,43 +536,56 @@ class DictationService(QObject):
                     "libopus",
                     "-b:a",
                     "48k",
-                    str(path),
+                    str(output_path),
                 ],
                 check=False,
                 capture_output=True,
                 text=True,
+                timeout=FFMPEG_EXPORT_TIMEOUT_SECONDS,
             )
             if proc.returncode != 0:
                 detail = (proc.stderr or proc.stdout or "").strip()
                 raise RuntimeError(detail or self.tr("FFmpeg failed to export OGG."))
+            os.replace(output_path, path)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(self.tr("FFmpeg failed to export OGG.")) from exc
         finally:
             wav_path.unlink(missing_ok=True)
+            if output_path is not None:
+                output_path.unlink(missing_ok=True)
 
     def _decode_audio_file(self, path: Path) -> Any:
         ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
             raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
-        proc = subprocess.run(
-            [
-                ffmpeg,
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-i",
-                str(path),
-                "-f",
-                "f32le",
-                "-acodec",
-                "pcm_f32le",
-                "-ac",
-                "1",
-                "-ar",
-                "16000",
-                "pipe:1",
-            ],
-            check=False,
-            capture_output=True,
-        )
+        try:
+            proc = subprocess.run(
+                [
+                    ffmpeg,
+                    "-nostdin",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-i",
+                    str(path.resolve()),
+                    "-f",
+                    "f32le",
+                    "-acodec",
+                    "pcm_f32le",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    "pipe:1",
+                ],
+                check=False,
+                capture_output=True,
+                timeout=FFMPEG_DECODE_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(self.tr("Could not decode the audio file.")) from exc
         if proc.returncode != 0:
             detail = proc.stderr.decode("utf-8", errors="replace").strip()
             raise RuntimeError(detail or self.tr("Could not decode the audio file."))
@@ -491,27 +598,35 @@ class DictationService(QObject):
 
     # -- transcription (worker thread) ------------------------------------
 
-    def _transcribe_file(self, path: Path, model: CatalogModel | None) -> None:
+    def _transcribe_file(self, path: Path, job: _TranscriptionJob) -> None:
         try:
             audio = self._decode_audio_file(path)
+            if not self._is_active_job(job):
+                return
             self._last_recording = audio.copy()
             self.latestRecordingChanged.emit()
         except Exception as exc:
-            self._workDone.emit("", str(exc), self.tr("Choose another audio file."))
+            if self._is_active_job(job):
+                self._workDone.emit(job.id, "", str(exc), self.tr("Choose another audio file."))
             return
-        self._transcribe(audio, model)
+        self._transcribe(audio, job)
 
-    def _local_engine_key(self, model: CatalogModel) -> tuple[str, ...]:
+    @staticmethod
+    def _local_engine_key(
+        model: CatalogModel, threads: int, device: str, directory: Path
+    ) -> tuple[str, ...]:
         return (
             "local",
             model.id,
-            str(self._settings.stt_threads_value()),
-            self._settings.stt_device_value(),
+            str(threads),
+            device,
+            str(directory.resolve()),
         )
 
-    def _new_local_engine(self, model: CatalogModel, threads: int, device: str) -> Any:
+    def _new_local_engine(
+        self, model: CatalogModel, threads: int, device: str, directory: Path
+    ) -> Any:
         """Construct, but do not load, an engine from one settings snapshot."""
-        directory = models_dir(self._settings.models_dir_value())
         path = model_path(model, directory)
         if model.engine == "parakeet":
             from viska.core.engines.nvidia import ParakeetEngine
@@ -537,13 +652,23 @@ class DictationService(QObject):
         """Start loading the selected local model without blocking recording."""
         return self._start_local_engine_load(model)
 
-    def _start_local_engine_load(self, model: CatalogModel) -> _EngineLoad | None:
+    def _start_local_engine_load(
+        self,
+        model: CatalogModel,
+        threads: int | None = None,
+        device: str | None = None,
+        directory: Path | None = None,
+    ) -> _EngineLoad | None:
         """Return the one shared load job for ``model``, starting it if needed."""
-        threads = self._settings.stt_threads_value()
-        device = self._settings.stt_device_value()
-        key: tuple[str, ...] = ("local", model.id, str(threads), device)
+        threads = self._settings.stt_threads_value() if threads is None else threads
+        device = self._settings.stt_device_value() if device is None else device
+        if directory is None:
+            directory = models_dir(self._settings.models_dir_value())
+        key = self._local_engine_key(model, threads, device, directory)
         unload_now: list[Any] = []
         with self._engine_lock:
+            if self._shutting_down:
+                raise _JobCancelled
             if self._engine is not None and self._engine_key == key:
                 self._desired_engine_key = key
                 return None
@@ -552,7 +677,7 @@ class DictationService(QObject):
                 self._desired_engine_key = key
                 return existing
             unload_now = self._retire_current_engine_locked()
-            engine = self._new_local_engine(model, threads, device)
+            engine = self._new_local_engine(model, threads, device, directory)
             self._desired_engine_key = key
             load = _EngineLoad(
                 key=key,
@@ -581,6 +706,7 @@ class DictationService(QObject):
                 del self._engine_loads[load.key]
             if (
                 load.error is None
+                and not self._shutting_down
                 and not load.discarded
                 and load.key == self._desired_engine_key
                 and self._engine is None
@@ -597,38 +723,69 @@ class DictationService(QObject):
         model: CatalogModel,
         prewarm: _EngineLoad | None = None,
         *,
+        threads: int | None = None,
+        device: str | None = None,
+        directory: Path | None = None,
+        cancelled: Callable[[], bool] | None = None,
         reserve: bool = False,
     ) -> tuple[Any, float, float]:
         """Get a local engine, waiting for the recording's shared prewarm if needed."""
-        key = self._local_engine_key(model)
+        threads = self._settings.stt_threads_value() if threads is None else threads
+        device = self._settings.stt_device_value() if device is None else device
+        if directory is None:
+            directory = models_dir(self._settings.models_dir_value())
+        key = self._local_engine_key(model, threads, device, directory)
+        if cancelled is not None and cancelled():
+            raise _JobCancelled
         load = prewarm if prewarm is not None and prewarm.key == key else None
         if load is None:
-            load = self._start_local_engine_load(model)
+            load = self._start_local_engine_load(model, threads, device, directory)
         if load is None:
             with self._engine_lock:
                 if self._engine is not None and self._engine_key == key:
                     if reserve:
                         self._reserve_engine_locked(self._engine)
                     return self._engine, 0.0, 0.0
-            # A concurrent setting change retired the cached engine. Retry with
-            # the current settings snapshot rather than using a stale engine.
-            return self._wait_for_local_engine(model, reserve=reserve)
+            return self._wait_for_local_engine(
+                model,
+                threads=threads,
+                device=device,
+                directory=directory,
+                cancelled=cancelled,
+                reserve=reserve,
+            )
 
         wait_started = time.perf_counter()
-        load.done.wait()
+        while not load.done.wait(timeout=0.1):
+            if cancelled is not None and cancelled():
+                raise _JobCancelled
         wait_seconds = time.perf_counter() - wait_started
+        if cancelled is not None and cancelled():
+            raise _JobCancelled
         if load.error is not None:
             raise load.error
         if load.discarded:
-            # The user changed model/device/threads while it was loading. The
-            # old model was released by the loader; load the new selection once.
-            return self._wait_for_local_engine(model, reserve=reserve)
+            return self._wait_for_local_engine(
+                model,
+                threads=threads,
+                device=device,
+                directory=directory,
+                cancelled=cancelled,
+                reserve=reserve,
+            )
         with self._engine_lock:
             if self._engine is load.engine and self._engine_key == key:
                 if reserve:
                     self._reserve_engine_locked(load.engine)
                 return load.engine, load.load_seconds, wait_seconds
-        return self._wait_for_local_engine(model, reserve=reserve)
+        return self._wait_for_local_engine(
+            model,
+            threads=threads,
+            device=device,
+            directory=directory,
+            cancelled=cancelled,
+            reserve=reserve,
+        )
 
     def _retire_current_engine_locked(self) -> list[Any]:
         """Detach the cached engine; active transcriptions release it later."""
@@ -693,17 +850,11 @@ class DictationService(QObject):
         assert model is not None  # guarded in stopListening
         return self._wait_for_local_engine(model)[0]
 
-    def _ensure_cloud_engine(self, engine_id: str) -> Any:
+    def _new_cloud_engine(self, engine_id: str) -> Any:
         from viska.core import secrets
         from viska.core.engines.base import EngineUnavailable
         from viska.core.engines.cloud import CLOUD_ENGINES
 
-        key: tuple[str, ...] = ("cloud", engine_id)
-        if self._engine is not None and self._engine_key == key:
-            return self._engine
-        if self._engine is not None:
-            self._engine.unload()
-            self._engine = None
         cls = CLOUD_ENGINES.get(engine_id)
         if cls is None:
             raise EngineUnavailable(
@@ -718,29 +869,91 @@ class DictationService(QObject):
             )
         engine = cls(api_key)
         engine.load()
-        self._engine = engine
-        self._engine_key = key
+        return engine
+
+    def _ensure_cloud_engine(self, engine_id: str) -> Any:
+        """Get a cached cloud engine without holding the engine lock during load."""
+        key: tuple[str, ...] = ("cloud", engine_id)
+        with self._engine_lock:
+            if self._engine is not None and self._engine_key == key:
+                return self._engine
+        created = self._new_cloud_engine(engine_id)
+        unload_now: list[Any] = []
+        with self._engine_lock:
+            if self._engine is not None and self._engine_key == key:
+                unload_now.append(created)
+                engine = self._engine
+            else:
+                unload_now = self._retire_current_engine_locked()
+                self._engine = created
+                self._engine_key = key
+                engine = created
+        self._unload_engines(unload_now)
+        return engine
+
+    def _acquire_cloud_engine(
+        self, engine_id: str, cancelled: Callable[[], bool]
+    ) -> Any:
+        """Get and reserve a cloud engine atomically with respect to retirement."""
+        key: tuple[str, ...] = ("cloud", engine_id)
+        with self._engine_lock:
+            if self._engine is not None and self._engine_key == key:
+                if cancelled():
+                    raise _JobCancelled
+                self._reserve_engine_locked(self._engine)
+                return self._engine
+        created = self._new_cloud_engine(engine_id)
+        if cancelled():
+            self._unload_engines([created])
+            raise _JobCancelled
+        unload_now: list[Any] = []
+        with self._engine_lock:
+            if cancelled():
+                unload_now.append(created)
+                engine = None
+            elif self._engine is not None and self._engine_key == key:
+                unload_now.append(created)
+                engine = self._engine
+                self._reserve_engine_locked(engine)
+            else:
+                unload_now = self._retire_current_engine_locked()
+                self._engine = created
+                self._engine_key = key
+                self._reserve_engine_locked(created)
+                engine = created
+        self._unload_engines(unload_now)
+        if engine is None:
+            raise _JobCancelled
         return engine
 
     def _transcribe(
         self,
         audio: Any,
-        model: CatalogModel | None,
+        job: _TranscriptionJob,
         prewarm: _EngineLoad | None = None,
     ) -> None:
         pipeline_started = time.perf_counter()
         engine: Any = None
         try:
-            if self._settings.engine_value() == "local":
-                assert model is not None  # guarded by the caller
+            if job.engine_id == "local":
+                assert job.model is not None  # guarded by the caller
                 engine, model_load_seconds, engine_wait_seconds = self._wait_for_local_engine(
-                    model, prewarm, reserve=True
+                    job.model,
+                    prewarm,
+                    threads=job.threads,
+                    device=job.device,
+                    directory=job.model_directory,
+                    cancelled=lambda: not self._is_active_job(job),
+                    reserve=True,
                 )
             else:
-                engine = self._ensure_cloud_engine(self._settings.engine_value())
+                if not self._is_active_job(job):
+                    raise _JobCancelled
+                engine = self._acquire_cloud_engine(
+                    job.engine_id, lambda: not self._is_active_job(job)
+                )
                 model_load_seconds = 0.0
                 engine_wait_seconds = 0.0
-                self._reserve_engine(engine)
             parts: list[str] = []
             last_preview_emit = 0.0
 
@@ -749,6 +962,8 @@ class DictationService(QObject):
                 now = time.monotonic()
                 if not force and now - last_preview_emit < PREVIEW_EMIT_INTERVAL_SECONDS:
                     return
+                if not self._is_active_job(job):
+                    return
                 last_preview_emit = now
                 self.partialText.emit(strip_non_speech(" ".join(parts)))
 
@@ -756,8 +971,10 @@ class DictationService(QObject):
                 parts.append(segment.text)
                 emit_preview()
 
-            language = self.transcription_language()
-            preview = self._settings.transcription_mode_value() == "streaming"
+            language = job.language
+            preview = job.preview
+            if not self._is_active_job(job):
+                raise _JobCancelled
             inference_started = time.perf_counter()
             result, chunk_count = _transcribe_with_long_form_chunks(
                 engine,
@@ -778,12 +995,12 @@ class DictationService(QObject):
                 "inference_seconds=%.2f pipeline_seconds=%.2f "
                 "realtime_factor=%.3f chunks=%d",
                 getattr(engine, "id", "unknown"),
-                getattr(engine, "requested_accelerator", self._settings.stt_device_value()),
+                getattr(engine, "requested_accelerator", job.device),
                 getattr(engine, "active_accelerator", "cpu"),
                 getattr(engine, "accelerator_device", ""),
                 getattr(engine, "accelerator_driver", ""),
                 getattr(engine, "accelerator_fallback", ""),
-                model.id if model is not None else "unknown",
+                job.model.id if job.model is not None else "unknown",
                 audio_seconds,
                 model_load_seconds,
                 engine_wait_seconds,
@@ -792,13 +1009,19 @@ class DictationService(QObject):
                 realtime_factor,
                 chunk_count,
             )
-            self._record_usage(engine, model, audio)
-            if preview and result.text:
+            if not self._is_active_job(job):
+                return
+            self._record_usage(engine, job.model, audio)
+            if preview and result.text and self._is_active_job(job):
                 self.partialText.emit(result.text)
-            self._workDone.emit(result.text, "", "")
+            if self._is_active_job(job):
+                self._workDone.emit(job.id, result.text, "", "")
+        except _JobCancelled:
+            pass
         except Exception as exc:
             hint = getattr(exc, "hint", "")
-            self._workDone.emit("", str(exc), hint)
+            if self._is_active_job(job):
+                self._workDone.emit(job.id, "", str(exc), hint)
         finally:
             if engine is not None:
                 self._release_engine(engine)
@@ -826,9 +1049,15 @@ class DictationService(QObject):
 
     # -- back on the GUI thread -------------------------------------------
 
-    def _on_work_done(self, text: str, error: str, hint: str) -> None:
-        is_live_recording = self._work_is_live_recording
-        self._work_is_live_recording = False
+    def _on_work_done(self, job_id: int, text: str, error: str, hint: str) -> None:
+        """Deliver the active job's result exactly once."""
+        with self._job_lock:
+            job = self._active_job
+            if self._shutting_down or job is None or job.id != job_id:
+                return
+            self._active_job = None
+            self._worker = None
+        is_live_recording = job.is_live_recording
         if error:
             self._controller.fail()
             self.errorOccurred.emit(error, hint)
@@ -846,6 +1075,9 @@ class DictationService(QObject):
             self.deliveryAborted.emit(is_live_recording)
 
     def shutdown(self) -> None:
+        with self._job_lock:
+            self._shutting_down = True
+            self._active_job = None
         if self._recorder is not None and self._recorder.is_recording:
             self._recorder.stop()
         self._recording_prewarm = None

@@ -8,6 +8,25 @@ ruff check . && mypy src && pytest
 
 Qt tests run headless: `QT_QPA_PLATFORM=offscreen pytest`.
 
+Tests isolate platformdirs storage per test and use a null keyring; secret-wrapper
+tests inject an in-memory backend. They must not read an installed user's API
+keys, history, settings or models. QML tests disable native hotkeys and sound cues.
+Use a normal local runner with loopback sockets enabled for the HTTP/download
+and single-instance tests; sandbox `EPERM` socket errors are not app regressions.
+
+Native smoke tests are explicit opt-ins using already available local files:
+
+```sh
+VISKA_TEST_MODEL=/absolute/path/to/tiny-ggml.bin \
+VISKA_TEST_VAD_MODEL=/absolute/path/to/silero_vad.onnx \
+VISKA_TEST_FFMPEG=1 QT_QPA_PLATFORM=offscreen \
+pytest tests/test_engines.py tests/test_vad.py tests/test_audio_io.py
+```
+
+No test downloads these models. Native codec tests use generated audio in a
+temporary directory. Passing a Metal or codec smoke test does not verify a
+physical microphone, TCC permission, or cross-application paste on macOS.
+
 ## Translations
 
 `pytest` fails if `viska_sv.ts` has unfinished entries (CLAUDE.md: complete Swedish before
@@ -41,7 +60,8 @@ purity, the cross-app status overlay, microphone consent, and clipboard delivery
 - UTM + Kubuntu 24.04 LTS (or current) **arm64** ISO, 8 GB RAM / 4 cores / 40 GB disk.
 - Note: the VM is aarch64 while most users are x86_64. PySide6 and pywhispercpp publish
   Linux aarch64 wheels (pywhispercpp falls back to an sdist build — needs `build-essential
-  cmake`). CI on GitHub Actions covers x86_64.
+  cmake`). The GitLab gate covers Linux x86_64 on Python 3.11/3.13; the Windows
+  preview job is manual. Neither replaces an actual KDE or GPU hardware test.
 - Snapshot the VM after first setup so permission experiments (input group, ydotool udev
   rule, portal consents) can be rolled back to a clean state.
 - Test both session types: Wayland (default) and X11 (select at SDDM login).
@@ -85,7 +105,8 @@ Targets: Kate, Firefox (textarea), Konsole (expect Ctrl+Shift+V note), LibreOffi
       transcription; missing/broken CUDA libs produce a clean CPU fallback
 - [ ] RTX 50-series/Blackwell: probe exposes `float16`, dictation does not request disabled
       `int8_float16`, and a same-file benchmark is recorded against CPU and Apple Metal
-- [ ] Vulkan hint shown on AMD; source-built pywhispercpp picks up the GPU
+- [ ] The bundled Vulkan wheel starts on AMD hardware; software-only
+      lavapipe/llvmpipe is not shown as hardware GPU acceleration
 - [ ] Tray icon SV/EN letters legible at panel size (22 px), dark and light panels
 
 ### Language switching (S5-8)

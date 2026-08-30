@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from typing import cast
+from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from viska.core.proofread.controller import ProofreadController
+from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
+
+
+@dataclass(frozen=True)
+class _FinalizationRequest:
+    raw_text: str
+    context: object | None
+    config: AutomaticProofreadConfig
 
 
 class FinalizationPipeline(QObject):
@@ -34,59 +41,64 @@ class FinalizationPipeline(QObject):
         super().__init__(parent)
         self._settings = settings
         self._proofread = proofread
-        self._pending: tuple[str, object | None] | None = None
-        self._queued: list[tuple[str, object | None]] = []
+        self._pending: _FinalizationRequest | None = None
+        self._queued: list[_FinalizationRequest] = []
+        self._closed = False
         proofread.automaticReady.connect(self._on_automatic_ready)
         proofread.automaticFailed.connect(self._on_automatic_failed)
         proofread.busyChanged.connect(self._on_busy_changed)
 
     @Slot(str)
     def finalize(self, raw_text: str, context: object | None = None) -> None:
-        if not raw_text:
+        if self._closed or not raw_text:
             return
-        self._queued.append((raw_text, context))
+        self._queued.append(
+            _FinalizationRequest(raw_text, context, self._proofread.automatic_config())
+        )
         self._start_next()
 
     def _start_next(self) -> None:
-        if self._pending is not None or not self._queued or self._proofread.busy:
+        if self._closed or self._pending is not None or not self._queued or self._proofread.busy:
             return
-        raw_text, context = self._queued.pop(0)
-        mode = cast(str, self._settings.autoProofreadMode)
-        if mode == "off":
-            self._deliver(raw_text, context)
+        request = self._queued.pop(0)
+        if request.config.mode == "off":
+            self._deliver(request.raw_text, request.context)
             self._start_next()
             return
-        level = cast(str, self._settings.autoProofreadLevel)
-        provider_id = (
-            "ollama"
-            if mode == "local"
-            else cast(str, self._settings.proofreadCloudProvider)
-        )
-        if not self._proofread.request_automatic(raw_text, level, provider_id):
+        # Set this before calling into the controller: a factory can fail or a
+        # fake can complete synchronously, and both emit automatic signals.
+        self._pending = request
+        if not self._proofread.request_automatic(
+            request.raw_text,
+            request.config.level,
+            request.config.provider_id,
+            config=request.config,
+        ) and self._pending is request:
+            self._pending = None
             self.statusChanged.emit(
                 self.tr("Automatic proofreading was unavailable; delivered original text.")
             )
-            self._deliver(raw_text, context)
+            self._deliver(request.raw_text, request.context)
             self._start_next()
-            return
-        self._pending = (raw_text, context)
 
     def _deliver(self, text: str, context: object | None) -> None:
+        if self._closed:
+            return
         self.finalText.emit(text)
         self.finalTextWithContext.emit(text, context)
 
     def _on_automatic_ready(self, original: str, corrected: str) -> None:
-        if self._pending is None or original != self._pending[0]:
+        if self._closed or self._pending is None or original != self._pending.raw_text:
             return
-        _raw, context = self._pending
+        context = self._pending.context
         self._pending = None
         self._deliver(corrected or original, context)
         self._start_next()
 
     def _on_automatic_failed(self, original: str, message: str, hint: str) -> None:
-        if self._pending is None or original != self._pending[0]:
+        if self._closed or self._pending is None or original != self._pending.raw_text:
             return
-        _raw, context = self._pending
+        context = self._pending.context
         self._pending = None
         detail = message if not hint else f"{message} — {hint}"
         status = self.tr("Automatic proofreading failed; delivered original text.")
@@ -95,5 +107,13 @@ class FinalizationPipeline(QObject):
         self._start_next()
 
     def _on_busy_changed(self, busy: bool) -> None:
-        if not busy:
+        if not self._closed and not busy:
             self._start_next()
+
+    def shutdown(self) -> None:
+        """Discard queued delivery while an in-flight worker unwinds in the background."""
+        if self._closed:
+            return
+        self._closed = True
+        self._queued.clear()
+        self._pending = None

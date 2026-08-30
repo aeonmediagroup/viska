@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.65.dev1] - 2026-08-30
+
+Private audit build; not promoted to public downloads.
+
+### Fixed
+
+- Keep the first microphone callback, close partially started streams on errors,
+  and ignore callbacks belonging to an earlier recording.
+- Freeze each dispatched transcription's provider, model path, device, language
+  and preview mode. Reject duplicate jobs independently of UI state, protect
+  in-flight engine leases, and suppress late results after shutdown.
+- Freeze queued automatic proofreading settings, deliver the original text once
+  with the specific error when provider setup fails, and stop finalization before
+  QML and history/usage stores are closed. Also stop an active microphone test.
+- Treat transient modifier chords and right-Command overlap as impure macOS
+  double taps. Reset gesture state after event-tap interruptions and expose a
+  failed re-enable through backend status.
+- Export recordings atomically so failed WAV/OGG writes do not truncate an
+  existing file. Bound FFmpeg waits, disable stdin, and limit local imports to
+  file/pipe protocols.
+- Parse Vulkan device blocks and types correctly; empty or software-only
+  lavapipe/llvmpipe device lists no longer count as hardware GPU acceleration.
+- Avoid overriding the inherited file-dialog acceptance signal and keep recent
+  segment actions clear of the scrollbar, including with long model names.
+
+### Changed
+
+- Isolate test storage and keyrings from the installed user's data. Native model
+  and FFmpeg integration tests are explicit opt-ins; ordinary tests do not load
+  an installed user's models or request access to their API keys.
+
 ## [0.5.64] - 2026-08-15
 
 ### Added

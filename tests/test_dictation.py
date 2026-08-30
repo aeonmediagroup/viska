@@ -103,6 +103,7 @@ class FakeEngine:
         self.threads = threads
         self.device = device
         self.loaded = False
+        self.unload_calls = 0
         self.language = None
         type(self).instances.append(self)
 
@@ -115,6 +116,7 @@ class FakeEngine:
         self.loaded = True
 
     def unload(self):
+        self.unload_calls += 1
         self.loaded = False
 
     def transcribe(self, audio, language=None, on_segment=None):
@@ -189,17 +191,38 @@ class TestFlow:
 
     def test_empty_live_result_aborts_its_delivery_context(self, service, qtbot) -> None:
         svc, _, _ = service
-        svc._work_is_live_recording = True
+        job = svc._begin_job(True, "local", FAKE_MODEL)
+        assert job is not None
         with qtbot.waitSignal(svc.deliveryAborted, timeout=1000) as blocker:
-            svc._on_work_done("", "", "")
+            svc._on_work_done(job.id, "", "", "")
         assert blocker.args == [True]
 
     def test_file_result_is_marked_in_app_for_delivery(self, service, qtbot) -> None:
         svc, _, _ = service
-        svc._work_is_live_recording = False
+        job = svc._begin_job(False, "local", FAKE_MODEL)
+        assert job is not None
         with qtbot.waitSignal(svc.finalTextForDelivery, timeout=1000) as blocker:
-            svc._on_work_done("imported text", "", "")
+            svc._on_work_done(job.id, "imported text", "", "")
         assert blocker.args == ["imported text", False]
+
+    def test_stale_or_duplicate_work_completion_is_ignored(self, service, qtbot) -> None:
+        svc, _, _ = service
+        received: list[str] = []
+        svc.finalText.connect(received.append)
+        job = svc._begin_job(False, "local", FAKE_MODEL)
+        assert job is not None
+
+        svc._on_work_done(job.id + 1, "stale", "", "")
+        with qtbot.waitSignal(svc.finalText, timeout=1000):
+            svc._on_work_done(job.id, "accepted", "", "")
+        svc._on_work_done(job.id, "duplicate", "", "")
+
+        shutdown_job = svc._begin_job(False, "local", FAKE_MODEL)
+        assert shutdown_job is not None
+        svc.shutdown()
+        svc._on_work_done(shutdown_job.id, "after shutdown", "", "")
+
+        assert received == ["accepted"]
 
     def test_toggle_round_trip(self, service, qtbot) -> None:
         svc, controller, _ = service
@@ -238,6 +261,26 @@ class TestFlow:
                 svc.stopListening()
         assert len(FakeEngine.instances) == 1
 
+    def test_model_directory_change_uses_a_distinct_engine_key(
+        self, service, tmp_path, qtbot
+    ) -> None:
+        svc, _, settings = service
+        first_dir = tmp_path / "first-models"
+        second_dir = tmp_path / "second-models"
+        settings._settings.models_dir = str(first_dir)
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        settings._settings.models_dir = str(second_dir)
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        assert len(FakeEngine.instances) == 2
+        assert FakeEngine.instances[0].model_path.parent == first_dir
+        assert FakeEngine.instances[1].model_path.parent == second_dir
+
     def test_local_model_prewarm_does_not_block_recording_start(self, service, qtbot) -> None:
         svc, controller, _ = service
         FakeEngine.load_release = threading.Event()
@@ -264,6 +307,121 @@ class TestFlow:
         with qtbot.waitSignal(svc.finalText, timeout=5000):
             FakeEngine.load_release.set()
         assert len(FakeEngine.instances) == 1
+
+    def test_dispatched_local_job_ignores_later_engine_and_language_changes(
+        self, service, qtbot
+    ) -> None:
+        svc, _, settings = service
+        FakeEngine.load_release = threading.Event()
+        settings.languageHint = "sv"
+        settings.transcriptionMode = "batch"
+        partials: list[str] = []
+        svc.partialText.connect(partials.append)
+        svc.startListening()
+        assert FakeEngine.load_started.wait(timeout=1)
+
+        svc.stopListening()
+        settings.engine = "groq"
+        settings.languageHint = "en"
+        settings.sttDevice = "cpu"
+        settings.transcriptionMode = "streaming"
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            FakeEngine.load_release.set()
+
+        assert FakeEngine.instances[-1].language == "sv"
+        assert FakeEngine.instances[-1].device == "auto"
+        assert partials == []
+
+    def test_active_job_blocks_dispatch_after_controller_reset(
+        self, service, tmp_path, qtbot
+    ) -> None:
+        svc, controller, _ = service
+        source = tmp_path / "audio.wav"
+        source.write_bytes(b"audio")
+        FakeEngine.load_release = threading.Event()
+        svc.startListening()
+        assert FakeEngine.load_started.wait(timeout=1)
+        svc.stopListening()
+
+        controller.reset()
+        svc.startListening()
+        assert controller.app_state is AppState.IDLE
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.transcribeAudioFile(str(source))
+        assert blocker.args[0] == "Viska is busy"
+
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            FakeEngine.load_release.set()
+
+    def test_shutdown_discards_blocked_prewarm_without_reloading(self, service, qtbot) -> None:
+        svc, _, _ = service
+        FakeEngine.load_release = threading.Event()
+        received: list[str] = []
+        svc.finalText.connect(received.append)
+        svc.startListening()
+        assert FakeEngine.load_started.wait(timeout=1)
+        svc.stopListening()
+        worker = svc._worker
+        assert worker is not None
+
+        svc.shutdown()
+        qtbot.waitUntil(lambda: not worker.is_alive(), timeout=1000)
+        assert len(FakeEngine.instances) == 1
+        FakeEngine.load_release.set()
+        qtbot.waitUntil(lambda: FakeEngine.instances[0].unload_calls == 1, timeout=1000)
+
+        assert len(FakeEngine.instances) == 1
+        assert FakeEngine.instances[0].unload_calls == 1
+        assert received == []
+
+    def test_shutdown_suppresses_blocked_inference_delivery(
+        self, service, monkeypatch, qtbot
+    ) -> None:
+        svc, _, _ = service
+        inference_started = threading.Event()
+        inference_release = threading.Event()
+
+        def block_inference(self, audio, language=None, on_segment=None):
+            self.language = language
+            inference_started.set()
+            inference_release.wait(timeout=5)
+            return TranscribeResult(segments=list(FakeEngine.transcript))
+
+        monkeypatch.setattr(FakeEngine, "transcribe", block_inference)
+        received: list[str] = []
+        svc.finalText.connect(received.append)
+        svc.startListening()
+        svc.stopListening()
+        assert inference_started.wait(timeout=1)
+
+        svc.shutdown()
+        inference_release.set()
+        qtbot.waitUntil(lambda: not FakeEngine.instances[0].loaded, timeout=1000)
+
+        assert received == []
+
+    def test_shutdown_prevents_starting_a_new_prewarm(self, service) -> None:
+        svc, _, _ = service
+        model = svc.current_model()
+        assert model is not None
+        svc.shutdown()
+        with pytest.raises(dictation_mod._JobCancelled):
+            svc._start_local_engine_load(model)
+        assert FakeEngine.instances == []
+
+    def test_retry_after_worker_error_releases_job_slot(self, service, qtbot) -> None:
+        svc, _, _ = service
+        FakeEngine.fail_with = EngineUnavailable("broken", hint="fix it")
+        svc.startListening()
+        with qtbot.waitSignal(svc.errorOccurred, timeout=5000):
+            svc.stopListening()
+        assert svc.hasLastRecording
+
+        FakeEngine.fail_with = None
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            svc.stopListening()
+        assert blocker.args == ["Hej världen"]
 
     def test_prewarm_failure_is_reported_when_transcribing_not_when_recording(
         self, service, qtbot
@@ -386,7 +544,10 @@ class TestFlow:
         ogg_path = tmp_path / "take.ogg"
         assert ogg_path.read_bytes().startswith(b"OggS")
         assert calls and calls[0][0] == "/usr/bin/ffmpeg"
-        assert calls[0][-1] == str(ogg_path)
+        temporary_output = Path(calls[0][-1])
+        assert temporary_output != ogg_path
+        assert temporary_output.parent == ogg_path.parent
+        assert not temporary_output.exists()
 
     def test_ogg_export_requires_ffmpeg(self, service, tmp_path, monkeypatch, qtbot) -> None:
         svc, _, _ = service

@@ -137,14 +137,26 @@ class _MacOSGestureDetector:
         self._fallback = _parse_fallback_combo(fallback_combo)
         self._fallback_down = False
         self._command_down: set[int] = set()
+        self._right_command_down = False
         self._foreign_key_during_command = False
 
     def feed(self, event_type: int, keycode: int, flags: int, now: float) -> bool:
         """Return True for one toggle request, without any Quartz dependency."""
+        if event_type == _EVENT_FLAGS_CHANGED and keycode not in _LEFT_COMMAND_KEY_CODES:
+            if keycode == 54:
+                self._right_command_down = (
+                    bool(flags & _FLAG_COMMAND) and not self._right_command_down
+                )
+            # Modifier changes are not regular keyDown events. Even a modifier
+            # released before Command must invalidate the entire chord.
+            if self._command_down:
+                self._foreign_key_during_command = True
+            self._double_tap.feed("foreign", True, now)
+            return False
         if event_type == _EVENT_FLAGS_CHANGED and keycode in _LEFT_COMMAND_KEY_CODES:
             # A Command chord must never become a bare double-Command tap.
             # Mark other active modifiers before completing this physical tap.
-            if flags & (_ALL_SHORTCUT_MODIFIER_FLAGS & ~_FLAG_COMMAND):
+            if self._right_command_down or flags & (_ALL_SHORTCUT_MODIFIER_FLAGS & ~_FLAG_COMMAND):
                 self._foreign_key_during_command = True
                 self._double_tap.feed("foreign", True, now)
             pressed = self._command_transition(keycode, flags)
@@ -350,8 +362,23 @@ class MacOSHotkeyBackend(HotkeyBackend):
                 getattr(quartz, "kCGEventTapDisabledByUserInput", -2),
             }
             if event_type in disabled_types:
+                # Key-up events may have been lost while the tap was disabled.
+                # Neither a half-finished double tap nor a held fallback key
+                # may survive recovery.
+                self._detector = _MacOSGestureDetector(
+                    self._fallback_combo, self._double_tap_enabled
+                )
                 if not self._stop_event.is_set() and self._tap is not None:
-                    quartz.CGEventTapEnable(self._tap, True)
+                    try:
+                        quartz.CGEventTapEnable(self._tap, True)
+                        is_enabled = getattr(quartz, "CGEventTapIsEnabled", None)
+                        if is_enabled is not None and not is_enabled(self._tap):
+                            raise RuntimeError(self.tr("macOS did not re-enable the event tap"))
+                        self._set_status(BackendStatus("ready", "Quartz listen-only event tap"))
+                    except Exception as exc:
+                        self._set_status(BackendStatus(
+                            "unavailable", f"Quartz event tap failed: {exc}", _INPUT_MONITORING_HINT
+                        ))
                 return event
             if event_type not in (
                 quartz.kCGEventKeyDown,

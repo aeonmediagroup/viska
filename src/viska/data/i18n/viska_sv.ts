@@ -1933,4 +1933,11 @@
         <translation>Starta diktering</translation>
     </message>
 </context>
+<context>
+    <name>MacOSHotkeyBackend</name>
+    <message>
+        <source>macOS did not re-enable the event tap</source>
+        <translation>macOS kunde inte återaktivera tangentövervakningen</translation>
+    </message>
+</context>
 </TS>

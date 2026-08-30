@@ -1,8 +1,8 @@
 """S1-3: STT engines — text cleaning, lifecycle, whisper.cpp integration."""
 
+import os
 from pathlib import Path
 
-import platformdirs
 import pytest
 
 from viska.core.engines.base import (
@@ -13,9 +13,7 @@ from viska.core.engines.base import (
     strip_non_speech,
 )
 
-TINY_MODEL = (
-    Path(platformdirs.user_data_dir("viska")) / "models" / "kb-whisper-tiny-ggml-q5.bin"
-)
+TINY_MODEL = Path(os.environ.get("VISKA_TEST_MODEL", "/nonexistent/viska-test-model.bin"))
 
 
 class TestStripNonSpeech:
@@ -74,7 +72,7 @@ class TestWhisperCppLifecycle:
         WhisperCppEngine(tmp_path / "nope.bin").unload()
 
 
-@pytest.mark.skipif(not TINY_MODEL.exists(), reason="kb-whisper-tiny not downloaded")
+@pytest.mark.skipif(not TINY_MODEL.is_file(), reason="set VISKA_TEST_MODEL for native integration")
 class TestWhisperCppIntegration:
     def test_load_transcribe_silence_unload(self) -> None:
         np = pytest.importorskip("numpy")
