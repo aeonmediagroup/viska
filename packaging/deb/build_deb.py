@@ -32,7 +32,7 @@ Version: {version}
 Architecture: amd64
 Maintainer: Ideal Vision <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
-Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2, libvulkan1,
+Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2, libvulkan1, libgomp1,
  libegl1, libgl1, libopengl0, libxkbcommon0, libxkbcommon-x11-0,
  libdbus-1-3, libfontconfig1, libglib2.0-0, libxcb-cursor0
 Recommends: xdg-desktop-portal, ydotool, ibus, wl-clipboard, pipewire,

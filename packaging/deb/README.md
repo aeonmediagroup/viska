@@ -39,6 +39,9 @@ How the package works:
   than relying on a developer machine's existing desktop packages. The clean
   install smoke also imports the app and audio modules, starts offscreen Qt,
   and transcribes synthetic silence without opening a microphone.
+- Declares `libgomp1` explicitly: the native whisper.cpp CPU backend links to
+  OpenMP even when a Vulkan runtime is bundled. It must not depend on another
+  application having installed that library first.
 - The wheel also carries the bundled English and Swedish proofreading prompts.
   Optional local automatic proofreading finishes before the editor, history,
   output delivery, clipboard and notification consume a transcript, just as it

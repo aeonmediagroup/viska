@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Match the bundled Linux Vulkan wheel to the virtual environment's CPython
   ABI. Include 3.11/3.12/3.13 wheel variants in the release packaging workflow;
   an incompatible wheel must not break Debian package configuration.
-- Declare required Qt system libraries for fresh Linux installs and build native
+- Declare required Qt and OpenMP system libraries for fresh Linux installs and build native
   wheels on a portable Bookworm baseline without build-machine CPU tuning.
 
 - Keep the first microphone callback, close partially started streams on errors,
