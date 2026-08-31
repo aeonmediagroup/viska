@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import cast
 
 from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QScreen
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
@@ -40,6 +40,31 @@ from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
 APP_ICON = Path(__file__).parent / "data" / "icons" / "viska.png"
+
+
+def _monitor_macos_displays(app: QApplication) -> None:
+    """Correlate reported blackouts with display changes, without altering modes."""
+    if sys.platform != "darwin":
+        return
+    display_log = logging.getLogger("viska.display")
+
+    def report(event: str, screen: QScreen) -> None:
+        geometry = screen.geometry()
+        display_log.info(
+            "display_event=%s screens=%d width=%d height=%d refresh_hz=%.2f",
+            event, len(app.screens()), geometry.width(), geometry.height(),
+            screen.refreshRate(),
+        )
+
+    def watch(screen: QScreen, event: str = "added") -> None:
+        report(event, screen)
+        screen.geometryChanged.connect(lambda _rect: report("geometry", screen))
+        screen.refreshRateChanged.connect(lambda _rate: report("refresh", screen))
+
+    for screen in app.screens():
+        watch(screen, "startup")
+    app.screenAdded.connect(watch)
+    app.screenRemoved.connect(lambda screen: report("removed", screen))
 
 
 class ViskaShell:
@@ -349,6 +374,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = sys.argv if argv is None else [sys.argv[0], *argv]
     app = QApplication(args)
+    _monitor_macos_displays(app)
     app.setApplicationName("viska")
     app.setApplicationDisplayName("Viska")
     app.setApplicationVersion(__version__)

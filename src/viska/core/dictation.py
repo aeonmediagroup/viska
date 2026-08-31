@@ -77,6 +77,7 @@ class _TranscriptionJob:
     device: str
     language: str
     preview: bool
+    vad_enabled: bool
 
 
 class _JobCancelled(Exception):
@@ -249,6 +250,7 @@ class DictationService(QObject):
                 device=self._settings.stt_device_value(),
                 language=self.transcription_language(),
                 preview=self._settings.transcription_mode_value() == "streaming",
+                vad_enabled=bool(self._settings.vadEnabled),
             )
             self._active_job = job
             return job
@@ -260,6 +262,16 @@ class DictationService(QObject):
     def _is_active_job(self, job: _TranscriptionJob) -> bool:
         with self._job_lock:
             return not self._shutting_down and self._active_job is job
+
+    @staticmethod
+    def _uses_edge_vad(job: _TranscriptionJob) -> bool:
+        return (
+            job.is_live_recording
+            and job.vad_enabled
+            and job.engine_id == "local"
+            and job.model is not None
+            and job.model.engine in ("whispercpp", "fasterwhisper")
+        )
 
     # -- recording -------------------------------------------------------
 
@@ -304,6 +316,7 @@ class DictationService(QObject):
             self._controller.fail()
             return
         self._controller.startListening()
+        log.info("capture_started")
         # Loading a local model can take several seconds for medium/large
         # variants. Do it only after audio capture is live, on a worker, so
         # the record button and first samples are never delayed by model I/O.
@@ -350,6 +363,7 @@ class DictationService(QObject):
         if self._controller.app_state is not AppState.LISTENING:
             return
         utterance = self._recorder.stop()
+        log.info("capture_stopped audio_seconds=%.2f", utterance.size / TARGET_RATE)
         if self._settings.soundCues:
             self._cues.play("stop")
         if utterance.size < MIN_UTTERANCE_SECONDS * 16_000:
@@ -934,7 +948,43 @@ class DictationService(QObject):
     ) -> None:
         pipeline_started = time.perf_counter()
         engine: Any = None
+        original_audio = audio
         try:
+            if not self._is_active_job(job):
+                raise _JobCancelled
+            if self._uses_edge_vad(job):
+                from viska.core.vad import create_silero_vad, trim_silence_edges
+
+                original_seconds = audio.size / TARGET_RATE
+                audio, detector = trim_silence_edges(
+                    audio,
+                    create_silero_vad(),
+                    cancelled=lambda: not self._is_active_job(job),
+                )
+                if detector == "cancelled" or not self._is_active_job(job):
+                    raise _JobCancelled
+                retained_seconds = (
+                    audio.size / TARGET_RATE if audio is not None else 0.0
+                )
+                if audio is None:
+                    log.info(
+                        "edge_vad_no_speech original_seconds=%.2f retained_seconds=%.2f "
+                        "detector=%s",
+                        original_seconds,
+                        retained_seconds,
+                        detector,
+                    )
+                    if self._is_active_job(job):
+                        self._workDone.emit(job.id, "", "", "")
+                    return
+                if retained_seconds < original_seconds:
+                    log.info(
+                        "edge_vad_trimmed original_seconds=%.2f retained_seconds=%.2f "
+                        "detector=%s",
+                        original_seconds,
+                        retained_seconds,
+                        detector,
+                    )
             if job.engine_id == "local":
                 assert job.model is not None  # guarded by the caller
                 engine, model_load_seconds, engine_wait_seconds = self._wait_for_local_engine(
@@ -975,6 +1025,11 @@ class DictationService(QObject):
             preview = job.preview
             if not self._is_active_job(job):
                 raise _JobCancelled
+            log.info(
+                "transcription_inference_started engine=%s audio_seconds=%.2f",
+                getattr(engine, "id", "unknown"),
+                original_audio.size / TARGET_RATE,
+            )
             inference_started = time.perf_counter()
             result, chunk_count = _transcribe_with_long_form_chunks(
                 engine,
@@ -985,7 +1040,11 @@ class DictationService(QObject):
             )
             inference_seconds = time.perf_counter() - inference_started
             pipeline_seconds = time.perf_counter() - pipeline_started
-            audio_seconds = float(audio.size) / TARGET_RATE if getattr(audio, "size", 0) else 0.0
+            audio_seconds = (
+                float(original_audio.size) / TARGET_RATE
+                if getattr(original_audio, "size", 0)
+                else 0.0
+            )
             realtime_factor = inference_seconds / audio_seconds if audio_seconds else 0.0
             log.info(
                 "transcription_complete engine=%s requested_accelerator=%s "
@@ -1011,7 +1070,7 @@ class DictationService(QObject):
             )
             if not self._is_active_job(job):
                 return
-            self._record_usage(engine, job.model, audio)
+            self._record_usage(engine, job.model, original_audio)
             if preview and result.text and self._is_active_job(job):
                 self.partialText.emit(result.text)
             if self._is_active_job(job):

@@ -10,7 +10,7 @@ then gone quiet for the configured time.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +18,7 @@ import platformdirs
 
 FRAME_SAMPLES = 512  # Silero v5 frame size @ 16 kHz (32 ms)
 FRAME_SECONDS = FRAME_SAMPLES / 16_000
+EDGE_PADDING_SAMPLES = int(0.3 * 16_000)
 
 # Pinned for the download manager (S1-5): v5.1.2, MIT license.
 SILERO_URL = (
@@ -30,6 +31,18 @@ SILERO_SIZE = 2_327_524
 
 def silero_model_path() -> Path:
     return Path(platformdirs.user_data_dir("viska")) / "vad" / "silero_vad.onnx"
+
+
+def bundled_silero_model_path() -> Path:
+    return Path(__file__).parent.parent / "data" / "silero_vad.onnx"
+
+
+def available_silero_model_path() -> Path | None:
+    """Prefer a managed model download, then the packaged local model."""
+    for path in (silero_model_path(), bundled_silero_model_path()):
+        if path.exists():
+            return path
+    return None
 
 
 class VadBackend(ABC):
@@ -68,40 +81,98 @@ class SileroVad(VadBackend):
     def __init__(self, model_path: Path | None = None) -> None:
         import onnxruntime
 
-        path = model_path or silero_model_path()
+        path = model_path or available_silero_model_path() or silero_model_path()
         options = onnxruntime.SessionOptions()
         options.inter_op_num_threads = 1
         options.intra_op_num_threads = 1
         self._session = onnxruntime.InferenceSession(
             str(path), options, providers=["CPUExecutionProvider"]
         )
-        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self.reset()
 
     def reset(self) -> None:
         self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self._context = np.zeros((1, 64), dtype=np.float32)
 
     def prob(self, frame: np.ndarray) -> float:
         if frame.size != FRAME_SAMPLES:
             raise ValueError(f"Silero expects {FRAME_SAMPLES}-sample frames, got {frame.size}")
+        input_frame = np.concatenate(
+            [self._context, frame.reshape(1, -1).astype(np.float32)], axis=1
+        )
         output, self._state = self._session.run(
             None,
             {
-                "input": frame.reshape(1, -1).astype(np.float32),
+                "input": input_frame,
                 "state": self._state,
                 "sr": np.array(16_000, dtype=np.int64),
             },
         )
+        self._context = input_frame[:, -64:]
         return float(output[0, 0])
 
 
 def create_vad(prefer_silero: bool = True) -> VadBackend:
     """Best available backend; never raises."""
-    if prefer_silero and silero_model_path().exists():
+    if prefer_silero and available_silero_model_path() is not None:
         try:
             return SileroVad()
         except Exception:
             pass  # onnxruntime missing or model unreadable → fallback
     return AmplitudeVad()
+
+
+def create_silero_vad() -> SileroVad | None:
+    """Create the optional neural backend without falling back to amplitude."""
+    if available_silero_model_path() is None:
+        return None
+    try:
+        return SileroVad()
+    except Exception:
+        return None
+
+
+def trim_silence_edges(
+    audio: np.ndarray,
+    vad: VadBackend | None,
+    *,
+    padding_samples: int = EDGE_PADDING_SAMPLES,
+    speech_prob_threshold: float = 0.5,
+    cancelled: Callable[[], bool] | None = None,
+) -> tuple[np.ndarray | None, str]:
+    """Trim only outer silence, preserving padding and every internal pause.
+
+    ``None`` means the recording contains no speech.  A missing or failed
+    neural detector preserves non-zero audio rather than applying amplitude
+    gating, which could discard quiet speech.
+    """
+    if cancelled is not None and cancelled():
+        return audio, "cancelled"
+    if audio.size == 0 or not np.any(audio):
+        return None, "exact-zero"
+    if vad is None:
+        return audio, "unavailable"
+    try:
+        vad.reset()
+        first_speech: int | None = None
+        last_speech: int | None = None
+        for start in range(0, audio.size, FRAME_SAMPLES):
+            if cancelled is not None and cancelled():
+                return audio, "cancelled"
+            frame = audio[start : start + FRAME_SAMPLES]
+            if frame.size < FRAME_SAMPLES:
+                frame = np.pad(frame, (0, FRAME_SAMPLES - frame.size))
+            if vad.prob(frame) >= speech_prob_threshold:
+                if first_speech is None:
+                    first_speech = start
+                last_speech = start + FRAME_SAMPLES
+        if first_speech is None or last_speech is None:
+            return None, getattr(vad, "name", "silero")
+    except Exception:
+        return audio, "failed"
+    start = max(0, first_speech - padding_samples)
+    end = min(audio.size, last_speech + padding_samples)
+    return audio[start:end], getattr(vad, "name", "silero")
 
 
 class FrameBuffer:

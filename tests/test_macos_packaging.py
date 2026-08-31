@@ -53,3 +53,16 @@ def test_proofread_prompts_are_packaged_in_bundle_and_wheel() -> None:
     ]
     assert Path("src/viska/core/proofread/prompts/en.json").is_file()
     assert Path("src/viska/core/proofread/prompts/sv.json").is_file()
+
+
+def test_bundle_contains_neural_vad_and_pinned_model() -> None:
+    spec = (MACOS / "viska.spec").read_text(encoding="utf-8")
+    assert '"onnxruntime"' in spec.split("hidden_imports = [", 1)[1].split("]", 1)[0]
+    excludes = spec.split("excludes=", 1)[1].split("]", 1)[0]
+    assert "onnxruntime" not in excludes
+    assert '"assets" / "silero_vad.onnx"' in spec
+    assert '"assets" / "SILERO_LICENSE.txt"' in spec
+    assert "MIT License" in (MACOS / "assets" / "SILERO_LICENSE.txt").read_text()
+    assert hashlib.sha256((MACOS / "assets" / "silero_vad.onnx").read_bytes()).hexdigest() == (
+        "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
+    )

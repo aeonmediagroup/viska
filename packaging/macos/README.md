@@ -17,9 +17,12 @@ The app bundle includes Viska's QML, data files, proofreading prompt JSON files,
 runtime, Quartz bridge, and local STT runtime from the active virtual environment. Rebuild
 it after source or dependency changes.
 
-The compact Apple Silicon preview deliberately omits the optional ONNX/Silero
-voice-activity runtime. Viska falls back to its built-in amplitude detector when
-that optional runtime is unavailable.
+The Apple Silicon bundle includes ONNX Runtime and the pinned Silero v5.1.2
+voice-activity model (MIT; SHA-256
+`2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f`).
+This lets live dictation trim silent edges even when automatic stopping is off.
+Audio stays in memory; no additional model download or cloud request is needed.
+Keep the `vad` extra installed in the build environment.
 
 `assets/viska-mint-0548.icns` is the bundle icon, generated from the checked-in
 `assets/viska-icon-final.svg`. Its versioned name forces a fresh Finder/Dock resource identity

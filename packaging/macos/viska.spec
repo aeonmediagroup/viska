@@ -17,6 +17,7 @@ hidden_imports = [
     "ApplicationServices",
     "AppKit",
     "Quartz",
+    "onnxruntime",
     *collect_submodules("keyring.backends"),
     *collect_submodules("pywhispercpp"),
 ]
@@ -28,6 +29,8 @@ analysis = Analysis(
     datas=[
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),
+        (str(ROOT / "packaging" / "macos" / "assets" / "silero_vad.onnx"), "viska/data"),
+        (str(ROOT / "packaging" / "macos" / "assets" / "SILERO_LICENSE.txt"), "viska/data"),
         (
             str(ROOT / "src" / "viska" / "core" / "proofread" / "prompts"),
             "viska/core/proofread/prompts",
@@ -37,7 +40,7 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["evdev", "onnxruntime"],
+    excludes=["evdev"],
     noarchive=False,
     optimize=0,
 )

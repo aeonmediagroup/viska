@@ -3,6 +3,7 @@
 import logging
 import threading
 import wave
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -146,6 +147,21 @@ class ChunkEchoEngine:
         return TranscribeResult(segments=segments, language=language)
 
 
+class FakeEdgeVad:
+    name = "fake-silero"
+
+    def reset(self) -> None:
+        pass
+
+    def prob(self, frame) -> float:
+        return float(np.any(frame))
+
+
+class NoSpeechVad(FakeEdgeVad):
+    def prob(self, frame) -> float:
+        return 0.0
+
+
 @pytest.fixture
 def service(qapp, tmp_path, monkeypatch):
     import viska.core.engines.whispercpp as wcpp
@@ -169,6 +185,122 @@ def service(qapp, tmp_path, monkeypatch):
 
 
 class TestFlow:
+    def test_edge_guard_uses_immutable_live_local_whisper_snapshot(self, service) -> None:
+        svc, _, settings = service
+        settings.vadEnabled = True
+        job = svc._begin_job(True, "local", FAKE_MODEL)
+        assert job is not None
+        settings.vadEnabled = False
+
+        assert job.vad_enabled
+        assert svc._uses_edge_vad(job)
+        assert not svc._uses_edge_vad(replace(job, is_live_recording=False))
+        assert not svc._uses_edge_vad(replace(job, engine_id="groq", model=None))
+
+    def test_live_edge_guard_nonzero_no_speech_skips_transcription(
+        self, service, monkeypatch, qtbot
+    ) -> None:
+        import viska.core.vad as vad_mod
+
+        svc, controller, settings = service
+        settings.vadEnabled = True
+        svc._recorder.utterance = np.full(16_000, 1e-5, dtype=np.float32)
+        calls: list[np.ndarray] = []
+
+        def transcribe(self, audio, language=None, on_segment=None):
+            calls.append(audio)
+            return TranscribeResult(segments=list(FakeEngine.transcript))
+
+        monkeypatch.setattr(vad_mod, "create_silero_vad", lambda: NoSpeechVad())
+        monkeypatch.setattr(FakeEngine, "transcribe", transcribe)
+        with qtbot.assertNotEmitted(svc.finalText, wait=100):
+            svc.startListening()
+            svc.stopListening()
+            qtbot.waitUntil(lambda: controller.app_state is AppState.IDLE, timeout=5000)
+
+        assert calls == []
+
+    def test_live_whisper_edge_guard_runs_without_auto_stop(
+        self, service, monkeypatch, qtbot
+    ) -> None:
+        import viska.core.vad as vad_mod
+
+        svc, _, settings = service
+        settings.vadEnabled = True
+        settings.silenceAutostopSeconds = 0
+        settings.usageTrackingEnabled = True
+        audio = np.zeros(16_000 * 3, dtype=np.float32)
+        audio[16_000 : 32_000] = 0.1
+        svc._recorder.utterance = audio
+        captured: list[np.ndarray] = []
+        usage: list[tuple[tuple, dict]] = []
+
+        class Tracker:
+            def record(self, *args, **kwargs) -> None:
+                usage.append((args, kwargs))
+
+        svc._tracker = Tracker()
+
+        def transcribe(self, received, language=None, on_segment=None):
+            captured.append(received.copy())
+            return TranscribeResult(segments=list(FakeEngine.transcript))
+
+        monkeypatch.setattr(vad_mod, "create_silero_vad", lambda: FakeEdgeVad())
+        monkeypatch.setattr(FakeEngine, "transcribe", transcribe)
+
+        svc.startListening()
+        assert svc._autostop is None
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        assert captured
+        assert captured[0].size < audio.size
+        assert np.array_equal(svc._last_recording, audio)
+        assert usage[-1][1]["audio_ms"] == 3000
+
+    def test_live_edge_guard_silence_skips_transcription(self, service, monkeypatch, qtbot) -> None:
+        import viska.core.vad as vad_mod
+
+        svc, controller, settings = service
+        settings.vadEnabled = True
+        svc._recorder.utterance = np.zeros(16_000, dtype=np.float32)
+        calls: list[np.ndarray] = []
+
+        def transcribe(self, audio, language=None, on_segment=None):
+            calls.append(audio)
+            return TranscribeResult(segments=list(FakeEngine.transcript))
+
+        monkeypatch.setattr(vad_mod, "create_silero_vad", lambda: FakeEdgeVad())
+        monkeypatch.setattr(FakeEngine, "transcribe", transcribe)
+        with qtbot.assertNotEmitted(svc.finalText, wait=100):
+            svc.startListening()
+            svc.stopListening()
+            qtbot.waitUntil(lambda: controller.app_state is AppState.IDLE, timeout=5000)
+
+        assert calls == []
+        assert np.array_equal(svc._last_recording, svc._recorder.utterance)
+
+    def test_edge_guard_is_disabled_with_vad(self, service, monkeypatch, qtbot) -> None:
+        import viska.core.vad as vad_mod
+
+        svc, _, settings = service
+        audio = np.zeros(16_000 * 2, dtype=np.float32)
+        audio[16_000 // 2 : 16_000] = 0.1
+        svc._recorder.utterance = audio
+        captured: list[np.ndarray] = []
+
+        def transcribe(self, received, language=None, on_segment=None):
+            captured.append(received.copy())
+            return TranscribeResult(segments=list(FakeEngine.transcript))
+
+        monkeypatch.setattr(vad_mod, "create_silero_vad", lambda: FakeEdgeVad())
+        monkeypatch.setattr(FakeEngine, "transcribe", transcribe)
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+
+        assert captured[0].size == audio.size
+
     def test_external_paste_target_is_captured_when_recording_stops(self, service, qtbot) -> None:
         svc, _, _ = service
         with qtbot.assertNotEmitted(svc.preparingDelivery):
