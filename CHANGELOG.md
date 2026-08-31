@@ -7,14 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.66.dev1] - 2026-08-31
+## [0.5.66] - 2026-08-31
 
 ### Fixed
 
 - Guard live local Whisper dictation against silent leading/trailing audio,
   independently of automatic stopping. Keep speech-edge padding, internal pauses
   and the original in-memory recording; skip detected silence without delivery.
-- Include the local ONNX/Silero detector in the macOS test bundle. Preserve audio
+- Include the local ONNX/Silero detector in the macOS bundle. Preserve audio
   when the neural detector is unavailable instead of discarding quiet speech
   based on an amplitude threshold.
 - Supply the 64-sample context required by Silero v5 between detector frames.

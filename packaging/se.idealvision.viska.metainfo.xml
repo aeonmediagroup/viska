@@ -24,11 +24,12 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.5.66.dev1" date="2026-08-31" type="development">
+    <release version="0.5.66" date="2026-08-31">
       <description>
-        <p>Private macOS test build with conservative speech-edge detection and
-        non-content display diagnostics. Investigates silent-audio hallucinations
-        without claiming to eliminate all model errors or display interruptions.</p>
+        <p>Adds conservative speech-edge detection for local Whisper dictation and
+        non-content display diagnostics. Reduces silent-audio hallucinations while
+        preserving audio when detection is unavailable; display blackouts remain
+        under investigation.</p>
       </description>
     </release>
     <release version="0.5.65" date="2026-08-31">
