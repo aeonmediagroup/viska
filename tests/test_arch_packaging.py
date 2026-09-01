@@ -25,8 +25,9 @@ def test_arch_package_metadata_and_payload_contract() -> None:
     assert '"${pkgdir}/opt/viska/venv"' in pkgbuild
     assert "--no-index" in pkgbuild
     assert '--find-links "${srcdir}/wheelhouse"' in pkgbuild
-    assert "--no-binary pywhispercpp" in pkgbuild
-    assert "GGML_NATIVE=OFF" in pkgbuild
+    assert "--only-binary pywhispercpp" in pkgbuild
+    assert "--no-binary pywhispercpp" not in pkgbuild
+    assert "GGML_NATIVE=OFF" not in pkgbuild
     assert "usr/bin/viska" in pkgbuild
     assert "usr/share/applications/se.idealvision.viska.desktop" in pkgbuild
     assert "usr/share/metainfo/se.idealvision.viska.metainfo.xml" in pkgbuild

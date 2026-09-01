@@ -30,7 +30,7 @@ depends=(
   'desktop-file-utils'
   'hicolor-icon-theme'
 )
-makedepends=('python-pip' 'python-setuptools' 'cmake' 'ninja')
+makedepends=('python-pip' 'python-setuptools')
 optdepends=(
   'xdg-desktop-portal: desktop-portal GlobalShortcuts support'
   'xdg-desktop-portal-hyprland: Hyprland portal backend for Omarchy and Hyprland'
@@ -51,11 +51,11 @@ build() {
   rm -rf "${srcdir}/wheelhouse"
   mkdir -p "${srcdir}/wheelhouse"
 
-  # Prepare every Python/native dependency during the package build. In
-  # particular, pywhispercpp is built for Arch's current CPython with a
-  # portable CPU backend; pacman installation later only unpacks this result.
-  CMAKE_ARGS='-DGGML_NATIVE=OFF' GGML_NATIVE=OFF \
-    python -m pip wheel --wheel-dir "${srcdir}/wheelhouse" --no-binary pywhispercpp \
+  # Prepare every Python/native dependency during the package build. Require
+  # pywhispercpp's repaired manylinux wheel: an unrepaired local build leaves
+  # libwhisper.so outside the extension module's runtime search path.
+  python -m pip wheel --wheel-dir "${srcdir}/wheelhouse" \
+    --only-binary pywhispercpp \
     "${srcdir}/viska-${pkgver}-py3-none-any.whl[stt,vad,linux]"
 }
 
