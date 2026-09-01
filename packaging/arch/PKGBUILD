@@ -8,6 +8,10 @@ arch=('x86_64')
 url="https://github.com/aeonmediagroup/viska"
 license=('GPL-3.0-only')
 install=viska.install
+# The embedded runtime consists of upstream wheels that are already prepared
+# for distribution. Re-stripping them or generating Arch debug indexes is both
+# slow and unsafe for bundled Qt/ONNX shared libraries.
+options=('!debug' '!strip')
 depends=(
   'python>=3.14'
   'python<3.15'

@@ -19,6 +19,7 @@ def test_arch_package_metadata_and_payload_contract() -> None:
     assert f"pkgver={version}" in pkgbuild
     assert "arch=('x86_64')" in pkgbuild
     assert "install=viska.install" in pkgbuild
+    assert "options=('!debug' '!strip')" in pkgbuild
     assert "'python>=3.14'" in pkgbuild
     assert "'python<3.15'" in pkgbuild
     assert '"${pkgdir}/opt/viska/venv"' in pkgbuild
