@@ -23,7 +23,7 @@ def test_arch_package_metadata_and_payload_contract() -> None:
     assert "'python<3.15'" in pkgbuild
     assert '"${pkgdir}/opt/viska/venv"' in pkgbuild
     assert "--no-index" in pkgbuild
-    assert "--find-links \"${_wheelhouse}\"" in pkgbuild
+    assert '--find-links "${srcdir}/wheelhouse"' in pkgbuild
     assert "--no-binary pywhispercpp" in pkgbuild
     assert "GGML_NATIVE=OFF" in pkgbuild
     assert "usr/bin/viska" in pkgbuild
@@ -31,6 +31,11 @@ def test_arch_package_metadata_and_payload_contract() -> None:
     assert "usr/share/metainfo/se.idealvision.viska.metainfo.xml" in pkgbuild
     assert "usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png" in pkgbuild
     assert "viska-gpu-setup" not in pkgbuild
+    # makepkg defines srcdir only while running build/package functions. A
+    # global expansion silently becomes /wheelhouse and fails as non-root.
+    assert '_wheel="${srcdir}' not in pkgbuild
+    assert '_wheelhouse="${srcdir}' not in pkgbuild
+    assert 'mkdir -p "${srcdir}/wheelhouse"' in pkgbuild
     for dependency in (
         "'dbus'",
         "'fontconfig'",
