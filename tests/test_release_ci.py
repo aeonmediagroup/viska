@@ -33,6 +33,35 @@ def test_linux_release_ci_uses_portable_wheels_and_a_clean_ubuntu_smoke_test() -
     assert "vulkan-tools" not in smoke_job
     assert release_tag_rule in smoke_job
 
+    debian_smoke_job = ci.split("debian-package-smoke:", 1)[1].split("arch-package:", 1)[0]
+    assert "image: debian:12" in debian_smoke_job
+    assert "job: deb-package" in debian_smoke_job
+    assert "/usr/bin/viska --version" in debian_smoke_job
+    assert "ggml-tiny-q5_1.bin" in debian_smoke_job
+    assert "'use_gpu': False" in debian_smoke_job
+    assert release_tag_rule in debian_smoke_job
+
+
+def test_arch_release_ci_builds_and_smoke_tests_the_binary_package() -> None:
+    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
+    release_tag_rule = "if: '$CI_COMMIT_TAG =~ /^v[0-9]+\\.[0-9]+\\.[0-9]+(-build\\.[0-9]+)?$/'"
+
+    package_job = ci.split("arch-package:", 1)[1].split("arch-package-smoke:", 1)[0]
+    assert "image: archlinux:base-devel" in package_job
+    assert "python -m build --wheel --no-isolation" in package_job
+    assert "makepkg --nodeps --noconfirm" in package_job
+    assert "dist/arch/viska-*-x86_64.pkg.tar.zst" in package_job
+    assert release_tag_rule in package_job
+
+    smoke_job = ci.split("arch-package-smoke:", 1)[1].split("windows-preview:", 1)[0]
+    assert "image: archlinux:base-devel" in smoke_job
+    assert "pacman -U --noconfirm --needed dist/arch/viska-*-x86_64.pkg.tar.zst" in smoke_job
+    assert "/usr/bin/viska --version" in smoke_job
+    assert "QT_QPA_PLATFORM=offscreen" in smoke_job
+    assert "ggml-tiny-q5_1.bin" in smoke_job
+    assert "'use_gpu': False" in smoke_job
+    assert release_tag_rule in smoke_job
+
 
 def test_windows_preview_stays_manual() -> None:
     ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")

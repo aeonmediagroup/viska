@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.67] - 2026-09-01
+
+### Added
+
+- Add a portable Debian 12+ package-install smoke test alongside Ubuntu 24.04.
+- Add an Arch Linux x86_64 `.pkg.tar.zst` packaging path, including a
+  build-time CPU whisper.cpp runtime and desktop integration files. The package
+  documents optional XDG portal, Hyprland/Omarchy, Wayland clipboard and input
+  components without compiling or fetching Viska dependencies during `pacman`
+  installation.
+
 ## [0.5.66] - 2026-08-31
 
 ### Fixed

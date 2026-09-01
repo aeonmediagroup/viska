@@ -1,4 +1,4 @@
-# Debian/Ubuntu packaging (S5-2)
+# Debian 12+ and Ubuntu packaging
 
 `build_deb.py` builds an **amd64** package with no dpkg tooling required
 (pure Python — works on the macOS dev machine too). Release CI supplies
@@ -31,10 +31,10 @@ How the package works:
   so CI checksum-verifies and CMake-installs Vulkan-Headers v1.3.280 under
   `/usr/local` for the wheel build only; it explicitly selects those headers
   while retaining the distro `libvulkan1` runtime loader. CI then installs the
-  finished package in a clean Ubuntu 24.04
-  container, checks `viska --version`, and loads the pinned tiny model with
-  GPU use disabled. This is a CPU runtime smoke test only; it installs no
-  graphics driver and does not validate a physical KDE session or GPU.
+  finished package in clean Debian 12 and Ubuntu 24.04 containers, checks
+  `viska --version`, and loads the pinned tiny model with GPU use disabled.
+  This is a CPU runtime smoke test only; it installs no graphics driver and
+  does not validate a physical KDE session or GPU.
 - Declares the Qt runtime's system libraries as package dependencies rather
   than relying on a developer machine's existing desktop packages. The clean
   install smoke also imports the app and audio modules, starts offscreen Qt,
@@ -65,7 +65,7 @@ How the package works:
   real CUDA device; it deliberately never installs an NVIDIA driver.
 - `postrm` removes the venv on uninstall/purge.
 
-Install on the target machine:
+Install on Debian 12+ or Ubuntu 24.04+:
 
 ```sh
 sudo apt install ./viska_*_amd64.deb
@@ -88,8 +88,8 @@ Notes:
   `mesa-vulkan-drivers` and `vulkan-tools`. Viska never installs or replaces
   graphics drivers. On a Ryzen APU, a working Vulkan device — not the CPU name
   alone — is the compatibility check.
-- AUR comes later (roadmap: "AUR later"); Flatpak manifest lives in
-  `packaging/flatpak/` for the Flathub route.
+- Arch Linux uses the separate binary package in `packaging/arch/`; Flatpak
+  manifest lives in `packaging/flatpak/` for the Flathub route.
 - This source and CI configuration expects release CI to build and validate all
   three ABI wheels. It does not retroactively add cp312/cp313 wheels to an
   already published `.deb`; rebuild and clean-target validation are required

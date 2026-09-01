@@ -160,6 +160,94 @@ ubuntu-package-smoke:
       print_realtime=False, print_progress=False);
       list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
 
+# The `.deb` uses only Debian policy dependencies and Python 3.11+, so prove
+# that the finished Bookworm-compatible package actually configures on the
+# oldest documented Debian target as well as Ubuntu 24.04 above.
+debian-package-smoke:
+  stage: package
+  image: debian:12
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]+)?$/'
+  needs:
+    - job: deb-package
+      artifacts: true
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends ca-certificates curl
+  script:
+    - apt-get install -y --no-install-recommends ./dist/viska_*_amd64.deb
+    - /usr/bin/viska --version
+    - QT_QPA_PLATFORM=offscreen /opt/viska/venv/bin/python -c
+      "import viska.app; import sounddevice; from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a is not None"
+    - curl --fail --location --retry 3 --output /tmp/viska-tiny.bin
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+    - echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+    - >-
+      /opt/viska/venv/bin/python -c
+      "import numpy as n; from pywhispercpp.model import Model;
+      m=Model('/tmp/viska-tiny.bin', n_threads=1,
+      context_params={'use_gpu': False, 'gpu_device': 0},
+      print_realtime=False, print_progress=False);
+      list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+
+# Build the Arch x86_64 package against the distribution's current Python.
+# The package image contains its local Python/runtime wheelhouse result; no
+# Viska dependency is fetched or compiled during a later pacman transaction.
+arch-package:
+  stage: package
+  image: archlinux:base-devel
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]+)?$/'
+  before_script:
+    - pacman -Syu --noconfirm --needed python python-build python-hatchling python-pip
+      python-setuptools cmake ninja portaudio libglvnd libxkbcommon libxcb glib2
+      gcc-libs zlib
+    - useradd --create-home --shell /bin/bash viska-builder
+  script:
+    - python -m build --wheel --no-isolation
+    - cp dist/viska-*.whl packaging/arch/
+    - chown -R viska-builder:viska-builder packaging/arch dist
+    - >-
+      su viska-builder -s /bin/bash -c
+      'cd "$CI_PROJECT_DIR/packaging/arch" && makepkg --nodeps --noconfirm'
+    - mkdir -p dist/arch
+    - cp packaging/arch/viska-*-x86_64.pkg.tar.zst dist/arch/
+  artifacts:
+    expire_in: 14 days
+    paths:
+      - dist/arch/viska-*-x86_64.pkg.tar.zst
+
+# This deliberately validates a CPU runtime only. It verifies that an actual
+# pacman install is self-contained for Viska/Python/native Whisper code, while
+# Hyprland portals and hardware acceleration remain target-desktop testing.
+arch-package-smoke:
+  stage: package
+  image: archlinux:base-devel
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]+)?$/'
+  needs:
+    - job: arch-package
+      artifacts: true
+  before_script:
+    - pacman -Syu --noconfirm --needed ca-certificates curl
+  script:
+    - pacman -U --noconfirm --needed dist/arch/viska-*-x86_64.pkg.tar.zst
+    - /usr/bin/viska --version
+    - QT_QPA_PLATFORM=offscreen /opt/viska/venv/bin/python -c
+      "import viska.app; import sounddevice; from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a is not None"
+    - curl --fail --location --retry 3 --output /tmp/viska-tiny.bin
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+    - echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+    - >-
+      /opt/viska/venv/bin/python -c
+      "import numpy as n; from pywhispercpp.model import Model;
+      m=Model('/tmp/viska-tiny.bin', n_threads=1,
+      context_params={'use_gpu': False, 'gpu_device': 0},
+      print_realtime=False, print_progress=False);
+      list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+
 windows-preview:
   stage: test
   tags: [saas-windows-medium-amd64]

@@ -17,6 +17,10 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 > attempting automatic paste. Viska does not guess that the focused window is a terminal;
 > use Ctrl+Shift+V there if automatic paste is unavailable.
 
+> **Arch Linux / Omarchy:** use the native Arch package, not the Debian archive.
+> Omarchy's Hyprland portal supplies global shortcuts; `wtype` and
+> `wl-clipboard` provide direct insertion and a verified clipboard fallback.
+
 ## What Viska will be
 
 - **Local-first dictation.** Curated catalog of downloadable models — KBLab kb-whisper for
@@ -50,11 +54,12 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 
 ## Linux-first promise
 
-Ubuntu/Kubuntu with KDE Plasma (Wayland) is the Linux reference target. Debian is the next
-native `.deb` validation target; Fedora and broader Linux support should go through
-Flatpak first so the Python, Qt and speech-model dependencies stay predictable. macOS is
-a separate platform adapter over the shared application core and must not weaken Linux
-behavior.
+Ubuntu/Kubuntu with KDE Plasma (Wayland) remains the Linux reference target. The native
+matrix also covers Debian 12+ through `.deb` and experimental Arch Linux/Omarchy through
+`.pkg.tar.zst`. Arch gets its own build because its rolling Python ABI cannot safely use
+the Debian payload. Fedora and broader Linux support should go through Flatpak first so
+the Python, Qt and speech-model dependencies stay predictable. macOS is a separate
+platform adapter over the shared application core and must not weaken Linux behavior.
 
 ### NVIDIA accelerator for Debian-family Linux
 

@@ -116,6 +116,9 @@ Status: `[ ]` pending · `[x]` done
       footer chip + Ctrl+L toggle, tray icon shows SV/EN with state color (visible even
       with the window closed), tray menu switch, notification on blind toggles,
       auto-mapping of freshly downloaded models. (Tray legibility re-check on Plasma VM.)
+- [ ] S5-9 Native Debian 12+ and Arch/Omarchy delivery. Clean-container package,
+      import and CPU-engine smoke tests are automated; physical Hyprland shortcut,
+      microphone and insertion QA remains before Arch support is marked stable.
 
 ## Parked (post-1.0)
 

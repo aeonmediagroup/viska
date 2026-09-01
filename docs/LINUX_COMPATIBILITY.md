@@ -10,15 +10,18 @@ only. Packaging support should expand in layers so the main app remains stable.
 | Kubuntu / Ubuntu KDE, Wayland | Primary target | `.deb` | Reference desktop for tray, shortcuts, file dialogs, sound cues and text injection. |
 | Ubuntu GNOME, Wayland / X11 | Expected, needs full QA | `.deb` | Portal shortcuts and clipboard fallback should work; global hotkey and injection behavior need desktop-specific passes. |
 | Debian stable/testing | Expected, needs install QA | `.deb` | Requires Python 3.11+, `python3-venv`, PortAudio, FFmpeg for import/export and the usual desktop portal packages. |
+| Arch Linux / Omarchy, Hyprland | Experimental native package | `.pkg.tar.zst` | Built against Arch's current Python. XDG GlobalShortcuts uses the Hyprland portal; `wtype` and `wl-clipboard` provide the preferred output path. |
 | Fedora KDE / GNOME | Flatpak build available, needs desktop QA | Flatpak | RPM is possible later, but Flatpak is the lower-risk route because Python/Qt/STT dependencies stay bundled. |
 | Other Linux desktops | Best effort through Flatpak | Flatpak | Core dictation should travel better than desktop integration; shortcuts and injection remain desktop-specific. |
 
 ## Distribution strategy
 
-1. Keep the `.deb` as the fastest path for Kubuntu, Ubuntu and likely Debian.
-2. Use the Flatpak bundle for Fedora and broader Linux testing before claiming
+1. Keep the `.deb` as the native path for Debian 12+, Kubuntu and Ubuntu.
+2. Build a separate Arch package for Arch Linux and Omarchy. It must be rebuilt
+   against Arch's rolling Python ABI; the Debian package is not reused there.
+3. Use the Flatpak bundle for Fedora and broader Linux testing before claiming
    full cross-desktop support.
-3. Add RPM only if we need a native Fedora package after Flatpak is verified.
+4. Add RPM only if we need a native Fedora package after Flatpak is verified.
 
 The repository contains a build-verified Flatpak path:
 
@@ -41,6 +44,10 @@ behavior, audio capture and text insertion fallbacks.
 - Push-to-talk/global shortcuts depend on desktop portals or low-level input
   backends. KDE Plasma and GNOME need separate verification because Wayland
   deliberately restricts global key capture.
+- On Omarchy/Hyprland, install and run `xdg-desktop-portal-hyprland`. It exposes
+  the GlobalShortcuts portal used by Viska. Automatic insertion prefers `wtype`
+  on this wlroots-compatible compositor, with verified `wl-clipboard` delivery
+  as the lossless fallback.
 - Text insertion uses a fallback ladder. Native injection is best on KDE, while
   other desktops may fall back to clipboard paste if portals or input tools are
   unavailable.

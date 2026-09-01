@@ -66,6 +66,19 @@ purity, the cross-app status overlay, microphone consent, and clipboard delivery
   rule, portal consents) can be rolled back to a clean state.
 - Test both session types: Wayland (default) and X11 (select at SDDM login).
 
+## Debian and Arch packaging containers
+
+- Release CI installs the finished `.deb` in clean Debian 12 and Ubuntu 24.04
+  containers. These checks cover package dependencies, CLI startup, Qt imports
+  and CPU Whisper loading; they do not claim desktop-session integration.
+- Release CI builds the Arch package inside the current `archlinux:base-devel`
+  image and installs it in a separate clean Arch container. This intentionally
+  tracks Arch's rolling Python ABI instead of reusing Debian native wheels.
+- A physical Arch/Omarchy Hyprland tester must still verify microphone capture,
+  the XDG GlobalShortcuts consent flow, background focus retention, `wtype`
+  insertion and the `wl-clipboard` fallback before support loses its
+  experimental label.
+
 ## E2E checklist (run per milestone on the VM; full matrix at M2/M5)
 
 Standard test phrase (covers Swedish characters):
