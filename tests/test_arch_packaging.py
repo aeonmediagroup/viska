@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCH = ROOT / "packaging" / "arch"
@@ -71,12 +74,17 @@ def test_arch_package_has_only_safe_desktop_cache_hooks() -> None:
         assert forbidden not in install_script
 
 
-def test_arch_package_shell_syntax_and_official_wayland_dependencies() -> None:
+@pytest.mark.skipif(sys.platform == "win32", reason="Arch Bash syntax is checked by POSIX CI")
+def test_arch_package_shell_syntax() -> None:
     pkgbuild = ARCH / "PKGBUILD"
     result = subprocess.run(
         ["bash", "-n", str(pkgbuild)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_arch_package_official_wayland_dependencies() -> None:
+    pkgbuild = ARCH / "PKGBUILD"
     text = pkgbuild.read_text(encoding="utf-8")
     readme = (ARCH / "README.md").read_text(encoding="utf-8")
 

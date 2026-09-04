@@ -62,7 +62,24 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "function Invoke-Checked" in installer
     assert smoke.count("Invoke-Checked $Installer") == 2
     assert "Invoke-Checked $uninstaller" in smoke
-    assert '"--smoke-test", "--model", $Model, "--audio", $Audio, "--report", $report' in smoke
+    assert "$swedishSuffix = ([string][char]0x00E5) + ([char]0x00E4) + ([char]0x00F6)" in smoke
+    assert '"Viska CI Unicode smoke " + $swedishSuffix' in smoke
+    assert '"modell filer " + $swedishSuffix' in smoke
+    assert '"ljud filer " + $swedishSuffix' in smoke
+    assert '"liten modell " + $swedishSuffix + ".bin"' in smoke
+    assert '"prov ljud " + $swedishSuffix + ".wav"' in smoke
+    assert "New-Item -ItemType Directory -Path $fixtureRoot -ErrorAction Stop" in smoke
+    assert "Copy-Item -LiteralPath $Model -Destination $fixtureModel" in smoke
+    assert "Copy-Item -LiteralPath $Audio -Destination $fixtureAudio" in smoke
+    assert "Get-FileHash -LiteralPath $Model -Algorithm SHA256" in smoke
+    assert "Get-FileHash -LiteralPath $Audio -Algorithm SHA256" in smoke
+    assert "Get-FileHash -LiteralPath $fixtureModel -Algorithm SHA256" in smoke
+    assert "Get-FileHash -LiteralPath $fixtureAudio -Algorithm SHA256" in smoke
+    assert (
+        '"--smoke-test", "--model", $fixtureModel, "--audio", $fixtureAudio, "--report", $report'
+        in smoke
+    )
+    assert "do not emulate a Windows user profile whose username contains Unicode" in smoke
     assert "$result.success" in smoke and "$result.qml_shell_loaded" in smoke
     assert "$result.results_nonempty.Count -ne 2" in smoke
     paths = Path("packaging/windows/user_data_paths.py").read_text()
@@ -73,3 +90,4 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert '$env:LOCALAPPDATA =' not in smoke
     assert "Update changed the settings sentinel" in smoke
     assert "Uninstall removed user settings or models" in smoke
+    assert "$createdFixtureRoot -and (Test-Path -LiteralPath $fixtureRoot)" in smoke

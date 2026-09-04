@@ -30,9 +30,34 @@ $report = Join-Path $env:TEMP "viska smoke report.json"
 Remove-Item -Force -ErrorAction SilentlyContinue $report
 $createdConfig = $false
 $createdModel = $false
+$createdFixtureRoot = $false
 $settingsHash = ""
 $modelHash = ""
+$fixtureRoot = ""
+$fixtureModel = ""
+$fixtureAudio = ""
 try {
+    # These disposable CI fixtures exercise Unicode-and-space asset arguments.
+    # They do not emulate a Windows user profile whose username contains Unicode.
+    $swedishSuffix = ([string][char]0x00E5) + ([char]0x00E4) + ([char]0x00F6)
+    $fixtureRoot = Join-Path $env:TEMP ("Viska CI Unicode smoke " + $swedishSuffix + " " + [guid]::NewGuid().ToString("N"))
+    $fixtureModelDir = Join-Path $fixtureRoot ("modell filer " + $swedishSuffix)
+    $fixtureAudioDir = Join-Path $fixtureRoot ("ljud filer " + $swedishSuffix)
+    $fixtureModel = Join-Path $fixtureModelDir ("liten modell " + $swedishSuffix + ".bin")
+    $fixtureAudio = Join-Path $fixtureAudioDir ("prov ljud " + $swedishSuffix + ".wav")
+    New-Item -ItemType Directory -Path $fixtureRoot -ErrorAction Stop | Out-Null
+    $createdFixtureRoot = $true
+    New-Item -ItemType Directory -Path $fixtureModelDir -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path $fixtureAudioDir -ErrorAction Stop | Out-Null
+    Copy-Item -LiteralPath $Model -Destination $fixtureModel -ErrorAction Stop
+    Copy-Item -LiteralPath $Audio -Destination $fixtureAudio -ErrorAction Stop
+    if ((Get-FileHash -LiteralPath $Model -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath $fixtureModel -Algorithm SHA256).Hash -or
+        (Get-FileHash -LiteralPath $Audio -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath $fixtureAudio -Algorithm SHA256).Hash) {
+        throw "Unicode smoke fixture copy changed the model or audio bytes"
+    }
+
     # platformdirs uses Windows Known Folders, not necessarily LOCALAPPDATA.
     # Query the real application paths in this disposable CI user's profile.
     $pathJson = & py.exe -3.11 packaging/windows/user_data_paths.py
@@ -55,7 +80,7 @@ try {
     Invoke-Checked $Installer @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir")
     $app = Join-Path $InstallDir "Viska.exe"
     if (-not (Test-Path $app)) { throw "Installer did not create $app" }
-    Invoke-Checked $app @("--smoke-test", "--model", $Model, "--audio", $Audio, "--report", $report)
+    Invoke-Checked $app @("--smoke-test", "--model", $fixtureModel, "--audio", $fixtureAudio, "--report", $report)
     if (-not (Test-Path $report)) { throw "Frozen smoke test did not write its report" }
     $result = Get-Content -Raw $report | ConvertFrom-Json
     if (-not $result.success -or $result.version -ne $expectedVersion -or -not $result.qml_shell_loaded -or $result.results_nonempty.Count -ne 2 -or -not $result.results_nonempty[0] -or -not $result.results_nonempty[1]) {
@@ -84,4 +109,5 @@ try {
 finally {
     if ($createdConfig -and (Test-Path -LiteralPath $settingsSentinel)) { Remove-Item -LiteralPath $settingsSentinel -Force }
     if ($createdModel -and (Test-Path -LiteralPath $modelSentinel)) { Remove-Item -LiteralPath $modelSentinel -Force }
+    if ($createdFixtureRoot -and (Test-Path -LiteralPath $fixtureRoot)) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
 }
