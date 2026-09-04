@@ -59,31 +59,46 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     build = Path("packaging/windows/build.ps1").read_text(encoding="utf-8")
     installer = Path("packaging/windows/build_installer.ps1").read_text(encoding="utf-8")
     smoke = Path("packaging/windows/smoke_installer.ps1").read_text(encoding="utf-8")
+    helpers = Path("packaging/windows/process_helpers.ps1").read_text(encoding="utf-8")
+    helper_test = Path("packaging/windows/test_process_helpers.ps1").read_text(encoding="utf-8")
 
-    assert "Start-Process -FilePath" in build
-    assert "WaitForExit($TimeoutMilliseconds)" in build
-    assert "function Invoke-Checked" in installer
+    assert "function Resolve-BuildPython" in helpers
+    assert "& $PythonLauncher -3.11 -c 'import sys; print(sys.executable)'" in helpers
+    assert "print(sys.version_info.major, sys.version_info.minor, sep=chr(46))" in helpers
+    assert 'exit code ${exitCode}:' in helpers
+    assert "function ConvertTo-WindowsCommandLineArgument" in helpers
+    assert "$escaped = $Argument -replace '(\\\\*)\"', '$1$1\\\"'" in helpers
+    assert "$escaped = $escaped -replace '(\\\\+)$', '$1$1'" in helpers
+    assert "Start-Process -FilePath" in helpers
+    assert "-WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru" in helpers
+    assert "$null = $process.Handle" in helpers
+    assert "$exitCode = $process.ExitCode" in helpers
+    assert "WaitForExit($TimeoutMilliseconds)" in helpers
     root_setup = '$projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\\.."))'
     for script in (build, installer, smoke):
         assert root_setup in script
-        assert "-WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru" in script
+        assert ". $processHelpers" in script
     assert "(Get-Command py.exe -CommandType Application -ErrorAction Stop).Source" in build
     assert "(Get-Command powershell.exe -CommandType Application -ErrorAction Stop).Source" in build
     assert 'Join-Path $PSScriptRoot "build_windows.py"' in build
     assert 'Join-Path $PSScriptRoot "build_installer.ps1"' in build
+    assert 'Invoke-Checked -FilePath $python -Arguments @($buildWindowsScript)' in build
+    assert "-3.11" not in build
     assert "$installerDefinition = Join-Path $PSScriptRoot \"viska.iss\"" in installer
     assert '$iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"' in installer
     assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in installer
     assert "Select-String -Path $pyproject" in installer
     assert "Invoke-Checked -FilePath $iscc" in installer
     assert smoke.count("Invoke-Checked -FilePath $Installer") == 2
+    assert smoke.count("-TimeoutMilliseconds 300000") == 4
     assert "Invoke-Checked -FilePath $uninstaller" in smoke
     assert "Invoke-Checked -FilePath $app" in smoke
     assert '"--report", $report) -WorkingDirectory $InstallDir' in smoke
     assert "(Get-Command py.exe -CommandType Application -ErrorAction Stop).Source" in smoke
     assert "$userDataPathsScript = Join-Path $PSScriptRoot \"user_data_paths.py\"" in smoke
     assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in smoke
-    assert "& $python -3.11 $userDataPathsScript" in smoke
+    assert "& $python $userDataPathsScript" in smoke
+    assert "-3.11" not in smoke
     assert "Push-Location -LiteralPath $projectRoot" in smoke
     assert "Select-String -Path $pyproject" in smoke
     assert "$swedishSuffix = ([string][char]0x00E5) + ([char]0x00E4) + ([char]0x00F6)" in smoke
@@ -114,3 +129,9 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "Update changed the settings sentinel" in smoke
     assert "Uninstall removed user settings or models" in smoke
     assert "$createdFixtureRoot -and (Test-Path -LiteralPath $fixtureRoot)" in smoke
+    assert "Resolve-BuildPython -PythonLauncher $pythonLauncher" in helper_test
+    assert "exit script " in helper_test and "$swedishSuffix" in helper_test
+    assert '$quotedArgument = \'literal "quote" and trailing slash\\\'' in helper_test
+    assert "assert sys.argv[1]" in helper_test
+    assert "sys.exit(7)" in helper_test
+    assert "exit code 7" in helper_test

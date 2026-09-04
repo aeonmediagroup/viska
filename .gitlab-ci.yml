@@ -271,6 +271,9 @@ windows-preview:
     # The hosted image ships a Python launcher but not necessarily the
     # project-supported 3.11 runtime. Chocolatey is part of GitLab's image.
     - choco install python311 --version=3.11.9 -y --no-progress
+    # Fail fast on launcher, argument quoting or exit-code regressions before
+    # downloading Qt and compiling the native transcription runtime.
+    - powershell -ExecutionPolicy Bypass -File packaging/windows/test_process_helpers.ps1
     - choco install innosetup --version=6.5.4 -y --no-progress
     - py -3.11 --version
     - py -3.11 -m pip install --upgrade "pip==25.2"
@@ -315,7 +318,8 @@ windows-preview:
     when: always
     expire_in: 14 days
     paths:
-      - dist/windows/Viska/
+      # The portable ZIP already contains the complete inspected app folder.
+      # Do not upload a second compressed copy of every native library.
       - dist/windows/Viska-windows-x64.zip
       - dist/windows/Viska-*-windows-x64-setup.exe
       - dist/windows/windows-smoke-report.json

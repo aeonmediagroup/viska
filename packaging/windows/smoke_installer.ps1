@@ -9,28 +9,12 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
-$python = (Get-Command py.exe -CommandType Application -ErrorAction Stop).Source
+$processHelpers = Join-Path $PSScriptRoot "process_helpers.ps1"
+$pythonLauncher = (Get-Command py.exe -CommandType Application -ErrorAction Stop).Source
 $pyproject = Join-Path $projectRoot "pyproject.toml"
 $userDataPathsScript = Join-Path $PSScriptRoot "user_data_paths.py"
-
-function Invoke-Checked {
-    param(
-        [string]$FilePath,
-        [string[]]$Arguments,
-        [string]$WorkingDirectory,
-        [int]$TimeoutMilliseconds = 300000
-    )
-    $quoted = @($Arguments | ForEach-Object { '"' + ($_ -replace '"', '\\"') + '"' })
-    $process = Start-Process -FilePath $FilePath -ArgumentList $quoted -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru
-    if (-not $process.WaitForExit($TimeoutMilliseconds)) {
-        $process.Kill()
-        $process.WaitForExit()
-        throw "Timed out after $TimeoutMilliseconds ms: $FilePath"
-    }
-    if ($process.ExitCode -ne 0) {
-        throw "Command failed with exit code $($process.ExitCode): $FilePath"
-    }
-}
+. $processHelpers
+$python = Resolve-BuildPython -PythonLauncher $pythonLauncher
 
 if ($env:CI -ne "true") {
     throw "Installer lifecycle tests require a disposable CI user profile"
@@ -71,7 +55,7 @@ try {
     # Query the real application paths in this disposable CI user's profile.
     Push-Location -LiteralPath $projectRoot
     try {
-        $pathJson = & $python -3.11 $userDataPathsScript
+        $pathJson = & $python $userDataPathsScript
     }
     finally {
         Pop-Location
@@ -92,10 +76,10 @@ try {
     $createdModel = $true
     $settingsHash = (Get-FileHash $settingsSentinel -Algorithm SHA256).Hash
     $modelHash = (Get-FileHash $modelSentinel -Algorithm SHA256).Hash
-    Invoke-Checked -FilePath $Installer -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir") -WorkingDirectory $projectRoot
+    Invoke-Checked -FilePath $Installer -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir") -WorkingDirectory $projectRoot -TimeoutMilliseconds 300000
     $app = Join-Path $InstallDir "Viska.exe"
     if (-not (Test-Path $app)) { throw "Installer did not create $app" }
-    Invoke-Checked -FilePath $app -Arguments @("--smoke-test", "--model", $fixtureModel, "--audio", $fixtureAudio, "--report", $report) -WorkingDirectory $InstallDir
+    Invoke-Checked -FilePath $app -Arguments @("--smoke-test", "--model", $fixtureModel, "--audio", $fixtureAudio, "--report", $report) -WorkingDirectory $InstallDir -TimeoutMilliseconds 300000
     if (-not (Test-Path $report)) { throw "Frozen smoke test did not write its report" }
     $result = Get-Content -Raw $report | ConvertFrom-Json
     if (-not $result.success -or $result.version -ne $expectedVersion -or -not $result.qml_shell_loaded -or $result.results_nonempty.Count -ne 2 -or -not $result.results_nonempty[0] -or -not $result.results_nonempty[1]) {
@@ -103,7 +87,7 @@ try {
     }
 
     # Reinstalling over the same explicit Unicode-and-space install path proves update behavior.
-    Invoke-Checked -FilePath $Installer -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir") -WorkingDirectory $projectRoot
+    Invoke-Checked -FilePath $Installer -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir") -WorkingDirectory $projectRoot -TimeoutMilliseconds 300000
     if ((Get-FileHash $settingsSentinel -Algorithm SHA256).Hash -ne $settingsHash) {
         throw "Update changed the settings sentinel"
     }
@@ -111,7 +95,7 @@ try {
         throw "Update changed the model sentinel"
     }
     $uninstaller = Join-Path $InstallDir "unins000.exe"
-    Invoke-Checked -FilePath $uninstaller -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -WorkingDirectory $projectRoot
+    Invoke-Checked -FilePath $uninstaller -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -WorkingDirectory $projectRoot -TimeoutMilliseconds 300000
     if (Test-Path $app) { throw "Uninstall left the application executable behind" }
     if (-not (Test-Path $settingsSentinel) -or -not (Test-Path $modelSentinel)) {
         throw "Uninstall removed user settings or models"

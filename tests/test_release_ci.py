@@ -1,4 +1,4 @@
-"""Static regression coverage for release-only Linux packaging CI."""
+"""Static regression coverage for release packaging CI."""
 
 from pathlib import Path
 
@@ -69,3 +69,14 @@ def test_windows_preview_stays_manual() -> None:
 
     assert "- when: manual" in windows_job
     assert "CI_COMMIT_TAG" not in windows_job
+
+
+def test_windows_shell_preflight_precedes_expensive_build_dependencies() -> None:
+    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
+    windows_job = ci.split("windows-preview:", 1)[1]
+    assert windows_job.index("choco install python311") < windows_job.index(
+        "packaging/windows/test_process_helpers.ps1"
+    ) < windows_job.index("-m pip install")
+    artifacts = windows_job.split("  artifacts:", 1)[1]
+    assert "dist/windows/Viska-windows-x64.zip" in artifacts
+    assert "- dist/windows/Viska/\n" not in artifacts
