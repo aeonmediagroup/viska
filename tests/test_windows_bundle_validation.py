@@ -13,6 +13,28 @@ def test_missing_native_bundle_is_rejected(tmp_path):
         build["verify_bundle"](tmp_path)
 
 
+def test_complete_bundle_accepts_the_actual_json_prompt_format(tmp_path):
+    build = runpy.run_path("packaging/windows/build_windows.py")
+    files = [
+        "Viska.exe", "_internal/viska/ui/Main.qml", "_internal/viska/data/models.json",
+        "_internal/ffmpeg/ffmpeg.exe", "_internal/ffmpeg/LICENSE.txt",
+        "_internal/ffmpeg/FFMPEG-SOURCE-NOTICE.txt", "_internal/qwindows.dll",
+        "_internal/QtQuick/qtquick2plugin.dll", "_internal/onnxruntime.dll",
+        "_internal/_pywhispercpp.cp311-win_amd64.pyd", "_internal/whisper.dll",
+        "_internal/ggml-cpu.dll", "_internal/libportaudio64bit.dll",
+        "_internal/viska/core/proofread/prompts/en.json",
+        "_internal/viska/core/proofread/prompts/sv.json",
+    ]
+    for name in files:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
+    build["verify_bundle"](tmp_path)
+    (tmp_path / "_internal/viska/core/proofread/prompts/sv.json").unlink()
+    with pytest.raises(SystemExit, match="proofreading prompts"):
+        build["verify_bundle"](tmp_path)
+
+
 def test_ffmpeg_checksum_failure_never_installs_executable(tmp_path, monkeypatch):
     build = runpy.run_path("packaging/windows/build_windows.py")
     function = build["bundle_ffmpeg"]

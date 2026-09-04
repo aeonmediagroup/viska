@@ -106,7 +106,7 @@ def verify_bundle(bundle: Path) -> None:
     if missing:
         raise SystemExit("Frozen Windows bundle is incomplete: " + ", ".join(missing))
     prompts = bundle / "_internal" / "viska" / "core" / "proofread" / "prompts"
-    if not prompts.is_dir() or not any(prompts.glob("*.txt")):
+    if not all((prompts / f"{language}.json").is_file() for language in ("en", "sv")):
         raise SystemExit("Frozen Windows bundle is incomplete: proofreading prompts")
 
 
