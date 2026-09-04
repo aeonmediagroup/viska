@@ -1,3 +1,9 @@
 # Exact build tooling for the reproducible Windows x64 package.
 PyInstaller==6.22.2
 Pillow==11.3.0
+# Native Whisper source build (installed before --no-build-isolation).
+cmake==4.4.3
+ninja==1.13.2
+wheel==0.48.0
+repairwheel==0.7.0
+setuptools-scm==10.2.3

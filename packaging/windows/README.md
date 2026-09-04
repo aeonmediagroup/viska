@@ -6,9 +6,9 @@ PyInstaller **one-folder** ZIP. Build on a 64-bit Windows host with Python
 
 ```powershell
 py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows]"
-$env:CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF"
-py -3.11 -m pip install -c packaging/windows/constraints.txt --no-binary pywhispercpp pywhispercpp sounddevice numpy
 py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
+py -3.11 -m pip install -c packaging/windows/constraints.txt sounddevice numpy requests tqdm
+py -3.11 packaging/windows/build_whisper_runtime.py
 choco install innosetup --version=6.5.4 -y --no-progress
 ./packaging/windows/build.ps1
 ```
@@ -31,3 +31,11 @@ proofreading prompts. The build refuses to archive a bundle missing Qt's
 Windows/QML plugins, ONNX Runtime, QML/data, or FFmpeg. Windows runtime
 validation is performed by the hosted Windows CI job; this source build path
 is not evidence of a tested release.
+
+The native build helper verifies the upstream source checksum and builds under
+a short `C:\v` temporary path to avoid MSBuild's 260-character path limit.
+It passes only essential Windows environment variables to upstream CMake;
+CI credentials are never forwarded into its command line or cache.
+Installer lifecycle tests require a disposable CI user and refuse to overwrite
+existing Viska settings. Unicode installation paths are covered; an actual
+Windows account name containing Swedish characters still requires a desktop test.

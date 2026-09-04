@@ -275,16 +275,13 @@ windows-preview:
     - py -3.11 --version
     - py -3.11 -m pip install --upgrade "pip==25.2"
     - py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows]"
+    - py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
+    - py -3.11 -m pip install -c packaging/windows/constraints.txt sounddevice numpy requests tqdm
     # Do not let the native Whisper wheel select the GitLab runner's AVX2
     # features. This source build has an explicit baseline CPU instruction set.
-    - $env:CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF"
-    - >-
-      py -3.11 -m pip install --no-cache-dir --verbose -c packaging/windows/constraints.txt
-      --no-binary pywhispercpp pywhispercpp sounddevice numpy
-      2>&1 | Tee-Object $env:TEMP\viska-pywhispercpp-build.log;
-      if ($LASTEXITCODE -ne 0) { throw "pywhispercpp install failed" }
-    - if (-not (Select-String -Quiet -Path $env:TEMP\viska-pywhispercpp-build.log -Pattern "GGML_AVX2=OFF")) { throw "pywhispercpp build did not receive the baseline CPU flags" }
-    - py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
+    # A short checked source tree avoids MSBuild's MAX_PATH limit. The helper
+    # also excludes CI credentials from upstream's environment-to-CMake argv.
+    - py -3.11 packaging/windows/build_whisper_runtime.py
   script:
     - py -3.11 -m ruff check .
     - py -3.11 -m mypy src
