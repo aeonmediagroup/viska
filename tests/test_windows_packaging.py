@@ -41,7 +41,7 @@ def test_ci_requires_real_installed_frozen_smoke_with_pinned_assets() -> None:
     assert "- when: manual" in job
     assert "pyinstaller==" not in job.lower()
     assert "requirements-build.txt" in job
-    assert "innosetup --version=6.7.3" in job
+    assert "innosetup --version=6.5.4" in job
     assert "GGML_AVX2=OFF" in job
     assert "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7" in job
     assert "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e" in job

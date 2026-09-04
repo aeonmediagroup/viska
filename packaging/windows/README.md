@@ -9,7 +9,7 @@ py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windo
 $env:CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF"
 py -3.11 -m pip install -c packaging/windows/constraints.txt --no-binary pywhispercpp pywhispercpp sounddevice numpy
 py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
-choco install innosetup --version=6.7.3 -y --no-progress
+choco install innosetup --version=6.5.4 -y --no-progress
 ./packaging/windows/build.ps1
 ```
 

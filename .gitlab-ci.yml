@@ -271,7 +271,7 @@ windows-preview:
     # The hosted image ships a Python launcher but not necessarily the
     # project-supported 3.11 runtime. Chocolatey is part of GitLab's image.
     - choco install python311 --version=3.11.9 -y --no-progress
-    - choco install innosetup --version=6.7.3 -y --no-progress
+    - choco install innosetup --version=6.5.4 -y --no-progress
     - py -3.11 --version
     - py -3.11 -m pip install --upgrade "pip==25.2"
     - py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows]"

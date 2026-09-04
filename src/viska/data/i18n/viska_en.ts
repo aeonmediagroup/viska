@@ -4,8 +4,15 @@
 <context>
     <name>AudioRecorder</name>
     <message>
-        <location filename="../../core/audio.py" line="150"/>
+        <location filename="../../core/audio.py" line="168"/>
         <source>No microphone found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/audio.py" line="153"/>
+        <source>Could not start the selected microphone. Check that it is connected and selected. In Windows Settings, open Privacy &amp; security &gt; Microphone and check microphone access for desktop apps.
+
+Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

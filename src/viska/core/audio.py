@@ -10,6 +10,7 @@ the user enables history, which does not exist yet).
 
 from __future__ import annotations
 
+import sys
 import threading
 from contextlib import suppress
 from dataclasses import dataclass
@@ -145,6 +146,15 @@ class AudioRecorder(QObject):
         with self._lock:
             return self._recording
 
+    def _start_error(self, detail: str) -> str:
+        if sys.platform != "win32":
+            return detail
+        return self.tr(
+            "Could not start the selected microphone. Check that it is connected and "
+            "selected. In Windows Settings, open Privacy & security > Microphone and "
+            "check microphone access for desktop apps.\n\nTechnical details: %1"
+        ).replace("%1", detail)
+
     @Slot(str)
     def start(self, device_name: str = "default") -> bool:
         error: str | None = None
@@ -155,13 +165,13 @@ class AudioRecorder(QObject):
                     return True
             device = find_device(device_name)
             if device is None:
-                error = self.tr("No microphone found")
+                error = self._start_error(self.tr("No microphone found"))
             else:
                 try:
                     sd = _sounddevice()
                     src_rate = int(sd.query_devices(device)["default_samplerate"])
                 except Exception as exc:
-                    error = str(exc)
+                    error = self._start_error(str(exc))
                 else:
                     with self._lock:
                         self._buffer = []
@@ -195,7 +205,7 @@ class AudioRecorder(QObject):
                             self._buffer = []
                             self._recording = False
                             self._generation += 1
-                        error = str(exc)
+                        error = self._start_error(str(exc))
                     else:
                         started = True
         if error is not None:

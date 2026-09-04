@@ -128,6 +128,43 @@ class TestRecorderFeed:
         with qtbot.waitSignal(rec.errorOccurred):
             assert not rec.start()
 
+    def test_windows_start_failure_adds_troubleshooting_without_claiming_cause(
+        self, qapp, qtbot, monkeypatch
+    ) -> None:
+        import viska.core.audio as audio
+
+        sd = FakeSoundDevice([{"start_error": RuntimeError("PortAudio -9996")}])
+        monkeypatch.setattr(audio.sys, "platform", "win32")
+        monkeypatch.setattr(audio, "find_device", lambda name: 7)
+        monkeypatch.setattr(audio, "_sounddevice", lambda: sd)
+        rec = AudioRecorder()
+
+        with qtbot.waitSignal(rec.errorOccurred) as blocker:
+            assert not rec.start()
+
+        message = blocker.args[0]
+        assert "connected and selected" in message
+        assert "Privacy & security > Microphone" in message
+        assert "microphone access for desktop apps" in message
+        assert "PortAudio -9996" in message
+        assert "permission was denied" not in message.lower()
+
+    def test_non_windows_start_failure_keeps_technical_detail(
+        self, qapp, qtbot, monkeypatch
+    ) -> None:
+        import viska.core.audio as audio
+
+        sd = FakeSoundDevice([{"start_error": RuntimeError("PortAudio detail")}])
+        monkeypatch.setattr(audio.sys, "platform", "linux")
+        monkeypatch.setattr(audio, "find_device", lambda name: 7)
+        monkeypatch.setattr(audio, "_sounddevice", lambda: sd)
+        rec = AudioRecorder()
+
+        with qtbot.waitSignal(rec.errorOccurred) as blocker:
+            assert not rec.start()
+
+        assert blocker.args == ["PortAudio detail"]
+
     def test_start_keeps_synchronous_initial_callback(self, qapp, monkeypatch) -> None:
         import viska.core.audio as audio
 

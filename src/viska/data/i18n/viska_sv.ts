@@ -4,9 +4,18 @@
 <context>
     <name>AudioRecorder</name>
     <message>
-        <location filename="../../core/audio.py" line="150"/>
+        <location filename="../../core/audio.py" line="168"/>
         <source>No microphone found</source>
         <translation>Ingen mikrofon hittades</translation>
+    </message>
+    <message>
+        <location filename="../../core/audio.py" line="153"/>
+        <source>Could not start the selected microphone. Check that it is connected and selected. In Windows Settings, open Privacy &amp; security &gt; Microphone and check microphone access for desktop apps.
+
+Technical details: %1</source>
+        <translation>Det gick inte att starta den valda mikrofonen. Kontrollera att den är ansluten och vald. Öppna Inställningar i Windows &gt; Sekretess och säkerhet &gt; Mikrofon och kontrollera mikrofonåtkomst för skrivbordsappar.
+
+Teknisk information: %1</translation>
     </message>
 </context>
 <context>
