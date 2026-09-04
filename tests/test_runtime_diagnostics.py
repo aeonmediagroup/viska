@@ -43,6 +43,62 @@ def test_no_console_subprocess_options_are_windows_only(monkeypatch) -> None:
     assert startup_mod.no_console_subprocess_kwargs() == {"creationflags": 1234}
 
 
+def test_startup_failure_diagnostic_is_structured_and_private(caplog) -> None:
+    secret = "transcript=private words api_key=not-for-logs C:\\Users\\private"
+    error = ImportError(secret, name="safe_runtime.module")
+    error.errno = 126
+    error.winerror = 193
+
+    with caplog.at_level(logging.ERROR, logger="viska"):
+        try:
+            raise error
+        except ImportError as caught:
+            startup_mod.log_startup_failure(caught)
+
+    message = caplog.records[-1].getMessage()
+    diagnostic = json.loads(message.partition("diagnostic=")[2])
+    assert diagnostic["exception"] == "ImportError"
+    assert diagnostic["module"] == "safe_runtime.module"
+    assert diagnostic["errno"] == 126
+    assert diagnostic["winerror"] == 193
+    assert 1 <= len(diagnostic["frames"]) <= 5
+    assert all(set(frame) == {"file", "line", "function"} for frame in diagnostic["frames"])
+    assert all(
+        "/" not in frame["file"] and "\\" not in frame["file"]
+        for frame in diagnostic["frames"]
+    )
+    assert secret not in message
+    assert str(Path(__file__).parent) not in message
+
+    unsafe_module = ImportError(secret, name="unsafe module; api_key")
+    startup_mod.log_startup_failure(unsafe_module)
+    unsafe_diagnostic = json.loads(caplog.records[-1].getMessage().partition("diagnostic=")[2])
+    assert "module" not in unsafe_diagnostic
+    assert "unsafe module" not in caplog.records[-1].getMessage()
+
+
+def test_startup_trace_retains_the_innermost_failure(caplog) -> None:
+    def fail_inside() -> None:
+        raise RuntimeError("private transcript")
+
+    def recurse(depth: int) -> None:
+        if depth:
+            recurse(depth - 1)
+        else:
+            fail_inside()
+
+    with caplog.at_level(logging.ERROR, logger="viska"):
+        try:
+            recurse(8)
+        except RuntimeError as exc:
+            startup_mod.log_startup_failure(exc)
+    message = caplog.records[-1].getMessage()
+    diagnostic = json.loads(message.partition("diagnostic=")[2])
+    assert len(diagnostic["frames"]) == 5
+    assert diagnostic["frames"][-1]["function"] == "fail_inside"
+    assert "private transcript" not in message
+
+
 def test_windowed_stdio_supports_pywhispercpp_stderr_redirect(monkeypatch) -> None:
     utils = pytest.importorskip("pywhispercpp.utils")
     monkeypatch.setattr(startup_mod.sys, "stdout", None)
@@ -57,10 +113,11 @@ def test_windowed_stdio_supports_pywhispercpp_stderr_redirect(monkeypatch) -> No
 
 
 def test_windows_launcher_configures_stdio_before_cli_import(monkeypatch) -> None:
-    events: list[str] = []
+    events: list[object] = []
     fake_startup = SimpleNamespace(
         configure_windowed_stdio=lambda: events.append("stdio"),
         initialize_logging=lambda _path: events.append("logging") or None,
+        log_startup_failure=lambda _exc: events.append("failure"),
         show_startup_error=lambda _path: events.append("error"),
         smoke_log_path=lambda _argv: None,
     )
@@ -74,6 +131,97 @@ def test_windows_launcher_configures_stdio_before_cli_import(monkeypatch) -> Non
 
     assert excinfo.value.code == 0
     assert events == ["stdio", "logging", "main"]
+
+
+def test_windows_launcher_handles_logging_initialization_failure(monkeypatch) -> None:
+    events: list[object] = []
+
+    def fail_logging(_path: Path | None) -> None:
+        events.append("logging")
+        raise RuntimeError("api_key=not-for-logs")
+
+    fake_startup = SimpleNamespace(
+        configure_windowed_stdio=lambda: events.append("stdio"),
+        initialize_logging=fail_logging,
+        log_startup_failure=lambda exc: events.append(("failure", type(exc).__name__)),
+        show_startup_error=lambda path: events.append(("error", path)),
+        smoke_log_path=lambda _argv: None,
+    )
+    monkeypatch.setitem(sys.modules, "viska.core.startup", fake_startup)
+    monkeypatch.setattr(sys, "argv", ["Viska.exe"])
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path("packaging/windows/launcher.py", run_name="__main__")
+
+    assert excinfo.value.code == 1
+    assert events == ["stdio", "logging", ("failure", "RuntimeError"), ("error", None)]
+
+
+def test_windows_launcher_main_failure_shows_log_path(monkeypatch, tmp_path) -> None:
+    events: list[object] = []
+    log_path = tmp_path / "viska.log"
+
+    def fail_main() -> int:
+        events.append("main")
+        raise RuntimeError("api_key=not-for-logs")
+
+    fake_startup = SimpleNamespace(
+        configure_windowed_stdio=lambda: events.append("stdio"),
+        initialize_logging=lambda _path: events.append(("logging", log_path)) or log_path,
+        log_startup_failure=lambda exc: events.append(("failure", type(exc).__name__)),
+        show_startup_error=lambda path: events.append(("error", path)),
+        smoke_log_path=lambda _argv: None,
+    )
+    monkeypatch.setitem(sys.modules, "viska.core.startup", fake_startup)
+    monkeypatch.setitem(sys.modules, "viska.cli", SimpleNamespace(main=fail_main))
+    monkeypatch.setattr(sys, "argv", ["Viska.exe"])
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path("packaging/windows/launcher.py", run_name="__main__")
+
+    assert excinfo.value.code == 1
+    assert events == [
+        "stdio",
+        ("logging", log_path),
+        "main",
+        ("failure", "RuntimeError"),
+        ("error", log_path),
+    ]
+
+
+def test_windows_launcher_smoke_failure_returns_one_without_modal_error(
+    monkeypatch, tmp_path
+) -> None:
+    events: list[object] = []
+    log_path = tmp_path / "smoke.log"
+
+    def fail_main() -> int:
+        events.append("main")
+        raise RuntimeError("transcript=private words")
+
+    fake_startup = SimpleNamespace(
+        configure_windowed_stdio=lambda: events.append("stdio"),
+        initialize_logging=lambda path: events.append(("logging", path)) or log_path,
+        log_startup_failure=lambda exc: events.append(("failure", type(exc).__name__)),
+        show_startup_error=lambda path: events.append(("error", path)),
+        smoke_log_path=lambda argv: events.append(("smoke_path", argv)) or log_path,
+    )
+    fake_cli = SimpleNamespace(main=fail_main)
+    monkeypatch.setitem(sys.modules, "viska.core.startup", fake_startup)
+    monkeypatch.setitem(sys.modules, "viska.cli", fake_cli)
+    monkeypatch.setattr(sys, "argv", ["Viska.exe", "--smoke-test", "--report", "out.json"])
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path("packaging/windows/launcher.py", run_name="__main__")
+
+    assert excinfo.value.code == 1
+    assert events == [
+        "stdio",
+        ("smoke_path", ["--smoke-test", "--report", "out.json"]),
+        ("logging", log_path),
+        "main",
+        ("failure", "RuntimeError"),
+    ]
 
 
 def test_smoke_arguments_are_hidden_paths_and_require_the_mode() -> None:

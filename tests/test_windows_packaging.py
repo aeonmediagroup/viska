@@ -48,6 +48,9 @@ def test_ci_requires_real_installed_frozen_smoke_with_pinned_assets() -> None:
     assert "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7" in job
     assert "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e" in job
     assert "smoke_installer.ps1" in job
+    assert "after_script:" in job
+    assert "windows-smoke.log" in job
+    assert 'viska smoke report.log' in job
     assert "Viska CI å test" in job
     assert "Viska.exe --version" not in job
 
