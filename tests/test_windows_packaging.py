@@ -63,5 +63,11 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert '"--smoke-test", "--model", $Model, "--audio", $Audio, "--report", $report' in smoke
     assert "$result.success" in smoke and "$result.qml_shell_loaded" in smoke
     assert "$result.results_nonempty.Count -ne 2" in smoke
+    paths = Path("packaging/windows/user_data_paths.py").read_text()
+    assert "default_config_path" in paths and "models_dir" in paths
+    assert "packaging/windows/user_data_paths.py" in smoke
+    assert '$env:CI -ne "true"' in smoke
+    assert "Refusing to replace existing Viska user data" in smoke
+    assert '$env:LOCALAPPDATA =' not in smoke
     assert "Update changed the settings sentinel" in smoke
     assert "Uninstall removed user settings or models" in smoke
