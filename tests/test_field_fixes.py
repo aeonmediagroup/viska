@@ -549,6 +549,10 @@ class TestDialogsOpenCleanly:
             dialog.open()
             qapp.processEvents()
             assert dialog.property("visible") is True
-            assert dialog.property("height") <= window.height()
+            if name in ("settingsDialog", "modelsDialog"):
+                screen_height = qapp.primaryScreen().availableGeometry().height()
+                assert dialog.property("height") <= screen_height
+            else:
+                assert dialog.property("height") <= window.height()
             dialog.close()
             qapp.processEvents()

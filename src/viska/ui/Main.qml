@@ -251,12 +251,14 @@ ApplicationWindow {
     component ViskaDialog: Dialog {
         id: dlg
         modal: true
+        property var ownerWindow: root
+        parent: ownerWindow ? ownerWindow.contentItem : root.contentItem
         padding: 24
         topPadding: 16
-        height: Math.min(implicitHeight, root.height - 32)
+        height: Math.min(implicitHeight, ownerWindow.height - 32)
         onAboutToShow: {
-            x = Qt.binding(() => Math.round((root.width - width) / 2))
-            y = Qt.binding(() => Math.round(Math.max(16, (root.height - height) / 2)))
+            x = Qt.binding(() => Math.round((ownerWindow.width - width) / 2))
+            y = Qt.binding(() => Math.round(Math.max(16, (ownerWindow.height - height) / 2)))
         }
         Overlay.modal: Rectangle { color: "#99000000" }
         background: Rectangle {
@@ -290,13 +292,138 @@ ApplicationWindow {
                 onPositionChanged: mouse => {
                     if (!pressed) return
                     // Keep at least the title bar reachable.
-                    dlg.x = Math.max(48 - dlg.width, Math.min(root.width - 48,
+                    dlg.x = Math.max(48 - dlg.width, Math.min(dlg.ownerWindow.width - 48,
                         dlg.x + mouse.x - pressX))
-                    dlg.y = Math.max(0, Math.min(root.height - 48,
+                    dlg.y = Math.max(0, Math.min(dlg.ownerWindow.height - 48,
                         dlg.y + mouse.y - pressY))
                 }
             }
         }
+    }
+
+    // Secondary workspaces are regular non-modal windows. They deliberately
+    // do not inherit the main window's size: a model download or detailed
+    // settings should remain usable while the dictation window stays compact.
+    component ViskaAuxiliaryWindow: ApplicationWindow {
+        id: auxiliaryWindow
+        visible: false
+        transientParent: root
+        flags: Qt.Window
+        color: root.pal.window
+        palette.window: root.pal.window
+        palette.windowText: root.pal.text
+        palette.base: root.pal.surface
+        palette.text: root.pal.text
+        palette.button: root.pal.surface
+        palette.buttonText: root.pal.text
+        palette.highlight: root.pal.accent
+        palette.highlightedText: root.pal.onAccent
+        palette.placeholderText: root.pal.textMuted
+        minimumWidth: Math.min(560, Math.max(320, availableScreenWidth() - 32))
+        minimumHeight: Math.min(420, Math.max(320, availableScreenHeight() - 32))
+        property int defaultWindowWidth: 820
+        property int defaultWindowHeight: 680
+        property int persistedWidth: defaultWindowWidth
+        property int persistedHeight: defaultWindowHeight
+        property bool geometryReady: false
+        property int pendingWidth: 0
+        property int pendingHeight: 0
+        signal persistedGeometryChanged(int width, int height)
+        signal opened()
+
+        width: root.windowDimension(persistedWidth, defaultWindowWidth, minimumWidth,
+                                    availableScreenWidth())
+        height: root.windowDimension(persistedHeight, defaultWindowHeight, minimumHeight,
+                                     availableScreenHeight())
+        x: Math.round(availableScreenX() + (availableScreenWidth() - width) / 2)
+        y: Math.round(availableScreenY() + (availableScreenHeight() - height) / 2)
+
+        function availableScreenGeometry() {
+            if (typeof windowGeometry !== "undefined" && windowGeometry)
+                return windowGeometry.availableGeometryFor(auxiliaryWindow)
+            return {
+                x: Screen.virtualX,
+                y: Screen.virtualY,
+                width: Screen.desktopAvailableWidth || Screen.width,
+                height: Screen.desktopAvailableHeight || Screen.height
+            }
+        }
+
+        function availableScreenWidth() {
+            var geometry = availableScreenGeometry()
+            return Math.max(320, (geometry && geometry.width)
+                            || Screen.desktopAvailableWidth || Screen.width || 1024)
+        }
+
+        function availableScreenHeight() {
+            var geometry = availableScreenGeometry()
+            return Math.max(320, (geometry && geometry.height)
+                            || Screen.desktopAvailableHeight || Screen.height || 768)
+        }
+
+        function availableScreenX() {
+            var geometry = availableScreenGeometry()
+            return geometry && isFinite(geometry.x) ? geometry.x : Screen.virtualX
+        }
+
+        function availableScreenY() {
+            var geometry = availableScreenGeometry()
+            return geometry && isFinite(geometry.y) ? geometry.y : Screen.virtualY
+        }
+
+        function queueGeometrySave() {
+            pendingWidth = Math.round(width)
+            pendingHeight = Math.round(height)
+            geometrySaveDebounce.restart()
+        }
+
+        function flushGeometrySave() {
+            if (!geometrySaveDebounce.running)
+                return
+            geometrySaveDebounce.stop()
+            persistedGeometryChanged(pendingWidth, pendingHeight)
+        }
+
+        function clampToAvailableGeometry() {
+            width = root.windowDimension(width, defaultWindowWidth, minimumWidth,
+                                         availableScreenWidth())
+            height = root.windowDimension(height, defaultWindowHeight, minimumHeight,
+                                          availableScreenHeight())
+            var maxX = availableScreenX() + availableScreenWidth() - width
+            var maxY = availableScreenY() + availableScreenHeight() - height
+            x = Math.max(availableScreenX(), Math.min(maxX, x))
+            y = Math.max(availableScreenY(), Math.min(maxY, y))
+        }
+
+        function open() {
+            var wasVisible = visible
+            visible = true
+            raise()
+            requestActivate()
+            if (!wasVisible)
+                opened()
+        }
+
+        onWidthChanged: if (geometryReady) queueGeometrySave()
+        onHeightChanged: if (geometryReady) queueGeometrySave()
+        onScreenChanged: if (geometryReady) clampToAvailableGeometry()
+        onClosing: function(close) {
+            flushGeometrySave()
+            close.accepted = false
+            auxiliaryWindow.visible = false
+        }
+        Component.onCompleted: geometryReady = true
+
+        Timer {
+            id: geometrySaveDebounce
+            interval: 250
+            repeat: false
+            onTriggered: auxiliaryWindow.persistedGeometryChanged(
+                             auxiliaryWindow.pendingWidth, auxiliaryWindow.pendingHeight)
+        }
+
+        Shortcut { sequences: [StandardKey.Close]; onActivated: auxiliaryWindow.close() }
+        Shortcut { sequence: "Escape"; onActivated: auxiliaryWindow.close() }
     }
 
     component ViskaScrollBar: ScrollBar {
@@ -678,6 +805,23 @@ ApplicationWindow {
 
     function dialogWidth(maxWidth) {
         return Math.min(root.width - 32, maxWidth)
+    }
+
+    function availableScreenWidth() {
+        return Math.max(320, Screen.desktopAvailableWidth || Screen.width || 1024)
+    }
+
+    function availableScreenHeight() {
+        return Math.max(320, Screen.desktopAvailableHeight || Screen.height || 768)
+    }
+
+    function windowDimension(saved, fallback, minimum, available) {
+        var maximum = Math.max(320, available - 32)
+        var lower = Math.min(minimum, maximum)
+        var value = Number(saved)
+        if (!isFinite(value) || value < 1)
+            value = fallback
+        return Math.round(Math.max(lower, Math.min(maximum, value)))
     }
 
     function maybeShowWelcome() {
@@ -1380,17 +1524,16 @@ ApplicationWindow {
                     }
                     MenuSeparator {}
                     MenuItem {
+                        text: qsTr("Settings")
+                        onTriggered: settingsDialog.open()
+                    }
+                    MenuItem {
                         text: qsTr("Help")
                         onTriggered: helpDialog.open()
                     }
                     MenuItem {
                         text: qsTr("About")
                         onTriggered: aboutDialog.open()
-                    }
-                    MenuSeparator {}
-                    MenuItem {
-                        text: qsTr("Settings")
-                        onTriggered: settingsDialog.open()
                     }
                 }
             }
@@ -1670,13 +1813,20 @@ ApplicationWindow {
         }
     }
 
-    ViskaDialog {
+    ViskaAuxiliaryWindow {
         id: settingsDialog
         objectName: "settingsDialog"
-        width: root.dialogWidth(720)
-        height: Math.min(root.height - 48, 540)
+        defaultWindowWidth: 820
+        defaultWindowHeight: 680
+        persistedWidth: settingsService ? settingsService.settingsWindowWidth : 820
+        persistedHeight: settingsService ? settingsService.settingsWindowHeight : 680
         title: qsTr("Settings")
-        standardButtons: Dialog.Close
+        onPersistedGeometryChanged: function(windowWidth, windowHeight) {
+            if (!settingsService)
+                return
+            settingsService.settingsWindowWidth = windowWidth
+            settingsService.settingsWindowHeight = windowHeight
+        }
 
         function bundledProofreadPrompt() {
             return (typeof proofreadController !== "undefined" && proofreadController)
@@ -1692,11 +1842,26 @@ ApplicationWindow {
                 customPromptArea.text = effective
         }
 
+        function scrollPromptThenSettings(pixelDelta, angleDelta) {
+            var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
+                      : (angleDelta ? angleDelta.y / 8 : 0)
+            if (delta === 0)
+                return
+            var maxY = Math.max(0, customPromptFlick.contentHeight - customPromptFlick.height)
+            var nextY = Math.max(0, Math.min(maxY, customPromptFlick.contentY - delta))
+            if (nextY !== customPromptFlick.contentY) {
+                customPromptFlick.contentY = nextY
+                return
+            }
+            root.scrollSettingsBy(pixelDelta, angleDelta)
+        }
+
         onOpened: syncProofreadPromptEditor()
 
         Flickable {
             id: settingsScroll
             anchors.fill: parent
+            anchors.margins: 24
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
@@ -2279,7 +2444,10 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Configure API keys")
-                        onClicked: cloudDialog.open()
+                        onClicked: {
+                            cloudDialog.ownerWindow = settingsDialog
+                            cloudDialog.open()
+                        }
                     }
                 }
 
@@ -2330,7 +2498,8 @@ ApplicationWindow {
                             WheelHandler {
                                 target: null
                                 onWheel: event => {
-                                    root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                    settingsDialog.scrollPromptThenSettings(
+                                                event.pixelDelta, event.angleDelta)
                                     event.accepted = true
                                 }
                             }
@@ -2376,18 +2545,25 @@ ApplicationWindow {
                         text: qsTr("Test microphone")
                         onClicked: {
                             if (typeof micTester !== "undefined" && micTester) micTester.refresh()
+                            micDialog.ownerWindow = settingsDialog
                             micDialog.open()
                         }
                     }
                     Button {
                         Layout.fillWidth: true
                         text: qsTr("System-wide dictation")
-                        onClicked: systemDialog.open()
+                        onClicked: {
+                            systemDialog.ownerWindow = settingsDialog
+                            systemDialog.open()
+                        }
                     }
                     Button {
                         Layout.fillWidth: true
                         text: qsTr("Cloud providers")
-                        onClicked: cloudDialog.open()
+                        onClicked: {
+                            cloudDialog.ownerWindow = settingsDialog
+                            cloudDialog.open()
+                        }
                     }
                     Button {
                         Layout.fillWidth: true
@@ -2395,6 +2571,7 @@ ApplicationWindow {
                         onClicked: {
                             if (typeof usageController !== "undefined" && usageController)
                                 usageController.refresh()
+                            usageDialog.ownerWindow = settingsDialog
                             usageDialog.open()
                         }
                     }
@@ -2439,21 +2616,34 @@ ApplicationWindow {
         }
     }
 
-    ViskaDialog {
+    ViskaAuxiliaryWindow {
         id: modelsDialog
         objectName: "modelsDialog"
-        width: Math.min(parent.width - 32, 760)
-        height: Math.min(parent.height - 32, 620)
+        defaultWindowWidth: 900
+        defaultWindowHeight: 700
+        persistedWidth: settingsService ? settingsService.modelsWindowWidth : 900
+        persistedHeight: settingsService ? settingsService.modelsWindowHeight : 700
         title: qsTr("Speech models")
-        standardButtons: Dialog.Close
         property string dependencyTitle: ""
         property string dependencyText: ""
         property bool showAllModels: false
         property bool activeModelsExpanded: false
+        property bool accelerationExpanded: false
         property real modelScrollY: 0
         property bool restoringModelScroll: false
         property bool nvidiaCommandCopied: false
         property bool nvidiaCheckConfirmed: false
+
+        readonly property bool accelerationNeedsAction: modelsDialog.mc
+            && modelsDialog.mc.acceleratorState !== "active"
+            && (modelsDialog.mc.nvidiaAction.length > 0 || modelsDialog.mc.nvidiaDetail.length > 0)
+
+        onPersistedGeometryChanged: function(windowWidth, windowHeight) {
+            if (!settingsService)
+                return
+            settingsService.modelsWindowWidth = windowWidth
+            settingsService.modelsWindowHeight = windowHeight
+        }
 
         ListModel { id: visibleModelRows }
 
@@ -2619,6 +2809,7 @@ ApplicationWindow {
 
         onOpened: {
             if (mc) mc.refreshAcceleration()
+            accelerationExpanded = accelerationNeedsAction
             syncVisibleModelRows(false)
         }
         onShowAllModelsChanged: syncVisibleModelRows(false)
@@ -2639,11 +2830,15 @@ ApplicationWindow {
             target: modelsDialog.mc
             function onRowsChanged() { modelsDialog.syncVisibleModelRows(true) }
             function onProgressChanged(modelId) { modelsDialog.updateProgressRow(modelId) }
-            function onAccelerationChanged() { modelsDialog.syncVisibleModelRows(true) }
+            function onAccelerationChanged() {
+                modelsDialog.accelerationExpanded = modelsDialog.accelerationNeedsAction
+                modelsDialog.syncVisibleModelRows(true)
+            }
         }
 
         ColumnLayout {
             anchors.fill: parent
+            anchors.margins: 24
             spacing: 8
 
             Rectangle {
@@ -2677,6 +2872,16 @@ ApplicationWindow {
                             text: modelsDialog.mc && modelsDialog.mc.acceleratorProfile === "vulkan"
                                   ? qsTr("Vulkan acceleration") : qsTr("NVIDIA acceleration")
                         }
+                        ToolButton {
+                            id: accelerationToggle
+                            text: modelsDialog.accelerationExpanded ? "▾" : "▸"
+                            Accessible.name: qsTr("Acceleration details")
+                            Accessible.description: modelsDialog.accelerationExpanded
+                                                    ? qsTr("Hide acceleration details")
+                                                    : qsTr("Show acceleration details")
+                            onClicked: modelsDialog.accelerationExpanded
+                                       = !modelsDialog.accelerationExpanded
+                        }
                     }
 
                     Label {
@@ -2688,65 +2893,72 @@ ApplicationWindow {
                         text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
                     }
 
-                    Label {
+                    ColumnLayout {
+                        id: accelerationDetails
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        color: pal.textMuted
-                        visible: modelsDialog.mc
-                                 && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
-                        text: modelsDialog.mc ? modelsDialog.mc.nvidiaAction : ""
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: modelsDialog.mc
-                                 && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
-                                 && modelsDialog.mc.nvidiaSetupAvailable
-                                 && !modelsDialog.mc.nvidiaReady
-                        text: modelsDialog.mc ? modelsDialog.mc.nvidiaSetupCommand : ""
-                        font.family: "monospace"
-                        font.pixelSize: 12
-                        color: pal.text
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: modelsDialog.mc
-                                 && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
-                                 && text.length > 0
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 11
-                        color: pal.danger
-                        text: modelsDialog.mc ? modelsDialog.mc.nvidiaDetail : ""
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
+                        visible: modelsDialog.accelerationExpanded
                         spacing: 8
-                        Button {
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            visible: modelsDialog.mc
+                                     && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
+                            text: modelsDialog.mc ? modelsDialog.mc.nvidiaAction : ""
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
                             visible: modelsDialog.mc
                                      && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
                                      && modelsDialog.mc.nvidiaSetupAvailable
                                      && !modelsDialog.mc.nvidiaReady
-                            text: modelsDialog.nvidiaCommandCopied
-                                  ? qsTr("Copied") : qsTr("Copy setup command")
-                            onClicked: {
-                                if (modelsDialog.mc
-                                        && modelsDialog.mc.copyNvidiaSetupCommand()) {
-                                    modelsDialog.nvidiaCommandCopied = true
-                                    nvidiaCopyReset.restart()
+                            text: modelsDialog.mc ? modelsDialog.mc.nvidiaSetupCommand : ""
+                            font.family: "monospace"
+                            font.pixelSize: 12
+                            color: pal.text
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: modelsDialog.mc
+                                     && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
+                                     && text.length > 0
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                            color: pal.danger
+                            text: modelsDialog.mc ? modelsDialog.mc.nvidiaDetail : ""
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Button {
+                                visible: modelsDialog.mc
+                                         && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
+                                         && modelsDialog.mc.nvidiaSetupAvailable
+                                         && !modelsDialog.mc.nvidiaReady
+                                text: modelsDialog.nvidiaCommandCopied
+                                      ? qsTr("Copied") : qsTr("Copy setup command")
+                                onClicked: {
+                                    if (modelsDialog.mc
+                                            && modelsDialog.mc.copyNvidiaSetupCommand()) {
+                                        modelsDialog.nvidiaCommandCopied = true
+                                        nvidiaCopyReset.restart()
+                                    }
                                 }
                             }
-                        }
-                        Item { Layout.fillWidth: true }
-                        Button {
-                            text: modelsDialog.nvidiaCheckConfirmed
-                                  ? qsTr("Acceleration checked") : qsTr("Re-check acceleration")
-                            onClicked: if (modelsDialog.mc) {
-                                modelsDialog.mc.refreshAcceleration()
-                                modelsDialog.nvidiaCheckConfirmed = true
-                                nvidiaCheckReset.restart()
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                text: modelsDialog.nvidiaCheckConfirmed
+                                      ? qsTr("Acceleration checked") : qsTr("Re-check acceleration")
+                                onClicked: if (modelsDialog.mc) {
+                                    modelsDialog.mc.refreshAcceleration()
+                                    modelsDialog.nvidiaCheckConfirmed = true
+                                    nvidiaCheckReset.restart()
+                                }
                             }
                         }
                     }
@@ -3038,6 +3250,7 @@ ApplicationWindow {
                                     if (dependencyHint && dependencyHint.length > 0) {
                                         modelsDialog.dependencyTitle = name
                                         modelsDialog.dependencyText = dependencyHint
+                                        modelDependencyDialog.ownerWindow = modelsDialog
                                         modelDependencyDialog.open()
                                     } else {
                                         modelsDialog.mc.download(modelId)
@@ -3504,7 +3717,7 @@ ApplicationWindow {
     ViskaDialog {
         id: systemDialog
         objectName: "systemDialog"
-        width: root.dialogWidth(720)
+        width: Math.min(parent.width - 48, 720)
         title: qsTr("System-wide dictation")
         standardButtons: Dialog.Close
 

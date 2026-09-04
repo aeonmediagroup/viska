@@ -32,13 +32,15 @@ RECORDING_SAVE_MODES = ("ask", "folder")
 RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "ml")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
+WINDOW_DIMENSION_MIN = 320
+WINDOW_DIMENSION_MAX = 7680
 
 
 @dataclass
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 9
+    schema_version: int = 10
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -84,6 +86,10 @@ class Settings:
     recording_save_mode: str = "ask"  # ask | folder
     recording_format: str = "ogg"  # ogg | wav
     recording_save_dir: str = ""  # "" = XDG Downloads/Home fallback
+    models_window_width: int = 900
+    models_window_height: int = 700
+    settings_window_width: int = 820
+    settings_window_height: int = 680
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -144,6 +150,19 @@ def _coerced(raw: dict[str, object]) -> Settings:
             settings.auto_proofread_mode = "local"
     if settings.active_language not in ACTIVE_LANGUAGES:
         settings.active_language = defaults.active_language
+    for name in (
+        "models_window_width",
+        "models_window_height",
+        "settings_window_width",
+        "settings_window_height",
+    ):
+        value = getattr(settings, name)
+        default = getattr(defaults, name)
+        setattr(
+            settings,
+            name,
+            value if WINDOW_DIMENSION_MIN <= value <= WINDOW_DIMENSION_MAX else default,
+        )
     settings.recent_segments_limit = max(1, min(50, settings.recent_segments_limit))
     if (
         not has_active_language
@@ -211,6 +230,10 @@ class SettingsService(QObject):
     evdevModifierChanged = Signal(str)
     macosDoubleTapEnabledChanged = Signal(bool)
     macosFallbackHotkeyChanged = Signal(str)
+    modelsWindowWidthChanged = Signal(int)
+    modelsWindowHeightChanged = Signal(int)
+    settingsWindowWidthChanged = Signal(int)
+    settingsWindowHeightChanged = Signal(int)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -401,6 +424,22 @@ class SettingsService(QObject):
 
         return getter, setter
 
+    def _make_window_dimension(field_name: str, signal_attr: str):  # type: ignore[misc]  # noqa: N805
+        def getter(self: SettingsService) -> int:
+            return getattr(self._settings, field_name)
+
+        def setter(self: SettingsService, value: int) -> None:
+            if type(value) is not int:
+                return
+            clamped = max(WINDOW_DIMENSION_MIN, min(WINDOW_DIMENSION_MAX, value))
+            if clamped == getattr(self._settings, field_name):
+                return
+            setattr(self._settings, field_name, clamped)
+            self.save()
+            getattr(self, signal_attr).emit(clamped)
+
+        return getter, setter
+
     _get_model_id, _set_model_id = _make_str("model_id", "modelIdChanged")
     _get_language_hint, _set_language_hint = _make_str("language_hint", "languageHintChanged")
     _get_auto_copy, _set_auto_copy = _make_bool("auto_copy", "autoCopyChanged")
@@ -425,6 +464,18 @@ class SettingsService(QObject):
     )
     _get_macos_fallback_hotkey, _set_macos_fallback_hotkey = _make_str(
         "macos_fallback_hotkey", "macosFallbackHotkeyChanged"
+    )
+    _get_models_window_width, _set_models_window_width = _make_window_dimension(
+        "models_window_width", "modelsWindowWidthChanged"
+    )
+    _get_models_window_height, _set_models_window_height = _make_window_dimension(
+        "models_window_height", "modelsWindowHeightChanged"
+    )
+    _get_settings_window_width, _set_settings_window_width = _make_window_dimension(
+        "settings_window_width", "settingsWindowWidthChanged"
+    )
+    _get_settings_window_height, _set_settings_window_height = _make_window_dimension(
+        "settings_window_height", "settingsWindowHeightChanged"
     )
 
     def _get_evdev_modifier(self) -> str:
@@ -650,6 +701,22 @@ class SettingsService(QObject):
         _get_macos_fallback_hotkey,
         _set_macos_fallback_hotkey,
         notify=macosFallbackHotkeyChanged,
+    )
+    modelsWindowWidth = Property(
+        int, _get_models_window_width, _set_models_window_width,
+        notify=modelsWindowWidthChanged,
+    )
+    modelsWindowHeight = Property(
+        int, _get_models_window_height, _set_models_window_height,
+        notify=modelsWindowHeightChanged,
+    )
+    settingsWindowWidth = Property(
+        int, _get_settings_window_width, _set_settings_window_width,
+        notify=settingsWindowWidthChanged,
+    )
+    settingsWindowHeight = Property(
+        int, _get_settings_window_height, _set_settings_window_height,
+        notify=settingsWindowHeightChanged,
     )
     outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
     engine = Property(str, _get_engine, _set_engine, notify=engineChanged)

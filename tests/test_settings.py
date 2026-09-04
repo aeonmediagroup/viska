@@ -26,6 +26,10 @@ class TestDefaults:
         assert s.macosFallbackHotkey == "cmd+shift+d"
         assert s.recentSegmentsEnabled is True
         assert s.recentSegmentsLimit == 5
+        assert s.modelsWindowWidth == 900
+        assert s.modelsWindowHeight == 700
+        assert s.settingsWindowWidth == 820
+        assert s.settingsWindowHeight == 680
 
     def test_default_path_is_viska_config_json(self) -> None:
         path = default_config_path()
@@ -51,6 +55,18 @@ class TestPersistence:
         assert second.sttDevice == "cpu"
         assert second.macosDoubleTapEnabled is False
         assert second.macosFallbackHotkey == "cmd+option+d"
+
+    def test_secondary_window_sizes_round_trip(self, qapp, tmp_path) -> None:
+        first = service(tmp_path)
+        first.modelsWindowWidth = 1280
+        first.modelsWindowHeight = 760
+        first.settingsWindowWidth = 920
+        first.settingsWindowHeight = 740
+        second = service(tmp_path)
+        assert second.modelsWindowWidth == 1280
+        assert second.modelsWindowHeight == 760
+        assert second.settingsWindowWidth == 920
+        assert second.settingsWindowHeight == 740
 
     def test_legacy_ui_language_becomes_active_dictation_language(self, qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
@@ -144,6 +160,18 @@ class TestValidation:
         assert s.sttDevice == "auto"
         assert not s.path.exists()
 
+    def test_secondary_window_sizes_are_bounded(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"models_window_width": 10, "settings_window_height": 99999}))
+        loaded = SettingsService(path)
+        assert loaded.modelsWindowWidth == 900
+        assert loaded.settingsWindowHeight == 680
+
+        loaded.modelsWindowWidth = 99
+        loaded.settingsWindowHeight = 99999
+        assert loaded.modelsWindowWidth == 320
+        assert loaded.settingsWindowHeight == 7680
+
     def test_recent_segment_limit_is_clamped_when_loading_config(self, qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
         path.write_text(json.dumps({"recent_segments_limit": 99}))
@@ -179,7 +207,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 9
+    assert Settings().schema_version == 10
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:

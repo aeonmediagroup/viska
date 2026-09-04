@@ -139,8 +139,14 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     settings_start = text.split("id: settingsScroll", 1)[0]
     settings_block = text.split("id: settingsScroll", 1)[1].split("ColumnLayout {", 1)[0]
     models_block = text.split("id: modelsDialog", 1)[1].split("ViskaDialog {", 1)[0]
-    assert "height: Math.min(root.height - 48, 540)" in settings_start
-    assert "Flickable {" in settings_start.rsplit("ViskaDialog {", 1)[1]
+    assert "ViskaAuxiliaryWindow" in settings_start.rsplit("component ", 1)[1]
+    assert "defaultWindowWidth: 820" in settings_start
+    assert "defaultWindowHeight: 680" in settings_start
+    assert (
+        "persistedWidth: settingsService ? settingsService.settingsWindowWidth : 820"
+        in settings_start
+    )
+    assert "Flickable {" in settings_start
     assert "ScrollBar.AlwaysOn" in settings_block
     assert "ListModel { id: visibleModelRows }" in models_block
     assert "function syncVisibleModelRows(keepScroll)" in models_block
@@ -153,8 +159,16 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     assert "modelScrollY" in models_block
     assert "restoringModelScroll" in models_block
     assert "onContentYChanged" in models_block
-    assert "width: Math.min(parent.width - 32, 760)" in models_block
-    assert "height: Math.min(parent.height - 32, 620)" in models_block
+    assert "defaultWindowWidth: 900" in models_block
+    assert "defaultWindowHeight: 700" in models_block
+    assert (
+        "persistedWidth: settingsService ? settingsService.modelsWindowWidth : 900"
+        in models_block
+    )
+    assert (
+        "persistedHeight: settingsService ? settingsService.modelsWindowHeight : 700"
+        in models_block
+    )
     assert "property bool activeModelsExpanded: false" in models_block
     assert "visible: modelsDialog.activeModelsExpanded" in models_block
     assert "columns: width >= 620 ? 3 : (width >= 400 ? 2 : 1)" in models_block
@@ -168,6 +182,92 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
         '                          ? qsTr("Show recommended")'
     )
     assert toggle_text in models_block
+
+
+def test_secondary_windows_are_resizable_and_persist_safe_dimensions() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    auxiliary = text.split("component ViskaAuxiliaryWindow: ApplicationWindow", 1)[1].split(
+        "component ViskaScrollBar", 1
+    )[0]
+    assert "flags: Qt.Window" in auxiliary
+    assert "minimumWidth: Math.min(560" in auxiliary
+    assert "minimumHeight: Math.min(420" in auxiliary
+    assert "Screen.desktopAvailableWidth" in text
+    assert "Screen.desktopAvailableHeight" in text
+    assert "windowGeometry.availableGeometryFor(auxiliaryWindow)" in auxiliary
+    assert "function open()" in auxiliary
+    assert "signal opened()" in auxiliary
+    assert "persistedGeometryChanged" in auxiliary
+    assert "Shortcut { sequences: [StandardKey.Close]" in auxiliary
+    assert "Shortcut { sequence: \"Escape\"" in auxiliary
+    assert "interval: 250" in auxiliary
+    assert "flushGeometrySave()" in auxiliary
+    assert "onScreenChanged: if (geometryReady) clampToAvailableGeometry()" in auxiliary
+    assert "root.width" not in auxiliary
+
+
+def test_models_keep_the_list_priority_and_collapse_optional_details() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    models_block = text.split("id: modelsDialog", 1)[1].split(
+        "id: modelDependencyDialog", 1
+    )[0]
+    assert "property bool activeModelsExpanded: false" in models_block
+    assert "property bool accelerationExpanded: false" in models_block
+    assert "readonly property bool accelerationNeedsAction" in models_block
+    assert "accelerationExpanded = accelerationNeedsAction" in models_block
+    assert "id: accelerationDetails" in models_block
+    assert "visible: modelsDialog.accelerationExpanded" in models_block
+    assert 'Accessible.name: qsTr("Acceleration details")' in models_block
+    assert "Layout.fillHeight: true" in models_block
+
+
+def test_prompt_wheel_uses_its_inner_scroll_before_settings() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings_block = text.split("id: settingsDialog", 1)[1].split(
+        "id: modelsDialog", 1
+    )[0]
+    assert "function scrollPromptThenSettings(pixelDelta, angleDelta)" in settings_block
+    assert "customPromptFlick.contentY = nextY" in settings_block
+    assert "root.scrollSettingsBy(pixelDelta, angleDelta)" in settings_block
+    prompt_handler = settings_block.split("id: customPromptArea", 1)[1].split(
+        "RowLayout", 1
+    )[0]
+    assert "settingsDialog.scrollPromptThenSettings(" in prompt_handler
+
+
+def test_menu_places_settings_before_help_and_about() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    main_menu = text.split("id: mainMenu", 1)[1].split("Window {", 1)[0]
+    assert main_menu.index('text: qsTr("Settings")') < main_menu.index('text: qsTr("Help")')
+    assert main_menu.index('text: qsTr("Help")') < main_menu.index('text: qsTr("About")')
+
+
+def test_help_can_copy_allowlisted_diagnostics() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    help_dialog = text.split("id: helpDialog", 1)[1].split("id: aboutDialog", 1)[0]
+    assert 'objectName: "copyDiagnosticsButton"' in help_dialog
+    assert 'text: qsTr("Copy diagnostics")' in help_dialog
+    assert "diagnosticsController.copyDiagnostics()" in help_dialog
+
+
+def test_child_dialogs_stay_in_the_window_that_opened_them() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    dialog_component = text.split("component ViskaDialog: Dialog", 1)[1].split(
+        "component ViskaAuxiliaryWindow", 1
+    )[0]
+    settings_block = text.split("id: settingsDialog", 1)[1].split(
+        "id: modelsDialog", 1
+    )[0]
+    models_block = text.split("id: modelsDialog", 1)[1].split(
+        "id: modelDependencyDialog", 1
+    )[0]
+    assert "property var ownerWindow: root" in dialog_component
+    assert "parent: ownerWindow ? ownerWindow.contentItem : root.contentItem" in dialog_component
+    assert "ownerWindow.width" in dialog_component
+    assert "ownerWindow.height" in dialog_component
+    for dialog in ("cloudDialog", "micDialog", "systemDialog", "usageDialog"):
+        assert f"{dialog}.ownerWindow = settingsDialog" in settings_block
+    assert "modelDependencyDialog.ownerWindow = modelsDialog" in models_block
 
 
 def test_models_dialog_guides_optional_nvidia_setup() -> None:

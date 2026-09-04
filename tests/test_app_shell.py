@@ -1,5 +1,6 @@
 """S0-1: app shell — controller state, single instance, QML window, tray."""
 
+import json
 import sys
 import uuid
 
@@ -201,6 +202,90 @@ class TestShell:
         assert dialog is not None
         dialog.open()
         qtbot.waitUntil(lambda: bool(dialog.property("visible")))
+
+    def test_secondary_windows_clamp_and_persist_resizes(self, qapp, tmp_path, qtbot) -> None:
+        shell = make_shell(qapp, tmp_path)
+        window = shell.window
+        assert window is not None
+        models = window.findChild(QObject, "modelsDialog")
+        settings = window.findChild(QObject, "settingsDialog")
+        assert models is not None and settings is not None
+
+        models.open()
+        settings.open()
+        qtbot.waitUntil(lambda: bool(models.property("visible")))
+        qtbot.waitUntil(lambda: bool(settings.property("visible")))
+        available = qapp.primaryScreen().availableGeometry()
+        assert models.property("width") <= available.width() - 32
+        assert models.property("height") <= available.height() - 32
+        assert settings.property("width") <= available.width() - 32
+        assert settings.property("height") <= available.height() - 32
+
+        models.setProperty("width", 700)
+        models.setProperty("height", 600)
+        settings.setProperty("width", 680)
+        settings.setProperty("height", 560)
+        qtbot.waitUntil(lambda: shell.settings.modelsWindowWidth == 700)
+        qtbot.waitUntil(lambda: shell.settings.settingsWindowHeight == 560)
+        assert shell.settings.modelsWindowHeight == 600
+        assert shell.settings.settingsWindowWidth == 680
+
+    def test_settings_window_renders_english_light_and_dark(self, qapp, tmp_path, qtbot) -> None:
+        for theme_name in ("light", "dark"):
+            settings = SettingsService(tmp_path / theme_name / "config.json")
+            settings.language = "en"
+            settings.theme = theme_name
+            settings.hotkeysEnabled = False
+            settings.soundCues = False
+            settings.onboardingDone = True
+            settings.welcomeSeen = True
+            settings.recordingSaveDir = "/tmp/viska-screenshot-recordings"
+            shell = ViskaShell(qapp, settings=settings, with_tray=False)
+            _shells.append(shell)
+            window = shell.window
+            assert window is not None
+            dialog = window.findChild(QObject, "settingsDialog")
+            assert dialog is not None
+            dialog.open()
+            qtbot.waitUntil(lambda dialog=dialog: bool(dialog.property("visible")))
+            qtbot.waitUntil(lambda dialog=dialog: dialog.contentItem().width() > 0)
+            assert dialog.contentItem().childItems()
+            image = dialog.grabWindow()
+            screenshot = tmp_path / f"settings-en-{theme_name}.png"
+            assert not image.isNull()
+            assert image.save(str(screenshot))
+            assert screenshot.stat().st_size > 1_000
+
+    def test_models_window_renders_english_light_and_dark(self, qapp, tmp_path, qtbot) -> None:
+        for theme_name in ("light", "dark"):
+            config_path = tmp_path / theme_name / "config.json"
+            config_path.parent.mkdir()
+            models_dir = tmp_path / theme_name / "models"
+            config_path.write_text(json.dumps({"models_dir": str(models_dir)}))
+            settings = SettingsService(config_path)
+            settings.language = "en"
+            settings.theme = theme_name
+            settings.hotkeysEnabled = False
+            settings.soundCues = False
+            settings.onboardingDone = True
+            settings.welcomeSeen = True
+            shell = ViskaShell(qapp, settings=settings, with_tray=False)
+            _shells.append(shell)
+            window = shell.window
+            assert window is not None
+            dialog = window.findChild(QObject, "modelsDialog")
+            assert dialog is not None
+            dialog.open()
+            dialog.setProperty("showAllModels", True)
+            dialog.setProperty("activeModelsExpanded", False)
+            dialog.setProperty("accelerationExpanded", False)
+            qtbot.waitUntil(lambda dialog=dialog: bool(dialog.property("visible")))
+            qtbot.waitUntil(lambda dialog=dialog: dialog.contentItem().width() > 0)
+            image = dialog.grabWindow()
+            screenshot = tmp_path / f"models-en-{theme_name}.png"
+            assert not image.isNull()
+            assert image.save(str(screenshot))
+            assert screenshot.stat().st_size > 1_000
 
     def test_recent_segments_dialog_and_controller_are_available(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
