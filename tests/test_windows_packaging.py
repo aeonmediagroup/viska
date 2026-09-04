@@ -63,8 +63,29 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "Start-Process -FilePath" in build
     assert "WaitForExit($TimeoutMilliseconds)" in build
     assert "function Invoke-Checked" in installer
-    assert smoke.count("Invoke-Checked $Installer") == 2
-    assert "Invoke-Checked $uninstaller" in smoke
+    root_setup = '$projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\\.."))'
+    for script in (build, installer, smoke):
+        assert root_setup in script
+        assert "-WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru" in script
+    assert "(Get-Command py.exe -CommandType Application -ErrorAction Stop).Source" in build
+    assert "(Get-Command powershell.exe -CommandType Application -ErrorAction Stop).Source" in build
+    assert 'Join-Path $PSScriptRoot "build_windows.py"' in build
+    assert 'Join-Path $PSScriptRoot "build_installer.ps1"' in build
+    assert "$installerDefinition = Join-Path $PSScriptRoot \"viska.iss\"" in installer
+    assert '$iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"' in installer
+    assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in installer
+    assert "Select-String -Path $pyproject" in installer
+    assert "Invoke-Checked -FilePath $iscc" in installer
+    assert smoke.count("Invoke-Checked -FilePath $Installer") == 2
+    assert "Invoke-Checked -FilePath $uninstaller" in smoke
+    assert "Invoke-Checked -FilePath $app" in smoke
+    assert '"--report", $report) -WorkingDirectory $InstallDir' in smoke
+    assert "(Get-Command py.exe -CommandType Application -ErrorAction Stop).Source" in smoke
+    assert "$userDataPathsScript = Join-Path $PSScriptRoot \"user_data_paths.py\"" in smoke
+    assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in smoke
+    assert "& $python -3.11 $userDataPathsScript" in smoke
+    assert "Push-Location -LiteralPath $projectRoot" in smoke
+    assert "Select-String -Path $pyproject" in smoke
     assert "$swedishSuffix = ([string][char]0x00E5) + ([char]0x00E4) + ([char]0x00F6)" in smoke
     assert '"Viska CI Unicode smoke " + $swedishSuffix' in smoke
     assert '"modell filer " + $swedishSuffix' in smoke
@@ -87,7 +108,6 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "$result.results_nonempty.Count -ne 2" in smoke
     paths = Path("packaging/windows/user_data_paths.py").read_text()
     assert "default_config_path" in paths and "models_dir" in paths
-    assert "packaging/windows/user_data_paths.py" in smoke
     assert '$env:CI -ne "true"' in smoke
     assert "Refusing to replace existing Viska user data" in smoke
     assert '$env:LOCALAPPDATA =' not in smoke

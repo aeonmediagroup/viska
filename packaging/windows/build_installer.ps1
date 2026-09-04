@@ -3,11 +3,19 @@ param()
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+$projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
+$pyproject = Join-Path $projectRoot "pyproject.toml"
+$installerDefinition = Join-Path $PSScriptRoot "viska.iss"
 
 function Invoke-Checked {
-    param([string]$FilePath, [string[]]$Arguments, [int]$TimeoutMilliseconds = 900000)
+    param(
+        [string]$FilePath,
+        [string[]]$Arguments,
+        [string]$WorkingDirectory,
+        [int]$TimeoutMilliseconds = 900000
+    )
     $quoted = @($Arguments | ForEach-Object { '"' + ($_ -replace '"', '\\"') + '"' })
-    $process = Start-Process -FilePath $FilePath -ArgumentList $quoted -PassThru
+    $process = Start-Process -FilePath $FilePath -ArgumentList $quoted -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru
     if (-not $process.WaitForExit($TimeoutMilliseconds)) {
         $process.Kill()
         $process.WaitForExit()
@@ -18,9 +26,9 @@ function Invoke-Checked {
     }
 }
 
-$version = (Select-String -Path "pyproject.toml" -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+$version = (Select-String -Path $pyproject -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
 $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) {
     throw "Inno Setup 6 was not found at $iscc"
 }
-Invoke-Checked $iscc @("/DAppVersion=$version", "packaging/windows/viska.iss")
+Invoke-Checked -FilePath $iscc -Arguments @("/DAppVersion=$version", $installerDefinition) -WorkingDirectory $projectRoot

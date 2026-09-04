@@ -8,11 +8,20 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+$projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
+$python = (Get-Command py.exe -CommandType Application -ErrorAction Stop).Source
+$pyproject = Join-Path $projectRoot "pyproject.toml"
+$userDataPathsScript = Join-Path $PSScriptRoot "user_data_paths.py"
 
 function Invoke-Checked {
-    param([string]$FilePath, [string[]]$Arguments, [int]$TimeoutMilliseconds = 300000)
+    param(
+        [string]$FilePath,
+        [string[]]$Arguments,
+        [string]$WorkingDirectory,
+        [int]$TimeoutMilliseconds = 300000
+    )
     $quoted = @($Arguments | ForEach-Object { '"' + ($_ -replace '"', '\\"') + '"' })
-    $process = Start-Process -FilePath $FilePath -ArgumentList $quoted -PassThru
+    $process = Start-Process -FilePath $FilePath -ArgumentList $quoted -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru
     if (-not $process.WaitForExit($TimeoutMilliseconds)) {
         $process.Kill()
         $process.WaitForExit()
@@ -60,7 +69,13 @@ try {
 
     # platformdirs uses Windows Known Folders, not necessarily LOCALAPPDATA.
     # Query the real application paths in this disposable CI user's profile.
-    $pathJson = & py.exe -3.11 packaging/windows/user_data_paths.py
+    Push-Location -LiteralPath $projectRoot
+    try {
+        $pathJson = & $python -3.11 $userDataPathsScript
+    }
+    finally {
+        Pop-Location
+    }
     if ($LASTEXITCODE -ne 0) { throw "Could not resolve Viska's Windows user-data paths" }
     $userPaths = $pathJson | ConvertFrom-Json
     $settingsSentinel = [string]$userPaths.config
@@ -68,7 +83,7 @@ try {
     if ((Test-Path -LiteralPath $settingsSentinel) -or (Test-Path -LiteralPath $modelSentinel)) {
         throw "Refusing to replace existing Viska user data"
     }
-    $expectedVersion = (Select-String -Path "pyproject.toml" -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+    $expectedVersion = (Select-String -Path $pyproject -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
     New-Item -ItemType Directory -Force (Split-Path $settingsSentinel) | Out-Null
     New-Item -ItemType Directory -Force (Split-Path $modelSentinel) | Out-Null
     [System.IO.File]::WriteAllText($settingsSentinel, '{"language":"sv","onboarding_done":true}')
@@ -77,10 +92,10 @@ try {
     $createdModel = $true
     $settingsHash = (Get-FileHash $settingsSentinel -Algorithm SHA256).Hash
     $modelHash = (Get-FileHash $modelSentinel -Algorithm SHA256).Hash
-    Invoke-Checked $Installer @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir")
+    Invoke-Checked -FilePath $Installer -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir") -WorkingDirectory $projectRoot
     $app = Join-Path $InstallDir "Viska.exe"
     if (-not (Test-Path $app)) { throw "Installer did not create $app" }
-    Invoke-Checked $app @("--smoke-test", "--model", $fixtureModel, "--audio", $fixtureAudio, "--report", $report)
+    Invoke-Checked -FilePath $app -Arguments @("--smoke-test", "--model", $fixtureModel, "--audio", $fixtureAudio, "--report", $report) -WorkingDirectory $InstallDir
     if (-not (Test-Path $report)) { throw "Frozen smoke test did not write its report" }
     $result = Get-Content -Raw $report | ConvertFrom-Json
     if (-not $result.success -or $result.version -ne $expectedVersion -or -not $result.qml_shell_loaded -or $result.results_nonempty.Count -ne 2 -or -not $result.results_nonempty[0] -or -not $result.results_nonempty[1]) {
@@ -88,7 +103,7 @@ try {
     }
 
     # Reinstalling over the same explicit Unicode-and-space install path proves update behavior.
-    Invoke-Checked $Installer @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir")
+    Invoke-Checked -FilePath $Installer -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallDir") -WorkingDirectory $projectRoot
     if ((Get-FileHash $settingsSentinel -Algorithm SHA256).Hash -ne $settingsHash) {
         throw "Update changed the settings sentinel"
     }
@@ -96,7 +111,7 @@ try {
         throw "Update changed the model sentinel"
     }
     $uninstaller = Join-Path $InstallDir "unins000.exe"
-    Invoke-Checked $uninstaller @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+    Invoke-Checked -FilePath $uninstaller -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -WorkingDirectory $projectRoot
     if (Test-Path $app) { throw "Uninstall left the application executable behind" }
     if (-not (Test-Path $settingsSentinel) -or -not (Test-Path $modelSentinel)) {
         throw "Uninstall removed user settings or models"
