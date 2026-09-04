@@ -17,6 +17,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from viska.core.startup import no_console_subprocess_kwargs
+
 _PROBE_TIMEOUT_S = 5
 
 
@@ -49,7 +51,12 @@ class AcceleratorStatus:
 def _run_ok(cmd: list[str]) -> tuple[bool, str]:
     try:
         result = subprocess.run(
-            cmd, capture_output=True, timeout=_PROBE_TIMEOUT_S, check=False, text=True
+            cmd,
+            capture_output=True,
+            timeout=_PROBE_TIMEOUT_S,
+            check=False,
+            text=True,
+            **no_console_subprocess_kwargs(),
         )
         return result.returncode == 0, (result.stdout or "").strip()
     except Exception as exc:

@@ -16,6 +16,8 @@ import sys
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from viska.core.startup import no_console_subprocess_kwargs
+
 _NVIDIA_SMI_TIMEOUT_S = 5
 
 
@@ -60,6 +62,7 @@ def _nvidia_smi() -> tuple[bool, tuple[str, ...], str | None, str]:
             check=False,
             text=True,
             timeout=_NVIDIA_SMI_TIMEOUT_S,
+            **no_console_subprocess_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return True, (), None, f"nvidia-smi could not run: {exc}"

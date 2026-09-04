@@ -229,8 +229,10 @@ def test_windows_packaging_and_ci_keep_the_preview_isolated() -> None:
     assert "- when: manual" in windows_job
     assert "CI_COMMIT_TAG" not in windows_job
     assert "changes:" not in windows_job
-    assert "py -3.11 packaging/windows/build_windows.py" in ci
-    assert "Viska.exe --version" in ci
+    assert "packaging/windows/build.ps1" in ci
+    assert "smoke_installer.ps1" in ci
+    smoke = Path("packaging/windows/smoke_installer.ps1").read_text(encoding="utf-8")
+    assert "--smoke-test" in smoke
     assert "readonly property bool isWindows" in qml
     assert "Clipboard + optional auto-paste" in qml
     assert "No Windows accessibility permission is required" in qml

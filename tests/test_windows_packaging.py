@@ -1,0 +1,67 @@
+"""Static regression checks for the Windows installer and frozen smoke path."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
+    build = Path("packaging/windows/build_windows.py").read_text(encoding="utf-8")
+    spec = Path("packaging/windows/viska.spec").read_text(encoding="utf-8")
+
+    assert "autobuild-2026-08-28-17-08" in build
+    assert "ffmpeg-N-126308-gd411d9e752-win64-lgpl.zip" in build
+    assert "0824a9b3712543ec154a31cbf932719ad2d38475b2cadf09922dece3f2d98464" in build
+    assert '"_internal" / "ffmpeg"' in build
+    assert "FFMPEG-SOURCE-NOTICE.txt" in build
+    assert "qwindows.dll" in build
+    assert "qtquick*.dll" in build
+    assert "onnxruntime*.dll" in build
+    assert 'collect_dynamic_libs("pywhispercpp")' in spec
+
+
+def test_inno_installer_is_per_user_and_preserves_user_data() -> None:
+    installer = Path("packaging/windows/viska.iss").read_text(encoding="utf-8")
+
+    assert "PrivilegesRequired=lowest" in installer
+    assert "PrivilegesRequiredOverridesAllowed" not in installer
+    assert "DefaultDirName={localappdata}\\Programs\\Viska" in installer
+    assert "{autoprograms}\\Viska" in installer
+    assert 'Name: "desktopicon"' in installer and "Flags: unchecked" in installer
+    assert "Source: \"..\\..\\dist\\windows\\Viska\\*\"" in installer
+    assert "{userappdata}" not in installer
+    assert "{localappdata}\\Viska" not in installer
+
+
+def test_ci_requires_real_installed_frozen_smoke_with_pinned_assets() -> None:
+    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
+    job = ci.split("windows-preview:", 1)[1]
+
+    assert 'VISKA_WINDOWS_BUILD == "1"' in job
+    assert "- when: manual" in job
+    assert "pyinstaller==" not in job.lower()
+    assert "requirements-build.txt" in job
+    assert "innosetup --version=6.7.3" in job
+    assert "GGML_AVX2=OFF" in job
+    assert "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7" in job
+    assert "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e" in job
+    assert "smoke_installer.ps1" in job
+    assert "Viska CI å test" in job
+    assert "Viska.exe --version" not in job
+
+
+def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninstall() -> None:
+    build = Path("packaging/windows/build.ps1").read_text(encoding="utf-8")
+    installer = Path("packaging/windows/build_installer.ps1").read_text(encoding="utf-8")
+    smoke = Path("packaging/windows/smoke_installer.ps1").read_text(encoding="utf-8")
+
+    assert "Start-Process -FilePath" in build
+    assert "WaitForExit($TimeoutMilliseconds)" in build
+    assert "function Invoke-Checked" in installer
+    assert smoke.count("Invoke-Checked $Installer") == 2
+    assert "Invoke-Checked $uninstaller" in smoke
+    assert '"--smoke-test", "--model", $Model, "--audio", $Audio, "--report", $report' in smoke
+    assert "$result.success" in smoke and "$result.qml_shell_loaded" in smoke
+    assert "$result.results_nonempty.Count -ne 2" in smoke
+    assert "Update changed the settings sentinel" in smoke
+    assert "Uninstall removed user settings or models" in smoke

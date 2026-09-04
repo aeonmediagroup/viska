@@ -9,28 +9,35 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
+import sys
 from pathlib import Path
 
 import platformdirs
+
+
+class _ViskaStreamHandler(logging.StreamHandler):
+    """Marks the stderr handler so repeated setup does not duplicate it."""
 
 
 def log_file_path() -> Path:
     return Path(platformdirs.user_state_dir("viska")) / "viska.log"
 
 
-def setup_logging(level: int = logging.INFO) -> Path | None:
+def setup_logging(level: int = logging.INFO, path: Path | None = None) -> Path | None:
     """Idempotent; returns the log file path (None if unwritable)."""
     root = logging.getLogger("viska")
-    if root.handlers:
-        return log_file_path()
+    path = path or log_file_path()
+    for handler in root.handlers:
+        if isinstance(handler, logging.handlers.RotatingFileHandler):
+            return Path(handler.baseFilename)
     root.setLevel(level)
     formatter = logging.Formatter(
         "%(asctime)s %(levelname)s %(name)s: %(message)s", "%H:%M:%S"
     )
-    stream = logging.StreamHandler()
-    stream.setFormatter(formatter)
-    root.addHandler(stream)
-    path = log_file_path()
+    if not any(isinstance(handler, _ViskaStreamHandler) for handler in root.handlers):
+        stream = _ViskaStreamHandler(sys.__stderr__)
+        stream.setFormatter(formatter)
+        root.addHandler(stream)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         file_handler = logging.handlers.RotatingFileHandler(

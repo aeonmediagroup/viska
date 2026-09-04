@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.68] - 2026-09-04
+
+### Fixed
+
+- Supply safe output streams when Windows launches the app without a console.
+  Whisper's log-redirection helper otherwise calls `flush()` on a missing
+  `sys.stderr` before it can load a model.
+
+### Added
+
+- Provide a per-user Windows installer alongside the portable preview, with
+  Start menu integration and an optional desktop shortcut. Keep user models
+  and settings across updates and ordinary uninstallation.
+- Add early startup diagnostics and a privacy-filtered support summary. Verify
+  the packaged application by opening QML and transcribing a known audio file,
+  rather than treating a successful version query as a functional test.
+- Bundle a pinned FFmpeg runtime for Windows audio-file import and export.
+
+### Changed
+
+- Keep Windows builds explicitly opt-in. Pin the Windows build environment
+  and validate installation, reinstallation and removal in CI.
+
+### Validation limits
+
+- The previously reported Windows failure has no error message or reproduction
+  yet. Native CI validation does not substitute for a physical microphone and
+  foreground-paste test on the reporting user's Windows desktop.
+
 ## [0.5.67] - 2026-09-01
 
 ### Added

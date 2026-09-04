@@ -557,6 +557,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="1600"/>
+        <source>Need support? Copy a privacy-safe diagnostics summary.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1604"/>
+        <source>Copy diagnostics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1598"/>
         <source>About Viska</source>
         <translation type="unfinished"></translation>
@@ -907,6 +917,21 @@
     <message>
         <location filename="../../ui/Main.qml" line="2656"/>
         <source>Vulkan acceleration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2769"/>
+        <source>Acceleration details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2771"/>
+        <source>Hide acceleration details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2772"/>
+        <source>Show acceleration details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

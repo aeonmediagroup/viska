@@ -15,6 +15,7 @@ analysis = Analysis(
     binaries=[
         *collect_dynamic_libs("sounddevice"),
         *collect_dynamic_libs("onnxruntime"),
+        *collect_dynamic_libs("pywhispercpp"),
     ],
     datas=[
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),

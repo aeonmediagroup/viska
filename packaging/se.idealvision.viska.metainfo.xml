@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.68" date="2026-09-04">
+      <description>
+        <p>Adds per-user Windows installation, bundled audio import support,
+        early startup diagnostics and packaged application transcription tests.
+        Windows remains an experimental preview pending desktop validation.</p>
+      </description>
+    </release>
     <release version="0.5.67" date="2026-09-01">
       <description>
         <p>Adds a native Arch Linux x86_64 package with a build-time CPU

@@ -262,27 +262,57 @@ windows-preview:
     # Linux/macOS release gate. Run it explicitly from GitLab only when a
     # Windows preview needs validation; tags and shared app changes must not
     # trigger it automatically.
+    - if: '$VISKA_WINDOWS_BUILD == "1"'
+      when: on_success
+      allow_failure: false
     - when: manual
       allow_failure: true
   before_script:
     # The hosted image ships a Python launcher but not necessarily the
     # project-supported 3.11 runtime. Chocolatey is part of GitLab's image.
-    - choco install python311 -y --no-progress
+    - choco install python311 --version=3.11.9 -y --no-progress
+    - choco install innosetup --version=6.7.3 -y --no-progress
     - py -3.11 --version
-    - py -3.11 -m pip install --upgrade pip
-    - py -3.11 -m pip install -e ".[dev,stt,vad,windows]"
-    - py -3.11 -m pip install "pyinstaller>=6.14"
+    - py -3.11 -m pip install --upgrade "pip==25.2"
+    - py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows]"
+    # Do not let the native Whisper wheel select the GitLab runner's AVX2
+    # features. This source build has an explicit baseline CPU instruction set.
+    - $env:CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF"
+    - >-
+      py -3.11 -m pip install --no-cache-dir --verbose -c packaging/windows/constraints.txt
+      --no-binary pywhispercpp pywhispercpp sounddevice numpy
+      2>&1 | Tee-Object $env:TEMP\viska-pywhispercpp-build.log;
+      if ($LASTEXITCODE -ne 0) { throw "pywhispercpp install failed" }
+    - if (-not (Select-String -Quiet -Path $env:TEMP\viska-pywhispercpp-build.log -Pattern "GGML_AVX2=OFF")) { throw "pywhispercpp build did not receive the baseline CPU flags" }
+    - py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
   script:
     - py -3.11 -m ruff check .
     - py -3.11 -m mypy src
     # pywhispercpp can segfault in its native model loader; its pure selection
     # tests still run while CI validates the Windows import/build surface.
     - py -3.11 -m pytest -k "not load_transcribe_silence_unload"
-    - py -3.11 packaging/windows/build_windows.py
-    - '& dist/windows/Viska/Viska.exe --version'
+    - powershell -ExecutionPolicy Bypass -File packaging/windows/build.ps1
+    - >-
+      Invoke-WebRequest -UseBasicParsing
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+      -OutFile $env:TEMP\viska-tiny.bin
+    - if ((Get-FileHash $env:TEMP\viska-tiny.bin -Algorithm SHA256).Hash.ToLower() -ne "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7") { throw "Unexpected tiny model checksum" }
+    - >-
+      Invoke-WebRequest -UseBasicParsing
+      https://raw.githubusercontent.com/ggerganov/whisper.cpp/v1.7.5/samples/jfk.wav
+      -OutFile $env:TEMP\viska-jfk.wav
+    - if ((Get-FileHash $env:TEMP\viska-jfk.wav -Algorithm SHA256).Hash.ToLower() -ne "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e") { throw "Unexpected smoke audio checksum" }
+    - >-
+      powershell -ExecutionPolicy Bypass -File packaging/windows/smoke_installer.ps1
+      -Installer (Get-ChildItem dist/windows/Viska-*-windows-x64-setup.exe | Select-Object -First 1).FullName
+      -Model $env:TEMP\viska-tiny.bin -Audio $env:TEMP\viska-jfk.wav
+      -InstallDir (Join-Path $env:LOCALAPPDATA "Viska CI å test")
+    - 'Copy-Item (Join-Path $env:TEMP "viska smoke report.json") dist/windows/windows-smoke-report.json'
   artifacts:
     when: always
     expire_in: 14 days
     paths:
       - dist/windows/Viska/
       - dist/windows/Viska-windows-x64.zip
+      - dist/windows/Viska-*-windows-x64-setup.exe
+      - dist/windows/windows-smoke-report.json

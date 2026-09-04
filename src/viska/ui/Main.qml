@@ -1590,6 +1590,24 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: qsTr("Keep silence auto-stop off for longer dictation. Test your microphone before long sessions. If direct typing is blocked in a terminal or secure field, use clipboard output instead.")
                 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: qsTr("Need support? Copy a privacy-safe diagnostics summary.")
+                    }
+                    Button {
+                        objectName: "copyDiagnosticsButton"
+                        text: qsTr("Copy diagnostics")
+                        enabled: typeof diagnosticsController !== "undefined"
+                                 && diagnosticsController
+                        Accessible.name: text
+                        onClicked: diagnosticsController.copyDiagnostics()
+                    }
+                }
             }
         }
     }

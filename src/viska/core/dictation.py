@@ -31,6 +31,7 @@ from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, model_path, models_dir, select_model
 from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
+from viska.core.startup import no_console_subprocess_kwargs as _no_console_subprocess_kwargs
 from viska.core.state import AppController, AppState
 
 MIN_UTTERANCE_SECONDS = 0.3
@@ -85,11 +86,17 @@ class _JobCancelled(Exception):
 
 
 def _is_executable_file(path: Path) -> bool:
-    return path.is_file() and os.access(path, os.X_OK)
+    return path.is_file() and (sys.platform == "win32" or os.access(path, os.X_OK))
 
 
 def _resolve_ffmpeg() -> str | None:
-    """Find FFmpeg, including common package-manager paths for macOS app bundles."""
+    """Find FFmpeg in a frozen Windows bundle, PATH, or macOS package paths."""
+    if sys.platform == "win32":
+        frozen_root = getattr(sys, "_MEIPASS", None)
+        if frozen_root:
+            bundled = Path(frozen_root) / "ffmpeg" / "ffmpeg.exe"
+            if _is_executable_file(bundled):
+                return str(bundled)
     from_path = shutil.which("ffmpeg")
     if from_path is not None and _is_executable_file(Path(from_path)):
         return from_path
@@ -219,6 +226,23 @@ class DictationService(QObject):
 
     modelName = Property(str, _get_model_name, notify=modelStatusChanged)
     isCloud = Property(bool, _get_is_cloud, notify=modelStatusChanged)
+
+    def diagnostics_status(self) -> tuple[str, str]:
+        """Return an allowlisted engine identity/status without error details."""
+        engine_id = self._settings.engine_value()
+        with self._engine_lock:
+            loaded = self._engine is not None
+            loading = bool(self._engine_loads)
+        if engine_id != "local":
+            return engine_id, "ready" if loaded else "configured"
+        model = self.current_model()
+        if model is None:
+            return "local", "unavailable"
+        if loaded:
+            return model.engine, "ready"
+        if loading:
+            return model.engine, "loading"
+        return model.engine, "available"
 
     def _get_has_last_recording(self) -> bool:
         return bool(
@@ -556,6 +580,7 @@ class DictationService(QObject):
                 capture_output=True,
                 text=True,
                 timeout=FFMPEG_EXPORT_TIMEOUT_SECONDS,
+                **_no_console_subprocess_kwargs(),
             )
             if proc.returncode != 0:
                 detail = (proc.stderr or proc.stdout or "").strip()
@@ -597,6 +622,7 @@ class DictationService(QObject):
                 check=False,
                 capture_output=True,
                 timeout=FFMPEG_DECODE_TIMEOUT_SECONDS,
+                **_no_console_subprocess_kwargs(),
             )
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(self.tr("Could not decode the audio file.")) from exc

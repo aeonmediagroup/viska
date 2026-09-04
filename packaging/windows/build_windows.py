@@ -1,9 +1,12 @@
-"""Build the unsigned one-folder Windows x64 preview and its zip archive."""
+"""Build the unsigned per-user Windows x64 installer and portable zip archive."""
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import sys
+import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +16,22 @@ WORK = ROOT / "build" / "windows"
 PYINSTALLER_WORK = WORK / "pyinstaller"
 SOURCE_ICON = ROOT / "packaging" / "icons" / "se.idealvision.viska.png"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+FFMPEG_URL = (
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/"
+    "autobuild-2026-08-28-17-08/ffmpeg-N-126308-gd411d9e752-win64-lgpl.zip"
+)
+FFMPEG_SHA256 = "0824a9b3712543ec154a31cbf932719ad2d38475b2cadf09922dece3f2d98464"
+FFMPEG_LICENSE = "LICENSE.txt"
+FFMPEG_SOURCE_NOTICE = """FFmpeg source notice
+
+This package includes the BtbN FFmpeg Builds LGPL static Windows x64 asset
+ffmpeg-N-126308-gd411d9e752-win64-lgpl.zip. Its distributed LICENSE.txt is
+included alongside ffmpeg.exe. The release and BtbN build instructions are at:
+https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-08-28-17-08
+https://github.com/BtbN/FFmpeg-Builds
+The upstream FFmpeg source revision is d411d9e752:
+https://github.com/FFmpeg/FFmpeg/tree/d411d9e752
+"""
 
 
 def write_windows_icon(destination: Path) -> None:
@@ -24,6 +43,71 @@ def write_windows_icon(destination: Path) -> None:
     with Image.open(SOURCE_ICON) as source:
         sizes = [(size, size) for size in ICON_SIZES]
         source.convert("RGBA").save(destination, format="ICO", sizes=sizes)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def bundle_ffmpeg(bundle: Path) -> None:
+    """Fetch the pinned LGPL FFmpeg executable and its distributed license."""
+    archive = WORK / "ffmpeg.zip"
+    urllib.request.urlretrieve(FFMPEG_URL, archive)  # noqa: S310 - pinned HTTPS asset
+    actual = _sha256(archive)
+    if actual != FFMPEG_SHA256:
+        raise SystemExit(f"FFmpeg checksum mismatch: expected {FFMPEG_SHA256}, got {actual}")
+    with zipfile.ZipFile(archive) as extracted:
+        executable = next(
+            (name for name in extracted.namelist() if name.endswith("/bin/ffmpeg.exe")), None
+        )
+        license_file = next(
+            (name for name in extracted.namelist() if name.endswith(f"/{FFMPEG_LICENSE}")), None
+        )
+        if executable is None or license_file is None:
+            raise SystemExit("The pinned FFmpeg archive lacks ffmpeg.exe or its license.")
+        destination = bundle / "_internal" / "ffmpeg"
+        destination.mkdir(parents=True, exist_ok=True)
+        ffmpeg = destination / "ffmpeg.exe"
+        with extracted.open(executable) as source, ffmpeg.open("wb") as target:
+            shutil.copyfileobj(source, target)
+        license_destination = destination / FFMPEG_LICENSE
+        with extracted.open(license_file) as source, license_destination.open("wb") as target:
+            shutil.copyfileobj(source, target)
+        notice = destination / "FFMPEG-SOURCE-NOTICE.txt"
+        notice.write_text(FFMPEG_SOURCE_NOTICE, encoding="utf-8")
+
+
+def verify_bundle(bundle: Path) -> None:
+    """Fail before archiving when frozen QML, Qt and native runtime files are absent."""
+    required = (
+        bundle / "Viska.exe",
+        bundle / "_internal" / "viska" / "ui" / "Main.qml",
+        bundle / "_internal" / "viska" / "data" / "models.json",
+        bundle / "_internal" / "ffmpeg" / "ffmpeg.exe",
+        bundle / "_internal" / "ffmpeg" / FFMPEG_LICENSE,
+        bundle / "_internal" / "ffmpeg" / "FFMPEG-SOURCE-NOTICE.txt",
+    )
+    missing = [str(path) for path in required if not path.is_file()]
+    for pattern, description in (
+        ("**/qwindows.dll", "Qt Windows platform plugin"),
+        ("**/QtQuick/**/qtquick*.dll", "Qt Quick QML plugin"),
+        ("**/onnxruntime*.dll", "ONNX Runtime native library"),
+        ("**/_pywhispercpp*.pyd", "pywhispercpp native module"),
+        ("**/whisper*.dll", "Whisper CPU runtime"),
+        ("**/ggml*.dll", "GGML CPU runtime"),
+        ("**/libportaudio*.dll", "PortAudio runtime"),
+    ):
+        if not any(bundle.glob(pattern)):
+            missing.append(description)
+    if missing:
+        raise SystemExit("Frozen Windows bundle is incomplete: " + ", ".join(missing))
+    prompts = bundle / "_internal" / "viska" / "core" / "proofread" / "prompts"
+    if not prompts.is_dir() or not any(prompts.glob("*.txt")):
+        raise SystemExit("Frozen Windows bundle is incomplete: proofreading prompts")
 
 
 def main() -> int:
@@ -58,6 +142,8 @@ def main() -> int:
     executable = folder / "Viska.exe"
     if not executable.is_file():
         raise SystemExit(f"Build completed without the expected executable: {executable}")
+    bundle_ffmpeg(folder)
+    verify_bundle(folder)
     archive = DIST / "Viska-windows-x64"
     shutil.make_archive(str(archive), "zip", DIST, folder.name)
     print(executable)

@@ -724,6 +724,16 @@
         <translation>Ha automatiskt stopp vid tystnad avstängt för längre diktering. Testa mikrofonen före långa pass. Om direkt inskrivning blockeras i en terminal eller ett säkert fält, använd urklippsutmatning i stället.</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="1600"/>
+        <source>Need support? Copy a privacy-safe diagnostics summary.</source>
+        <translation>Behöver du hjälp? Kopiera en integritetssäker diagnostiksammanfattning.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1604"/>
+        <source>Copy diagnostics</source>
+        <translation>Kopiera diagnostik</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="1598"/>
         <source>About Viska</source>
         <translation>Om Viska</translation>
@@ -1355,6 +1365,21 @@
         <location filename="../../ui/Main.qml" line="2656"/>
         <source>Vulkan acceleration</source>
         <translation>Vulkan-acceleration</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2769"/>
+        <source>Acceleration details</source>
+        <translation>Accelerationsdetaljer</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2771"/>
+        <source>Hide acceleration details</source>
+        <translation>Dölj accelerationsdetaljer</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2772"/>
+        <source>Show acceleration details</source>
+        <translation>Visa accelerationsdetaljer</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2711"/>

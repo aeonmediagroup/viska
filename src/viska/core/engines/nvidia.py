@@ -25,6 +25,7 @@ from viska.core.engines.base import (
 )
 from viska.core.models.catalog import CatalogModel
 from viska.core.models.registry import external_runtime_python
+from viska.core.startup import no_console_subprocess_kwargs
 
 PARAKEET_MODEL = "nvidia/parakeet-tdt-0.6b-v3"
 CANARY_MODEL = "nvidia/canary-1b-v2"
@@ -136,6 +137,7 @@ class _ExternalNvidiaEngine(STTEngine):
                 capture_output=True,
                 text=True,
                 timeout=1800,
+                **no_console_subprocess_kwargs(),
             )
         finally:
             wav.unlink(missing_ok=True)

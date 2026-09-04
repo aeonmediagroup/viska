@@ -9,12 +9,11 @@ also the GNOME-<48 hotkey fallback: bind a system shortcut to
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
-
-from PySide6.QtCore import QCoreApplication
+from pathlib import Path
 
 from viska import APP_ID, __version__
-from viska.core.ipc import SingleInstance
 
 VERBS = ("toggle", "start", "stop", "settings")
 
@@ -41,6 +40,14 @@ def build_parser() -> argparse.ArgumentParser:
     group = parser.add_mutually_exclusive_group()
     for verb in VERBS:
         group.add_argument(f"--{verb}", action="store_true", help=_VERB_HELP[verb])
+    group.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="run the packaged QML and local-engine self-test",
+    )
+    parser.add_argument("--model", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--audio", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--report", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=f"viska {__version__}")
     return parser
 
@@ -70,17 +77,46 @@ def deliver_verb(verb: str, socket_name: str | None = None) -> bool:
     """True once the running instance accepted the verb."""
     if _deliver_dbus(verb):
         return True
+    from viska.core.ipc import SingleInstance
+
     return SingleInstance(socket_name).send(verb)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    from viska.core.startup import (
+        configure_windowed_stdio,
+        initialize_logging,
+        show_startup_error,
+        smoke_log_path,
+    )
+
+    configure_windowed_stdio()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    raw_args = sys.argv[1:] if argv is None else argv
+    log_path = initialize_logging(smoke_log_path(raw_args))
+    smoke_paths = (args.model, args.audio, args.report)
+    if args.smoke_test:
+        if any(path is None for path in smoke_paths):
+            parser.error("--smoke-test requires --model, --audio and --report")
+        from viska.core.smoke import run_smoke_test
+
+        return run_smoke_test(args.model, args.audio, args.report)
+    if any(path is not None for path in smoke_paths):
+        parser.error("--model, --audio and --report require --smoke-test")
     verb = picked_verb(args)
     if verb is None:
-        from viska.app import main as run_app
+        try:
+            from viska.app import main as run_app
+        except Exception:
+            logging.getLogger("viska").exception("startup import failed")
+            show_startup_error(log_path)
+            return 1
 
         return run_app()
     # QtDBus and QLocalSocket want an application object around.
+    from PySide6.QtCore import QCoreApplication
+
     QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
     if deliver_verb(verb):
         return 0

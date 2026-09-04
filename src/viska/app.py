@@ -16,8 +16,9 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from viska import APP_ID, __version__
 from viska.core.cloudproviders import CloudProvidersController
 from viska.core.delivery import FinalizationPipeline
+from viska.core.diagnostics import DiagnosticsController
 from viska.core.dictation import DictationService
-from viska.core.history import HistoryController
+from viska.core.history import HistoryController, HistoryStore
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
 from viska.core.inject.backends import default_ladder_backends, set_clipboard
@@ -36,6 +37,7 @@ from viska.core.state import AppController
 from viska.core.theme import ThemeController
 from viska.core.usage.controller import UsageController
 from viska.core.usage.tracker import UsageTracker
+from viska.core.window_geometry import WindowGeometry
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
@@ -76,6 +78,8 @@ class ViskaShell:
         *,
         settings: SettingsService | None = None,
         with_tray: bool = True,
+        start_hotkeys: bool = True,
+        data_dir: Path | None = None,
     ) -> None:
         self._app = app
         self._shutdown_started = False
@@ -86,7 +90,8 @@ class ViskaShell:
         self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
         self.micTester = MicTester(parent=app)
-        self.usage_tracker = UsageTracker()
+        usage_path = data_dir / "usage.db" if data_dir is not None else None
+        self.usage_tracker = UsageTracker(usage_path)
         self.dictation = DictationService(
             self.controller, self.settings, tracker=self.usage_tracker, parent=app
         )
@@ -108,7 +113,7 @@ class ViskaShell:
         self.hotkeys.toggleRequested.connect(self.dictation.toggle)
         self.hotkeys.pttPressed.connect(self.dictation.startListening)
         self.hotkeys.pttReleased.connect(self.dictation.stopListening)
-        if self.settings.hotkeys_enabled_value():
+        if start_hotkeys and self.settings.hotkeys_enabled_value():
             self.hotkeys.start()  # statuses surface in the UI either way
         # Any hotkey config change in Settings → re-run the ladder.
         self.settings.evdevEnabledChanged.connect(lambda _on: self.hotkeys.restart())
@@ -145,6 +150,12 @@ class ViskaShell:
         context.setContextProperty("hotkeyManager", self.hotkeys)
         context.setContextProperty("injectionLadder", self.injection)
         context.setContextProperty("outputRouter", self.router)
+        self.windowGeometry = WindowGeometry(parent=app)
+        context.setContextProperty("windowGeometry", self.windowGeometry)
+        from viska.core.log import log_file_path
+
+        self.diagnostics = DiagnosticsController(self.dictation.diagnostics_status, parent=app)
+        context.setContextProperty("diagnosticsController", self.diagnostics)
         self.cloud = CloudProvidersController(parent=app)
         context.setContextProperty("cloudProviders", self.cloud)
         self.usage = UsageController(self.settings, self.usage_tracker, parent=app)
@@ -162,7 +173,8 @@ class ViskaShell:
         context.setContextProperty("finalizationPipeline", self.finalization)
         # Confirm blind language toggles (tray/shortcut) when the window is hidden.
         self.settings.activeLanguageChanged.connect(self._onLanguageSwitched)
-        self.history = HistoryController(self.settings, parent=app)
+        history_store = HistoryStore(data_dir / "history.db") if data_dir is not None else None
+        self.history = HistoryController(self.settings, store=history_store, parent=app)
         self.recentSegments = RecentSegmentsController(self.settings, parent=app)
         self.finalization.finalText.connect(
             lambda text: self.history.record(text, self.dictation._get_model_name())
@@ -176,8 +188,6 @@ class ViskaShell:
         context.setContextProperty("historyController", self.history)
         context.setContextProperty("recentSegmentsController", self.recentSegments)
         context.setContextProperty("appVersion", __version__)
-        from viska.core.log import log_file_path
-
         context.setContextProperty("appLogPath", str(log_file_path()))
         self.engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
         if not self.engine.rootObjects():
@@ -359,10 +369,9 @@ class ViskaShell:
 def main(argv: list[str] | None = None) -> int:
     import os
 
-    from viska.core.log import setup_logging
+    from viska.core.startup import initialize_logging, show_startup_error
 
-    log_path = setup_logging()
-    logging.getLogger("viska").info("Viska %s starting (log: %s)", __version__, log_path)
+    log_path = initialize_logging()
 
     # Fusion ships with Qt, looks far better than Basic and respects our
     # palette. (org.kde.desktop cannot load into the PyPI PySide6 build —
@@ -419,6 +428,7 @@ def main(argv: list[str] | None = None) -> int:
         shell = ViskaShell(app)
     except Exception:
         logging.getLogger("viska").exception("startup failed")
+        show_startup_error(log_path)
         return 1
     guard.verbReceived.connect(shell.handleVerb)
     app.aboutToQuit.connect(guard.release)
