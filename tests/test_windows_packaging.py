@@ -18,6 +18,8 @@ def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
     assert "qtquick*.dll" in build
     assert "onnxruntime*.dll" in build
     assert 'collect_dynamic_libs("pywhispercpp")' in spec
+    assert 'collect_delvewheel_libs_directory("pywhispercpp")' in spec
+    assert "*WHISPER_BINARIES" in spec and "*WHISPER_DATA" in spec
 
 
 def test_inno_installer_is_per_user_and_preserves_user_data() -> None:

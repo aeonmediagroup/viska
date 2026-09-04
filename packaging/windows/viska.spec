@@ -3,11 +3,16 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import (
+    collect_delvewheel_libs_directory,
+    collect_dynamic_libs,
+    collect_submodules,
+)
 
 
 ROOT = Path(SPECPATH).parents[1]
 ICON = ROOT / "build" / "windows" / "viska.ico"
+WHISPER_DATA, WHISPER_BINARIES = collect_delvewheel_libs_directory("pywhispercpp")
 
 analysis = Analysis(
     [str(ROOT / "packaging" / "windows" / "launcher.py")],
@@ -16,8 +21,10 @@ analysis = Analysis(
         *collect_dynamic_libs("sounddevice"),
         *collect_dynamic_libs("onnxruntime"),
         *collect_dynamic_libs("pywhispercpp"),
+        *WHISPER_BINARIES,
     ],
     datas=[
+        *WHISPER_DATA,
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),
         (
