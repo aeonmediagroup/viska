@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.69" date="2026-09-05">
+      <description>
+        <p>Moves Models and Settings into independently resizable windows that
+        retain their size, keeping the compact dictation window available while
+        working with long model catalogs or detailed settings.</p>
+      </description>
+    </release>
     <release version="0.5.68" date="2026-09-04">
       <description>
         <p>Adds per-user Windows installation, bundled audio import support,

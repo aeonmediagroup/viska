@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.69] - 2026-09-05
+
+### Changed
+
+- Open Models and Settings in independently resizable windows, so long model
+  catalogs and detailed settings remain usable while the compact dictation
+  window stays available. Remember each window's size safely across launches.
+- Keep compact model status and details visible in the separate Models window,
+  pass wheel scrolling at the edge of the proofreading prompt to Settings, and
+  place Settings before Help and About in the application menu.
+
 ## [0.5.68] - 2026-09-04
 
 ### Fixed
