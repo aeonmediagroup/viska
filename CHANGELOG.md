@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Supply safe output streams when Windows launches the app without a console.
   Whisper's log-redirection helper otherwise calls `flush()` on a missing
   `sys.stderr` before it can load a model.
+- Collect the top-level Windows Whisper extension and shared CPU libraries
+  explicitly. Pin CMake to the build interpreter and verify native imports
+  before freezing the app, so a nominally installed wheel is not sufficient.
 
 ### Added
 

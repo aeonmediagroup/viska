@@ -7,12 +7,27 @@ from PyInstaller.utils.hooks import (
     collect_delvewheel_libs_directory,
     collect_dynamic_libs,
     collect_submodules,
+    get_module_file_attribute,
 )
 
 
 ROOT = Path(SPECPATH).parents[1]
 ICON = ROOT / "build" / "windows" / "viska.ico"
-WHISPER_DATA, WHISPER_BINARIES = collect_delvewheel_libs_directory("pywhispercpp")
+WHISPER_DATA, WHISPER_DELVEWHEEL_BINARIES = collect_delvewheel_libs_directory("pywhispercpp")
+WHISPER_EXTENSION = Path(get_module_file_attribute("_pywhispercpp"))
+WHISPER_BINARIES = [
+    (str(WHISPER_EXTENSION), "."),
+    *[
+        (str(library), ".")
+        for library in WHISPER_EXTENSION.parent.glob("*.dll")
+        if library.name.lower().startswith(("whisper", "ggml"))
+    ],
+]
+PYWHISPERCPP_SUBMODULES = [
+    module
+    for module in collect_submodules("pywhispercpp")
+    if not module.startswith("pywhispercpp.examples")
+]
 
 analysis = Analysis(
     [str(ROOT / "packaging" / "windows" / "launcher.py")],
@@ -21,6 +36,7 @@ analysis = Analysis(
         *collect_dynamic_libs("sounddevice"),
         *collect_dynamic_libs("onnxruntime"),
         *collect_dynamic_libs("pywhispercpp"),
+        *WHISPER_DELVEWHEEL_BINARIES,
         *WHISPER_BINARIES,
     ],
     datas=[
@@ -34,7 +50,8 @@ analysis = Analysis(
     ],
     hiddenimports=[
         *collect_submodules("keyring.backends"),
-        *collect_submodules("pywhispercpp"),
+        *PYWHISPERCPP_SUBMODULES,
+        "_pywhispercpp",
         "onnxruntime",
         "sounddevice",
     ],

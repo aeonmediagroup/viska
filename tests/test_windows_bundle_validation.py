@@ -13,6 +13,42 @@ def test_missing_native_bundle_is_rejected(tmp_path):
         build["verify_bundle"](tmp_path)
 
 
+def test_native_wheel_inventory_requires_top_level_extension_and_cpu_dlls():
+    build = runpy.run_path("packaging/windows/build_windows.py")
+    inventory = build["pywhispercpp_native_files"]
+
+    files = [
+        "_pywhispercpp.cp311-win_amd64.pyd",
+        "whisper.dll",
+        "ggml.dll",
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "pywhispercpp/model.py",
+    ]
+    assert inventory(files) == sorted(files[:5])
+
+
+def test_native_runtime_check_imports_top_level_extension_before_freezing(monkeypatch):
+    build = runpy.run_path("packaging/windows/build_windows.py")
+    checked = build["verify_pywhispercpp_runtime"]
+
+    class Distribution:
+        files = ["_pywhispercpp.cp311-win_amd64.pyd", "whisper.dll", "ggml-cpu.dll"]
+
+    imported: list[str] = []
+    monkeypatch.setattr(
+        checked.__globals__["importlib"].metadata,
+        "distribution",
+        lambda _: Distribution(),
+    )
+    monkeypatch.setattr(
+        checked.__globals__["importlib"], "import_module", lambda name: imported.append(name)
+    )
+    checked()
+
+    assert imported == ["pywhispercpp.model", "_pywhispercpp"]
+
+
 def test_complete_bundle_accepts_the_actual_json_prompt_format(tmp_path):
     build = runpy.run_path("packaging/windows/build_windows.py")
     files = [

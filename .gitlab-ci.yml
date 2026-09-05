@@ -314,6 +314,7 @@ windows-preview:
     - New-Item -ItemType Directory -Force dist/windows | Out-Null
     - 'if (Test-Path (Join-Path $env:TEMP "viska smoke report.json")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.json") dist/windows/windows-smoke-report.json }'
     - 'if (Test-Path (Join-Path $env:TEMP "viska smoke report.log")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.log") dist/windows/windows-smoke.log }'
+    - 'if (Test-Path "build/windows/pyinstaller/viska/warn-viska.txt") { Copy-Item "build/windows/pyinstaller/viska/warn-viska.txt" dist/windows/windows-build-warnings.txt }'
   artifacts:
     when: always
     expire_in: 14 days
@@ -324,3 +325,4 @@ windows-preview:
       - dist/windows/Viska-*-windows-x64-setup.exe
       - dist/windows/windows-smoke-report.json
       - dist/windows/windows-smoke.log
+      - dist/windows/windows-build-warnings.txt

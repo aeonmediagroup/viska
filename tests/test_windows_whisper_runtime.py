@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import shlex
 import tarfile
 from pathlib import Path
 
@@ -68,6 +69,14 @@ def test_build_environment_filters_ci_tokens_and_keeps_baseline_flags() -> None:
     assert "CI_JOB_TOKEN" not in environment and "SECRET_VALUE" not in environment
 
 
+def test_cmake_python_argument_preserves_unicode_windows_path_with_spaces(monkeypatch) -> None:
+    monkeypatch.setattr(runtime.sys, "executable", r"C:\Program Files\Python åäö\python.exe")
+
+    arguments = shlex.split(runtime.build_environment({"PATH": "C:\\Windows"})["CMAKE_ARGS"])
+
+    assert "-DPython_EXECUTABLE=C:/Program Files/Python åäö/python.exe" in arguments
+
+
 def test_install_uses_local_source_and_no_cache(tmp_path, monkeypatch) -> None:
     captured: dict[str, object] = {}
 
@@ -83,6 +92,22 @@ def test_install_uses_local_source_and_no_cache(tmp_path, monkeypatch) -> None:
     assert "--no-deps" in command and str(tmp_path) in command
     assert captured["cwd"] == tmp_path
     assert "CI_JOB_TOKEN" not in captured["env"]
+
+
+def test_runtime_probe_imports_top_level_extension_and_prints_metadata(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run(command, **kwargs) -> None:
+        captured["command"] = command
+        captured.update(kwargs)
+
+    monkeypatch.setattr(runtime.subprocess, "run", fake_run)
+    runtime.verify_installed_runtime({"PATH": "C:\\Windows"})
+
+    command = captured["command"]
+    assert command[:2] == [runtime.sys.executable, "-c"]
+    assert "import_module('pywhispercpp.model'); import_module('_pywhispercpp')" in command[2]
+    assert "pywhispercpp native inventory" in command[2]
 
 
 def test_short_path_uses_the_windows_build_root(tmp_path) -> None:

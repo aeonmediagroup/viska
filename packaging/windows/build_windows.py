@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
+import importlib.metadata
 import shutil
 import sys
 import urllib.request
@@ -51,6 +53,35 @@ def _sha256(path: Path) -> str:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def pywhispercpp_native_files(files: object) -> list[str]:
+    """Return the root extension and shared CPU libraries recorded by wheel metadata."""
+    return sorted(
+        Path(str(file)).name
+        for file in files or ()
+        if Path(str(file)).suffix.lower() in {".pyd", ".dll"}
+        and (
+            Path(str(file)).name.lower().startswith("_pywhispercpp")
+            or Path(str(file)).name.lower().startswith("whisper")
+            or Path(str(file)).name.lower().startswith("ggml")
+        )
+    )
+
+
+def verify_pywhispercpp_runtime() -> None:
+    """Prove the just-built native extension imports before freezing the app."""
+    files = pywhispercpp_native_files(importlib.metadata.distribution("pywhispercpp").files)
+    needed = ("_pywhispercpp", "whisper", "ggml")
+    missing = [name for name in needed if not any(file.lower().startswith(name) for file in files)]
+    if missing:
+        raise SystemExit("pywhispercpp wheel lacks native files: " + ", ".join(missing))
+    try:
+        importlib.import_module("pywhispercpp.model")
+        importlib.import_module("_pywhispercpp")
+    except Exception as exc:
+        raise SystemExit(f"pywhispercpp native import failed: {type(exc).__name__}") from exc
+    print("pywhispercpp native inventory: " + ", ".join(files))
 
 
 def bundle_ffmpeg(bundle: Path) -> None:
@@ -113,6 +144,7 @@ def verify_bundle(bundle: Path) -> None:
 def main() -> int:
     if sys.platform != "win32":
         raise SystemExit("The Windows preview must be built on Windows.")
+    verify_pywhispercpp_runtime()
     try:
         import PyInstaller.__main__
     except ImportError as exc:

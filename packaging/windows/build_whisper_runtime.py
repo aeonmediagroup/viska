@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -112,8 +113,10 @@ def build_environment(environ: dict[str, str]) -> dict[str, str]:
     # Chocolatey's Python installation does not add Scripts to PATH. Use the
     # locked CMake/repairwheel entry points installed for this interpreter.
     environment["PATH"] = sysconfig.get_path("scripts") + os.pathsep + environment.get("PATH", "")
+    python_executable = sys.executable.replace("\\", "/")
+    python_argument = f"-DPython_EXECUTABLE={python_executable}"
     environment.update(
-        CMAKE_ARGS=BASELINE_CMAKE_ARGS,
+        CMAKE_ARGS=f"{BASELINE_CMAKE_ARGS} {shlex.quote(python_argument)}",
         CMAKE_BUILD_PARALLEL_LEVEL="2",
         PIP_DISABLE_PIP_VERSION_CHECK="1",
         PYTHONUTF8="1",
@@ -146,6 +149,21 @@ def install_from_source(source: Path, environ: dict[str, str]) -> None:
     )
 
 
+def verify_installed_runtime(environ: dict[str, str]) -> None:
+    """Print the installed wheel's native inventory and prove its imports work."""
+    probe = (
+        "from importlib import import_module, metadata; "
+        "files = metadata.distribution('pywhispercpp').files or (); "
+        "native = sorted("
+        "str(path) for path in files "
+        "if str(path).lower().endswith(('.pyd', '.dll'))"
+        "); "
+        "print('pywhispercpp native inventory: ' + ', '.join(native)); "
+        "import_module('pywhispercpp.model'); import_module('_pywhispercpp')"
+    )
+    subprocess.run([sys.executable, "-c", probe], check=True, env=build_environment(environ))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep-source", action="store_true")
@@ -158,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         archive = work / "pywhispercpp.tar.gz"
         download_pinned_sdist(archive)
         install_from_source(extract_sdist(archive, work), os.environ)
+        verify_installed_runtime(os.environ)
     finally:
         if not args.keep_source:
             shutil.rmtree(work, ignore_errors=True)
