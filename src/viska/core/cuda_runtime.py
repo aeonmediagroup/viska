@@ -92,7 +92,7 @@ def _module_installed(name: str) -> bool:
 def _ctranslate2_capabilities() -> tuple[int | None, tuple[str, ...], str]:
     """Query CTranslate2 itself rather than infer CUDA availability from a driver."""
     try:
-        import ctranslate2  # type: ignore[import-not-found]
+        ctranslate2 = importlib.import_module("ctranslate2")
     except Exception as exc:  # Import errors can include missing shared libraries.
         return None, (), f"CTranslate2 import failed: {exc}"
     try:
