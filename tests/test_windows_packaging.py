@@ -40,9 +40,8 @@ def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
     build = Path("packaging/windows/build_windows.py").read_text(encoding="utf-8")
     spec = Path("packaging/windows/viska.spec").read_text(encoding="utf-8")
 
-    assert "autobuild-2026-08-28-17-08" in build
-    assert "ffmpeg-N-126308-gd411d9e752-win64-lgpl.zip" in build
-    assert "0824a9b3712543ec154a31cbf932719ad2d38475b2cadf09922dece3f2d98464" in build
+    assert "viska-ffmpeg-n9.0.2-win64-lgpl.zip" in build
+    assert "4bc358b05d7d8cb7fe17bf073312c5a2e93e5da4ef350f36a5044cc4f8194a5b" in build
     assert '"_internal" / "ffmpeg"' in build
     assert "FFMPEG-SOURCE-NOTICE.txt" in build
     assert "qwindows.dll" in build

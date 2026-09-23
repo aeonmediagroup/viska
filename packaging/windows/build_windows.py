@@ -7,7 +7,6 @@ import importlib
 import importlib.metadata
 import shutil
 import sys
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -18,21 +17,23 @@ WORK = ROOT / "build" / "windows"
 PYINSTALLER_WORK = WORK / "pyinstaller"
 SOURCE_ICON = ROOT / "packaging" / "icons" / "se.idealvision.viska.png"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
-FFMPEG_URL = (
-    "https://github.com/BtbN/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-08-28-17-08/ffmpeg-N-126308-gd411d9e752-win64-lgpl.zip"
-)
-FFMPEG_SHA256 = "0824a9b3712543ec154a31cbf932719ad2d38475b2cadf09922dece3f2d98464"
+FFMPEG_ARCHIVE = ROOT / "packaging" / "windows" / "assets" / "viska-ffmpeg-n9.0.2-win64-lgpl.zip"
+FFMPEG_SHA256 = "4bc358b05d7d8cb7fe17bf073312c5a2e93e5da4ef350f36a5044cc4f8194a5b"
 FFMPEG_LICENSE = "LICENSE.txt"
 FFMPEG_SOURCE_NOTICE = """FFmpeg source notice
 
-This package includes the BtbN FFmpeg Builds LGPL static Windows x64 asset
-ffmpeg-N-126308-gd411d9e752-win64-lgpl.zip. Its distributed LICENSE.txt is
-included alongside ffmpeg.exe. The release and BtbN build instructions are at:
-https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-08-28-17-08
+This package includes ffmpeg.exe from the BtbN FFmpeg Builds LGPL static
+Windows x64 asset ffmpeg-n9.0-latest-win64-lgpl-9.0.zip, downloaded on
+2026-09-23. The original archive SHA-256 is
+424298f2283c9cd090d63725b89c8f494dd4a377b322a4bb48ef500ee5cf3fd3.
+The executable SHA-256 is
+4dddb8aa71bbb56ace4f25ec062f9270c7933dcf1b5a97fc308c6dd8474f3112.
+Its distributed LICENSE.txt is included alongside ffmpeg.exe. The release
+and BtbN build instructions are at:
+https://github.com/BtbN/FFmpeg-Builds/releases/tag/latest
 https://github.com/BtbN/FFmpeg-Builds
-The upstream FFmpeg source revision is d411d9e752:
-https://github.com/FFmpeg/FFmpeg/tree/d411d9e752
+The upstream FFmpeg source revision is a5923073bf:
+https://github.com/FFmpeg/FFmpeg/tree/a5923073bf
 """
 
 
@@ -97,18 +98,16 @@ def verify_ct2_runtime() -> None:
 
 
 def bundle_ffmpeg(bundle: Path) -> None:
-    """Fetch the pinned LGPL FFmpeg executable and its distributed license."""
-    archive = WORK / "ffmpeg.zip"
-    urllib.request.urlretrieve(FFMPEG_URL, archive)  # noqa: S310 - pinned HTTPS asset
-    actual = _sha256(archive)
+    """Bundle the pinned LGPL FFmpeg executable and its distributed license."""
+    actual = _sha256(FFMPEG_ARCHIVE)
     if actual != FFMPEG_SHA256:
         raise SystemExit(f"FFmpeg checksum mismatch: expected {FFMPEG_SHA256}, got {actual}")
-    with zipfile.ZipFile(archive) as extracted:
+    with zipfile.ZipFile(FFMPEG_ARCHIVE) as extracted:
         executable = next(
-            (name for name in extracted.namelist() if name.endswith("/bin/ffmpeg.exe")), None
+            (name for name in extracted.namelist() if name.endswith("ffmpeg.exe")), None
         )
         license_file = next(
-            (name for name in extracted.namelist() if name.endswith(f"/{FFMPEG_LICENSE}")), None
+            (name for name in extracted.namelist() if name.endswith(FFMPEG_LICENSE)), None
         )
         if executable is None or license_file is None:
             raise SystemExit("The pinned FFmpeg archive lacks ffmpeg.exe or its license.")
