@@ -6,6 +6,8 @@ per-segment partials since CT2 decoding yields segments lazily.
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,22 @@ from viska.core.engines.base import (
     STTEngine,
     TranscribeResult,
 )
+
+_av_dll_directory: object | None = None
+
+
+def prepare_windows_av_dlls() -> None:
+    """Keep PyAV's bundled FFmpeg directory in the Windows DLL search path."""
+    global _av_dll_directory
+    if sys.platform != "win32" or _av_dll_directory is not None:
+        return
+    spec = importlib.util.find_spec("av")
+    if spec is None or spec.origin is None:
+        return
+    libraries = Path(spec.origin).resolve().parent.parent / "av.libs"
+    add_directory = getattr(os, "add_dll_directory", None)
+    if libraries.is_dir() and add_directory is not None:
+        _av_dll_directory = add_directory(str(libraries))
 
 
 class FasterWhisperEngine(STTEngine):
@@ -76,6 +94,7 @@ class FasterWhisperEngine(STTEngine):
                 hint="Download the model from the Models page first.",
             )
         try:
+            prepare_windows_av_dlls()
             from faster_whisper import WhisperModel
         except ImportError as exc:
             packaged_windows = sys.platform == "win32" and getattr(sys, "frozen", False)

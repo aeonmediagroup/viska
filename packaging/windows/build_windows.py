@@ -86,7 +86,10 @@ def verify_pywhispercpp_runtime() -> None:
 
 def verify_ct2_runtime() -> None:
     """Fail the build before freezing if Windows CT2 cannot import."""
-    for module in ("ctranslate2", "av", "faster_whisper"):
+    from viska.core.engines.fasterwhisper import prepare_windows_av_dlls
+
+    prepare_windows_av_dlls()
+    for module in ("av", "ctranslate2", "faster_whisper"):
         try:
             importlib.import_module(module)
         except Exception as exc:

@@ -3,6 +3,37 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+
+
+def test_windows_pyav_dll_directory_is_kept_for_ct2(monkeypatch, tmp_path: Path) -> None:
+    from viska.core.engines import fasterwhisper
+
+    (tmp_path / "av.libs").mkdir()
+    calls: list[str] = []
+    handle = object()
+    monkeypatch.setattr(fasterwhisper, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(
+        fasterwhisper,
+        "importlib",
+        SimpleNamespace(
+            util=SimpleNamespace(
+                find_spec=lambda _name: SimpleNamespace(origin=str(tmp_path / "av" / "__init__.py"))
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        fasterwhisper,
+        "os",
+        SimpleNamespace(add_dll_directory=lambda path: calls.append(path) or handle),
+    )
+    monkeypatch.setattr(fasterwhisper, "_av_dll_directory", None)
+
+    fasterwhisper.prepare_windows_av_dlls()
+    fasterwhisper.prepare_windows_av_dlls()
+
+    assert calls == [str(tmp_path / "av.libs")]
+    assert fasterwhisper._av_dll_directory is handle
 
 
 def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
@@ -36,7 +67,7 @@ def test_inno_installer_is_per_user_and_preserves_user_data() -> None:
     assert "DefaultDirName={localappdata}\\Programs\\Viska" in installer
     assert "{autoprograms}\\Viska" in installer
     assert 'Name: "desktopicon"' in installer and "Flags: unchecked" in installer
-    assert "Source: \"..\\..\\dist\\windows\\Viska\\*\"" in installer
+    assert 'Source: "..\\..\\dist\\windows\\Viska\\*"' in installer
     assert "{userappdata}" not in installer
     assert "{localappdata}\\Viska" not in installer
 
@@ -56,7 +87,7 @@ def test_ci_requires_real_installed_frozen_smoke_with_pinned_assets() -> None:
     assert "smoke_installer.ps1" in job
     assert "after_script:" in job
     assert "windows-smoke.log" in job
-    assert 'viska smoke report.log' in job
+    assert "viska smoke report.log" in job
     assert "Viska CI å test" in job
     assert "Viska.exe --version" not in job
 
@@ -71,7 +102,7 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "function Resolve-BuildPython" in helpers
     assert "& $PythonLauncher -3.11 -c 'import sys; print(sys.executable)'" in helpers
     assert "print(sys.version_info.major, sys.version_info.minor, sep=chr(46))" in helpers
-    assert 'exit code ${exitCode}:' in helpers
+    assert "exit code ${exitCode}:" in helpers
     assert "function ConvertTo-WindowsCommandLineArgument" in helpers
     assert "$escaped = $Argument -replace '(\\\\*)\"', '$1$1\\\"'" in helpers
     assert "$escaped = $escaped -replace '(\\\\+)$', '$1$1'" in helpers
@@ -88,11 +119,11 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "(Get-Command powershell.exe -CommandType Application -ErrorAction Stop).Source" in build
     assert 'Join-Path $PSScriptRoot "build_windows.py"' in build
     assert 'Join-Path $PSScriptRoot "build_installer.ps1"' in build
-    assert 'Invoke-Checked -FilePath $python -Arguments @($buildWindowsScript)' in build
+    assert "Invoke-Checked -FilePath $python -Arguments @($buildWindowsScript)" in build
     assert "-3.11" not in build
-    assert "$installerDefinition = Join-Path $PSScriptRoot \"viska.iss\"" in installer
+    assert '$installerDefinition = Join-Path $PSScriptRoot "viska.iss"' in installer
     assert '$iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"' in installer
-    assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in installer
+    assert '$pyproject = Join-Path $projectRoot "pyproject.toml"' in installer
     assert "Select-String -Path $pyproject" in installer
     assert "Invoke-Checked -FilePath $iscc" in installer
     assert smoke.count("Invoke-Checked -FilePath $Installer") == 2
@@ -102,8 +133,8 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "Invoke-Checked -FilePath $app" in smoke
     assert '"--report", $report, "--smoke-language", "en")' in smoke
     assert "(Get-Command py.exe -CommandType Application -ErrorAction Stop).Source" in smoke
-    assert "$userDataPathsScript = Join-Path $PSScriptRoot \"user_data_paths.py\"" in smoke
-    assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in smoke
+    assert '$userDataPathsScript = Join-Path $PSScriptRoot "user_data_paths.py"' in smoke
+    assert '$pyproject = Join-Path $projectRoot "pyproject.toml"' in smoke
     assert "& $python $userDataPathsScript" in smoke
     assert "-3.11" not in smoke
     assert "Push-Location -LiteralPath $projectRoot" in smoke
@@ -132,13 +163,13 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "default_config_path" in paths and "models_dir" in paths
     assert '$env:CI -ne "true"' in smoke
     assert "Refusing to replace existing Viska user data" in smoke
-    assert '$env:LOCALAPPDATA =' not in smoke
+    assert "$env:LOCALAPPDATA =" not in smoke
     assert "Update changed the settings sentinel" in smoke
     assert "Uninstall removed user settings or models" in smoke
     assert "$createdFixtureRoot -and (Test-Path -LiteralPath $fixtureRoot)" in smoke
     assert "Resolve-BuildPython -PythonLauncher $pythonLauncher" in helper_test
     assert "exit script " in helper_test and "$swedishSuffix" in helper_test
-    assert '$quotedArgument = \'literal "quote" and trailing slash\\\'' in helper_test
+    assert "$quotedArgument = 'literal \"quote\" and trailing slash\\'" in helper_test
     assert "assert sys.argv[1]" in helper_test
     assert "sys.exit(7)" in helper_test
     assert "exit code 7" in helper_test
