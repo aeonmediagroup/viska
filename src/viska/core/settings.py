@@ -295,6 +295,9 @@ class SettingsService(QObject):
     def hotkey_ptt_value(self) -> str:
         return self._settings.hotkey_ptt
 
+    def hotkey_language_value(self) -> str:
+        return self._settings.hotkey_language
+
     def evdev_enabled_value(self) -> bool:
         return self._settings.evdev_enabled
 

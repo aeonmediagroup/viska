@@ -61,10 +61,11 @@ class HotkeyManager(QObject):
 
         toggle = self._settings.hotkey_toggle_value()
         ptt = self._settings.hotkey_ptt_value()
+        language = self._settings.hotkey_language_value()
         return [
             PortalHotkeyBackend(_portal_trigger(toggle), _portal_trigger(ptt),
-                                _portal_trigger(self._settings.hotkeyLanguage), parent=self),
-            X11HotkeyBackend(toggle, ptt, self._settings.hotkeyLanguage, parent=self),
+                                _portal_trigger(language), parent=self),
+            X11HotkeyBackend(toggle, ptt, language, parent=self),
             EvdevHotkeyBackend(self._settings.evdev_modifier_value(), parent=self),
         ]
 
