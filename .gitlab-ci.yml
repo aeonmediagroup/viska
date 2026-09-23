@@ -280,6 +280,7 @@ windows-preview:
     - py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows,ct2]"
     - py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
     - py -3.11 -m pip install -c packaging/windows/constraints.txt sounddevice numpy requests tqdm
+    - py -3.11 packaging/windows/diagnose_av_dependencies.py
     - py -3.11 -c "from viska.core.engines.fasterwhisper import prepare_windows_av_dlls; prepare_windows_av_dlls(); import av; import ctranslate2; import faster_whisper; print('Windows CT2 runtime imports passed')"
     # Do not let the native Whisper wheel select the GitLab runner's AVX2
     # features. This source build has an explicit baseline CPU instruction set.
