@@ -60,9 +60,9 @@ def test_bundle_contains_neural_vad_and_pinned_model() -> None:
     assert '"onnxruntime"' in spec.split("hidden_imports = [", 1)[1].split("]", 1)[0]
     excludes = spec.split("excludes=", 1)[1].split("]", 1)[0]
     assert "onnxruntime" not in excludes
-    assert '"assets" / "silero_vad.onnx"' in spec
-    assert '"assets" / "SILERO_LICENSE.txt"' in spec
-    assert "MIT License" in (MACOS / "assets" / "SILERO_LICENSE.txt").read_text()
-    assert hashlib.sha256((MACOS / "assets" / "silero_vad.onnx").read_bytes()).hexdigest() == (
+    assert '(str(ROOT / "src" / "viska" / "data"), "viska/data")' in spec
+    data = Path("src/viska/data")
+    assert "MIT License" in (data / "SILERO_LICENSE.txt").read_text()
+    assert hashlib.sha256((data / "silero_vad.onnx").read_bytes()).hexdigest() == (
         "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
     )

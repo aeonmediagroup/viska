@@ -191,23 +191,24 @@ class DictationService(QObject):
         mapped_id = self._settings.language_model_for(active)
         if mapped_id:
             mapped = catalog.by_id(mapped_id)
-            if mapped is not None and is_installed(mapped, directory):
+            if (mapped is not None and mapped.supports_language(active)
+                    and is_installed(mapped, directory)):
                 return mapped
         return select_model(
             catalog,
             directory,
             preferred_id=cast(str, self._settings.modelId),
             language_hint=active or cast(str, self._settings.languageHint),
+            require_language=True,
         )
 
     def transcription_language(self) -> str:
-        """The hint sent to engines: explicit override beats the toggle."""
+        """Honor a legacy explicit hint until the user selects a dictation language."""
         hint = cast(str, self._settings.languageHint)
         if hint not in ("", "auto"):
             return hint
         active = self._settings.active_language_value()
-        # "ml" (multilingual) → auto-detect; sv/en → pass through to the engine.
-        if active == "ml":
+        if active == "auto":
             return "auto"
         return active or "auto"
 

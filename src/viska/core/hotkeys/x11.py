@@ -32,14 +32,17 @@ class X11HotkeyBackend(HotkeyBackend):
         self,
         toggle_combo: str = "ctrl+alt+d",
         ptt_combo: str = "ctrl+alt+space",
+        language_combo: str = "ctrl+alt+shift+l",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._toggle = parse_combo(toggle_combo)
         self._ptt = parse_combo(ptt_combo)
+        self._language = parse_combo(language_combo)
         self._listener: Any = None
         self._pressed_mods: set[str] = set()
         self._ptt_down = False
+        self._language_down = False
 
     def probe(self) -> BackendStatus:
         if session_type() not in ("x11", ""):
@@ -79,6 +82,7 @@ class X11HotkeyBackend(HotkeyBackend):
             self._listener = None
         self._pressed_mods.clear()
         self._ptt_down = False
+        self._language_down = False
 
     # -- pynput callbacks (listener thread; Qt signals are queued) ----------
 
@@ -107,6 +111,13 @@ class X11HotkeyBackend(HotkeyBackend):
         ):
             self._ptt_down = True
             self.pttPressed.emit()
+        elif (
+            name == self._language[1]
+            and self._pressed_mods == self._language[0]
+            and not self._language_down
+        ):
+            self._language_down = True
+            self.languageRequested.emit()
 
     def _on_release(self, key: Any) -> None:
         name = self._key_name(key)
@@ -115,3 +126,5 @@ class X11HotkeyBackend(HotkeyBackend):
         if self._ptt_down and name == self._ptt[1]:
             self._ptt_down = False
             self.pttReleased.emit()
+        if name == self._language[1]:
+            self._language_down = False

@@ -215,6 +215,27 @@ class _MacOSGestureDetector:
         return None
 
 
+class _MacOSComboDetector:
+    """One exact, non-repeating key chord alongside the double-tap listener."""
+
+    def __init__(self, combo: str) -> None:
+        self._combo = _parse_fallback_combo(combo)
+        self._down = False
+
+    def feed(self, event_type: int, keycode: int, flags: int) -> bool:
+        if self._combo is None or keycode != self._combo[1]:
+            return False
+        if event_type == _EVENT_KEY_UP:
+            self._down = False
+            return False
+        if event_type != _EVENT_KEY_DOWN or self._down:
+            return False
+        if flags & _ALL_SHORTCUT_MODIFIER_FLAGS != self._combo[0]:
+            return False
+        self._down = True
+        return True
+
+
 class MacOSHotkeyBackend(HotkeyBackend):
     """Double-left-Command plus a configurable fallback combo in one event tap."""
 
@@ -226,12 +247,15 @@ class MacOSHotkeyBackend(HotkeyBackend):
         self,
         fallback_combo: str = "cmd+shift+d",
         double_tap_enabled: bool = True,
+        language_combo: str = "ctrl+alt+shift+l",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._fallback_combo = fallback_combo
         self._double_tap_enabled = double_tap_enabled
+        self._language_combo = language_combo
         self._detector = _MacOSGestureDetector(fallback_combo, double_tap_enabled)
+        self._language_detector = _MacOSComboDetector(language_combo)
         self._stop_event = threading.Event()
         self._ready_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -248,6 +272,10 @@ class MacOSHotkeyBackend(HotkeyBackend):
                 "unavailable",
                 f"unsupported fallback combo: {self._fallback_combo}",
                 "Use one key with modifiers, for example cmd+shift+d.",
+            )
+        elif _parse_fallback_combo(self._language_combo) is None:
+            status = BackendStatus(
+                "unavailable", f"unsupported language combo: {self._language_combo}"
             )
         else:
             try:
@@ -315,6 +343,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
             self._detector = _MacOSGestureDetector(
                 self._fallback_combo, self._double_tap_enabled
             )
+            self._language_detector = _MacOSComboDetector(self._language_combo)
             self._thread = threading.Thread(
                 target=self._run_event_loop,
                 name="viska-macos-hotkeys",
@@ -350,6 +379,8 @@ class MacOSHotkeyBackend(HotkeyBackend):
         """Emit toggle after pure gesture interpretation; exposed for unit tests."""
         if self._detector.feed(event_type, keycode, flags, now):
             self.toggleRequested.emit()
+        if self._language_detector.feed(event_type, keycode, flags):
+            self.languageRequested.emit()
 
     # -- Quartz callback and its dedicated CFRunLoop ----------------------
 
@@ -368,6 +399,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
                 self._detector = _MacOSGestureDetector(
                     self._fallback_combo, self._double_tap_enabled
                 )
+                self._language_detector = _MacOSComboDetector(self._language_combo)
                 if not self._stop_event.is_set() and self._tap is not None:
                     try:
                         quartz.CGEventTapEnable(self._tap, True)

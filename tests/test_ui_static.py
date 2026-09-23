@@ -171,7 +171,8 @@ def test_settings_and_models_preserve_scroll_feedback() -> None:
     )
     assert "property bool activeModelsExpanded: false" in models_block
     assert "visible: modelsDialog.activeModelsExpanded" in models_block
-    assert "columns: width >= 620 ? 3 : (width >= 400 ? 2 : 1)" in models_block
+    assert "id: modelList" in models_block
+    assert "Layout.fillHeight: true" in models_block
     assert "Layout.minimumHeight: 220" in models_block
     hidden_count = models_block.split("function hiddenModelCount()", 1)[1].split(
         "onOpened:", 1
@@ -456,10 +457,9 @@ def test_hidden_file_dialog_does_not_scan_recording_folder_at_startup() -> None:
 
 def test_language_model_changes_invalidate_qml_bindings() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
-    assert "property int languageModelsVersion: 0" in text
     assert "readonly property var availableLanguages:" in text
-    assert "languageModelsVersion >= 0 ? _availableLanguages() : []" in text
-    assert "function onLanguageModelsChanged() { root.languageModelsVersion += 1 }" in text
+    assert "? languageController.availableLanguages : []" in text
+    assert "function onLanguageModelsChanged() { preferredLanguageModel.sync() }" in text
 
 
 def test_macos_hotkey_settings_keep_linux_evdev_controls_isolated() -> None:

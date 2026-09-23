@@ -53,11 +53,14 @@ def test_complete_bundle_accepts_the_actual_json_prompt_format(tmp_path):
     build = runpy.run_path("packaging/windows/build_windows.py")
     files = [
         "Viska.exe", "_internal/viska/ui/Main.qml", "_internal/viska/data/models.json",
+        "_internal/viska/data/silero_vad.onnx",
         "_internal/ffmpeg/ffmpeg.exe", "_internal/ffmpeg/LICENSE.txt",
         "_internal/ffmpeg/FFMPEG-SOURCE-NOTICE.txt", "_internal/qwindows.dll",
         "_internal/QtQuick/qtquick2plugin.dll", "_internal/onnxruntime.dll",
         "_internal/_pywhispercpp.cp311-win_amd64.pyd", "_internal/whisper.dll",
         "_internal/ggml-cpu.dll", "_internal/libportaudio64bit.dll",
+        "_internal/ctranslate2/_ext.cp311-win_amd64.pyd",
+        "_internal/av/_core.cp311-win_amd64.pyd",
         "_internal/viska/core/proofread/prompts/en.json",
         "_internal/viska/core/proofread/prompts/sv.json",
     ]

@@ -111,6 +111,7 @@ def select_model(
     directory: Path,
     preferred_id: str = "",
     language_hint: str = "auto",
+    require_language: bool = False,
 ) -> CatalogModel | None:
     """The model to dictate with.
 
@@ -125,7 +126,7 @@ def select_model(
     installed = installed_models(catalog, directory)
     if not installed:
         return None
-    if language_hint not in ("", "auto"):
+    if require_language or language_hint not in ("", "auto"):
         matching = [m for m in installed if m.supports_language(language_hint)]
         if preferred_installed and preferred is not None and preferred in matching:
             return preferred
@@ -134,6 +135,8 @@ def select_model(
             if recommended_matching:
                 return recommended_matching[0]
             return max(matching, key=lambda m: m.size_bytes)
+        if require_language:
+            return None
     if preferred_installed and preferred is not None:
         return preferred
     recommended = [m for m in installed if m.recommended]

@@ -84,6 +84,15 @@ def verify_pywhispercpp_runtime() -> None:
     print("pywhispercpp native inventory: " + ", ".join(files))
 
 
+def verify_ct2_runtime() -> None:
+    """Fail the build before freezing if Windows CT2 cannot import."""
+    for module in ("faster_whisper", "ctranslate2", "av"):
+        try:
+            importlib.import_module(module)
+        except Exception as exc:
+            raise SystemExit(f"CT2 runtime import failed: {module}: {type(exc).__name__}") from exc
+
+
 def bundle_ffmpeg(bundle: Path) -> None:
     """Fetch the pinned LGPL FFmpeg executable and its distributed license."""
     archive = WORK / "ffmpeg.zip"
@@ -118,6 +127,7 @@ def verify_bundle(bundle: Path) -> None:
         bundle / "Viska.exe",
         bundle / "_internal" / "viska" / "ui" / "Main.qml",
         bundle / "_internal" / "viska" / "data" / "models.json",
+        bundle / "_internal" / "viska" / "data" / "silero_vad.onnx",
         bundle / "_internal" / "ffmpeg" / "ffmpeg.exe",
         bundle / "_internal" / "ffmpeg" / FFMPEG_LICENSE,
         bundle / "_internal" / "ffmpeg" / "FFMPEG-SOURCE-NOTICE.txt",
@@ -131,6 +141,8 @@ def verify_bundle(bundle: Path) -> None:
         ("**/whisper*.dll", "Whisper CPU runtime"),
         ("**/ggml*.dll", "GGML CPU runtime"),
         ("**/libportaudio*.dll", "PortAudio runtime"),
+        ("**/ctranslate2/*.pyd", "CTranslate2 native module"),
+        ("**/av/*.pyd", "PyAV native module"),
     ):
         if not any(bundle.glob(pattern)):
             missing.append(description)
@@ -145,6 +157,7 @@ def main() -> int:
     if sys.platform != "win32":
         raise SystemExit("The Windows preview must be built on Windows.")
     verify_pywhispercpp_runtime()
+    verify_ct2_runtime()
     try:
         import PyInstaller.__main__
     except ImportError as exc:

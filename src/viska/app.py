@@ -109,8 +109,14 @@ class ViskaShell:
             self.settings, self.downloads,
             ui_language=self.translations.current, parent=app,
         )
+        from viska.core.languages import LanguageController
+
+        self.languages = LanguageController(self.settings, self.controller, parent=app)
+        self.models.rowsChanged.connect(self.languages.refresh)
+        self.downloads.downloadFinished.connect(lambda _id: self.languages.refresh())
         self.hotkeys = HotkeyManager(self.settings, parent=app)
         self.hotkeys.toggleRequested.connect(self.dictation.toggle)
+        self.hotkeys.languageRequested.connect(self.languages.cycle)
         self.hotkeys.pttPressed.connect(self.dictation.startListening)
         self.hotkeys.pttReleased.connect(self.dictation.stopListening)
         if start_hotkeys and self.settings.hotkeys_enabled_value():
@@ -120,8 +126,10 @@ class ViskaShell:
         self.settings.evdevModifierChanged.connect(lambda _m: self.hotkeys.restart())
         self.settings.hotkeyToggleChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyPttChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.hotkeyLanguageChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.macosDoubleTapEnabledChanged.connect(lambda _on: self.hotkeys.restart())
         self.settings.macosFallbackHotkeyChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.macosLanguageHotkeyChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeysEnabledChanged.connect(
             lambda on: self.hotkeys.restart() if on else self.hotkeys.stop()
         )
@@ -140,6 +148,7 @@ class ViskaShell:
             lambda _state: self.dictation.refreshModelStatus()
         )
         context = self.engine.rootContext()
+        context.setContextProperty("languageController", self.languages)
         context.setContextProperty("appController", self.controller)
         context.setContextProperty("settingsService", self.settings)
         context.setContextProperty("theme", self.theme)
@@ -197,6 +206,7 @@ class ViskaShell:
         if with_tray and QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = TrayIcon(
                 self.controller, actions=self.dictation, settings=self.settings,
+                languages=self.languages,
                 parent=app,
             )
             self.tray.showWindowRequested.connect(self.focusWindow)

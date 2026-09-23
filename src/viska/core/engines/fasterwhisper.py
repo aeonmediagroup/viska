@@ -6,6 +6,7 @@ per-segment partials since CT2 decoding yields segments lazily.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -77,10 +78,14 @@ class FasterWhisperEngine(STTEngine):
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:
-            raise EngineUnavailable(
-                f"faster-whisper is not installed: {exc}",
-                hint='Install the CT2 extra: pip install "viska[ct2]"',
-            ) from exc
+            packaged_windows = sys.platform == "win32" and getattr(sys, "frozen", False)
+            hint = (
+                "The Viska installation is incomplete. Reinstall the current Windows package "
+                "and use Help → Copy diagnostics if the error remains."
+                if packaged_windows
+                else 'Install the CT2 extra: pip install "viska[ct2]"'
+            )
+            raise EngineUnavailable(f"faster-whisper is not installed: {exc}", hint=hint) from exc
         device, compute = self._resolve_device()
         kwargs: dict[str, Any] = {"device": device, "compute_type": compute}
         if self._threads > 0 and device == "cpu":

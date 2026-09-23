@@ -48,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--audio", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--report", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--smoke-language", default="auto", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=f"viska {__version__}")
     return parser
 
@@ -101,9 +102,11 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--smoke-test requires --model, --audio and --report")
         from viska.core.smoke import run_smoke_test
 
-        return run_smoke_test(args.model, args.audio, args.report)
+        return run_smoke_test(args.model, args.audio, args.report, args.smoke_language)
     if any(path is not None for path in smoke_paths):
         parser.error("--model, --audio and --report require --smoke-test")
+    if args.smoke_language != "auto":
+        parser.error("--smoke-language requires --smoke-test")
     verb = picked_verb(args)
     if verb is None:
         try:

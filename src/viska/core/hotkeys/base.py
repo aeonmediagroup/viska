@@ -39,6 +39,7 @@ class HotkeyBackend(QObject):
     capabilities: Capability = Capability.TOGGLE
 
     toggleRequested = Signal()
+    languageRequested = Signal()
     pttPressed = Signal()
     pttReleased = Signal()
     statusChanged = Signal()

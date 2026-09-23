@@ -182,7 +182,7 @@ class TestValidation:
     def test_active_language_rejects_unknown_values(self, qapp, tmp_path) -> None:
         s = service(tmp_path)
         s.activeLanguage = "sv"
-        s.activeLanguage = "de"
+        s.activeLanguage = "xx"
         assert s.activeLanguage == "sv"
 
 
@@ -207,7 +207,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 10
+    assert Settings().schema_version == 11
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:

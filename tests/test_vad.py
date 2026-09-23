@@ -121,6 +121,13 @@ class FakeEdgeVad:
 
 
 class TestSilenceEdgeTrimming:
+    def test_single_noise_frame_is_not_treated_as_speech(self) -> None:
+        audio = np.zeros(FRAME_SAMPLES * 30, dtype=np.float32)
+        audio[FRAME_SAMPLES * 8 : FRAME_SAMPLES * 9] = 0.1
+        trimmed, detector = trim_silence_edges(audio, FakeEdgeVad())
+        assert detector == "fake-silero"
+        assert trimmed is None
+
     def test_silence_skips_without_a_detector(self) -> None:
         trimmed, detector = trim_silence_edges(silence_frame(), None)
 

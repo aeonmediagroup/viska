@@ -23,6 +23,9 @@ def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
     assert "*WHISPER_BINARIES" in spec and "*WHISPER_DATA" in spec
     assert "*WHISPER_DELVEWHEEL_BINARIES" in spec
     assert 'collect_dynamic_libs("pywhispercpp")' in spec
+    assert 'collect_dynamic_libs("ctranslate2")' in spec
+    assert 'collect_submodules("faster_whisper")' in spec
+    assert 'collect_dynamic_libs("av")' in spec
 
 
 def test_inno_installer_is_per_user_and_preserves_user_data() -> None:
@@ -93,10 +96,11 @@ def test_powershell_checks_each_external_exit_code_and_exercises_upgrade_uninsta
     assert "Select-String -Path $pyproject" in installer
     assert "Invoke-Checked -FilePath $iscc" in installer
     assert smoke.count("Invoke-Checked -FilePath $Installer") == 2
-    assert smoke.count("-TimeoutMilliseconds 300000") == 4
+    assert smoke.count("-TimeoutMilliseconds 300000") == 5
+    assert '"fasterwhisper"' in smoke
     assert "Invoke-Checked -FilePath $uninstaller" in smoke
     assert "Invoke-Checked -FilePath $app" in smoke
-    assert '"--report", $report) -WorkingDirectory $InstallDir' in smoke
+    assert '"--report", $report, "--smoke-language", "en")' in smoke
     assert "(Get-Command py.exe -CommandType Application -ErrorAction Stop).Source" in smoke
     assert "$userDataPathsScript = Join-Path $PSScriptRoot \"user_data_paths.py\"" in smoke
     assert "$pyproject = Join-Path $projectRoot \"pyproject.toml\"" in smoke

@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.70" date="2026-09-23">
+      <description>
+        <p>Bundles Silero voice detection to suppress silent-edge dictation artifacts,
+        expands dictation to nine languages with automatic detection and favorite
+        cycling, adds pinned multilingual and English CT2 models, and includes
+        the Windows CT2 CPU runtime in the manual preview build.</p>
+      </description>
+    </release>
     <release version="0.5.69" date="2026-09-05">
       <description>
         <p>Moves Models and Settings into independently resizable windows that

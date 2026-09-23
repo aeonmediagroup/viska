@@ -12,6 +12,7 @@ from viska.core.hotkeys.macos import (
     _FLAG_OPTION,
     _FLAG_SHIFT,
     MacOSHotkeyBackend,
+    _MacOSComboDetector,
     _MacOSGestureDetector,
     _parse_fallback_combo,
 )
@@ -123,6 +124,17 @@ class TestMacOSGestureDetector:
         assert _parse_fallback_combo("command+shift+d") == (_FLAG_COMMAND | _FLAG_SHIFT, 2)
         assert _parse_fallback_combo("cmd+shift+space") == (_FLAG_COMMAND | _FLAG_SHIFT, 49)
         assert _parse_fallback_combo("cmd+shift") is None
+
+
+def test_language_chord_is_exact_and_fires_once_per_press() -> None:
+    detector = _MacOSComboDetector("ctrl+alt+shift+l")
+    flags = _FLAG_CONTROL | _FLAG_OPTION | _FLAG_SHIFT
+    assert not detector.feed(10, 37, _FLAG_CONTROL | _FLAG_OPTION)
+    assert not detector.feed(10, 37, flags | _FLAG_COMMAND)
+    assert detector.feed(10, 37, flags)
+    assert not detector.feed(10, 37, flags)
+    assert not detector.feed(11, 37, flags)
+    assert detector.feed(10, 37, flags)
 
 
 class TestMacOSProbe:

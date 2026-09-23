@@ -277,7 +277,7 @@ windows-preview:
     - choco install innosetup --version=6.5.4 -y --no-progress
     - py -3.11 --version
     - py -3.11 -m pip install --upgrade "pip==25.2"
-    - py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows]"
+    - py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows,ct2]"
     - py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
     - py -3.11 -m pip install -c packaging/windows/constraints.txt sounddevice numpy requests tqdm
     # Do not let the native Whisper wheel select the GitLab runner's AVX2
@@ -298,6 +298,18 @@ windows-preview:
       -OutFile $env:TEMP\viska-tiny.bin
     - if ((Get-FileHash $env:TEMP\viska-tiny.bin -Algorithm SHA256).Hash.ToLower() -ne "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7") { throw "Unexpected tiny model checksum" }
     - >-
+      $ct2 = (Get-Content -Raw src/viska/data/models.json | ConvertFrom-Json).models |
+      Where-Object { $_.id -eq "kb-whisper-tiny-ct2" };
+      $ct2Dir = Join-Path $env:TEMP "viska-ct2-tiny";
+      New-Item -ItemType Directory -Force $ct2Dir | Out-Null;
+      foreach ($file in $ct2.files) {
+        $destination = Join-Path $ct2Dir $file.name;
+        Invoke-WebRequest -UseBasicParsing $file.url -OutFile $destination;
+        if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLower() -ne $file.sha256) {
+          throw "CT2 fixture checksum mismatch: $($file.name)"
+        }
+      }
+    - >-
       Invoke-WebRequest -UseBasicParsing
       https://raw.githubusercontent.com/ggerganov/whisper.cpp/v1.7.5/samples/jfk.wav
       -OutFile $env:TEMP\viska-jfk.wav
@@ -305,14 +317,16 @@ windows-preview:
     - >-
       powershell -ExecutionPolicy Bypass -File packaging/windows/smoke_installer.ps1
       -Installer (Get-ChildItem dist/windows/Viska-*-windows-x64-setup.exe | Select-Object -First 1).FullName
-      -Model $env:TEMP\viska-tiny.bin -Audio $env:TEMP\viska-jfk.wav
+      -Model $env:TEMP\viska-tiny.bin -CT2Model (Join-Path $env:TEMP "viska-ct2-tiny") -Audio $env:TEMP\viska-jfk.wav
       -InstallDir (Join-Path $env:LOCALAPPDATA "Viska CI å test")
     - 'Copy-Item (Join-Path $env:TEMP "viska smoke report.json") dist/windows/windows-smoke-report.json'
+    - 'Copy-Item (Join-Path $env:TEMP "viska ct2 smoke report.json") dist/windows/windows-ct2-smoke-report.json'
   after_script:
     # Only the isolated smoke run writes these files: no real user audio,
     # transcripts or settings are included. Preserve diagnostics on failure too.
     - New-Item -ItemType Directory -Force dist/windows | Out-Null
     - 'if (Test-Path (Join-Path $env:TEMP "viska smoke report.json")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.json") dist/windows/windows-smoke-report.json }'
+    - 'if (Test-Path (Join-Path $env:TEMP "viska ct2 smoke report.json")) { Copy-Item (Join-Path $env:TEMP "viska ct2 smoke report.json") dist/windows/windows-ct2-smoke-report.json }'
     - 'if (Test-Path (Join-Path $env:TEMP "viska smoke report.log")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.log") dist/windows/windows-smoke.log }'
     - 'if (Test-Path "build/windows/pyinstaller/viska/warn-viska.txt") { Copy-Item "build/windows/pyinstaller/viska/warn-viska.txt" dist/windows/windows-build-warnings.txt }'
   artifacts:

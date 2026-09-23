@@ -29,8 +29,6 @@ analysis = Analysis(
     datas=[
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),
-        (str(ROOT / "packaging" / "macos" / "assets" / "silero_vad.onnx"), "viska/data"),
-        (str(ROOT / "packaging" / "macos" / "assets" / "SILERO_LICENSE.txt"), "viska/data"),
         (
             str(ROOT / "src" / "viska" / "core" / "proofread" / "prompts"),
             "viska/core/proofread/prompts",

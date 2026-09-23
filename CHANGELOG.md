@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.70] - 2026-09-23
+
+### Added
+
+- Bundle Silero VAD on macOS, Linux and Windows to identify speech at the edges
+  of a recording, suppress no-speech output, and keep pauses within speech.
+- Offer nine dictation languages and automatic identification independent of
+  the Swedish/English UI. Favorited, installed languages can be cycled globally;
+  language changes during dictation take effect for the next recording.
+- Add searchable model filters and pinned CT2 Small/Medium choices for English
+  and multilingual dictation. One multilingual model serves many languages.
+- Include pinned faster-whisper and CTranslate2 in the manually triggered
+  Windows build; test both GGML and CT2 using the installed package.
+
+### Changed
+
+- Give packaged Windows users an installation diagnostic rather than a `pip`
+  command if the CT2 runtime is unexpectedly absent.
+
 ## [0.5.69] - 2026-09-05
 
 ### Changed

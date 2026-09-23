@@ -30,7 +30,7 @@ TRANSCRIPTION_MODES = ("streaming", "batch")
 
 RECORDING_SAVE_MODES = ("ask", "folder")
 RECORDING_FORMATS = ("ogg", "wav")
-ACTIVE_LANGUAGES = ("sv", "en", "ml")
+ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 WINDOW_DIMENSION_MIN = 320
 WINDOW_DIMENSION_MAX = 7680
@@ -40,7 +40,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 10
+    schema_version: int = 11
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -61,12 +61,14 @@ class Settings:
     hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
     hotkey_toggle: str = "ctrl+alt+d"
     hotkey_ptt: str = "ctrl+shift+space"
+    hotkey_language: str = "ctrl+alt+shift+l"
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
     evdev_modifier: str = "ctrl"  # double-tap / hold-PTT modifier
     # macOS uses a clean double-tap of left Command (the PC Windows/Meta key
     # maps here) by default. Existing explicit opt-outs remain respected.
     macos_double_tap_enabled: bool = True
     macos_fallback_hotkey: str = "cmd+shift+d"
+    macos_language_hotkey: str = "ctrl+alt+shift+l"
     output_mode: str = "type"  # one of OUTPUT_MODES
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
@@ -83,6 +85,7 @@ class Settings:
     recent_segments_limit: int = 5  # kept in memory, newest first
     language_models: dict[str, str] = field(default_factory=dict)  # lang code → model id
     active_language: str = "sv"  # the dictation language the toggle switches (S5-8)
+    language_favorites: list[str] = field(default_factory=lambda: ["sv", "en"])
     recording_save_mode: str = "ask"  # ask | folder
     recording_format: str = "ogg"  # ogg | wav
     recording_save_dir: str = ""  # "" = XDG Downloads/Home fallback
@@ -108,6 +111,10 @@ def _accepted(default: object, value: object) -> object | None:
         ):
             return dict(value)
         return None
+    if isinstance(default, list):
+        return list(value) if isinstance(value, list) and all(
+            isinstance(item, str) for item in value
+        ) else None
     return value if type(value) is type(default) else None
 
 
@@ -148,8 +155,27 @@ def _coerced(raw: dict[str, object]) -> Settings:
             settings.auto_proofread_mode = "local" if legacy_enabled else "off"
         elif legacy_auto_proofread in ("light", "standard", "rewrite"):
             settings.auto_proofread_mode = "local"
+    if settings.active_language == "ml":
+        settings.active_language = "auto"
     if settings.active_language not in ACTIVE_LANGUAGES:
         settings.active_language = defaults.active_language
+    if isinstance(raw_schema, int) and raw_schema < 11:
+        legacy_hint = settings.language_hint
+        if legacy_hint in ACTIVE_LANGUAGES and legacy_hint != "auto":
+            settings.active_language = legacy_hint
+            settings.language_hint = "auto"
+    if "auto" not in settings.language_models and "ml" in settings.language_models:
+        settings.language_models["auto"] = settings.language_models["ml"]
+    favorites = ["auto" if code == "ml" else code for code in settings.language_favorites]
+    if "language_favorites" not in raw:
+        favorites = [code for code in ("sv", "en", "auto") if code in settings.language_models]
+        if not favorites:
+            favorites = defaults.language_favorites.copy()
+        if settings.active_language not in favorites:
+            favorites.insert(0, settings.active_language)
+    settings.language_favorites = list(dict.fromkeys(
+        code for code in favorites if code in ACTIVE_LANGUAGES
+    )) or [settings.active_language]
     for name in (
         "models_window_width",
         "models_window_height",
@@ -223,6 +249,9 @@ class SettingsService(QObject):
     recentSegmentsLimitChanged = Signal(int)
     activeLanguageChanged = Signal(str)
     languageModelsChanged = Signal()
+    languageFavoritesChanged = Signal()
+    hotkeyLanguageChanged = Signal(str)
+    macosLanguageHotkeyChanged = Signal(str)
     sttDeviceChanged = Signal(str)
     hotkeysEnabledChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
@@ -277,6 +306,9 @@ class SettingsService(QObject):
 
     def macos_fallback_hotkey_value(self) -> str:
         return self._settings.macos_fallback_hotkey
+
+    def macos_language_hotkey_value(self) -> str:
+        return self._settings.macos_language_hotkey
 
     def usage_tracking_enabled_value(self) -> bool:
         return self._settings.usage_tracking_enabled
@@ -341,6 +373,35 @@ class SettingsService(QObject):
             return
         self.save()
         self.languageModelsChanged.emit()
+
+    def language_favorites_value(self) -> list[str]:
+        return self._settings.language_favorites.copy()
+
+    @Slot(str, bool)
+    def setLanguageFavorite(self, code: str, enabled: bool) -> None:
+        current = self._settings.language_favorites.copy()
+        if code not in ACTIVE_LANGUAGES:
+            return
+        if enabled and code not in current:
+            current.append(code)
+        elif not enabled and code in current and len(current) > 1:
+            current.remove(code)
+        else:
+            return
+        self._settings.language_favorites = current
+        self.save()
+        self.languageFavoritesChanged.emit()
+
+    @Slot(str, int)
+    def moveLanguageFavorite(self, code: str, target: int) -> None:
+        current = self._settings.language_favorites.copy()
+        if code not in current or not 0 <= target < len(current):
+            return
+        current.remove(code)
+        current.insert(target, code)
+        self._settings.language_favorites = current
+        self.save()
+        self.languageFavoritesChanged.emit()
 
     def _load(self) -> Settings:
         try:
@@ -459,11 +520,17 @@ class SettingsService(QObject):
     )
     _get_hotkey_toggle, _set_hotkey_toggle = _make_str("hotkey_toggle", "hotkeyToggleChanged")
     _get_hotkey_ptt, _set_hotkey_ptt = _make_str("hotkey_ptt", "hotkeyPttChanged")
+    _get_hotkey_language, _set_hotkey_language = _make_str(
+        "hotkey_language", "hotkeyLanguageChanged"
+    )
     _get_macos_double_tap, _set_macos_double_tap = _make_bool(
         "macos_double_tap_enabled", "macosDoubleTapEnabledChanged"
     )
     _get_macos_fallback_hotkey, _set_macos_fallback_hotkey = _make_str(
         "macos_fallback_hotkey", "macosFallbackHotkeyChanged"
+    )
+    _get_macos_language_hotkey, _set_macos_language_hotkey = _make_str(
+        "macos_language_hotkey", "macosLanguageHotkeyChanged"
     )
     _get_models_window_width, _set_models_window_width = _make_window_dimension(
         "models_window_width", "modelsWindowWidthChanged"
@@ -687,6 +754,9 @@ class SettingsService(QObject):
     )
     hotkeyToggle = Property(str, _get_hotkey_toggle, _set_hotkey_toggle, notify=hotkeyToggleChanged)
     hotkeyPtt = Property(str, _get_hotkey_ptt, _set_hotkey_ptt, notify=hotkeyPttChanged)
+    hotkeyLanguage = Property(
+        str, _get_hotkey_language, _set_hotkey_language, notify=hotkeyLanguageChanged
+    )
     evdevModifier = Property(
         str, _get_evdev_modifier, _set_evdev_modifier, notify=evdevModifierChanged
     )
@@ -701,6 +771,10 @@ class SettingsService(QObject):
         _get_macos_fallback_hotkey,
         _set_macos_fallback_hotkey,
         notify=macosFallbackHotkeyChanged,
+    )
+    macosLanguageHotkey = Property(
+        str, _get_macos_language_hotkey, _set_macos_language_hotkey,
+        notify=macosLanguageHotkeyChanged,
     )
     modelsWindowWidth = Property(
         int, _get_models_window_width, _set_models_window_width,
@@ -805,6 +879,9 @@ class SettingsService(QObject):
 
     activeLanguage = Property(
         str, _get_active_language, _set_active_language, notify=activeLanguageChanged
+    )
+    languageFavorites = Property(
+        "QVariantList", language_favorites_value, notify=languageFavoritesChanged  # type: ignore[arg-type]
     )
     sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
     silenceAutostopSeconds = Property(

@@ -106,12 +106,18 @@ def _write_report(path: Path, report: dict[str, Any]) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def _run_engine_workload(model_path: Path, audio: Any) -> dict[str, Any]:
+def _run_engine_workload(model_path: Path, audio: Any, language: str) -> dict[str, Any]:
+    from viska.core.engines.fasterwhisper import FasterWhisperEngine
     from viska.core.engines.whispercpp import WhisperCppEngine
 
-    engine = WhisperCppEngine(model_path, device="cpu")
+    ct2 = model_path.is_dir()
+    engine = (
+        FasterWhisperEngine(model_path, device="cpu")
+        if ct2
+        else WhisperCppEngine(model_path, device="cpu")
+    )
     result: dict[str, Any] = {
-        "engine": "whispercpp",
+        "engine": engine.id,
         "engine_status": "unavailable",
         "model_load_seconds": 0.0,
         "inference_seconds": [],
@@ -126,7 +132,7 @@ def _run_engine_workload(model_path: Path, audio: Any) -> dict[str, Any]:
         result["engine_status"] = "ready"
         for _ in range(2):
             started = time.perf_counter()
-            transcription = engine.transcribe(audio, language="auto")
+            transcription = engine.transcribe(audio, language=language)
             elapsed = round(time.perf_counter() - started, 6)
             result["inference_seconds"].append(elapsed)
             result["results_nonempty"].append(bool(transcription.text.strip()))
@@ -137,8 +143,10 @@ def _run_engine_workload(model_path: Path, audio: Any) -> dict[str, Any]:
         engine.unload()
 
 
-def run_smoke_test(model_path: Path, audio_path: Path, report_path: Path) -> int:
-    """Load the real QML shell and run two CPU GGML transcriptions."""
+def run_smoke_test(
+    model_path: Path, audio_path: Path, report_path: Path, language: str = "auto"
+) -> int:
+    """Load QML and run two CPU transcriptions with GGML or a CT2 directory."""
     model_path = Path(model_path)
     audio_path = Path(audio_path)
     report_path = Path(report_path)
@@ -148,7 +156,7 @@ def run_smoke_test(model_path: Path, audio_path: Path, report_path: Path) -> int
         "version": __version__,
         "success": False,
         "qml_shell_loaded": False,
-        "engine": "whispercpp",
+        "engine": "fasterwhisper" if model_path.is_dir() else "whispercpp",
         "engine_status": "unavailable",
         "model_load_seconds": 0.0,
         "inference_seconds": [],
@@ -161,7 +169,9 @@ def run_smoke_test(model_path: Path, audio_path: Path, report_path: Path) -> int
     shell: Any = None
     failure: tuple[str, str] | None = None
     try:
-        if not model_path.is_file() or not audio_path.is_file():
+        if not (model_path.is_file() or (model_path / "model.bin").is_file()):
+            raise FileNotFoundError
+        if not audio_path.is_file():
             raise FileNotFoundError
 
         # These must be set before the first Qt import in a windowed executable.
@@ -210,7 +220,7 @@ def run_smoke_test(model_path: Path, audio_path: Path, report_path: Path) -> int
 
             def run_workload() -> None:
                 try:
-                    workload.update(_run_engine_workload(model_path, audio))
+                    workload.update(_run_engine_workload(model_path, audio, language))
                 except Exception as exc:
                     worker_error.append(("engine_workload", type(exc).__name__))
 

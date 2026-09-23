@@ -37,7 +37,6 @@ ApplicationWindow {
 
     property string partial: ""
     property string lastError: ""
-    property int languageModelsVersion: 0
 
     // All header controls share a precise, 23 px line-icon canvas. Keeping
     // the geometry in one component gives every glyph the same visual weight.
@@ -708,38 +707,32 @@ ApplicationWindow {
     }
 
     function _availableLanguages() {
-        if (!settingsService) return ["sv", "en"]
-        var available = []
-        var codes = ["sv", "en", "ml"]
-        for (var i = 0; i < codes.length; i++) {
-            if (settingsService.languageModelFor(codes[i])) available.push(codes[i])
-        }
-        return available.length > 0 ? available : ["sv", "en"]
+        return (typeof languageController !== "undefined" && languageController)
+            ? languageController.availableLanguages : []
     }
 
     // Slots are queried through a method, so this property supplies the
     // signal-driven QML dependency that method calls cannot infer.
     readonly property var availableLanguages:
-        languageModelsVersion >= 0 ? _availableLanguages() : []
-
-    Connections {
-        target: typeof settingsService !== "undefined" ? settingsService : null
-        function onLanguageModelsChanged() { root.languageModelsVersion += 1 }
-    }
+        (typeof languageController !== "undefined" && languageController)
+        ? languageController.availableLanguages : []
 
     function _nextLanguage() {
         var available = root.availableLanguages
         var current = settingsService ? settingsService.activeLanguage : "sv"
+        if (available.length === 0) return ""
         if (available.length === 1) return available[0]
         if (available.indexOf(current) === -1) return available[0]
         return available[(available.indexOf(current) + 1) % available.length]
     }
 
+    function _languageBadge(code) {
+        return code === "auto" ? "AU" : String(code).toUpperCase().slice(0, 2)
+    }
+
     function toggleLanguage() {
-        if (!settingsService) return
-        var available = root.availableLanguages
-        if (available.length <= 1) return  // nothing to rotate between
-        settingsService.activeLanguage = _nextLanguage()
+        if (typeof languageController !== "undefined" && languageController)
+            languageController.cycle()
     }
 
     // Keyboard access to the core loop (S5-5 groundwork).
@@ -748,7 +741,7 @@ ApplicationWindow {
         onActivated: if (root.dictation && !root.transcribing) root.dictation.toggle()
     }
     Shortcut {
-        sequence: root.isMacOS ? "Meta+L" : "Ctrl+L"
+        sequence: root.isMacOS ? "Ctrl+Alt+Shift+L" : "Ctrl+Alt+Shift+L"
         onActivated: root.toggleLanguage()
     }
     Shortcut {
@@ -1106,14 +1099,14 @@ ApplicationWindow {
                             font.pixelSize: 17
                             color: pal.onAccent
                             text: settingsService
-                                  ? settingsService.activeLanguage.toUpperCase() : "SV"
+                                  ? root._languageBadge(settingsService.activeLanguage) : "SV"
                         }
                         Label {
                             anchors.horizontalCenter: parent.horizontalCenter
                             font.pixelSize: 9
                             color: pal.onAccent
                             opacity: 0.8
-                            text: "⇄ " + _nextLanguage().toUpperCase()
+                            text: "⇄ " + root._nextLanguage().toUpperCase()
                             visible: root.availableLanguages.length > 1
                         }
                     }
@@ -1126,7 +1119,7 @@ ApplicationWindow {
                         onClicked: root.toggleLanguage()
                         ToolTip.visible: containsMouse
                         ToolTip.text: root.availableLanguages.length > 1
-                            ? qsTr("Dictation language — click to switch (Ctrl+L)")
+                            ? qsTr("Dictation language — click to switch (Ctrl+Alt+Shift+L)")
                             : qsTr("Dictation language — install another model to switch")
                     }
                 }
@@ -1464,7 +1457,7 @@ ApplicationWindow {
                     font.bold: true
                     color: pal.onAccent
                     text: settingsService
-                          ? settingsService.activeLanguage.toUpperCase() : "SV"
+                          ? root._languageBadge(settingsService.activeLanguage) : "SV"
                 }
 
                 MouseArea {
@@ -1475,7 +1468,11 @@ ApplicationWindow {
                     onClicked: root.toggleLanguage()
                     ToolTip.visible: containsMouse
                     ToolTip.text: root.availableLanguages.length > 1
-                        ? qsTr("Dictation language — click to switch (Ctrl+L)")
+                        ? qsTr("Dictation language — click to switch (%1)").arg(
+                              settingsService
+                              ? (root.isMacOS ? settingsService.macosLanguageHotkey
+                                              : settingsService.hotkeyLanguage)
+                              : "ctrl+alt+shift+l")
                         : qsTr("Dictation language — install another model to switch")
                 }
             }
@@ -2131,6 +2128,15 @@ ApplicationWindow {
                             settingsService.macosFallbackHotkey = text
                     }
 
+                    Label { text: qsTr("Switch dictation language") }
+                    TextField {
+                        Layout.fillWidth: true
+                        text: settingsService ? settingsService.macosLanguageHotkey
+                                              : "ctrl+alt+shift+l"
+                        onEditingFinished: if (settingsService)
+                            settingsService.macosLanguageHotkey = text
+                    }
+
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
@@ -2175,6 +2181,14 @@ ApplicationWindow {
                                 event.accepted = true
                             }
                         }
+                    }
+                    Label { color: pal.textMuted; text: qsTr("Switch dictation language") }
+                    TextField {
+                        Layout.fillWidth: true
+                        text: settingsService ? settingsService.hotkeyLanguage
+                                              : "ctrl+alt+shift+l"
+                        onEditingFinished: if (settingsService)
+                            settingsService.hotkeyLanguage = text
                     }
                 }
 
@@ -2633,6 +2647,11 @@ ApplicationWindow {
         property bool restoringModelScroll: false
         property bool nvidiaCommandCopied: false
         property bool nvidiaCheckConfirmed: false
+        property string selectedConfigLanguage: "sv"
+        property string modelSearch: ""
+        property string modelLanguageFilter: "all"
+        property string modelRuntimeFilter: "all"
+        property bool installedOnly: false
 
         readonly property bool accelerationNeedsAction: modelsDialog.mc
             && modelsDialog.mc.acceleratorState !== "active"
@@ -2661,7 +2680,10 @@ ApplicationWindow {
             var result = [{ label: qsTr("Automatic"), value: "" }]
             var rows = mc ? mc.rows : []
             for (var i = 0; i < rows.length; i++) {
-                if (rows[i].installed && (rows[i].group === code || rows[i].group === "multi"))
+                var languages = rows[i].languages || []
+                if (rows[i].installed
+                        && (languages.indexOf("multi") >= 0
+                            || languages.indexOf(code) >= 0))
                     result.push({ label: rows[i].name, value: rows[i].id })
             }
             return result
@@ -2711,17 +2733,31 @@ ApplicationWindow {
                 || row.recommended
                 || row.external
                 || (mc && mc.nvidiaReady && row.id.indexOf("-ct2") >= 0)
+                || row.id === "whisper-large-v3-ct2"
+                || row.id === "whisper-large-v3-turbo-ct2"
                 || (root.isMacOS && row.id === "kb-whisper-medium-ggml-q5")
                 || row.id === "whisper-large-v3-turbo-ggml-q5"
         }
 
         function visibleRows() {
             var rows = mc ? mc.rows : []
-            if (showAllModels)
-                return rows
             var result = []
             for (var i = 0; i < rows.length; i++) {
-                if (isFeatured(rows[i]))
+                var row = rows[i]
+                var languages = row.languages || []
+                if (!showAllModels && !isFeatured(row) && !installedOnly
+                        && modelSearch.trim() === "" && modelLanguageFilter === "all"
+                        && modelRuntimeFilter === "all") continue
+                if (installedOnly && !row.installed) continue
+                if (modelLanguageFilter !== "all"
+                        && languages.indexOf("multi") < 0
+                        && languages.indexOf(modelLanguageFilter) < 0) continue
+                if (modelRuntimeFilter === "ct2" && !row.ct2) continue
+                if (modelRuntimeFilter === "ggml" && row.ct2) continue
+                if (modelSearch.trim() !== "" && (row.name + " " + row.blurb)
+                        .toLocaleLowerCase().indexOf(modelSearch.trim().toLocaleLowerCase()) < 0)
+                    continue
+                if (row)
                     result.push(rows[i])
             }
             return result
@@ -2730,6 +2766,7 @@ ApplicationWindow {
         function listRow(row) {
             return {
                 modelId: row.id, name: row.name, group: row.group, blurb: row.blurb,
+                languages: row.languages,
                 sizeMb: row.sizeMb, recommended: row.recommended, gpu: row.gpu,
                 gpuActive: row.gpuActive, gpuDetected: row.gpuDetected,
                 acceleratorLabel: row.acceleratorLabel,
@@ -2813,6 +2850,10 @@ ApplicationWindow {
             syncVisibleModelRows(false)
         }
         onShowAllModelsChanged: syncVisibleModelRows(false)
+        onModelSearchChanged: syncVisibleModelRows(false)
+        onModelLanguageFilterChanged: syncVisibleModelRows(false)
+        onModelRuntimeFilterChanged: syncVisibleModelRows(false)
+        onInstalledOnlyChanged: syncVisibleModelRows(false)
 
         Timer {
             id: nvidiaCopyReset
@@ -2994,72 +3035,133 @@ ApplicationWindow {
                 }
             }
 
-            // Language → model mapping (S5-8)
-            GridLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
                 visible: modelsDialog.activeModelsExpanded
-                columns: width >= 620 ? 3 : (width >= 400 ? 2 : 1)
-                columnSpacing: 8
-                rowSpacing: 8
-
-                ColumnLayout {
+                spacing: 6
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: 4
-                    Label { color: pal.textMuted; text: qsTr("Model for Svenska") }
                     ComboBox {
+                        id: configLanguageBox
+                        Layout.preferredWidth: 190
+                        model: (typeof languageController !== "undefined" && languageController)
+                               ? languageController.options : []
+                        textRole: "name"
+                        valueRole: "code"
+                        Component.onCompleted: currentIndex = Math.max(0, indexOfValue("sv"))
+                        onActivated: modelsDialog.selectedConfigLanguage = currentValue
+                    }
+                    CheckBox {
+                        text: qsTr("In language rotation")
+                        checked: settingsService
+                                 ? settingsService.languageFavorites.indexOf(
+                                       modelsDialog.selectedConfigLanguage) >= 0 : false
+                        enabled: !checked || (settingsService
+                                 && settingsService.languageFavorites.length > 1)
+                        onClicked: if (settingsService)
+                            settingsService.setLanguageFavorite(
+                                modelsDialog.selectedConfigLanguage, checked)
+                    }
+                    Button {
+                        text: "↑"
+                        Accessible.name: qsTr("Move language earlier")
+                        onClicked: if (settingsService) {
+                            var favorites = settingsService.languageFavorites
+                            var index = favorites.indexOf(modelsDialog.selectedConfigLanguage)
+                            settingsService.moveLanguageFavorite(modelsDialog.selectedConfigLanguage,
+                                                                 index - 1)
+                        }
+                    }
+                    Button {
+                        text: "↓"
+                        Accessible.name: qsTr("Move language later")
+                        onClicked: if (settingsService) {
+                            var favorites = settingsService.languageFavorites
+                            var index = favorites.indexOf(modelsDialog.selectedConfigLanguage)
+                            settingsService.moveLanguageFavorite(modelsDialog.selectedConfigLanguage,
+                                                                 index + 1)
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Preferred model") }
+                    ComboBox {
+                        id: preferredLanguageModel
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
-                        model: modelsDialog.installedFor("sv")
+                        model: modelsDialog.installedFor(modelsDialog.selectedConfigLanguage)
                         function sync() {
                             currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.languageModelFor("sv") : ""))
+                                settingsService ? settingsService.languageModelFor(
+                                    modelsDialog.selectedConfigLanguage) : ""))
                         }
                         Component.onCompleted: sync()
                         onModelChanged: sync()
+                        Connections {
+                            target: settingsService
+                            function onLanguageModelsChanged() { preferredLanguageModel.sync() }
+                        }
                         onActivated: if (settingsService)
-                            settingsService.setLanguageModel("sv", currentValue)
+                            settingsService.setLanguageModel(
+                                modelsDialog.selectedConfigLanguage, currentValue)
                     }
                 }
-
-                ColumnLayout {
+                Label {
                     Layout.fillWidth: true
-                    spacing: 4
-                    Label { color: pal.textMuted; text: qsTr("Model for English") }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        textRole: "label"
-                        valueRole: "value"
-                        model: modelsDialog.installedFor("en")
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.languageModelFor("en") : ""))
-                        }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        onActivated: if (settingsService)
-                            settingsService.setLanguageModel("en", currentValue)
+                    wrapMode: Text.WordWrap
+                    color: pal.danger
+                    visible: {
+                        var selected = settingsService
+                            ? settingsService.languageModelFor(modelsDialog.selectedConfigLanguage) : ""
+                        if (!selected) return false
+                        var compatible = modelsDialog.installedFor(modelsDialog.selectedConfigLanguage)
+                        for (var i = 0; i < compatible.length; i++)
+                            if (compatible[i].value === selected) return false
+                        return true
                     }
+                    text: qsTr("The selected model is missing or does not support this language. Viska will use a compatible installed model if available.")
                 }
-
-                ColumnLayout {
+                Label {
                     Layout.fillWidth: true
-                    spacing: 4
-                    Label { color: pal.textMuted; text: qsTr("Model for Multilingual") }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        textRole: "label"
-                        valueRole: "value"
-                        model: modelsDialog.installedFor("ml")
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.languageModelFor("ml") : ""))
-                        }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        onActivated: if (settingsService)
-                            settingsService.setLanguageModel("ml", currentValue)
-                    }
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.")
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                TextField {
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search models")
+                    text: modelsDialog.modelSearch
+                    onTextEdited: modelsDialog.modelSearch = text
+                }
+                ComboBox {
+                    Layout.preferredWidth: 145
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [{label: qsTr("All languages"), value: "all"}].concat(
+                        (typeof languageController !== "undefined" && languageController)
+                        ? languageController.options.map(function(o) {
+                            return {label: o.name, value: o.code}
+                        }) : [])
+                    onActivated: modelsDialog.modelLanguageFilter = currentValue
+                }
+                ComboBox {
+                    Layout.preferredWidth: 125
+                    model: [qsTr("All engines"), "GGML", "CT2"]
+                    onActivated: modelsDialog.modelRuntimeFilter =
+                        currentIndex === 1 ? "ggml" : (currentIndex === 2 ? "ct2" : "all")
+                }
+                CheckBox {
+                    text: qsTr("Installed")
+                    checked: modelsDialog.installedOnly
+                    onToggled: modelsDialog.installedOnly = checked
                 }
             }
 

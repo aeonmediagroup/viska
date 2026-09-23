@@ -36,9 +36,10 @@ def _group(model: CatalogModel) -> str:
 
 
 def auto_assign_language(settings: SettingsService, model: CatalogModel) -> None:
-    """Fill empty language slots with a freshly installed model (S5-8)."""
-    for code in ("sv", "en", "ml"):
-        if not settings.language_model_for(code) and model.supports_language(code):
+    """Keep legacy assignments, though multilingual models work without them."""
+    codes = ("sv", "en", "auto") if "multi" in model.languages else model.languages
+    for code in codes:
+        if not settings.language_model_for(code):
             settings.set_language_model(code, model.id)
 
 
@@ -193,7 +194,8 @@ class ModelsController(QObject):
         requested = self._settings.stt_device_value()
         if model.engine == "fasterwhisper":
             active = self._cuda_status.cuda_ready and requested in ("auto", "cuda")
-            return "NVIDIA CUDA · CT2", active, bool(self._cuda_status.gpu_names)
+            label = "NVIDIA CUDA · CT2" if active else "CPU · CT2"
+            return label, active, bool(self._cuda_status.gpu_names)
         if model.engine != "whispercpp":
             return "", False, False
         if status.profile == "apple-metal":
@@ -237,6 +239,7 @@ class ModelsController(QObject):
                 {
                     "id": model.id,
                     "name": model.name,
+                    "languages": list(model.languages),
                     "group": _group(model),
                     "blurb": model.blurb_for(self._ui_language),
                     "sizeMb": round(model.size_bytes / 1e6),
@@ -263,10 +266,12 @@ class ModelsController(QObject):
                     "dependencyHint": self._dependency_hint(model),
                 }
             )
-        # Swedish first, then English, then multilingual; recommended on
-        # top of its group, then small before large.
+        # Installed and recommended models first, then language group and size.
         order = {"sv": 0, "en": 1, "multi": 2}
-        rows.sort(key=lambda r: (order.get(r["group"], 3), not r["recommended"], r["sizeMb"]))
+        rows.sort(key=lambda r: (
+            not r["installed"], not r["recommended"],
+            order.get(r["group"], 3), r["sizeMb"],
+        ))
         return rows
 
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]

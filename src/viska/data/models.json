@@ -578,6 +578,66 @@
       }
     },
     {
+      "id": "whisper-small-en-ct2",
+      "name": "Whisper Small EN CT2 (English)",
+      "engine": "fasterwhisper", "format": "ct2-fp16", "languages": ["en"],
+      "tier": "small", "recommended": false,
+      "url": "https://huggingface.co/Systran/faster-whisper-small.en",
+      "files": [
+        {"name": "model.bin", "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/4138ac1f564d20fb698abba4511811dd53533e47/model.bin", "sha256": "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a", "size_bytes": 483545366},
+        {"name": "config.json", "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/4138ac1f564d20fb698abba4511811dd53533e47/config.json", "sha256": "8cf8c71ce0405b34638fff07d87784e56f9e9497d8a4412c3d87520ff7657ccb", "size_bytes": 2635},
+        {"name": "tokenizer.json", "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/4138ac1f564d20fb698abba4511811dd53533e47/tokenizer.json", "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df", "size_bytes": 2128466},
+        {"name": "vocabulary.txt", "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/4138ac1f564d20fb698abba4511811dd53533e47/vocabulary.txt", "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf", "size_bytes": 422309}
+      ],
+      "license": {"id": "MIT", "url": "https://huggingface.co/Systran/faster-whisper-small.en"},
+      "blurb": {"en": "English Small CT2 for CPU or NVIDIA CUDA.", "sv": "Engelsk Small CT2 för CPU eller NVIDIA CUDA."}
+    },
+    {
+      "id": "whisper-medium-en-ct2",
+      "name": "Whisper Medium EN CT2 (English)",
+      "engine": "fasterwhisper", "format": "ct2-fp16", "languages": ["en"],
+      "tier": "medium", "recommended": false,
+      "url": "https://huggingface.co/Systran/faster-whisper-medium.en",
+      "files": [
+        {"name": "model.bin", "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/583a2131c40b185b8a1ba2e31cc9f2f8065d576f/model.bin", "sha256": "11b220779aea4c6f3ce9d2549c8a95ea869ed84066864b999531ef53e594fe5b", "size_bytes": 1527904330},
+        {"name": "config.json", "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/583a2131c40b185b8a1ba2e31cc9f2f8065d576f/config.json", "sha256": "b401e20328be11601e5294b8b181f628d12f862b7c49c23af46c06d4f7045423", "size_bytes": 2621},
+        {"name": "tokenizer.json", "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/583a2131c40b185b8a1ba2e31cc9f2f8065d576f/tokenizer.json", "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df", "size_bytes": 2128466},
+        {"name": "vocabulary.txt", "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/583a2131c40b185b8a1ba2e31cc9f2f8065d576f/vocabulary.txt", "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf", "size_bytes": 422309}
+      ],
+      "license": {"id": "MIT", "url": "https://huggingface.co/Systran/faster-whisper-medium.en"},
+      "blurb": {"en": "English Medium CT2 for accuracy on CPU or NVIDIA CUDA.", "sv": "Engelsk Medium CT2 för hög träffsäkerhet på CPU eller NVIDIA CUDA."}
+    },
+    {
+      "id": "whisper-small-ct2",
+      "name": "Whisper Small CT2 (multilingual)",
+      "engine": "fasterwhisper", "format": "ct2-fp16", "languages": ["multi"],
+      "tier": "small", "recommended": false,
+      "url": "https://huggingface.co/Systran/faster-whisper-small",
+      "files": [
+        {"name": "model.bin", "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/03feb38459a0c9abc5336827440d32db28b7c373/model.bin", "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671", "size_bytes": 483546902},
+        {"name": "config.json", "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/03feb38459a0c9abc5336827440d32db28b7c373/config.json", "sha256": "707bcfea9f540464f702957e4c974a262cd378df563f25c96da0778e3b9f7b84", "size_bytes": 2348},
+        {"name": "tokenizer.json", "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/03feb38459a0c9abc5336827440d32db28b7c373/tokenizer.json", "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab", "size_bytes": 2203239},
+        {"name": "vocabulary.txt", "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/03feb38459a0c9abc5336827440d32db28b7c373/vocabulary.txt", "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913", "size_bytes": 459861}
+      ],
+      "license": {"id": "MIT", "url": "https://huggingface.co/Systran/faster-whisper-small"},
+      "blurb": {"en": "Multilingual Small CT2: nine dictation languages and automatic detection.", "sv": "Flerspråkig Small CT2: nio dikteringsspråk och automatisk identifiering."}
+    },
+    {
+      "id": "whisper-medium-ct2",
+      "name": "Whisper Medium CT2 (multilingual)",
+      "engine": "fasterwhisper", "format": "ct2-fp16", "languages": ["multi"],
+      "tier": "medium", "recommended": false,
+      "url": "https://huggingface.co/Systran/faster-whisper-medium",
+      "files": [
+        {"name": "model.bin", "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/4d9f76bb96174a5625e9ed85e89be563d98d528c/model.bin", "sha256": "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae", "size_bytes": 1527906378},
+        {"name": "config.json", "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/4d9f76bb96174a5625e9ed85e89be563d98d528c/config.json", "sha256": "6ab73ee2112387f71d7b70b41ba35ed92f49e145c292c04f2ec666b16387fe91", "size_bytes": 2235},
+        {"name": "tokenizer.json", "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/4d9f76bb96174a5625e9ed85e89be563d98d528c/tokenizer.json", "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab", "size_bytes": 2203239},
+        {"name": "vocabulary.txt", "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/4d9f76bb96174a5625e9ed85e89be563d98d528c/vocabulary.txt", "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913", "size_bytes": 459861}
+      ],
+      "license": {"id": "MIT", "url": "https://huggingface.co/Systran/faster-whisper-medium"},
+      "blurb": {"en": "Multilingual Medium CT2 for stronger NVIDIA GPUs or CPU.", "sv": "Flerspråkig Medium CT2 för kraftfulla NVIDIA-kort eller CPU."}
+    },
+    {
       "id": "whisper-tiny-en-ggml-q5",
       "name": "Whisper Tiny EN (English)",
       "engine": "whispercpp",

@@ -138,6 +138,7 @@ def trim_silence_edges(
     *,
     padding_samples: int = EDGE_PADDING_SAMPLES,
     speech_prob_threshold: float = 0.5,
+    min_speech_frames: int = 2,
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[np.ndarray | None, str]:
     """Trim only outer silence, preserving padding and every internal pause.
@@ -156,6 +157,8 @@ def trim_silence_edges(
         vad.reset()
         first_speech: int | None = None
         last_speech: int | None = None
+        run_start = 0
+        run_length = 0
         for start in range(0, audio.size, FRAME_SAMPLES):
             if cancelled is not None and cancelled():
                 return audio, "cancelled"
@@ -163,9 +166,15 @@ def trim_silence_edges(
             if frame.size < FRAME_SAMPLES:
                 frame = np.pad(frame, (0, FRAME_SAMPLES - frame.size))
             if vad.prob(frame) >= speech_prob_threshold:
-                if first_speech is None:
-                    first_speech = start
-                last_speech = start + FRAME_SAMPLES
+                if run_length == 0:
+                    run_start = start
+                run_length += 1
+                if run_length >= min_speech_frames:
+                    if first_speech is None:
+                        first_speech = run_start
+                    last_speech = start + FRAME_SAMPLES
+            else:
+                run_length = 0
         if first_speech is None or last_speech is None:
             return None, getattr(vad, "name", "silero")
     except Exception:

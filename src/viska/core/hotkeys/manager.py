@@ -18,6 +18,7 @@ from viska.core.settings import SettingsService
 
 class HotkeyManager(QObject):
     toggleRequested = Signal()
+    languageRequested = Signal()
     pttPressed = Signal()
     pttReleased = Signal()
     statusesChanged = Signal()
@@ -45,6 +46,7 @@ class HotkeyManager(QObject):
             return [
                 MacOSHotkeyBackend(
                     fallback_combo=self._settings.macos_fallback_hotkey_value(),
+                    language_combo=self._settings.macos_language_hotkey_value(),
                     double_tap_enabled=self._settings.macos_double_tap_enabled_value(),
                     parent=self,
                 )
@@ -60,14 +62,16 @@ class HotkeyManager(QObject):
         toggle = self._settings.hotkey_toggle_value()
         ptt = self._settings.hotkey_ptt_value()
         return [
-            PortalHotkeyBackend(_portal_trigger(toggle), _portal_trigger(ptt), parent=self),
-            X11HotkeyBackend(toggle, ptt, parent=self),
+            PortalHotkeyBackend(_portal_trigger(toggle), _portal_trigger(ptt),
+                                _portal_trigger(self._settings.hotkeyLanguage), parent=self),
+            X11HotkeyBackend(toggle, ptt, self._settings.hotkeyLanguage, parent=self),
             EvdevHotkeyBackend(self._settings.evdev_modifier_value(), parent=self),
         ]
 
     def _connect_backends(self) -> None:
         for backend in self._backends:
             backend.toggleRequested.connect(self.toggleRequested)
+            backend.languageRequested.connect(self.languageRequested)
             backend.pttPressed.connect(self.pttPressed)
             backend.pttReleased.connect(self.pttReleased)
             backend.statusChanged.connect(self.statusesChanged)

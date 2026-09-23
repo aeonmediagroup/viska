@@ -257,7 +257,7 @@ def test_cli_initializes_logging_before_forwarding_smoke_result(monkeypatch, tmp
     assert cli.main(
         ["--smoke-test", "--model", str(model), "--audio", str(audio), "--report", str(report)]
     ) == 7
-    assert events == [("logging", report.with_suffix(".log")), (model, audio, report)]
+    assert events == [("logging", report.with_suffix(".log")), (model, audio, report, "auto")]
 
 
 def _fake_shell(monkeypatch):
@@ -288,7 +288,7 @@ def test_smoke_report_is_allowlisted_after_two_nonempty_runs(monkeypatch, tmp_pa
     monkeypatch.setattr(
         smoke_mod,
         "_run_engine_workload",
-        lambda _model, _audio: {
+        lambda _model, _audio, _language: {
             "engine": "whispercpp",
             "engine_status": "ready",
             "model_load_seconds": 0.1,
@@ -329,7 +329,7 @@ def test_smoke_requires_two_nonempty_inference_results(monkeypatch, tmp_path) ->
     monkeypatch.setattr(
         smoke_mod,
         "_run_engine_workload",
-        lambda _model, _audio: {
+        lambda _model, _audio, _language: {
             "engine": "whispercpp",
             "engine_status": "ready",
             "model_load_seconds": 0.1,

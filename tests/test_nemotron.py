@@ -116,7 +116,7 @@ class TestNemotronTranscriptionLanguage:
         from viska.core.dictation import DictationService
 
         settings = SettingsService(tmp_path / "config.json")
-        settings.activeLanguage = "ml"
+        settings.activeLanguage = "auto"
         controller = AppController()
         svc = DictationService(controller, settings)
         assert svc.transcription_language() == "auto"
@@ -136,7 +136,7 @@ class TestNemotronTranscriptionLanguage:
         from viska.core.dictation import DictationService
 
         settings = SettingsService(tmp_path / "config.json")
-        settings.activeLanguage = "ml"
+        settings.activeLanguage = "auto"
         settings.languageHint = "en-US"
         controller = AppController()
         svc = DictationService(controller, settings)
@@ -213,11 +213,11 @@ class TestCatalogNemotronEntry:
 
 
 class TestThreeWayLanguageRotation:
-    """The tray rotates sv→en→ml based on which models are assigned."""
+    """The tray rotates sv→en→auto based on favorite installed languages."""
 
     def test_all_three_languages_have_names(self) -> None:
-        assert set(LANGUAGE_NAMES) >= {"sv", "en", "ml"}
-        assert LANGUAGE_NAMES["ml"] == "Multilingual"
+        assert set(LANGUAGE_NAMES) >= {"sv", "en", "auto"}
+        assert LANGUAGE_NAMES["auto"] == "Auto"
 
     def test_icon_renders_ml_badge(self, qapp) -> None:
         assert not make_tray_icon(AppState.IDLE, "ML").isNull()
@@ -226,17 +226,18 @@ class TestThreeWayLanguageRotation:
         settings = SettingsService(tmp_path / "config.json")
         settings.set_language_model("sv", "kb-whisper-small")
         settings.set_language_model("en", "whisper-small-en")
-        settings.set_language_model("ml", "nemotron-3.5-asr-streaming-0.6b")
+        settings.set_language_model("auto", "nemotron-3.5-asr-streaming-0.6b")
+        settings.setLanguageFavorite("auto", True)
         tray = TrayIcon(AppController(), settings=settings)
 
         assert settings.activeLanguage == "sv"
         # sv → en
         tray._toggle_language()
         assert settings.activeLanguage == "en"
-        # en → ml
+        # en → automatic identification
         tray._toggle_language()
-        assert settings.activeLanguage == "ml"
-        # ml → sv (wraps around)
+        assert settings.activeLanguage == "auto"
+        # auto → sv (wraps around)
         tray._toggle_language()
         assert settings.activeLanguage == "sv"
 
@@ -269,7 +270,8 @@ class TestThreeWayLanguageRotation:
         settings = SettingsService(tmp_path / "config.json")
         settings.set_language_model("sv", "kb-whisper-small")
         settings.set_language_model("en", "whisper-small-en")
-        settings.set_language_model("ml", "nemotron-3.5-asr-streaming-0.6b")
+        settings.set_language_model("auto", "nemotron-3.5-asr-streaming-0.6b")
+        settings.setLanguageFavorite("auto", True)
         tray = TrayIcon(AppController(), settings=settings)
 
         # Active is sv → next is en → menu shows "switch to English".
@@ -277,19 +279,19 @@ class TestThreeWayLanguageRotation:
         actions = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
         assert any("Svenska" in t and "English" in t for t in actions)
 
-        # Switch to en → next is ml → menu shows "switch to Multilingual".
+        # Switch to en → next is automatic identification.
         tray._toggle_language()
         tray._sync()
         actions = [a.text() for a in tray.contextMenu().actions() if not a.isSeparator()]
-        assert any("English" in t and "Multilingual" in t for t in actions)
+        assert any("English" in t and "Auto" in t for t in actions)
 
     def test_tooltip_shows_multilingual_for_ml(self, qapp, tmp_path) -> None:
         settings = SettingsService(tmp_path / "config.json")
-        settings.set_language_model("ml", "nemotron-3.5-asr-streaming-0.6b")
-        settings.activeLanguage = "ml"
+        settings.set_language_model("auto", "nemotron-3.5-asr-streaming-0.6b")
+        settings.activeLanguage = "auto"
         tray = TrayIcon(AppController(), settings=settings)
         tray._sync()
-        assert "Multilingual" in tray.toolTip()
+        assert "Auto" in tray.toolTip()
 
 
 class TestAutoAssignMlLanguage:
@@ -299,15 +301,15 @@ class TestAutoAssignMlLanguage:
         from viska.core.models.controller import auto_assign_language
 
         settings = SettingsService(tmp_path / "config.json")
-        # No slots assigned yet.
-        assert settings.language_model_for("ml") == ""
+        # No automatic-identification model selected yet.
+        assert settings.language_model_for("auto") == ""
         auto_assign_language(settings, NEMOTRON_MODEL)
-        assert settings.language_model_for("ml") == "nemotron-test"
+        assert settings.language_model_for("auto") == "nemotron-test"
 
     def test_auto_assign_does_not_overwrite_existing(self, qapp, tmp_path) -> None:
         from viska.core.models.controller import auto_assign_language
 
         settings = SettingsService(tmp_path / "config.json")
-        settings.set_language_model("ml", "already-there")
+        settings.set_language_model("auto", "already-there")
         auto_assign_language(settings, NEMOTRON_MODEL)
-        assert settings.language_model_for("ml") == "already-there"
+        assert settings.language_model_for("auto") == "already-there"

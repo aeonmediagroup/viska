@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from viska.core.languages import LANGUAGE_NAMES
 from viska.core.state import AppController, AppState
 
 # Mint = idle, red = recording, amber = transcribing. The red pulses
@@ -28,7 +29,6 @@ PULSE_INTERVAL_MS = 600
 
 # Endonyms on purpose — "Svenska" stays "Svenska" in every UI language.
 # "ml" (multilingual) shows as "ML" in the badge and "Multilingual" in the menu.
-LANGUAGE_NAMES = {"sv": "Svenska", "en": "English", "ml": "Multilingual"}
 
 
 def make_tray_icon(state: AppState, label: str = "V", color: str | None = None) -> QIcon:
@@ -55,6 +55,10 @@ def make_tray_icon(state: AppState, label: str = "V", color: str | None = None) 
     return QIcon(pixmap)
 
 
+def _language_badge(code: str) -> str:
+    return "AU" if code == "auto" else code.upper()[:2]
+
+
 class TrayIcon(QSystemTrayIcon):
     """Tray icon whose icon, tooltip and menu follow the dictation state."""
 
@@ -66,12 +70,14 @@ class TrayIcon(QSystemTrayIcon):
         controller: AppController,
         actions: Any = None,  # toggle() provider: DictationService in the app
         settings: Any = None,  # SettingsService enables the language indicator
+        languages: Any = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
         self._actions = actions if actions is not None else controller
         self._settings = settings
+        self._languages = languages
 
         menu = QMenu()
         self._state_action = QAction(menu)
@@ -88,6 +94,8 @@ class TrayIcon(QSystemTrayIcon):
         if settings is not None:
             settings.activeLanguageChanged.connect(lambda _c: self._sync())
             settings.languageModelsChanged.connect(self._sync)
+        if languages is not None:
+            languages.availableChanged.connect(self._sync)
         self._show_action = QAction(menu)
         self._show_action.triggered.connect(self.showWindowRequested)
         menu.addAction(self._show_action)
@@ -131,10 +139,12 @@ class TrayIcon(QSystemTrayIcon):
 
     def _available_languages(self) -> list[str]:
         """Languages the user has a model for — drives the rotation order."""
+        if self._languages is not None:
+            return self._languages.available_codes()
         if self._settings is None:
             return ["sv", "en"]
         available: list[str] = []
-        for code in ("sv", "en", "ml"):
+        for code in self._settings.language_favorites_value():
             if self._settings.language_model_for(code):
                 available.append(code)
         # Fall back to sv/en if nothing is assigned yet (first-run).
@@ -149,6 +159,9 @@ class TrayIcon(QSystemTrayIcon):
         return available[(idx + 1) % len(available)]
 
     def _toggle_language(self) -> None:
+        if self._languages is not None:
+            self._languages.cycle()
+            return
         if self._settings is not None:
             self._settings.setProperty("activeLanguage", self._next_language())
 
@@ -157,7 +170,7 @@ class TrayIcon(QSystemTrayIcon):
         code = self._active_language()
         self.setIcon(make_tray_icon(
             AppState.LISTENING,
-            code.upper() if code else "V",
+            _language_badge(code) if code else "V",
             _LISTENING_PULSE[self._pulse_phase],
         ))
 
@@ -170,7 +183,7 @@ class TrayIcon(QSystemTrayIcon):
         else:
             self._pulse_timer.stop()
         code = self._active_language()
-        self.setIcon(make_tray_icon(state, code.upper() if code else "V"))
+        self.setIcon(make_tray_icon(state, _language_badge(code) if code else "V"))
         label = self._state_label(state)
         tooltip = self.tr("Viska — %1").replace("%1", label)
         if code:

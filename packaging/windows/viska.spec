@@ -14,6 +14,8 @@ from PyInstaller.utils.hooks import (
 ROOT = Path(SPECPATH).parents[1]
 ICON = ROOT / "build" / "windows" / "viska.ico"
 WHISPER_DATA, WHISPER_DELVEWHEEL_BINARIES = collect_delvewheel_libs_directory("pywhispercpp")
+CT2_DATA, CT2_DELVEWHEEL_BINARIES = collect_delvewheel_libs_directory("ctranslate2")
+AV_DATA, AV_DELVEWHEEL_BINARIES = collect_delvewheel_libs_directory("av")
 WHISPER_EXTENSION = Path(get_module_file_attribute("_pywhispercpp"))
 WHISPER_BINARIES = [
     (str(WHISPER_EXTENSION), "."),
@@ -36,11 +38,17 @@ analysis = Analysis(
         *collect_dynamic_libs("sounddevice"),
         *collect_dynamic_libs("onnxruntime"),
         *collect_dynamic_libs("pywhispercpp"),
+        *collect_dynamic_libs("ctranslate2"),
+        *collect_dynamic_libs("av"),
+        *CT2_DELVEWHEEL_BINARIES,
+        *AV_DELVEWHEEL_BINARIES,
         *WHISPER_DELVEWHEEL_BINARIES,
         *WHISPER_BINARIES,
     ],
     datas=[
         *WHISPER_DATA,
+        *CT2_DATA,
+        *AV_DATA,
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),
         (
@@ -51,6 +59,9 @@ analysis = Analysis(
     hiddenimports=[
         *collect_submodules("keyring.backends"),
         *PYWHISPERCPP_SUBMODULES,
+        *collect_submodules("faster_whisper"),
+        *collect_submodules("ctranslate2"),
+        *collect_submodules("av"),
         "_pywhispercpp",
         "onnxruntime",
         "sounddevice",
