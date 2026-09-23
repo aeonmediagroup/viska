@@ -77,12 +77,9 @@ def test_complete_bundle_accepts_the_actual_json_prompt_format(tmp_path):
 def test_ffmpeg_checksum_failure_never_installs_executable(tmp_path, monkeypatch):
     build = runpy.run_path("packaging/windows/build_windows.py")
     function = build["bundle_ffmpeg"]
-    monkeypatch.setitem(function.__globals__, "WORK", tmp_path)
-    monkeypatch.setattr(
-        function.__globals__["urllib"].request,
-        "urlretrieve",
-        lambda url, path: path.write_bytes(b"not the pinned package"),
-    )
+    source_zip = tmp_path / "fixture.zip"
+    source_zip.write_bytes(b"not the pinned package")
+    monkeypatch.setitem(function.__globals__, "FFMPEG_ARCHIVE", source_zip)
     with pytest.raises(SystemExit, match="checksum mismatch"):
         function(tmp_path / "bundle")
     assert not (tmp_path / "bundle").exists()
@@ -96,13 +93,8 @@ def test_ffmpeg_bundle_contains_license_and_source_notice(tmp_path, monkeypatch)
         archive.writestr("ffmpeg/bin/ffmpeg.exe", b"test executable")
         archive.writestr("ffmpeg/LICENSE.txt", "Test license")
     data = source_zip.read_bytes()
-    monkeypatch.setitem(function.__globals__, "WORK", tmp_path)
+    monkeypatch.setitem(function.__globals__, "FFMPEG_ARCHIVE", source_zip)
     monkeypatch.setitem(function.__globals__, "FFMPEG_SHA256", hashlib.sha256(data).hexdigest())
-    monkeypatch.setattr(
-        function.__globals__["urllib"].request,
-        "urlretrieve",
-        lambda url, path: path.write_bytes(data),
-    )
     function(tmp_path / "bundle")
     output = tmp_path / "bundle" / "_internal" / "ffmpeg"
     assert (output / "ffmpeg.exe").read_bytes() == b"test executable"
