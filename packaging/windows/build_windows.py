@@ -86,11 +86,11 @@ def verify_pywhispercpp_runtime() -> None:
 
 def verify_ct2_runtime() -> None:
     """Fail the build before freezing if Windows CT2 cannot import."""
-    for module in ("faster_whisper", "ctranslate2", "av"):
+    for module in ("ctranslate2", "av", "faster_whisper"):
         try:
             importlib.import_module(module)
         except Exception as exc:
-            raise SystemExit(f"CT2 runtime import failed: {module}: {type(exc).__name__}") from exc
+            raise SystemExit(f"CT2 runtime import failed: {module}: {exc!r}") from exc
 
 
 def bundle_ffmpeg(bundle: Path) -> None:
