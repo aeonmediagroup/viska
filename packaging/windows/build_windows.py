@@ -126,6 +126,8 @@ def bundle_ffmpeg(bundle: Path) -> None:
 
 def verify_bundle(bundle: Path) -> None:
     """Fail before archiving when frozen QML, Qt and native runtime files are absent."""
+    if any(bundle.glob("**/[Aa][Vv][Ii][Cc][Aa][Pp]32.dll")):
+        raise SystemExit("Frozen Windows bundle contains the CI-only AVICAP32.dll substitute.")
     required = (
         bundle / "Viska.exe",
         bundle / "_internal" / "viska" / "ui" / "Main.qml",

@@ -57,6 +57,18 @@ def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
     assert 'collect_dynamic_libs("ctranslate2")' in spec
     assert 'collect_submodules("faster_whisper")' in spec
     assert 'collect_dynamic_libs("av")' in spec
+    assert "CI-only AVICAP32.dll" in build
+
+
+def test_ci_avicap_stub_is_not_a_runtime_dependency() -> None:
+    installer = Path("packaging/windows/install_ci_avicap_stub.py").read_text(encoding="utf-8")
+    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
+    engine = Path("src/viska/core/engines/fasterwhisper.py").read_text(encoding="utf-8")
+
+    assert "CI_JOB_ID" in installer
+    assert '"System32" / "AVICAP32.dll"' in installer
+    assert "install_ci_avicap_stub.py" in ci
+    assert "AVICAP32.dll" not in engine
 
 
 def test_inno_installer_is_per_user_and_preserves_user_data() -> None:
