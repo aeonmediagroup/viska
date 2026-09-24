@@ -1,22 +1,32 @@
 """ProofreadProvider base: levels, prompt assembly, shared HTTP plumbing.
 
-Three levels (S4-2), temperature 0, minimal-edit instruction, output
-language = input language. Prompts are bundled per UI language (en is
-the source, sv complete) under prompts/.
+Two levels: Grammar makes minimal corrections (spelling, punctuation,
+capitalisation, grammar and obvious mis-hearings); Intuitive is context-aware
+cleanup that also removes filler words, false starts, repetitions and
+self-corrections. Temperature 0, output language = input language. Prompts
+are bundled per UI language (en is the source, sv complete) under prompts/.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import httpx
 
-LEVELS = ("light", "standard", "rewrite")
+LEVELS = ("grammar", "intuitive")
+
+# Old level names, kept so stale callers (persisted settings, QML) still work.
+LEGACY_LEVELS = {"light": "grammar", "standard": "grammar", "rewrite": "intuitive"}
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+DICTATION_OPEN = "<dictation>"
+DICTATION_CLOSE = "</dictation>"
+_ECHOED_TAGS = re.compile(r"</?dictation>", re.IGNORECASE)
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 
@@ -37,26 +47,56 @@ class ProofreadResult:
     cost_uusd: int | None = None
 
 
-def load_prompt(level: str, language: str) -> str:
-    """The system prompt for a level; unknown languages fall back to English."""
-    if level not in LEVELS:
-        raise ValueError(f"unknown level: {level}")
+def _prompt_data(language: str) -> dict[str, object]:
     lang = language if language in ("en", "sv") else "en"
     path = PROMPTS_DIR / f"{lang}.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        prompt = data[level]
-    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+    except (OSError, json.JSONDecodeError) as exc:
         raise ProofreadError(
             "Bundled proofreading prompts are unavailable.",
             hint="Reinstall Viska and try again.",
         ) from exc
+    if not isinstance(data, dict):
+        raise ProofreadError(
+            "Bundled proofreading prompts are invalid.",
+            hint="Reinstall Viska and try again.",
+        )
+    return data
+
+
+def load_prompt(level: str, language: str) -> str:
+    """The system prompt for a level; unknown languages fall back to English."""
+    level = LEGACY_LEVELS.get(level, level)
+    if level not in LEVELS:
+        raise ValueError(f"unknown level: {level}")
+    prompt = _prompt_data(language).get(level)
     if not isinstance(prompt, str) or not prompt.strip():
         raise ProofreadError(
             "Bundled proofreading prompts are invalid.",
             hint="Reinstall Viska and try again.",
         )
     return prompt
+
+
+def load_frame(language: str) -> str:
+    """The instruction that explains the <dictation> delimiters to the model."""
+    frame = _prompt_data(language).get("frame")
+    return frame if isinstance(frame, str) else ""
+
+
+def wrap_dictation(text: str) -> str:
+    """Mark the dictated text as data, so a spoken request is not obeyed.
+
+    Without the delimiters, models asked to "clean up" dictation such as
+    "Explain quantum computing" tended to answer it instead of correcting it.
+    """
+    return f"{DICTATION_OPEN}\n{text}\n{DICTATION_CLOSE}"
+
+
+def unwrap_dictation(text: str) -> str:
+    """Remove delimiters a model may echo back around its answer."""
+    return _ECHOED_TAGS.sub("", text).strip()
 
 
 class ProofreadProvider:
@@ -102,7 +142,19 @@ class ProofreadProvider:
         if not text.strip():
             return ProofreadResult(text="")
         system = system_override.strip() or load_prompt(level, prompt_language)
-        return self._request(system, text, on_chunk)
+        frame = load_frame(prompt_language)
+        if frame:
+            system = f"{system}\n\n{frame}"
+
+        def forward(partial: str) -> None:
+            if on_chunk is not None:
+                # Keep trailing spaces: the next streamed piece continues here.
+                on_chunk(_ECHOED_TAGS.sub("", partial).lstrip())
+
+        result = self._request(
+            system, wrap_dictation(text), forward if on_chunk is not None else None
+        )
+        return replace(result, text=unwrap_dictation(result.text))
 
     def _request(
         self, system: str, text: str, on_chunk: ChunkCallback | None

@@ -20,8 +20,11 @@ class FakeProofreader(QObject):
         self.calls: list[tuple[str, str, str]] = []
         self.configs: list[AutomaticProofreadConfig] = []
 
-    def automatic_config(self) -> AutomaticProofreadConfig:
-        mode = self.settings.autoProofreadMode
+    def automatic_config(self, override: bool | None = None) -> AutomaticProofreadConfig:
+        if override is None:
+            mode = self.settings.autoProofreadMode
+        else:
+            mode = "off" if not override else self.settings.proofreadTarget
         provider_id = "ollama" if mode == "local" else self.settings.proofreadCloudProvider
         model = (
             self.settings.proofread_local_model_value()
@@ -47,7 +50,7 @@ class FakeProofreader(QObject):
 def make_pipeline(qapp, tmp_path, mode: str, start: bool = True):
     settings = SettingsService(tmp_path / "config.json")
     settings.autoProofreadMode = mode
-    settings.autoProofreadLevel = "light"
+    settings.autoProofreadLevel = "grammar"
     proofreader = FakeProofreader(settings, start)
     return FinalizationPipeline(settings, proofreader), proofreader
 
@@ -67,7 +70,7 @@ def test_auto_proofread_success_delivers_corrected_once(qapp, tmp_path) -> None:
     pipeline.finalText.connect(delivered.append)
     pipeline.finalize("raw text")
     assert delivered == []
-    assert proofreader.calls == [("raw text", "light", "ollama")]
+    assert proofreader.calls == [("raw text", "grammar", "ollama")]
     proofreader.automaticReady.emit("raw text", "final text")
     proofreader.busy = False
     proofreader.busyChanged.emit(False)
@@ -98,7 +101,7 @@ def test_auto_proofread_unavailable_delivers_raw_once(qapp, tmp_path) -> None:
     pipeline.statusChanged.connect(statuses.append)
     pipeline.finalize("raw text")
     assert delivered == ["raw text"]
-    assert proofreader.calls == [("raw text", "light", "ollama")]
+    assert proofreader.calls == [("raw text", "grammar", "ollama")]
     assert statuses and "unavailable" in statuses[0]
 
 
@@ -108,13 +111,13 @@ def test_automatic_requests_are_finalized_in_order(qapp, tmp_path) -> None:
     pipeline.finalText.connect(delivered.append)
     pipeline.finalize("first raw")
     pipeline.finalize("second raw")
-    assert proofreader.calls == [("first raw", "light", "ollama")]
+    assert proofreader.calls == [("first raw", "grammar", "ollama")]
     proofreader.automaticReady.emit("first raw", "first final")
     proofreader.busy = False
     proofreader.busyChanged.emit(False)
     assert proofreader.calls == [
-        ("first raw", "light", "ollama"),
-        ("second raw", "light", "ollama"),
+        ("first raw", "grammar", "ollama"),
+        ("second raw", "grammar", "ollama"),
     ]
     proofreader.automaticReady.emit("second raw", "second final")
     proofreader.busy = False
@@ -169,8 +172,8 @@ def test_queued_request_keeps_its_original_settings(qapp, tmp_path) -> None:
     proofreader.busyChanged.emit(False)
 
     assert proofreader.calls == [
-        ("first raw", "light", "ollama"),
-        ("second raw", "light", "ollama"),
+        ("first raw", "grammar", "ollama"),
+        ("second raw", "grammar", "ollama"),
     ]
     assert proofreader.configs[1].model == ""
 
@@ -178,7 +181,7 @@ def test_queued_request_keeps_its_original_settings(qapp, tmp_path) -> None:
 def test_synchronous_factory_failure_delivers_raw_once(qapp, tmp_path) -> None:
     settings = SettingsService(tmp_path / "config.json")
     settings.autoProofreadMode = "local"
-    settings.autoProofreadLevel = "light"
+    settings.autoProofreadLevel = "grammar"
     proofreader = ProofreadController(
         settings, provider_factory=lambda provider_id: (_ for _ in ()).throw(ValueError("offline"))
     )
@@ -268,12 +271,34 @@ def test_cloud_mode_routes_to_explicit_provider(qapp, tmp_path) -> None:
     settings = SettingsService(tmp_path / "config.json")
     settings.autoProofreadMode = "cloud"
     settings.proofreadCloudProvider = "anthropic"
-    settings.autoProofreadLevel = "standard"
+    settings.autoProofreadLevel = "intuitive"
     proofreader = FakeProofreader(settings)
     pipeline = FinalizationPipeline(settings, proofreader)
 
     pipeline.finalize("private transcript")
 
     assert proofreader.calls == [
-        ("private transcript", "standard", "anthropic")
+        ("private transcript", "intuitive", "anthropic")
     ]
+
+
+def test_finalize_proofread_true_overrides_a_disabled_switch(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+
+    pipeline.finalize("raw text", proofread=True)
+
+    assert delivered == []
+    assert proofreader.calls == [("raw text", "grammar", "ollama")]
+
+
+def test_finalize_proofread_false_overrides_an_enabled_switch(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+
+    pipeline.finalize("raw text", proofread=False)
+
+    assert delivered == ["raw text"]
+    assert proofreader.calls == []

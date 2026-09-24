@@ -1,7 +1,11 @@
-"""Proofreading providers: Ollama is the local default; cloud is opt-in."""
+"""Proofreading providers: Ollama is the local default; cloud is opt-in.
+
+Cloud providers with zero data retention are premiered: Ollama Cloud
+(DeepSeek V4.1 Flash by default) is the recommended cloud path.
+"""
 
 from viska.core.proofread.anthropic import AnthropicProofreader
-from viska.core.proofread.ollama import OllamaProofreader
+from viska.core.proofread.ollama import OllamaCloudProofreader, OllamaProofreader
 from viska.core.proofread.openai_compat import (
     OpenAIProofreader,
     OpenRouterProofreader,
@@ -11,10 +15,21 @@ PROOFREAD_PROVIDERS = {
     cls.id: cls
     for cls in (
         OllamaProofreader,
+        OllamaCloudProofreader,
         OpenRouterProofreader,
         OpenAIProofreader,
         AnthropicProofreader,
     )
 }
 
-__all__ = ["PROOFREAD_PROVIDERS"]
+# Cloud proofreading providers, recommended first.
+CLOUD_PROOFREAD_PROVIDERS = ["ollama-cloud", "openrouter", "openai", "anthropic"]
+RECOMMENDED_CLOUD_PROOFREAD_PROVIDER = "ollama-cloud"
+ZERO_RETENTION_PROVIDERS = {"ollama-cloud"}
+
+__all__ = [
+    "PROOFREAD_PROVIDERS",
+    "CLOUD_PROOFREAD_PROVIDERS",
+    "RECOMMENDED_CLOUD_PROOFREAD_PROVIDER",
+    "ZERO_RETENTION_PROVIDERS",
+]

@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from viska.core.settings import Settings, SettingsService, default_config_path
 
 
@@ -21,7 +23,11 @@ class TestDefaults:
         assert s.autoPaste is False
         assert s.autoProofreadMode == "off"
         assert s.autoProofreadEnabled is False
-        assert s.autoProofreadLevel == "standard"
+        assert s.autoProofreadLevel == "grammar"
+        assert s.proofreadAuto is False
+        assert s.proofreadTarget == "local"
+        assert s.proofreadLevel == "grammar"
+        assert s.proofreadCloudProvider == "ollama-cloud"
         assert s.macosDoubleTapEnabled is True
         assert s.macosFallbackHotkey == "cmd+shift+d"
         assert s.recentSegmentsEnabled is True
@@ -89,8 +95,23 @@ class TestPersistence:
     def test_auto_proofread_mode_round_trips(self, qapp, tmp_path) -> None:
         first = service(tmp_path)
         first.autoProofreadMode = "cloud"
-        assert json.loads(first.path.read_text())["auto_proofread_mode"] == "cloud"
-        assert service(tmp_path).autoProofreadMode == "cloud"
+        data = json.loads(first.path.read_text())
+        assert data["proofread_auto"] is True
+        assert data["proofread_target"] == "cloud"
+        second = service(tmp_path)
+        assert second.autoProofreadMode == "cloud"
+        assert second.proofreadAuto is True
+        assert second.proofreadTarget == "cloud"
+
+    def test_proofread_auto_target_level_round_trip(self, qapp, tmp_path) -> None:
+        first = service(tmp_path)
+        first.proofreadAuto = True
+        first.proofreadTarget = "cloud"
+        first.proofreadLevel = "intuitive"
+        second = service(tmp_path)
+        assert second.proofreadAuto is True
+        assert second.proofreadTarget == "cloud"
+        assert second.proofreadLevel == "intuitive"
 
     def test_recent_segment_preferences_round_trip(self, qapp, tmp_path) -> None:
         first = service(tmp_path)
@@ -207,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 11
+    assert Settings().schema_version == 12
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
@@ -238,7 +259,8 @@ def test_legacy_auto_proofread_level_migrates_to_local_mode(qapp, tmp_path) -> N
     path.write_text(json.dumps({"schema_version": 5, "proofread_auto_level": "light"}))
     settings = SettingsService(path)
     assert settings.autoProofreadMode == "local"
-    assert settings.autoProofreadLevel == "light"
+    assert settings.autoProofreadLevel == "grammar"
+    assert settings.proofreadLevel == "grammar"
 
 
 def test_legacy_disabled_auto_proofread_stays_disabled(qapp, tmp_path) -> None:
@@ -247,7 +269,7 @@ def test_legacy_disabled_auto_proofread_stays_disabled(qapp, tmp_path) -> None:
     settings = SettingsService(path)
     assert settings.autoProofreadMode == "off"
     assert settings.autoProofreadEnabled is False
-    assert settings.autoProofreadLevel == "standard"
+    assert settings.autoProofreadLevel == "grammar"
 
 
 def test_legacy_migration_never_enables_cloud_mode(qapp, tmp_path) -> None:
@@ -301,3 +323,103 @@ def test_legacy_custom_silence_autostop_is_kept(qapp, tmp_path) -> None:
         )
     )
     assert SettingsService(path).silenceAutostopSeconds == 4.0
+
+
+# -- proofread switch/target/level migration matrix (S089, schema 12) --------
+
+
+class TestProofreadMigration:
+    def test_legacy_auto_proofread_mode_off_is_kept(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 11, "auto_proofread_mode": "off"}))
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is False
+        assert settings.proofreadTarget == "local"
+
+    def test_legacy_auto_proofread_mode_local_migrates(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 11, "auto_proofread_mode": "local"}))
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is True
+        assert settings.proofreadTarget == "local"
+
+    def test_legacy_auto_proofread_mode_cloud_migrates(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 11, "auto_proofread_mode": "cloud"}))
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is True
+        assert settings.proofreadTarget == "cloud"
+
+    def test_legacy_bool_enabled_migrates_to_local(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 6, "auto_proofread_enabled": True}))
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is True
+        assert settings.proofreadTarget == "local"
+
+    def test_legacy_bool_disabled_migrates_to_off(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 6, "auto_proofread_enabled": False}))
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is False
+        assert settings.proofreadTarget == "local"
+
+    @pytest.mark.parametrize(
+        "legacy_level,expected",
+        [("light", "grammar"), ("standard", "grammar"), ("rewrite", "intuitive")],
+    )
+    def test_legacy_level_names_map_to_new_levels(
+        self, qapp, tmp_path, legacy_level, expected
+    ) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"schema_version": 5, "proofread_auto_level": legacy_level}))
+        assert SettingsService(path).proofreadLevel == expected
+
+    def test_new_keys_round_trip_unchanged_by_migration(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 12,
+                    "proofread_auto": True,
+                    "proofread_target": "cloud",
+                    "proofread_level": "intuitive",
+                    # A stale legacy key must not override the new ones.
+                    "auto_proofread_mode": "local",
+                    "proofread_auto_level": "light",
+                }
+            )
+        )
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is True
+        assert settings.proofreadTarget == "cloud"
+        assert settings.proofreadLevel == "intuitive"
+
+    def test_invalid_new_target_falls_back_to_default(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(
+            json.dumps({"proofread_auto": True, "proofread_target": "carrier-pigeon"})
+        )
+        settings = SettingsService(path)
+        assert settings.proofreadAuto is True
+        assert settings.proofreadTarget == "local"
+
+    def test_invalid_new_level_falls_back_to_default(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"proofread_level": "extreme"}))
+        assert SettingsService(path).proofreadLevel == "grammar"
+
+    def test_setter_rejects_legacy_and_unknown_level_names_via_proofread_level(
+        self, qapp, tmp_path
+    ) -> None:
+        s = service(tmp_path)
+        s.proofreadLevel = "nonsense"
+        assert s.proofreadLevel == "grammar"
+
+    def test_auto_proofread_level_setter_still_accepts_legacy_names(
+        self, qapp, tmp_path
+    ) -> None:
+        s = service(tmp_path)
+        s.autoProofreadLevel = "rewrite"
+        assert s.autoProofreadLevel == "intuitive"
+        assert s.proofreadLevel == "intuitive"

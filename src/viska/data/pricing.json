@@ -28,6 +28,13 @@
     "gemini": {
       "gemini-2.5-flash-lite": { "uusd_per_mtok_in": 100000, "uusd_per_mtok_out": 400000 }
     },
+    "ollama-cloud": {
+      "proofread:deepseek-v4.1-flash": {
+        "note": "Peak rate, verified 2026-09-25 on ollama.com/pricing; off-peak is half price.",
+        "uusd_per_mtok_in": 300000,
+        "uusd_per_mtok_out": 1200000
+      }
+    },
     "local": {}
   }
 }

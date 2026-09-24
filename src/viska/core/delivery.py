@@ -49,11 +49,20 @@ class FinalizationPipeline(QObject):
         proofread.busyChanged.connect(self._on_busy_changed)
 
     @Slot(str)
-    def finalize(self, raw_text: str, context: object | None = None) -> None:
+    def finalize(
+        self,
+        raw_text: str,
+        context: object | None = None,
+        proofread: bool | None = None,
+    ) -> None:
+        """proofread is a per-recording override of the automatic switch
+        (None follows the setting; True/False force it on/off)."""
         if self._closed or not raw_text:
             return
         self._queued.append(
-            _FinalizationRequest(raw_text, context, self._proofread.automatic_config())
+            _FinalizationRequest(
+                raw_text, context, self._proofread.automatic_config(override=proofread)
+            )
         )
         self._start_next()
 

@@ -60,6 +60,14 @@ class TestPricing:
         assert estimate_uusd(pricing, "gemini", "gemini-2.5-flash-lite",
                              tokens_in=1_000_000, tokens_out=500_000) == 300_000
 
+    def test_ollama_cloud_proofread_token_estimate(self, tmp_path) -> None:
+        pricing = load_pricing(user_path=tmp_path / "none.json")
+        # 1M in @300000 + 1M out @1200000 = 1500000 µUSD (peak, 2026-09-25)
+        assert estimate_uusd(
+            pricing, "ollama-cloud", "proofread:deepseek-v4.1-flash",
+            tokens_in=1_000_000, tokens_out=1_000_000,
+        ) == 1_500_000
+
     def test_unknown_model_returns_none(self, tmp_path) -> None:
         pricing = load_pricing(user_path=tmp_path / "none.json")
         assert estimate_uusd(pricing, "groq", "unknown-model", audio_ms=1000) is None

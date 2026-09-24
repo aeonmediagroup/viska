@@ -51,6 +51,9 @@ class DeliveryContext:
 
     external: bool
     native_targets: tuple[tuple[str, Any], ...] = ()
+    # Per-recording override of the automatic-proofread switch; None follows
+    # the setting. Nothing sets this yet — a future per-recording control will.
+    proofread_override: bool | None = None
 
 
 class OutputRouter(QObject):

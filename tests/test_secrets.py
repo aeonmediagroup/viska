@@ -73,10 +73,22 @@ class TestProvidersController:
         secrets_mod.set_key("groq", "x")
         controller = CloudProvidersController()
         rows = {row["id"]: row for row in controller._get_providers()}
-        # STT providers + proofread-only key consumers (Anthropic)
-        assert set(rows) == set(CLOUD_ENGINES) | {"anthropic"}
+        # STT providers + proofread-only key consumers (Ollama Cloud, Anthropic)
+        assert set(rows) == set(CLOUD_ENGINES) | {"ollama-cloud", "anthropic"}
         assert rows["groq"]["hasKey"] is True
         assert rows["openai"]["hasKey"] is False
+
+    def test_ollama_cloud_is_labelled_and_sorts_first_among_proofreading_only(
+        self, qapp, fake_keyring
+    ) -> None:
+        controller = CloudProvidersController()
+        rows = controller._get_providers()
+        proofread_only_ids = [
+            row["id"] for row in rows if row["id"] not in CLOUD_ENGINES
+        ]
+        assert proofread_only_ids[0] == "ollama-cloud"
+        ollama_cloud = next(row for row in rows if row["id"] == "ollama-cloud")
+        assert ollama_cloud["name"] == "Ollama Cloud (proofreading)"
 
     def test_set_and_delete_key_emit(self, qapp, fake_keyring, qtbot) -> None:
         controller = CloudProvidersController()

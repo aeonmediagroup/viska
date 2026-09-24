@@ -287,7 +287,9 @@ class ViskaShell:
             if was_live_recording and self._delivery_contexts
             else DeliveryContext(external=False)
         )
-        self.finalization.finalize(text, context)
+        self.finalization.finalize(
+            text, context, proofread=getattr(context, "proofread_override", None)
+        )
 
     def _deliverFinalText(self, text: str, context: object) -> None:
         if self._shutdown_started:

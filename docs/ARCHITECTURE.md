@@ -66,8 +66,9 @@ src/viska/
       macos.py      isolated Accessibility preflight, target check and Command+V post
       router.py     output modes: type / clipboard / both / in-app
     proofread/
-      base.py       ProofreadProvider ABC, levels, prompt assembly
-      ollama.py  openrouter.py  openai.py  anthropic.py
+      base.py       ProofreadProvider ABC, levels (grammar, intuitive), prompt assembly
+      ollama.py     OllamaProofreader (local) + OllamaCloudProofreader (zero-retention cloud)
+      openrouter.py  openai.py  anthropic.py
       prompts/      level × language prompt templates (en, sv)
     usage/
       tracker.py    SQLite events: ts, provider, model, audio_ms, tokens_in/out, cost_uusd

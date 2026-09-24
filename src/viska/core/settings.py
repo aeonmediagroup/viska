@@ -17,6 +17,8 @@ from pathlib import Path
 import platformdirs
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from viska.core.proofread.base import LEGACY_LEVELS, LEVELS
+
 THEMES = ("system", "light", "dark")
 
 # "system" or an ISO 639-1 code with a bundled translation (en is the source).
@@ -32,6 +34,7 @@ RECORDING_SAVE_MODES = ("ask", "folder")
 RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
+PROOFREAD_TARGETS = ("local", "cloud")
 WINDOW_DIMENSION_MIN = 320
 WINDOW_DIMENSION_MAX = 7680
 
@@ -40,7 +43,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 11
+    schema_version: int = 12
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -76,11 +79,12 @@ class Settings:
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
-    proofread_cloud_provider: str = "openrouter"  # the cloud quick-button target
+    proofread_cloud_provider: str = "ollama-cloud"  # the cloud quick-button target
     proofread_model: str = ""  # cloud model; "" = the provider's default
     proofread_local_model: str = ""  # Ollama tag; "" = provider default (gemma3)
-    auto_proofread_mode: str = "off"  # off | local (Ollama) | cloud
-    proofread_auto_level: str = "standard"  # light | standard | rewrite
+    proofread_auto: bool = False  # proofread automatically after recording
+    proofread_target: str = "local"  # one of PROOFREAD_TARGETS
+    proofread_level: str = "grammar"  # one of LEVELS; shared by manual and automatic
     proofread_custom_prompt: str = ""  # "" = the bundled prompt for the level
     history_enabled: bool = False  # opt-in (privacy rule: nothing persists otherwise)
     history_retention_days: int = 30
@@ -128,6 +132,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
     raw_schema = raw.get("schema_version", 1)
     has_active_language = "active_language" in raw
     legacy_auto_proofread = raw.get("proofread_auto_level")
+    raw_proofread_auto = raw.get("proofread_auto")
     for spec in fields(Settings):
         value = _accepted(getattr(defaults, spec.name), raw.get(spec.name))
         if value is not None:
@@ -148,16 +153,35 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "metal", "vulkan", "cuda"):
         settings.stt_device = defaults.stt_device
-    if settings.auto_proofread_mode not in AUTO_PROOFREAD_MODES:
-        settings.auto_proofread_mode = defaults.auto_proofread_mode
-    if settings.proofread_auto_level not in ("light", "standard", "rewrite"):
-        settings.proofread_auto_level = defaults.proofread_auto_level
-    if "auto_proofread_mode" not in raw:
+    # -- proofreading level: the new field wins; else map the legacy name ---
+    # (settings.proofread_level's default happens to be a valid LEVELS member,
+    # so the presence check must be against raw, not the coerced value.)
+    raw_level = raw.get("proofread_level")
+    if not (isinstance(raw_level, str) and raw_level in LEVELS):
+        if isinstance(legacy_auto_proofread, str) and legacy_auto_proofread in LEGACY_LEVELS:
+            settings.proofread_level = LEGACY_LEVELS[legacy_auto_proofread]
+        else:
+            settings.proofread_level = defaults.proofread_level
+    # -- proofreading switch/target: the new keys win; else derive from the
+    # legacy off/local/cloud mode exactly as before. --------------------
+    if isinstance(raw_proofread_auto, bool):
+        settings.proofread_auto = raw_proofread_auto
+        if settings.proofread_target not in PROOFREAD_TARGETS:
+            settings.proofread_target = defaults.proofread_target
+    else:
+        raw_mode = raw.get("auto_proofread_mode")
         legacy_enabled = raw.get("auto_proofread_enabled")
-        if type(legacy_enabled) is bool:
-            settings.auto_proofread_mode = "local" if legacy_enabled else "off"
+        mode: str
+        if isinstance(raw_mode, str) and raw_mode in AUTO_PROOFREAD_MODES:
+            mode = raw_mode
+        elif type(legacy_enabled) is bool:
+            mode = "local" if legacy_enabled else "off"
         elif legacy_auto_proofread in ("light", "standard", "rewrite"):
-            settings.auto_proofread_mode = "local"
+            mode = "local"
+        else:
+            mode = "off"
+        settings.proofread_auto = mode != "off"
+        settings.proofread_target = "cloud" if mode == "cloud" else "local"
     if settings.active_language == "ml":
         settings.active_language = "auto"
     if settings.active_language not in ACTIVE_LANGUAGES:
@@ -243,6 +267,9 @@ class SettingsService(QObject):
     proofreadAutoLevelChanged = Signal(str)
     autoProofreadModeChanged = Signal(str)
     autoProofreadEnabledChanged = Signal(bool)
+    proofreadAutoChanged = Signal(bool)
+    proofreadTargetChanged = Signal(str)
+    proofreadLevelChanged = Signal(str)
     proofreadCustomPromptChanged = Signal(str)
     recordingSaveModeChanged = Signal(str)
     recordingFormatChanged = Signal(str)
@@ -333,8 +360,29 @@ class SettingsService(QObject):
         return self._settings.proofread_custom_prompt
 
     def proofread_prompt_language(self) -> str:
-        # The transcript language drives the prompt language when explicit.
-        return self._settings.language_hint
+        """The dictation language drives the prompt language when explicit.
+
+        active_language wins over language_hint; "" means neither is
+        explicit and the caller should fall back to the UI language.
+        """
+        if self._settings.active_language in ("sv", "en"):
+            return self._settings.active_language
+        if self._settings.active_language != "auto":
+            # Another explicit dictation language: the English prompt, which
+            # tells the model to keep the text's own language.
+            return "en"
+        if self._settings.language_hint in ("sv", "en"):
+            return self._settings.language_hint
+        return ""
+
+    def proofread_auto_value(self) -> bool:
+        return self._settings.proofread_auto
+
+    def proofread_target_value(self) -> str:
+        return self._settings.proofread_target
+
+    def proofread_level_value(self) -> str:
+        return self._settings.proofread_level
 
     def notifications_enabled_value(self) -> bool:
         return self._settings.notifications_enabled
@@ -605,38 +653,83 @@ class SettingsService(QObject):
         self.save()
         self.proofreadLocalModelChanged.emit(cleaned)
 
-    def _get_proofread_auto(self) -> str:
-        return self._settings.proofread_auto_level
+    # -- proofreading switch/target/level (S089): the canonical fields -------
 
-    def _set_proofread_auto(self, value: str) -> None:
-        if (
-            value not in ("light", "standard", "rewrite")
-            or value == self._settings.proofread_auto_level
-        ):
+    def _get_proofread_auto(self) -> bool:
+        return self._settings.proofread_auto
+
+    def _set_proofread_auto(self, value: bool) -> None:
+        value = bool(value)
+        if value == self._settings.proofread_auto:
             return
-        self._settings.proofread_auto_level = value
+        self._settings.proofread_auto = value
         self.save()
-        self.proofreadAutoLevelChanged.emit(value)
+        self.proofreadAutoChanged.emit(value)
+        self.autoProofreadEnabledChanged.emit(value)
+        self.autoProofreadModeChanged.emit(self._get_auto_proofread_mode())
+
+    def _get_proofread_target(self) -> str:
+        return self._settings.proofread_target
+
+    def _set_proofread_target(self, value: str) -> None:
+        if value not in PROOFREAD_TARGETS or value == self._settings.proofread_target:
+            return
+        old_mode = self._get_auto_proofread_mode()
+        self._settings.proofread_target = value
+        self.save()
+        self.proofreadTargetChanged.emit(value)
+        new_mode = self._get_auto_proofread_mode()
+        if new_mode != old_mode:
+            self.autoProofreadModeChanged.emit(new_mode)
+
+    def _get_proofread_level(self) -> str:
+        return self._settings.proofread_level
+
+    def _set_proofread_level(self, value: str) -> None:
+        mapped = LEGACY_LEVELS.get(value, value)
+        if mapped not in LEVELS or mapped == self._settings.proofread_level:
+            return
+        self._settings.proofread_level = mapped
+        self.save()
+        self.proofreadLevelChanged.emit(mapped)
+        self.proofreadAutoLevelChanged.emit(mapped)
+
+    # -- compatibility shims for QML, which still speaks the old names -------
+
+    def _get_auto_proofread_level(self) -> str:
+        return self._settings.proofread_level
+
+    def _set_auto_proofread_level(self, value: str) -> None:
+        self._set_proofread_level(value)
 
     def _get_auto_proofread_mode(self) -> str:
-        return self._settings.auto_proofread_mode
+        return "off" if not self._settings.proofread_auto else self._settings.proofread_target
 
     def _set_auto_proofread_mode(self, value: str) -> None:
-        if value not in AUTO_PROOFREAD_MODES or value == self._settings.auto_proofread_mode:
+        if value not in AUTO_PROOFREAD_MODES or value == self._get_auto_proofread_mode():
             return
-        was_enabled = self._settings.auto_proofread_mode != "off"
-        self._settings.auto_proofread_mode = value
+        old_auto = self._settings.proofread_auto
+        old_target = self._settings.proofread_target
+        if value == "off":
+            self._settings.proofread_auto = False
+        else:
+            self._settings.proofread_auto = True
+            self._settings.proofread_target = value
         self.save()
         self.autoProofreadModeChanged.emit(value)
-        if was_enabled != (value != "off"):
-            self.autoProofreadEnabledChanged.emit(value != "off")
+        if self._settings.proofread_auto != old_auto:
+            self.proofreadAutoChanged.emit(self._settings.proofread_auto)
+            self.autoProofreadEnabledChanged.emit(self._settings.proofread_auto)
+        if self._settings.proofread_target != old_target:
+            self.proofreadTargetChanged.emit(self._settings.proofread_target)
 
     def _get_auto_proofread_enabled(self) -> bool:
-        """Compatibility property for older QML; mode remains authoritative."""
-        return self._settings.auto_proofread_mode != "off"
+        """Compatibility property for older QML; the switch is authoritative."""
+        return self._settings.proofread_auto
 
     def _set_auto_proofread_enabled(self, value: bool) -> None:
-        self._set_auto_proofread_mode("local" if value else "off")
+        """Toggles the switch only; the target is left untouched."""
+        self._set_proofread_auto(bool(value))
 
     _get_recording_save_dir, _set_recording_save_dir = _make_str(
         "recording_save_dir", "recordingSaveDirChanged"
@@ -831,8 +924,17 @@ class SettingsService(QObject):
         _set_custom_prompt_raw,
         notify=proofreadCustomPromptChanged,
     )
+    proofreadAuto = Property(
+        bool, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoChanged
+    )
+    proofreadTarget = Property(
+        str, _get_proofread_target, _set_proofread_target, notify=proofreadTargetChanged
+    )
+    proofreadLevel = Property(
+        str, _get_proofread_level, _set_proofread_level, notify=proofreadLevelChanged
+    )
     autoProofreadLevel = Property(
-        str, _get_proofread_auto, _set_proofread_auto, notify=proofreadAutoLevelChanged
+        str, _get_auto_proofread_level, _set_auto_proofread_level, notify=proofreadAutoLevelChanged
     )
     autoProofreadMode = Property(
         str,

@@ -11,7 +11,12 @@ from typing import Any, cast
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core import secrets
-from viska.core.proofread import PROOFREAD_PROVIDERS
+from viska.core.proofread import (
+    CLOUD_PROOFREAD_PROVIDERS,
+    PROOFREAD_PROVIDERS,
+    RECOMMENDED_CLOUD_PROOFREAD_PROVIDER,
+    ZERO_RETENTION_PROVIDERS,
+)
 from viska.core.proofread.diffview import diff_html
 from viska.core.settings import SettingsService
 
@@ -37,6 +42,8 @@ class ProofreadController(QObject):
     automaticReady = Signal(str, str)  # original, corrected; no preview dialog
     automaticFailed = Signal(str, str, str)  # original, message, hint
     busyChanged = Signal(bool)
+    cloudModelsReady = Signal(str, "QVariantList")  # type: ignore[arg-type]  # providerId, names
+    cloudModelsFailed = Signal(str, str)  # providerId, message
 
     _workDone = Signal(str, str, str, str, bool)  # original, corrected, error, hint, automatic
 
@@ -89,11 +96,18 @@ class ProofreadController(QObject):
 
     def _prompt_language(self) -> str:
         hint = self._settings.proofread_prompt_language()
-        return hint if hint in ("en", "sv") else self._ui_language
+        if hint in ("en", "sv"):
+            return hint
+        return self._ui_language if self._ui_language in ("en", "sv") else "en"
 
-    def automatic_config(self) -> AutomaticProofreadConfig:
-        """Capture automatic-proofreading settings before delivery queues work."""
-        mode = cast(str, self._settings.autoProofreadMode)
+    def automatic_config(self, override: bool | None = None) -> AutomaticProofreadConfig:
+        """Capture automatic-proofreading settings before delivery queues work.
+
+        ``override`` is a per-recording override of the automatic-proofread
+        switch (None follows the setting; True/False force it on/off).
+        """
+        enabled = self._settings.proofread_auto_value() if override is None else override
+        mode = "off" if not enabled else self._settings.proofread_target_value()
         provider_id = (
             "ollama"
             if mode == "local"
@@ -106,7 +120,7 @@ class ProofreadController(QObject):
         )
         return AutomaticProofreadConfig(
             mode=mode,
-            level=cast(str, self._settings.autoProofreadLevel),
+            level=self._settings.proofread_level_value(),
             provider_id=provider_id,
             model=model,
             prompt_language=self._prompt_language(),
@@ -223,6 +237,73 @@ class ProofreadController(QObject):
             return load_prompt(level, self._prompt_language())
         except Exception:
             return ""
+
+    def _get_cloud_providers(self) -> list[dict[str, object]]:
+        rows = []
+        for provider_id in CLOUD_PROOFREAD_PROVIDERS:
+            cls = PROOFREAD_PROVIDERS.get(provider_id)
+            if cls is None:
+                continue
+            rows.append(
+                {
+                    "id": provider_id,
+                    "name": cls.name,
+                    "defaultModel": cls.default_model,
+                    "recommended": provider_id == RECOMMENDED_CLOUD_PROOFREAD_PROVIDER,
+                    "zeroRetention": provider_id in ZERO_RETENTION_PROVIDERS,
+                }
+            )
+        return rows
+
+    cloudProviders = Property(
+        "QVariantList", _get_cloud_providers, constant=True  # type: ignore[arg-type]
+    )
+
+    @Slot(str)
+    def fetchCloudModels(self, provider_id: str) -> None:
+        """Async; the result arrives via cloudModelsReady/cloudModelsFailed.
+
+        Never logs the key or any dictated text.
+        """
+        cls = PROOFREAD_PROVIDERS.get(provider_id)
+        if cls is None or not cls.requires_key:
+            self.cloudModelsFailed.emit(provider_id, self.tr("Unknown provider."))
+            return
+        if provider_id != "ollama-cloud":
+            self.cloudModelsReady.emit(provider_id, [cls.default_model])
+            return
+
+        def run() -> None:
+            from viska.core.proofread.ollama import OllamaCloudProofreader
+
+            key = secrets.get_key(provider_id) or ""
+            if not key:
+                self.cloudModelsFailed.emit(
+                    provider_id, self.tr("Add one under Cloud providers.")
+                )
+                return
+            provider = OllamaCloudProofreader(api_key=key)
+            try:
+                response = provider.client.get(
+                    f"{provider.base_url}/api/tags", headers=provider._headers()
+                )
+                provider._raise_for_status(response)
+                names = sorted(
+                    {
+                        name
+                        for m in response.json().get("models", [])
+                        if (name := m.get("name"))
+                    }
+                )
+            except Exception as exc:
+                self.cloudModelsFailed.emit(provider_id, str(exc))
+                return
+            finally:
+                with contextlib.suppress(Exception):
+                    provider.close()
+            self.cloudModelsReady.emit(provider_id, names)
+
+        threading.Thread(target=run, name="viska-proofread-models", daemon=True).start()
 
     def _record_usage(self, provider_id: str, provider: Any, result: Any) -> None:
         if (

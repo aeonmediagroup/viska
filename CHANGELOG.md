@@ -25,9 +25,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   turned off in Settings → Dictation.
 - `scripts/junk_eval.py`: a synthetic edge-noise and long-dictation benchmark
   for macOS development.
+- Proofreading has two modes: **Grammar** corrects spelling, punctuation and
+  grammar with minimal edits, while **Intuitive** also removes filler words,
+  false starts and cut-off sentences and fills in clearly missing words. The
+  dictation is sent as marked text, so a spoken request such as "Explain
+  quantum computing" is corrected rather than answered.
+  Existing settings migrate: Light and Standard become Grammar, Rewrite
+  becomes Intuitive.
+- Ollama Cloud is the recommended cloud proofreading provider, with DeepSeek
+  V4.1 Flash as the default model. Ollama does not log or train on prompts
+  and responses; reasoning is switched off for speed, and token costs are
+  estimated in the usage view.
 
 ### Changed
 
+- The proofreading prompt follows the dictation language instead of the
+  interface language.
 - faster-whisper no longer conditions each window on earlier text, so one
   misheard phrase cannot repeat into silence.
 
