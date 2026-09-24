@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Split long local dictations (over two minutes) at natural pauses instead of
+  every 60 seconds with a two-second overlap. The overlapping seams produced
+  duplicated half-sentences and stray words; on a three-minute test dictation
+  the Swedish and English transcripts went from 7 and 10 extra words to an
+  exact match.
+- Trim silent edges before cloud transcription as well, which also shortens
+  the paid upload.
+
+### Added
+
+- Drop known subtitle lines ("Tack för att du tittade", "Textning: …",
+  "Thanks for watching") when a whole first or last segment consists of one.
+  Lines in the middle of a dictation are never touched, and the filter can be
+  turned off in Settings → Dictation.
+- `scripts/junk_eval.py`: a synthetic edge-noise and long-dictation benchmark
+  for macOS development.
+
+### Changed
+
+- faster-whisper no longer conditions each window on earlier text, so one
+  misheard phrase cannot repeat into silence.
+
 ## [0.5.70] - 2026-09-23
 
 ### Added

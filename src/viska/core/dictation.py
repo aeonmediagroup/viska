@@ -25,7 +25,13 @@ from typing import Any, cast
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from viska.core.audio import TARGET_RATE
-from viska.core.engines.base import Segment, SegmentCallback, TranscribeResult, strip_non_speech
+from viska.core.engines.base import (
+    Segment,
+    SegmentCallback,
+    TranscribeResult,
+    drop_edge_hallucinations,
+    strip_non_speech,
+)
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, model_path, models_dir, select_model
@@ -37,7 +43,12 @@ from viska.core.state import AppController, AppState
 MIN_UTTERANCE_SECONDS = 0.3
 LONG_FORM_THRESHOLD_SECONDS = 120
 LONG_FORM_CHUNK_SECONDS = 60
-LONG_FORM_OVERLAP_SECONDS = 2
+# Chunk boundaries are placed in the quietest window of the last part of each
+# chunk. Cutting inside a pause, without overlap, avoids the duplicated or
+# half-heard words that fixed-length overlapping chunks produced at seams.
+LONG_FORM_CUT_SEARCH_SECONDS = 15
+LONG_FORM_CUT_WINDOW_MS = 300
+LONG_FORM_CUT_HOP_MS = 20
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
 FFMPEG_DECODE_TIMEOUT_SECONDS = 300
@@ -79,6 +90,7 @@ class _TranscriptionJob:
     language: str
     preview: bool
     vad_enabled: bool
+    filter_subtitle_phrases: bool = True
 
 
 class _JobCancelled(Exception):
@@ -276,6 +288,7 @@ class DictationService(QObject):
                 language=self.transcription_language(),
                 preview=self._settings.transcription_mode_value() == "streaming",
                 vad_enabled=bool(self._settings.vadEnabled),
+                filter_subtitle_phrases=bool(self._settings.filterSubtitlePhrases),
             )
             self._active_job = job
             return job
@@ -290,13 +303,12 @@ class DictationService(QObject):
 
     @staticmethod
     def _uses_edge_vad(job: _TranscriptionJob) -> bool:
-        return (
-            job.is_live_recording
-            and job.vad_enabled
-            and job.engine_id == "local"
-            and job.model is not None
-            and job.model.engine in ("whispercpp", "fasterwhisper")
-        )
+        if not (job.is_live_recording and job.vad_enabled):
+            return False
+        if job.engine_id != "local":
+            # Cloud STT: trimming silent edges also shortens the paid upload.
+            return True
+        return job.model is not None and job.model.engine in ("whispercpp", "fasterwhisper")
 
     # -- recording -------------------------------------------------------
 
@@ -1065,6 +1077,14 @@ class DictationService(QObject):
                 on_segment if preview else None,
                 emit_preview if preview else None,
             )
+            if job.filter_subtitle_phrases:
+                kept = drop_edge_hallucinations(result.segments)
+                if len(kept) != len(result.segments):
+                    log.info(
+                        "edge_hallucinations_dropped count=%d",
+                        len(result.segments) - len(kept),
+                    )
+                    result = TranscribeResult(segments=kept, language=result.language)
             inference_seconds = time.perf_counter() - inference_started
             pipeline_seconds = time.perf_counter() - pipeline_started
             audio_seconds = (
@@ -1178,7 +1198,7 @@ def _transcribe_with_long_form_chunks(
     on_segment: SegmentCallback | None = None,
     emit_preview: Callable[[bool], None] | None = None,
 ) -> tuple[TranscribeResult, int]:
-    """Transcribe long local Whisper audio in bounded overlapping chunks.
+    """Transcribe long local Whisper audio in bounded chunks split at pauses.
 
     whisper.cpp and faster-whisper both become noticeably slower and more memory
     hungry on multi-minute inputs because they decode a growing context. Keeping
@@ -1188,39 +1208,22 @@ def _transcribe_with_long_form_chunks(
     if not _should_chunk(engine, audio):
         return engine.transcribe(audio, language=language, on_segment=on_segment), 1
 
-    chunk_samples = LONG_FORM_CHUNK_SECONDS * TARGET_RATE
-    overlap_samples = LONG_FORM_OVERLAP_SECONDS * TARGET_RATE
-    stride_samples = chunk_samples - overlap_samples
-    if stride_samples <= 0:
-        return engine.transcribe(audio, language=language, on_segment=on_segment), 1
-
     accepted_segments: list[Segment] = []
-    chunk_count = 0
-    total_samples = int(audio.size)
     detected_language: str | None = None
+    bounds = _plan_long_form_chunks(audio)
 
-    for start in range(0, total_samples, stride_samples):
-        end = min(start + chunk_samples, total_samples)
+    for start, end in bounds:
         chunk = audio[start:end]
-        if getattr(chunk, "size", 0) == 0:
-            continue
-
-        chunk_count += 1
         offset_ms = int(start * 1000 / TARGET_RATE)
-        overlap_cutoff_ms = offset_ms + (LONG_FORM_OVERLAP_SECONDS * 1000 if start else 0)
         chunk_segments: list[Segment] = []
 
         def on_chunk_segment(
             segment: Segment,
             *,
-            current_start: int = start,
             current_offset_ms: int = offset_ms,
-            current_overlap_cutoff_ms: int = overlap_cutoff_ms,
             current_chunk_segments: list[Segment] = chunk_segments,
         ) -> None:
             adjusted = _offset_segment(segment, current_offset_ms)
-            if current_start and _segment_midpoint(adjusted) < current_overlap_cutoff_ms:
-                return
             accepted_segments.append(adjusted)
             current_chunk_segments.append(adjusted)
             if on_segment is not None:
@@ -1235,14 +1238,11 @@ def _transcribe_with_long_form_chunks(
         if on_segment is None:
             for segment in result.segments:
                 adjusted = _offset_segment(segment, offset_ms)
-                if start and _segment_midpoint(adjusted) < overlap_cutoff_ms:
-                    continue
                 accepted_segments.append(adjusted)
                 chunk_segments.append(adjusted)
         if emit_preview is not None and chunk_segments:
             emit_preview(True)
-        if end >= total_samples:
-            break
+    chunk_count = len(bounds)
 
     result_language = None if language in (None, "", "auto") else language
     return (
@@ -1258,9 +1258,31 @@ def _should_chunk(engine: Any, audio: Any) -> bool:
     return size > LONG_FORM_THRESHOLD_SECONDS * TARGET_RATE
 
 
+def _plan_long_form_chunks(audio: Any) -> list[tuple[int, int]]:
+    """Split long audio at pauses into chunks of at most the configured length."""
+    import numpy as np
+
+    total = int(audio.size)
+    limit = LONG_FORM_CHUNK_SECONDS * TARGET_RATE
+    search = LONG_FORM_CUT_SEARCH_SECONDS * TARGET_RATE
+    window = LONG_FORM_CUT_WINDOW_MS * TARGET_RATE // 1000
+    hop = LONG_FORM_CUT_HOP_MS * TARGET_RATE // 1000
+    bounds: list[tuple[int, int]] = []
+    start = 0
+    while total - start > limit:
+        region = np.asarray(audio[start + limit - search : start + limit], dtype=np.float32)
+        squared = np.concatenate(([0.0], np.cumsum(region.astype(np.float64) ** 2)))
+        offsets = np.arange(0, region.size - window + 1, hop)
+        energy = squared[offsets + window] - squared[offsets]
+        # Prefer the latest of equally quiet windows so chunks stay long.
+        best = int(offsets[len(energy) - 1 - int(np.argmin(energy[::-1]))])
+        cut = start + limit - search + best + window // 2
+        bounds.append((start, cut))
+        start = cut
+    bounds.append((start, total))
+    return bounds
+
+
 def _offset_segment(segment: Segment, offset_ms: int) -> Segment:
     return Segment(segment.text, segment.t0_ms + offset_ms, segment.t1_ms + offset_ms)
 
-
-def _segment_midpoint(segment: Segment) -> float:
-    return (segment.t0_ms + segment.t1_ms) / 2

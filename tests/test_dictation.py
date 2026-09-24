@@ -195,7 +195,10 @@ class TestFlow:
         assert job.vad_enabled
         assert svc._uses_edge_vad(job)
         assert not svc._uses_edge_vad(replace(job, is_live_recording=False))
-        assert not svc._uses_edge_vad(replace(job, engine_id="groq", model=None))
+        # Cloud STT is trimmed too: silent edges cost upload time and money.
+        assert svc._uses_edge_vad(replace(job, engine_id="groq", model=None))
+        assert not svc._uses_edge_vad(replace(job, engine_id="groq", vad_enabled=False))
+        assert not svc._uses_edge_vad(replace(job, filter_subtitle_phrases=False, model=None))
 
     def test_live_edge_guard_nonzero_no_speech_skips_transcription(
         self, service, monkeypatch, qtbot
@@ -746,10 +749,14 @@ class TestFlow:
 
 
 class TestLongFormChunking:
-    def test_long_local_whisper_audio_is_chunked_with_overlap_filter(self) -> None:
+    def test_long_local_whisper_audio_is_chunked_at_pauses_without_overlap(self) -> None:
         engine = ChunkEchoEngine()
         seen: list[Segment] = []
-        audio = np.zeros(121 * dictation_mod.TARGET_RATE, dtype=np.float32)
+        rate = dictation_mod.TARGET_RATE
+        rng = np.random.default_rng(1)
+        audio = (rng.standard_normal(150 * rate) * 0.2).astype(np.float32)
+        audio[52 * rate : int(52.5 * rate)] = 0.0  # pause inside the first search window
+        audio[105 * rate : int(105.5 * rate)] = 0.0  # pause inside the second one
 
         result, chunks = dictation_mod._transcribe_with_long_form_chunks(
             engine,
@@ -759,19 +766,32 @@ class TestLongFormChunking:
         )
 
         assert chunks == 3
-        assert len(engine.calls) == 3
-        assert engine.calls[0] == 60 * dictation_mod.TARGET_RATE
-        assert engine.calls[1] == 60 * dictation_mod.TARGET_RATE
-        assert engine.calls[2] == 5 * dictation_mod.TARGET_RATE
+        assert sum(engine.calls) == audio.size  # no overlap, nothing dropped
+        assert all(size <= 60 * rate for size in engine.calls)
+        first_cut = engine.calls[0]
+        assert 52 * rate <= first_cut <= int(52.5 * rate)
+        assert 105 * rate <= first_cut + engine.calls[1] <= int(105.5 * rate)
         assert [segment.text for segment in result.segments] == [
             "early0",
             "keep0",
+            "early1",
             "keep1",
+            "early2",
             "keep2",
         ]
         assert [segment.text for segment in seen] == [segment.text for segment in result.segments]
-        assert result.segments[2].t0_ms == 58_000 + 3_000
+        assert result.segments[2].t0_ms == first_cut * 1000 // rate
         assert result.language == "sv"
+
+    def test_chunk_plan_without_pauses_stays_within_limit(self) -> None:
+        rate = dictation_mod.TARGET_RATE
+        audio = np.full(200 * rate, 0.1, dtype=np.float32)
+
+        bounds = dictation_mod._plan_long_form_chunks(audio)
+
+        assert bounds[0][0] == 0 and bounds[-1][1] == audio.size
+        assert all(end - start <= 60 * rate for start, end in bounds)
+        assert all(a[1] == b[0] for a, b in zip(bounds, bounds[1:], strict=False))
 
     def test_short_local_whisper_audio_uses_single_pass(self) -> None:
         engine = ChunkEchoEngine()

@@ -1957,6 +1957,18 @@ ApplicationWindow {
 
                     Item { Layout.fillWidth: true; visible: parent.columns > 1 }
 
+                    Switch {
+                        Layout.fillWidth: true
+                        text: qsTr("Remove stray subtitle lines")
+                        checked: settingsService ? settingsService.filterSubtitlePhrases : true
+                        onToggled: if (settingsService) settingsService.filterSubtitlePhrases = checked
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("Drops lines such as “Thanks for watching” when they appear alone at the very start or end. Turn off if you dictate such phrases on purpose.")
+                    }
+
+                    Item { Layout.fillWidth: true; visible: parent.columns > 1 }
+
                     Label { color: pal.textMuted; text: qsTr("Silence auto-stop") }
                     ComboBox {
                         Layout.fillWidth: true

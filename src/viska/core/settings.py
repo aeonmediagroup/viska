@@ -45,6 +45,9 @@ class Settings:
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
     vad_enabled: bool = True  # Silero when available, amplitude fallback otherwise
+    # Drop whole leading/trailing segments that match known subtitle lines
+    # ("Tack för att du tittade", "Textning: …") which Whisper invents from noise.
+    filter_subtitle_phrases: bool = True
     silence_autostop_seconds: float = 0.0  # 0 = stop only when the user stops recording
     transcription_mode: str = "streaming"  # streaming preview after stop | batch result only
     model_id: str = ""  # selected catalog model; "" = best installed/recommended
@@ -226,6 +229,7 @@ class SettingsService(QObject):
     onboardingDoneChanged = Signal(bool)
     welcomeSeenChanged = Signal(bool)
     vadEnabledChanged = Signal(bool)
+    filterSubtitlePhrasesChanged = Signal(bool)
     silenceAutostopChanged = Signal(float)
     transcriptionModeChanged = Signal(str)
     evdevEnabledChanged = Signal(bool)
@@ -517,6 +521,9 @@ class SettingsService(QObject):
     )
     _get_welcome_seen, _set_welcome_seen = _make_bool("welcome_seen", "welcomeSeenChanged")
     _get_vad_enabled, _set_vad_enabled = _make_bool("vad_enabled", "vadEnabledChanged")
+    _get_filter_subtitles, _set_filter_subtitles = _make_bool(
+        "filter_subtitle_phrases", "filterSubtitlePhrasesChanged"
+    )
     _get_evdev_enabled, _set_evdev_enabled = _make_bool("evdev_enabled", "evdevEnabledChanged")
     _get_hotkeys_enabled, _set_hotkeys_enabled = _make_bool(
         "hotkeys_enabled", "hotkeysEnabledChanged"
@@ -749,6 +756,9 @@ class SettingsService(QObject):
     )
     welcomeSeen = Property(bool, _get_welcome_seen, _set_welcome_seen, notify=welcomeSeenChanged)
     vadEnabled = Property(bool, _get_vad_enabled, _set_vad_enabled, notify=vadEnabledChanged)
+    filterSubtitlePhrases = Property(
+        bool, _get_filter_subtitles, _set_filter_subtitles, notify=filterSubtitlePhrasesChanged
+    )
     evdevEnabled = Property(
         bool, _get_evdev_enabled, _set_evdev_enabled, notify=evdevEnabledChanged
     )

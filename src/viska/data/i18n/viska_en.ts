@@ -37,120 +37,120 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="321"/>
-        <location filename="../../core/dictation.py" line="440"/>
+        <location filename="../../core/dictation.py" line="333"/>
+        <location filename="../../core/dictation.py" line="452"/>
         <source>No speech model installed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="322"/>
-        <location filename="../../core/dictation.py" line="441"/>
+        <location filename="../../core/dictation.py" line="334"/>
+        <location filename="../../core/dictation.py" line="453"/>
         <source>Run the setup guide or download a model first.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="336"/>
+        <location filename="../../core/dictation.py" line="348"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="424"/>
-        <location filename="../../core/dictation.py" line="447"/>
-        <location filename="../../core/dictation.py" line="465"/>
+        <location filename="../../core/dictation.py" line="436"/>
+        <location filename="../../core/dictation.py" line="459"/>
+        <location filename="../../core/dictation.py" line="477"/>
         <source>Viska is busy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="425"/>
-        <location filename="../../core/dictation.py" line="448"/>
-        <location filename="../../core/dictation.py" line="466"/>
+        <location filename="../../core/dictation.py" line="437"/>
+        <location filename="../../core/dictation.py" line="460"/>
+        <location filename="../../core/dictation.py" line="478"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="431"/>
+        <location filename="../../core/dictation.py" line="443"/>
         <source>Audio file not found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="432"/>
+        <location filename="../../core/dictation.py" line="444"/>
         <source>Choose an existing audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="476"/>
+        <location filename="../../core/dictation.py" line="488"/>
         <source>No recording available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="477"/>
+        <location filename="../../core/dictation.py" line="489"/>
         <source>Record something first, then save the latest recording.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="483"/>
+        <location filename="../../core/dictation.py" line="495"/>
         <source>Unsupported recording format</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="484"/>
+        <location filename="../../core/dictation.py" line="496"/>
         <source>Choose WAV or OGG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="489"/>
+        <location filename="../../core/dictation.py" line="501"/>
         <source>Choose a file name for the recording.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="498"/>
+        <location filename="../../core/dictation.py" line="510"/>
         <source>Pick another location and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="501"/>
+        <location filename="../../core/dictation.py" line="513"/>
         <source>Recording saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="552"/>
+        <location filename="../../core/dictation.py" line="564"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="588"/>
-        <location filename="../../core/dictation.py" line="591"/>
+        <location filename="../../core/dictation.py" line="600"/>
+        <location filename="../../core/dictation.py" line="603"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="600"/>
+        <location filename="../../core/dictation.py" line="612"/>
         <source>FFmpeg is required to import audio files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="629"/>
-        <location filename="../../core/dictation.py" line="632"/>
+        <location filename="../../core/dictation.py" line="641"/>
+        <location filename="../../core/dictation.py" line="644"/>
         <source>Could not decode the audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="637"/>
+        <location filename="../../core/dictation.py" line="649"/>
         <source>The audio file is too short to transcribe.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="651"/>
+        <location filename="../../core/dictation.py" line="663"/>
         <source>Choose another audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="903"/>
+        <location filename="../../core/dictation.py" line="915"/>
         <source>Pick an engine in the selector.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="909"/>
+        <location filename="../../core/dictation.py" line="921"/>
         <source>Add one under Cloud providers.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -171,8 +171,8 @@ Technical details: %1</source>
 <context>
     <name>Inject</name>
     <message>
-        <location filename="../../core/inject/router.py" line="175"/>
         <location filename="../../core/inject/backends.py" line="439"/>
+        <location filename="../../core/inject/router.py" line="175"/>
         <source>Text copied to clipboard</source>
         <translation type="unfinished"></translation>
     </message>
@@ -297,7 +297,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1896"/>
-        <location filename="../../ui/Main.qml" line="4192"/>
+        <location filename="../../ui/Main.qml" line="4204"/>
         <source>Follow system</source>
         <translation type="unfinished"></translation>
     </message>
@@ -308,20 +308,20 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1349"/>
-        <location filename="../../ui/Main.qml" line="2411"/>
+        <location filename="../../ui/Main.qml" line="2423"/>
         <source>Standard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1348"/>
-        <location filename="../../ui/Main.qml" line="2410"/>
+        <location filename="../../ui/Main.qml" line="2422"/>
         <source>Light</source>
         <comment>proofread level</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1350"/>
-        <location filename="../../ui/Main.qml" line="2412"/>
+        <location filename="../../ui/Main.qml" line="2424"/>
         <source>Rewrite</source>
         <translation type="unfinished"></translation>
     </message>
@@ -352,7 +352,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="662"/>
-        <location filename="../../ui/Main.qml" line="2043"/>
+        <location filename="../../ui/Main.qml" line="2055"/>
         <source>Format</source>
         <translation type="unfinished"></translation>
     </message>
@@ -545,7 +545,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1511"/>
-        <location filename="../../ui/Main.qml" line="3511"/>
+        <location filename="../../ui/Main.qml" line="3523"/>
         <source>Recent segments</source>
         <translation type="unfinished"></translation>
     </message>
@@ -640,166 +640,166 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1960"/>
+        <location filename="../../ui/Main.qml" line="1972"/>
         <source>Silence auto-stop</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1966"/>
+        <location filename="../../ui/Main.qml" line="1978"/>
         <source>Off — stop with button or hotkey</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1967"/>
+        <location filename="../../ui/Main.qml" line="1979"/>
         <source>1 second</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1968"/>
+        <location filename="../../ui/Main.qml" line="1980"/>
         <source>2 seconds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1969"/>
+        <location filename="../../ui/Main.qml" line="1981"/>
         <source>4 seconds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1983"/>
+        <location filename="../../ui/Main.qml" line="1995"/>
         <source>Transcription mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1989"/>
+        <location filename="../../ui/Main.qml" line="2001"/>
         <source>Preview while processing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1990"/>
+        <location filename="../../ui/Main.qml" line="2002"/>
         <source>Batch result only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2009"/>
+        <location filename="../../ui/Main.qml" line="2021"/>
         <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2015"/>
+        <location filename="../../ui/Main.qml" line="2027"/>
         <source>Recording export</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2024"/>
+        <location filename="../../ui/Main.qml" line="2036"/>
         <source>Save button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2030"/>
+        <location filename="../../ui/Main.qml" line="2042"/>
         <source>Ask where to save each time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2031"/>
+        <location filename="../../ui/Main.qml" line="2043"/>
         <source>Save to the default folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2049"/>
+        <location filename="../../ui/Main.qml" line="2061"/>
         <source>OGG (compressed)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2050"/>
+        <location filename="../../ui/Main.qml" line="2062"/>
         <source>WAV (uncompressed)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2061"/>
+        <location filename="../../ui/Main.qml" line="2073"/>
         <source>Default folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2073"/>
+        <location filename="../../ui/Main.qml" line="2085"/>
         <source>Choose folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2086"/>
+        <location filename="../../ui/Main.qml" line="2098"/>
         <source>OGG export uses FFmpeg for compact files. WAV export works without extra tools.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2108"/>
+        <location filename="../../ui/Main.qml" line="2120"/>
         <source>Enable double-tap left Command to start or stop dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2119"/>
+        <location filename="../../ui/Main.qml" line="2131"/>
         <source>Global shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2131"/>
-        <location filename="../../ui/Main.qml" line="2185"/>
+        <location filename="../../ui/Main.qml" line="2143"/>
+        <location filename="../../ui/Main.qml" line="2197"/>
         <source>Switch dictation language</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2145"/>
+        <location filename="../../ui/Main.qml" line="2157"/>
         <source>Double-tap left Command is enabled by default. Command+Shift+D remains available as a fallback. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2201"/>
+        <location filename="../../ui/Main.qml" line="2213"/>
         <source>Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2252"/>
+        <location filename="../../ui/Main.qml" line="2264"/>
         <source>Double-tap the key to start, double-tap again to stop. If you just added your user to the input group, log out and back in before testing. Backend status and fix hints live under System-wide dictation below.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2258"/>
+        <location filename="../../ui/Main.qml" line="2270"/>
         <source>Acceleration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2267"/>
+        <location filename="../../ui/Main.qml" line="2279"/>
         <source>Transcription device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2278"/>
+        <location filename="../../ui/Main.qml" line="2290"/>
         <source>Auto — use Apple Metal when available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2279"/>
+        <location filename="../../ui/Main.qml" line="2291"/>
         <source>Apple Metal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2284"/>
+        <location filename="../../ui/Main.qml" line="2296"/>
         <source>Auto — use Vulkan when available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2285"/>
+        <location filename="../../ui/Main.qml" line="2297"/>
         <source>Vulkan</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2294"/>
+        <location filename="../../ui/Main.qml" line="2306"/>
         <source>Auto — use NVIDIA CUDA when available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2280"/>
-        <location filename="../../ui/Main.qml" line="2286"/>
-        <location filename="../../ui/Main.qml" line="2291"/>
-        <location filename="../../ui/Main.qml" line="2296"/>
+        <location filename="../../ui/Main.qml" line="2292"/>
+        <location filename="../../ui/Main.qml" line="2298"/>
+        <location filename="../../ui/Main.qml" line="2303"/>
+        <location filename="../../ui/Main.qml" line="2308"/>
         <source>CPU only</source>
         <translation type="unfinished"></translation>
     </message>
@@ -809,416 +809,426 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2290"/>
+        <location filename="../../ui/Main.qml" line="1962"/>
+        <source>Remove stray subtitle lines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="1967"/>
+        <source>Drops lines such as “Thanks for watching” when they appear alone at the very start or end. Turn off if you dictate such phrases on purpose.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="2302"/>
         <source>Auto — use CPU</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2295"/>
+        <location filename="../../ui/Main.qml" line="2307"/>
         <source>NVIDIA CUDA</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2329"/>
+        <location filename="../../ui/Main.qml" line="2341"/>
         <source>Local model (Ollama)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2332"/>
+        <location filename="../../ui/Main.qml" line="2344"/>
         <source>gemma3, gemma4:e2b or gemma4:e4b</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2365"/>
+        <location filename="../../ui/Main.qml" line="2377"/>
         <source>Cloud model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2368"/>
+        <location filename="../../ui/Main.qml" line="2380"/>
         <source>Provider default — used by the Cloud button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2381"/>
+        <location filename="../../ui/Main.qml" line="2393"/>
         <source>Automatic proofreading</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2388"/>
+        <location filename="../../ui/Main.qml" line="2400"/>
         <source>Off — deliver the transcript unchanged</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2389"/>
+        <location filename="../../ui/Main.qml" line="2401"/>
         <source>Local — proofread privately with Ollama</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2390"/>
+        <location filename="../../ui/Main.qml" line="2402"/>
         <source>Cloud — use the selected provider</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2436"/>
+        <location filename="../../ui/Main.qml" line="2448"/>
         <source>Runs locally through Ollama. Effective model: %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2442"/>
+        <location filename="../../ui/Main.qml" line="2454"/>
         <source>Sends each finished transcript to %1 for proofreading. The provider&apos;s data and cost terms apply.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2445"/>
+        <location filename="../../ui/Main.qml" line="2457"/>
         <source>No automatic post-processing. The original transcript is delivered unchanged.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2457"/>
+        <location filename="../../ui/Main.qml" line="2469"/>
         <source>OpenRouter and other cloud API keys are stored in Cloud providers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2460"/>
+        <location filename="../../ui/Main.qml" line="2472"/>
         <source>Configure API keys</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2640"/>
+        <location filename="../../ui/Main.qml" line="2652"/>
         <source>Speech models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2674"/>
+        <location filename="../../ui/Main.qml" line="2686"/>
         <source>Svenska — specialist models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2675"/>
+        <location filename="../../ui/Main.qml" line="2687"/>
         <source>English — specialist models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2676"/>
+        <location filename="../../ui/Main.qml" line="2688"/>
         <source>Multilingual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2680"/>
+        <location filename="../../ui/Main.qml" line="2692"/>
         <source>Automatic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2702"/>
+        <location filename="../../ui/Main.qml" line="2714"/>
         <source>Queued…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2704"/>
+        <location filename="../../ui/Main.qml" line="2716"/>
         <source>Preparing download…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2709"/>
+        <location filename="../../ui/Main.qml" line="2721"/>
         <source>Verifying download…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2716"/>
+        <location filename="../../ui/Main.qml" line="2728"/>
         <source>Downloading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2721"/>
+        <location filename="../../ui/Main.qml" line="2733"/>
         <source>Downloading %1% — %2 / %3 MB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2726"/>
+        <location filename="../../ui/Main.qml" line="2738"/>
         <source>Downloading — %1 / %2 MB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2914"/>
+        <location filename="../../ui/Main.qml" line="2926"/>
         <source>NVIDIA acceleration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2914"/>
+        <location filename="../../ui/Main.qml" line="2926"/>
         <source>Vulkan acceleration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2919"/>
+        <location filename="../../ui/Main.qml" line="2931"/>
         <source>Acceleration details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2921"/>
+        <location filename="../../ui/Main.qml" line="2933"/>
         <source>Hide acceleration details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2922"/>
+        <location filename="../../ui/Main.qml" line="2934"/>
         <source>Show acceleration details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2985"/>
+        <location filename="../../ui/Main.qml" line="2997"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2985"/>
+        <location filename="../../ui/Main.qml" line="2997"/>
         <source>Copy setup command</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3125"/>
+        <location filename="../../ui/Main.qml" line="3137"/>
         <source>The selected model is missing or does not support this language. Viska will use a compatible installed model if available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3177"/>
+        <location filename="../../ui/Main.qml" line="3189"/>
         <source>Showing the full catalog. Scroll the list to browse all downloadable models.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3178"/>
+        <location filename="../../ui/Main.qml" line="3190"/>
         <source>Showing recommended and installed models. Expand to browse the full catalog.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3183"/>
+        <location filename="../../ui/Main.qml" line="3195"/>
         <source>Show recommended</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3184"/>
+        <location filename="../../ui/Main.qml" line="3196"/>
         <source>Show all models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3251"/>
+        <location filename="../../ui/Main.qml" line="3263"/>
         <source>Recommended</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3278"/>
+        <location filename="../../ui/Main.qml" line="3290"/>
         <source>%1 MB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3279"/>
+        <location filename="../../ui/Main.qml" line="3291"/>
         <source>external</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3343"/>
+        <location filename="../../ui/Main.qml" line="3355"/>
         <source>✓ Installed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3349"/>
+        <location filename="../../ui/Main.qml" line="3361"/>
         <source>Setup required</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3388"/>
+        <location filename="../../ui/Main.qml" line="3400"/>
         <source>Optional runtime setup is required before this model can be used.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3401"/>
+        <location filename="../../ui/Main.qml" line="3413"/>
         <source>Model setup required</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3435"/>
+        <location filename="../../ui/Main.qml" line="3447"/>
         <source>Dictation history</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3450"/>
+        <location filename="../../ui/Main.qml" line="3462"/>
         <source>Keep history (stored only on this computer)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3455"/>
+        <location filename="../../ui/Main.qml" line="3467"/>
         <source>Keep for</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3462"/>
+        <location filename="../../ui/Main.qml" line="3474"/>
         <source>days</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3484"/>
+        <location filename="../../ui/Main.qml" line="3496"/>
         <source>Insert</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3500"/>
+        <location filename="../../ui/Main.qml" line="3512"/>
         <source>Delete all history</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3526"/>
+        <location filename="../../ui/Main.qml" line="3538"/>
         <source>Saved only for this session. Recent segments are not stored in History or on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3533"/>
+        <location filename="../../ui/Main.qml" line="3545"/>
         <source>Keep recent segments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3539"/>
+        <location filename="../../ui/Main.qml" line="3551"/>
         <source>Keep</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3547"/>
+        <location filename="../../ui/Main.qml" line="3559"/>
         <source>segments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3575"/>
+        <location filename="../../ui/Main.qml" line="3587"/>
         <source>Copy segment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3582"/>
+        <location filename="../../ui/Main.qml" line="3594"/>
         <source>Insert into Viska</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3598"/>
+        <location filename="../../ui/Main.qml" line="3610"/>
         <source>Clear recent segments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3907"/>
+        <location filename="../../ui/Main.qml" line="3919"/>
         <source>Automatic paste requires Viska to be enabled separately under macOS Privacy &amp; Security → Accessibility. Input Monitoring only enables the global shortcut.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3969"/>
+        <location filename="../../ui/Main.qml" line="3981"/>
         <source>1. Input Monitoring — global shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3977"/>
+        <location filename="../../ui/Main.qml" line="3989"/>
         <source>Open Input Monitoring Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3988"/>
+        <location filename="../../ui/Main.qml" line="4000"/>
         <source>2. Accessibility — automatic paste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4352"/>
+        <location filename="../../ui/Main.qml" line="4364"/>
         <source>Proofreading result</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4402"/>
+        <location filename="../../ui/Main.qml" line="4414"/>
         <source>Proofreading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4403"/>
+        <location filename="../../ui/Main.qml" line="4415"/>
         <source>Review changes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2584"/>
-        <location filename="../../ui/Main.qml" line="3608"/>
+        <location filename="../../ui/Main.qml" line="2596"/>
+        <location filename="../../ui/Main.qml" line="3620"/>
         <source>Usage &amp; costs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3623"/>
+        <location filename="../../ui/Main.qml" line="3635"/>
         <source>Track usage (local only)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3628"/>
+        <location filename="../../ui/Main.qml" line="3640"/>
         <source>Currency</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3663"/>
+        <location filename="../../ui/Main.qml" line="3675"/>
         <source>%1 min</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3679"/>
+        <location filename="../../ui/Main.qml" line="3691"/>
         <source>Total: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3681"/>
+        <location filename="../../ui/Main.qml" line="3693"/>
         <source>rate date: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3693"/>
+        <location filename="../../ui/Main.qml" line="3705"/>
         <source>Pricing snapshot: %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3694"/>
+        <location filename="../../ui/Main.qml" line="3706"/>
         <source>Rates by frankfurter.dev (ECB) with open.er-api.com as fallback.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3700"/>
+        <location filename="../../ui/Main.qml" line="3712"/>
         <source>Delete all usage data</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2576"/>
-        <location filename="../../ui/Main.qml" line="3710"/>
+        <location filename="../../ui/Main.qml" line="2588"/>
+        <location filename="../../ui/Main.qml" line="3722"/>
         <source>Cloud providers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3735"/>
+        <location filename="../../ui/Main.qml" line="3747"/>
         <source>No system keyring available — API keys cannot be stored securely.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3743"/>
+        <location filename="../../ui/Main.qml" line="3755"/>
         <source>Keys are stored in the system keyring, never in config files. Cloud transcription only runs when you select a cloud engine.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3783"/>
+        <location filename="../../ui/Main.qml" line="3795"/>
         <source>Key stored — enter a new one to replace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3784"/>
+        <location filename="../../ui/Main.qml" line="3796"/>
         <source>API key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="699"/>
-        <location filename="../../ui/Main.qml" line="3787"/>
+        <location filename="../../ui/Main.qml" line="3799"/>
         <source>Save</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3795"/>
+        <location filename="../../ui/Main.qml" line="3807"/>
         <source>Test</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3364"/>
-        <location filename="../../ui/Main.qml" line="3800"/>
+        <location filename="../../ui/Main.qml" line="3376"/>
+        <location filename="../../ui/Main.qml" line="3812"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1264,418 +1274,418 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2092"/>
+        <location filename="../../ui/Main.qml" line="2104"/>
         <source>Hotkeys</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2096"/>
+        <location filename="../../ui/Main.qml" line="2108"/>
         <source>Global hotkeys (work while other windows have focus)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2156"/>
+        <location filename="../../ui/Main.qml" line="2168"/>
         <source>Toggle dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2171"/>
+        <location filename="../../ui/Main.qml" line="2183"/>
         <source>Push-to-talk</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2210"/>
+        <location filename="../../ui/Main.qml" line="2222"/>
         <source>Double-tap to dictate (VocaLinux style)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2223"/>
+        <location filename="../../ui/Main.qml" line="2235"/>
         <source>Key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1712"/>
-        <location filename="../../ui/Main.qml" line="2320"/>
+        <location filename="../../ui/Main.qml" line="2332"/>
         <source>Proofreading</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2345"/>
+        <location filename="../../ui/Main.qml" line="2357"/>
         <source>Cloud provider</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2532"/>
+        <location filename="../../ui/Main.qml" line="2544"/>
         <source>Custom prompt active</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2533"/>
+        <location filename="../../ui/Main.qml" line="2545"/>
         <source>Using the bundled prompt for the chosen level</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2537"/>
+        <location filename="../../ui/Main.qml" line="2549"/>
         <source>Reset to bundled prompt</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2548"/>
+        <location filename="../../ui/Main.qml" line="2560"/>
         <source>Setup &amp; statistics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2559"/>
+        <location filename="../../ui/Main.qml" line="2571"/>
         <source>Test microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2568"/>
-        <location filename="../../ui/Main.qml" line="3823"/>
+        <location filename="../../ui/Main.qml" line="2580"/>
+        <location filename="../../ui/Main.qml" line="3835"/>
         <source>System-wide dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2600"/>
+        <location filename="../../ui/Main.qml" line="2612"/>
         <source>Log file: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3022"/>
-        <location filename="../../ui/Main.qml" line="3025"/>
-        <location filename="../../ui/Main.qml" line="3026"/>
+        <location filename="../../ui/Main.qml" line="3034"/>
+        <location filename="../../ui/Main.qml" line="3037"/>
+        <location filename="../../ui/Main.qml" line="3038"/>
         <source>Active models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3847"/>
+        <location filename="../../ui/Main.qml" line="3859"/>
         <source>Output mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3857"/>
+        <location filename="../../ui/Main.qml" line="3869"/>
         <source>Clipboard (macOS default)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3860"/>
+        <location filename="../../ui/Main.qml" line="3872"/>
         <source>Type into the focused window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3859"/>
+        <location filename="../../ui/Main.qml" line="3871"/>
         <source>Clipboard + optional auto-paste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3863"/>
+        <location filename="../../ui/Main.qml" line="3875"/>
         <source>Clipboard only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3864"/>
+        <location filename="../../ui/Main.qml" line="3876"/>
         <source>Type and copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3865"/>
+        <location filename="../../ui/Main.qml" line="3877"/>
         <source>In-app only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3886"/>
+        <location filename="../../ui/Main.qml" line="3898"/>
         <source>Note: terminals usually paste with Ctrl+Shift+V.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3885"/>
+        <location filename="../../ui/Main.qml" line="3897"/>
         <source>Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3913"/>
+        <location filename="../../ui/Main.qml" line="3925"/>
         <source>Global hotkeys</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3931"/>
+        <location filename="../../ui/Main.qml" line="3943"/>
         <source>active</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3952"/>
+        <location filename="../../ui/Main.qml" line="3964"/>
         <source>Double-tap modifier hotkey (advanced)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3972"/>
+        <location filename="../../ui/Main.qml" line="3984"/>
         <source>Request Input Monitoring</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4003"/>
+        <location filename="../../ui/Main.qml" line="4015"/>
         <source>Re-check</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4014"/>
+        <location filename="../../ui/Main.qml" line="4026"/>
         <source>Text injection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4014"/>
+        <location filename="../../ui/Main.qml" line="4026"/>
         <source>Text output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4045"/>
+        <location filename="../../ui/Main.qml" line="4057"/>
         <source>Try it here — injected text should appear in this field</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4048"/>
+        <location filename="../../ui/Main.qml" line="4060"/>
         <source>Inject test text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4077"/>
+        <location filename="../../ui/Main.qml" line="4089"/>
         <source>Delivered via %1 (%2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4078"/>
+        <location filename="../../ui/Main.qml" line="4090"/>
         <source>Delivered via %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4090"/>
+        <location filename="../../ui/Main.qml" line="4102"/>
         <source>Read keyboard input directly?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4100"/>
+        <location filename="../../ui/Main.qml" line="4112"/>
         <source>The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4122"/>
+        <location filename="../../ui/Main.qml" line="4134"/>
         <source>I understand — enable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1594"/>
-        <location filename="../../ui/Main.qml" line="4158"/>
+        <location filename="../../ui/Main.qml" line="4170"/>
         <source>Welcome to Viska</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4172"/>
+        <location filename="../../ui/Main.qml" line="4184"/>
         <source>Which language should Viska use?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4209"/>
+        <location filename="../../ui/Main.qml" line="4221"/>
         <source>Recommended for your computer (%1 GB RAM):</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4219"/>
+        <location filename="../../ui/Main.qml" line="4231"/>
         <source>%1 — %2 MB download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3350"/>
-        <location filename="../../ui/Main.qml" line="4248"/>
+        <location filename="../../ui/Main.qml" line="3362"/>
+        <location filename="../../ui/Main.qml" line="4260"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3350"/>
-        <location filename="../../ui/Main.qml" line="4248"/>
+        <location filename="../../ui/Main.qml" line="3362"/>
+        <location filename="../../ui/Main.qml" line="4260"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="694"/>
-        <location filename="../../ui/Main.qml" line="3319"/>
-        <location filename="../../ui/Main.qml" line="4129"/>
-        <location filename="../../ui/Main.qml" line="4254"/>
+        <location filename="../../ui/Main.qml" line="3331"/>
+        <location filename="../../ui/Main.qml" line="4141"/>
+        <location filename="../../ui/Main.qml" line="4266"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2314"/>
+        <location filename="../../ui/Main.qml" line="2326"/>
         <source>CPU works on all supported machines and is the safe fallback. Apple Silicon uses Metal with GGML models. AMD Radeon and compatible Ryzen graphics use Viska&apos;s Vulkan GGML runtime when it is verified. NVIDIA CUDA is used by faster-whisper CT2 models.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2997"/>
+        <location filename="../../ui/Main.qml" line="3009"/>
         <source>Acceleration checked</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2997"/>
+        <location filename="../../ui/Main.qml" line="3009"/>
         <source>Re-check acceleration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3055"/>
+        <location filename="../../ui/Main.qml" line="3067"/>
         <source>In language rotation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3067"/>
+        <location filename="../../ui/Main.qml" line="3079"/>
         <source>Move language earlier</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3077"/>
+        <location filename="../../ui/Main.qml" line="3089"/>
         <source>Move language later</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3089"/>
+        <location filename="../../ui/Main.qml" line="3101"/>
         <source>Preferred model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3131"/>
+        <location filename="../../ui/Main.qml" line="3143"/>
         <source>Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3140"/>
+        <location filename="../../ui/Main.qml" line="3152"/>
         <source>Search models</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3148"/>
+        <location filename="../../ui/Main.qml" line="3160"/>
         <source>All languages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3157"/>
+        <location filename="../../ui/Main.qml" line="3169"/>
         <source>All engines</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3162"/>
+        <location filename="../../ui/Main.qml" line="3174"/>
         <source>Installed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4107"/>
+        <location filename="../../ui/Main.qml" line="4119"/>
         <source>It also requires your current login session to be in the &apos;input&apos; group. After adding the group, log out and back in before testing. You can also run the sg command below as a temporary test without a full logout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4259"/>
-        <location filename="../../ui/Main.qml" line="4309"/>
+        <location filename="../../ui/Main.qml" line="4271"/>
+        <location filename="../../ui/Main.qml" line="4321"/>
         <source>Next</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4272"/>
+        <location filename="../../ui/Main.qml" line="4284"/>
         <source>System-wide dictation needs a global hotkey and a way to type into other windows. Current status:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4283"/>
+        <location filename="../../ui/Main.qml" line="4295"/>
         <source>Hotkeys: %1 is active</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4284"/>
+        <location filename="../../ui/Main.qml" line="4296"/>
         <source>Hotkeys: none available — bind a system shortcut to `viska --toggle` instead</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4296"/>
+        <location filename="../../ui/Main.qml" line="4308"/>
         <source>Typing into windows: via %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4297"/>
+        <location filename="../../ui/Main.qml" line="4309"/>
         <source>Typing into windows: unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4305"/>
+        <location filename="../../ui/Main.qml" line="4317"/>
         <source>You can test and fix all of this later under “System-wide setup…”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4321"/>
+        <location filename="../../ui/Main.qml" line="4333"/>
         <source>All set! Press the round button and speak — press it again to stop. Your words appear in the editor.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4325"/>
+        <location filename="../../ui/Main.qml" line="4337"/>
         <source>Start dictating</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4337"/>
+        <location filename="../../ui/Main.qml" line="4349"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4465"/>
+        <location filename="../../ui/Main.qml" line="4477"/>
         <source>Accept</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4474"/>
+        <location filename="../../ui/Main.qml" line="4486"/>
         <source>Reject</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4487"/>
+        <location filename="../../ui/Main.qml" line="4499"/>
         <source>Test your microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4505"/>
+        <location filename="../../ui/Main.qml" line="4517"/>
         <source>Speak — the bar should move.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4539"/>
+        <location filename="../../ui/Main.qml" line="4551"/>
         <source>Stop test</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4539"/>
+        <location filename="../../ui/Main.qml" line="4551"/>
         <source>Start test</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2402"/>
+        <location filename="../../ui/Main.qml" line="2414"/>
         <source>Automatic proofreading level</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3883"/>
+        <location filename="../../ui/Main.qml" line="3895"/>
         <source>macOS copies finished text to the clipboard by default. Enable auto-paste only when dictating into another app; Viska never pastes while its own window is active.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3892"/>
+        <location filename="../../ui/Main.qml" line="3904"/>
         <source>Auto-paste after background dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3991"/>
+        <location filename="../../ui/Main.qml" line="4003"/>
         <source>Request Accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3996"/>
+        <location filename="../../ui/Main.qml" line="4008"/>
         <source>Open Accessibility Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2473"/>
+        <location filename="../../ui/Main.qml" line="2485"/>
         <source>Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:</source>
         <translation type="unfinished"></translation>
     </message>

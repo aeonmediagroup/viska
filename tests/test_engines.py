@@ -86,3 +86,48 @@ class TestWhisperCppIntegration:
         assert isinstance(result, TranscribeResult)  # silence → usually no segments
         engine.unload()
         assert not engine.is_loaded
+
+
+class TestEdgeHallucinations:
+    def test_known_subtitle_lines_are_recognised(self) -> None:
+        from viska.core.engines.base import is_edge_hallucination
+
+        for text in (
+            "Tack för att du tittade!",
+            "Textning: Stina Hedin",
+            "Svensktextning.nu",
+            "Thanks for watching.",
+            "Subtitles by the Amara.org community",
+        ):
+            assert is_edge_hallucination(text), text
+        for text in (
+            "Tack för att du tittade på mitt förslag, jag återkommer.",
+            "Jag gillar textning på film.",
+            "Thanks.",
+            "",
+        ):
+            assert not is_edge_hallucination(text), text
+
+    def test_only_whole_edge_segments_are_dropped(self) -> None:
+        from viska.core.engines.base import Segment, drop_edge_hallucinations
+
+        segments = [
+            Segment("Textning: Stina Hedin", 0, 800),
+            Segment("Hej, vi ses i morgon.", 900, 2000),
+            Segment("Tack för att du tittade.", 2100, 2600),
+            Segment("Sedan fortsätter vi.", 2700, 3500),
+            Segment("Tack för att ni tittade!", 3600, 4000),
+        ]
+
+        kept = drop_edge_hallucinations(segments)
+
+        assert [s.text for s in kept] == [
+            "Hej, vi ses i morgon.",
+            "Tack för att du tittade.",
+            "Sedan fortsätter vi.",
+        ]
+
+    def test_all_junk_yields_no_segments(self) -> None:
+        from viska.core.engines.base import Segment, drop_edge_hallucinations
+
+        assert drop_edge_hallucinations([Segment("Thanks for watching!", 0, 900)]) == []

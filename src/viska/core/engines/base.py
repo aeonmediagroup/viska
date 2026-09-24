@@ -7,10 +7,13 @@ tokens are stripped centrally so every engine behaves the same.
 
 from __future__ import annotations
 
+import json
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -29,6 +32,40 @@ def strip_non_speech(text: str) -> str:
     """Remove non-speech annotations and collapse the leftover whitespace."""
     cleaned = _NON_SPEECH.sub(" ", text)
     return re.sub(r"\s+", " ", cleaned).strip()
+
+
+_EDGE_PUNCTUATION = " \t\n.,!?…:;\"'«»”“-–—"
+
+
+@lru_cache(maxsize=1)
+def _hallucination_patterns() -> tuple[re.Pattern[str], ...]:
+    path = Path(__file__).resolve().parents[2] / "data" / "hallucinations.json"
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8")).get("patterns", [])
+    except (OSError, ValueError):
+        return ()
+    return tuple(re.compile(entry, re.IGNORECASE) for entry in entries)
+
+
+def is_edge_hallucination(text: str) -> bool:
+    """True if a whole segment is a known subtitle/outro line Whisper invents."""
+    stripped = text.strip(_EDGE_PUNCTUATION)
+    if not stripped:
+        return False
+    return any(pattern.fullmatch(stripped) for pattern in _hallucination_patterns())
+
+
+def drop_edge_hallucinations(segments: list[Segment]) -> list[Segment]:
+    """Remove known subtitle lines only when they form whole leading/trailing segments.
+
+    Phrases in the middle of real dictation are never touched.
+    """
+    start, end = 0, len(segments)
+    while start < end and is_edge_hallucination(segments[start].text):
+        start += 1
+    while end > start and is_edge_hallucination(segments[end - 1].text):
+        end -= 1
+    return segments[start:end]
 
 
 @dataclass(frozen=True)
