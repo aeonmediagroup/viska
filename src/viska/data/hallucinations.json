@@ -8,8 +8,6 @@
     "(glöm inte att )?prenumerera på (kanalen|min kanal)",
     "thanks? (you )?for watching( this video)?",
     "subtitles? (by|from):? .{0,60}",
-    "(transcription|captions?) by .{0,60}",
-    "(please )?(like and )?subscribe( to (the|my) channel)?",
-    "www\\.[a-z0-9.-]+\\.[a-z]{2,}"
+    "(transcription|captions?) by .{0,60}"
   ]
 }

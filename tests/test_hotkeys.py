@@ -99,6 +99,24 @@ class TestModifierGestures:
         assert g.feed("left", True, 0.15) is None
         assert g.feed("left", False, 0.20) == "alt"
 
+    def test_double_tap_right_after_typing_toggles(self) -> None:
+        g = ModifierGestures()
+        g.feed("KEY_A", True, 0.00)
+        g.feed("KEY_A", False, 0.02)
+        g.feed("left", True, 0.10)
+        g.feed("left", False, 0.15)
+        g.feed("left", True, 0.25)
+        assert g.feed("left", False, 0.30) == "toggle"
+
+    def test_typing_between_taps_cancels(self) -> None:
+        g = ModifierGestures()
+        g.feed("left", True, 0.00)
+        g.feed("left", False, 0.05)
+        g.feed("KEY_A", True, 0.08)
+        g.feed("KEY_A", False, 0.09)
+        g.feed("left", True, 0.12)
+        assert g.feed("left", False, 0.16) is None
+
     def test_shift_pressed_between_taps_cancels(self) -> None:
         g = ModifierGestures()
         g.feed("left", True, 0.00)

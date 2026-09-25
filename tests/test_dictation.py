@@ -783,6 +783,19 @@ class TestLongFormChunking:
         assert result.segments[2].t0_ms == first_cut * 1000 // rate
         assert result.language == "sv"
 
+    def test_short_tail_is_merged_into_the_last_chunk(self) -> None:
+        rate = dictation_mod.TARGET_RATE
+        rng = np.random.default_rng(2)
+        audio = (rng.standard_normal(122 * rate) * 0.2).astype(np.float32)
+        audio[59 * rate : int(59.5 * rate)] = 0.0
+        audio[118 * rate : int(118.5 * rate)] = 0.0
+
+        bounds = dictation_mod._plan_long_form_chunks(audio)
+
+        assert len(bounds) == 2
+        assert bounds[-1][1] == audio.size
+        assert bounds[-1][1] - bounds[-1][0] >= 10 * rate
+
     def test_chunk_plan_without_pauses_stays_within_limit(self) -> None:
         rate = dictation_mod.TARGET_RATE
         audio = np.full(200 * rate, 0.1, dtype=np.float32)
@@ -790,7 +803,8 @@ class TestLongFormChunking:
         bounds = dictation_mod._plan_long_form_chunks(audio)
 
         assert bounds[0][0] == 0 and bounds[-1][1] == audio.size
-        assert all(end - start <= 60 * rate for start, end in bounds)
+        tail = dictation_mod.LONG_FORM_MIN_TAIL_SECONDS
+        assert all(end - start <= (60 + tail) * rate for start, end in bounds)
         assert all(a[1] == b[0] for a, b in zip(bounds, bounds[1:], strict=False))
 
     def test_short_local_whisper_audio_uses_single_pass(self) -> None:

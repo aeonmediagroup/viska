@@ -56,7 +56,7 @@ class DoubleTapDetector:
         self._window = window_s
         self._debounce = debounce_s
         self._last_tap_at: float | None = None
-        self._dirty = False  # a foreign key intruded since the first tap
+        self._dirty = False  # a foreign key was pressed while the modifier was down
         self._modifier_down = False
         self._last_trigger_at = -1e9
 
@@ -64,7 +64,14 @@ class DoubleTapDetector:
         """Feed one key event; True when a clean double-tap completed."""
         if key != self._modifier:
             if pressed:
-                self._dirty = True
+                if self._modifier_down:
+                    # A chord such as Ctrl+C: this tap must not count.
+                    self._dirty = True
+                else:
+                    # Typing between the taps cancels a pending first tap. A
+                    # key typed *before* the gesture starts leaves no trace,
+                    # so a double-tap right after typing works first time.
+                    self._last_tap_at = None
             return False
         if pressed:
             self._modifier_down = True

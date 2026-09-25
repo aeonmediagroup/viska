@@ -48,6 +48,15 @@ class TestMacOSGestureDetector:
         detector.feed(12, 55, _FLAG_COMMAND, 0.10)
         assert detector.feed(12, 55, 0, 0.15) is None
 
+    def test_double_command_right_after_typing_toggles(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(10, 0, 0, 0.00)  # keyDown "a"
+        detector.feed(11, 0, 0, 0.02)  # keyUp "a"
+        detector.feed(12, 55, _FLAG_COMMAND, 0.10)
+        detector.feed(12, 55, 0, 0.15)
+        detector.feed(12, 55, _FLAG_COMMAND, 0.25)
+        assert detector.feed(12, 55, 0, 0.30) == "toggle"
+
     def test_held_right_command_prevents_bare_left_command_taps(self):
         detector = _MacOSGestureDetector("cmd+shift+d")
         detector.feed(12, 54, _FLAG_COMMAND, 0.00)

@@ -68,6 +68,11 @@ physical Windows machine before their roadmap box is ticked:
   with an AltGr-equipped international keyboard layout.
 - All three `RegisterHotKey` combos (toggle/toggle-alt/language) register and fire; a
   conflict with another application's shortcut leaves the other two combos working.
+- The hook is still alive after a long transcription. The callback runs Python; if it
+  exceeds `LowLevelHooksTimeout` (for example under GIL contention) Windows removes the
+  hook silently and nothing reinstalls it yet.
+- Double-tap works immediately after typing a word, and Ctrl+Shift layout switching never
+  starts a recording.
 - Ctrl+V paste injection is never seen by the hook as a user keystroke.
 
 ## Kubuntu VM (UTM on Apple Silicon)

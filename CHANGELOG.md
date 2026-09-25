@@ -19,9 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first half of a double-tap on Linux.
 - Split long local dictations (over two minutes) at natural pauses instead of
   every 60 seconds with a two-second overlap. The overlapping seams produced
-  duplicated half-sentences and stray words; on a three-minute test dictation
-  the Swedish and English transcripts went from 7 and 10 extra words to an
-  exact match.
+  duplicated half-sentences and stray words; on a synthetic three-minute
+  text-to-speech benchmark the Swedish and English transcripts went from 7
+  and 10 extra words to an exact match. A final piece shorter than ten
+  seconds is merged into the previous one instead of being transcribed alone.
 - Trim silent edges before cloud transcription as well, which also shortens
   the paid upload.
 
@@ -37,13 +38,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The status line says when a recording will be proofread afterwards.
 - A second recording hotkey gives the opposite of the automatic-proofreading
   switch: Shift + double-tap of the left modifier, or Ctrl+Alt+Shift+D
-  (⌘⌥⇧D on macOS). The choice made when recording starts applies.
+  (⌘⌥⇧D on macOS). The choice made when recording starts applies. Shift must
+  be held through the whole gesture: pressing or releasing it mid-gesture
+  cancels, so quick Ctrl+Shift keyboard-layout switches never start a
+  recording (holding Shift while double-tapping Ctrl may still switch layout
+  twice on systems that use Ctrl+Shift for that).
 - Double-tap the right Ctrl (right ⌘ on macOS) to switch dictation language.
   Ctrl+Alt+Shift+L still works.
 - Windows can use double-tap gestures through an opt-in keyboard hook. Viska
   ignores its own synthetic paste keystrokes and AltGr.
 - Drop known subtitle lines ("Tack för att du tittade", "Textning: …",
-  "Thanks for watching") when a whole first or last segment consists of one.
+  "Thanks for watching", "Subtitles by …") when a whole first or last
+  segment consists of one.
   Lines in the middle of a dictation are never touched, and the filter can be
   turned off in Settings → Dictation.
 - `scripts/junk_eval.py`: a synthetic edge-noise and long-dictation benchmark
@@ -71,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adapt to dark mode.
 - On Linux with the evdev backend, only the left Ctrl double-tap starts
   recording; the right Ctrl double-tap now switches language.
+- X11 key combinations must match their modifiers exactly, so Ctrl+Alt+D no
+  longer fires while an extra modifier such as Super is held (needed to tell
+  Ctrl+Alt+D from Ctrl+Alt+Shift+D).
 - The proofreading prompt follows the dictation language instead of the
   interface language.
 - faster-whisper no longer conditions each window on earlier text, so one

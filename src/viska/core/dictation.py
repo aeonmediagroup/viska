@@ -49,6 +49,7 @@ LONG_FORM_CHUNK_SECONDS = 60
 LONG_FORM_CUT_SEARCH_SECONDS = 15
 LONG_FORM_CUT_WINDOW_MS = 300
 LONG_FORM_CUT_HOP_MS = 20
+LONG_FORM_MIN_TAIL_SECONDS = 10
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
 FFMPEG_DECODE_TIMEOUT_SECONDS = 300
@@ -1323,7 +1324,12 @@ def _plan_long_form_chunks(audio: Any) -> list[tuple[int, int]]:
         cut = start + limit - search + best + window // 2
         bounds.append((start, cut))
         start = cut
-    bounds.append((start, total))
+    if bounds and total - start < LONG_FORM_MIN_TAIL_SECONDS * TARGET_RATE:
+        # A few seconds of trailing air alone is exactly what Whisper
+        # hallucinates on; the chunk limit is soft, so fold it into the last one.
+        bounds[-1] = (bounds[-1][0], total)
+    else:
+        bounds.append((start, total))
     return bounds
 
 
