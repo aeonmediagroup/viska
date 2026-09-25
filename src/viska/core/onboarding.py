@@ -84,6 +84,29 @@ class OnboardingController(QObject):
         self._recommended = recommend_model(self._catalog, self._ram_gb, effective)
         self.recommendationChanged.emit()
 
+    @Slot("QVariantList")
+    def chooseDictationLanguages(self, codes: list[str]) -> None:
+        """The languages the user dictates in become the language rotation.
+
+        The first choice becomes the active language; Swedish in the set
+        steers the recommendation to a KB-Whisper model, otherwise a
+        multilingual model covers everything.
+        """
+        chosen = [str(code) for code in codes if code]
+        if not chosen:
+            return
+        for code in chosen:
+            self._settings.setLanguageFavorite(code, True)
+        for code in self._settings.language_favorites_value():
+            if code not in chosen:
+                self._settings.setLanguageFavorite(code, False)
+        for index, code in enumerate(chosen):
+            self._settings.moveLanguageFavorite(code, index)
+        self._settings.setProperty("activeLanguage", chosen[0])
+        effective = "sv" if "sv" in chosen else "en"
+        self._recommended = recommend_model(self._catalog, self._ram_gb, effective)
+        self.recommendationChanged.emit()
+
     @Slot()
     def startDownload(self) -> None:
         model = self._recommended

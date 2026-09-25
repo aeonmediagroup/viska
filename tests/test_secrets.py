@@ -77,6 +77,10 @@ class TestProvidersController:
         assert set(rows) == set(CLOUD_ENGINES) | {"ollama-cloud", "anthropic"}
         assert rows["groq"]["hasKey"] is True
         assert rows["openai"]["hasKey"] is False
+        # Only real STT engines may appear in the transcription engine picker.
+        assert rows["groq"]["stt"] is True
+        assert rows["ollama-cloud"]["stt"] is False
+        assert rows["anthropic"]["stt"] is False
 
     def test_ollama_cloud_is_labelled_and_sorts_first_among_proofreading_only(
         self, qapp, fake_keyring

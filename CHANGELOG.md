@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The upload and download icons share one geometry on whole pixels and one
+  colour rule, so they no longer differ in height, sharpness or shade.
+- Each model group heading appears once in the Models window.
+- Only real speech-to-text providers appear as transcription engines; a key
+  for a proofreading-only provider no longer adds it to the engine list.
+- The "Usage & costs" button shows its ampersand instead of an underline.
 - A modifier tap directly after a shortcut such as Ctrl+C no longer counts as
   the first half of a double-tap on Linux.
 - Split long local dictations (over two minutes) at natural pauses instead of
@@ -21,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- One five-step introduction replaces the wizard plus welcome dialog:
+  interface and dictation languages, model (with "choose another" and "skip"),
+  hotkeys for this system, optional proofreading, done. It can be shown
+  again from the menu.
+- The tray and main menus can switch automatic proofreading, choose Grammar
+  or Intuitive, record with the other proofreading choice, and pick any
+  dictation language directly when more than two are in rotation.
+- The status line says when a recording will be proofread afterwards.
 - A second recording hotkey gives the opposite of the automatic-proofreading
   switch: Shift + double-tap of the left modifier, or Ctrl+Alt+Shift+D
   (⌘⌥⇧D on macOS). The choice made when recording starts applies.
@@ -48,6 +62,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Models window shows what matters for your languages: specialists for
+  the languages you dictate, one multilingual model, and CT2 builds only
+  when an NVIDIA GPU is ready. Models show plain speed labels (Fast,
+  Balanced, Most accurate), sizes in MB or GB and a per-language
+  recommendation; descriptions follow a live interface-language switch.
+- Success, warning and selection colours come from the theme palette and
+  adapt to dark mode.
 - On Linux with the evdev backend, only the left Ctrl double-tap starts
   recording; the right Ctrl double-tap now switches language.
 - The proofreading prompt follows the dictation language instead of the

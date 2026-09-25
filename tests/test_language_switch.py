@@ -134,3 +134,64 @@ class TestTrayIndicator:
     def test_without_settings_keeps_v_badge(self, qapp) -> None:
         tray = TrayIcon(AppController())
         assert "·" not in tray.toolTip()
+
+
+class TestTrayProofreading:
+    def test_switch_and_mode_follow_settings_both_ways(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+
+        class Actions:
+            def __init__(self) -> None:
+                self.alternates = 0
+
+            def toggle(self) -> None:
+                pass
+
+            def toggleAlternate(self) -> None:
+                self.alternates += 1
+
+        actions = Actions()
+        tray = TrayIcon(AppController(), actions=actions, settings=settings)
+
+        assert not tray._proofread_auto_action.isChecked()
+        assert tray._alternate_action.text() == "Record with proofreading"
+        tray._proofread_auto_action.setChecked(True)
+        assert settings.proofreadAuto is True
+        assert tray._alternate_action.text() == "Record without proofreading"
+
+        tray._level_actions["intuitive"].trigger()
+        assert settings.proofreadLevel == "intuitive"
+        settings.proofreadLevel = "grammar"
+        assert tray._level_actions["grammar"].isChecked()
+
+        tray._alternate_action.trigger()
+        assert actions.alternates == 1
+
+    def test_language_submenu_lists_three_languages(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+
+        from PySide6.QtCore import QObject, Signal
+
+        class LanguageSource(QObject):
+            availableChanged = Signal()
+
+            def __init__(self) -> None:
+                super().__init__()
+                self.selected = ""
+
+            def available_codes(self) -> list[str]:
+                return ["sv", "en", "auto"]
+
+            def select(self, code: str) -> None:
+                self.selected = code
+
+            def cycle(self) -> None:
+                pass
+
+        source = LanguageSource()
+        tray = TrayIcon(AppController(), settings=settings, languages=source)
+        names = [a.text() for a in tray._language_menu.actions()]
+        assert names == ["Svenska", "English", "Automatic"]
+        assert tray._language_menu_action.isVisible()
+        tray._language_menu.actions()[2].trigger()
+        assert source.selected == "auto"

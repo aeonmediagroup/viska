@@ -32,6 +32,10 @@ PALETTES: dict[str, dict[str, str]] = {
         "accent": "#14a06e",
         "onAccent": "#ffffff",
         "danger": "#b00020",
+        "success": "#2e7d32",
+        "onSuccess": "#ffffff",
+        "warning": "#a15c00",
+        "selectionText": "#06140f",
     },
     "dark": {
         "window": "#1a1e1c",
@@ -43,6 +47,10 @@ PALETTES: dict[str, dict[str, str]] = {
         "accent": "#3ddc97",
         "onAccent": "#0a2e1f",
         "danger": "#ef7a85",
+        "success": "#66bb6a",
+        "onSuccess": "#0b2410",
+        "warning": "#f9a825",
+        "selectionText": "#06140f",
     },
 }
 

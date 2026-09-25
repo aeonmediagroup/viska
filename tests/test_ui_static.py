@@ -71,15 +71,15 @@ def test_auto_proofreading_is_configured_in_settings_not_qml_delivery() -> None:
         "id: modelsDialog", 1
     )[0]
     assert "onFinalText" not in dictation_connections
-    assert "id: autoProofreadModeBox" in settings_dialog
-    assert "settingsService.autoProofreadMode = currentValue" in settings_dialog
-    assert "Off — deliver the transcript unchanged" in settings_dialog
-    assert "Local — proofread privately with Ollama" in settings_dialog
-    assert "Cloud — use the selected provider" in settings_dialog
+    # One switch, one shared mode and a local/cloud target (settings schema 12).
+    assert "id: proofreadAutoSwitch" in settings_dialog
+    assert "settingsService.proofreadAuto = checked" in settings_dialog
+    assert "settingsService.proofreadLevel = currentValue" in settings_dialog
+    assert "settingsService.proofreadTarget = currentValue" in settings_dialog
     assert "The provider's data and cost terms apply" in settings_dialog
     assert 'settingsService.proofreadLocalModel : "gemma3"' in settings_dialog
-    assert "Automatic proofreading level" in settings_dialog
-    assert 'enabled: autoProofreadModeBox.currentValue !== "off"' in settings_dialog
+    assert "proofreadController.cloudProviders" in settings_dialog
+    assert "autoProofreadMode" not in text
 
 
 def test_proofread_prompt_editor_shows_effective_prompt_and_global_override() -> None:
@@ -282,7 +282,8 @@ def test_models_dialog_guides_optional_nvidia_setup() -> None:
     assert "modelsDialog.mc.nvidiaSetupCommand" in models_block
     assert "modelsDialog.mc.copyNvidiaSetupCommand()" in models_block
     assert "modelsDialog.mc.refreshAcceleration()" in models_block
-    assert 'row.id.indexOf("-ct2") >= 0' in models_block
+    # CT2 relevance with NVIDIA readiness is decided in ModelsController.is_featured.
+    assert "return row.featured" in models_block
     assert "acceleratorLabel" in models_block
     assert "gpuActive" in models_block
     assert 'text: acceleratorLabel' in models_block
@@ -358,27 +359,21 @@ def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> No
     copy_block = text.split('if (kind === "copy") {', 1)[1].split(
         '} else if (kind === "clear") {', 1
     )[0]
-    import_block = text.split('} else if (kind === "import") {', 1)[1].split(
-        '} else if (kind === "save") {', 1
-    )[0]
-    save_block = text.split('} else if (kind === "save") {', 1)[1].split(
-        "\n            }\n", 1
+    transfer_block = text.split('} else if (kind === "import" || kind === "save") {', 1)[1].split(
+        "\n            }\n        }\n", 1
     )[0]
     assert "ctx.lineWidth = 2.0" in copy_block
     assert "roundedRect(ctx, 9, 3, 10, 13, 2)" in copy_block
     assert "roundedRect(ctx, 5, 7, 10, 13, 2)" in copy_block
-    assert "ctx.lineWidth = 2.0" in import_block
-    assert "Conventional Upload" in import_block
-    assert "ctx.moveTo(11.5, 14.5)" in import_block
-    assert "ctx.lineTo(11.5, 4.5)" in import_block
-    assert "ctx.lineTo(17.5, 19.5)" in import_block
-    assert "ctx.arc(" not in import_block
-    assert "ctx.fill()" not in import_block
-    assert "ctx.lineWidth = 2.0" in save_block
-    assert "Conventional Download" in save_block
-    assert "ctx.moveTo(11.5, 3.5)" in save_block
-    assert "ctx.lineTo(11.5, 14.5)" in save_block
-    assert "ctx.lineTo(17.5, 20.5)" in save_block
+    # Upload and Download share one tray and one shaft; only the arrow head
+    # differs. Integer centres keep the 2 px strokes crisp at 1x.
+    assert "ctx.lineWidth = 2.0" in transfer_block
+    assert "ctx.moveTo(11, 4)" in transfer_block
+    assert "ctx.lineTo(11, 14)" in transfer_block
+    assert "ctx.lineTo(16, 19)" in transfer_block
+    assert not re.search(r"\d\.\d", transfer_block.replace("2.0", ""))
+    assert "ctx.arc(" not in transfer_block
+    assert "ctx.fill()" not in transfer_block
     assert "roundedRect(ctx, 6.5, 7.4, 9.9, 11.7, 1.5)" in text
     assert "ctx.moveTo(5.3, 5.8)" in text
     assert "component CopyAllIcon" not in text
@@ -394,8 +389,8 @@ def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> No
     assert "readonly property point opticalOffset:" in text
     assert 'kind === "copy") return Qt.point(0.5, 0.0)' in text
     assert 'kind === "clear") return Qt.point(0.8, 0.9)' in text
-    assert 'kind === "import") return Qt.point(0.0, -1.5)' in text
-    assert 'kind === "save") return Qt.point(0.0, -2.5)' in text
+    assert 'kind === "import") return Qt.point' not in text
+    assert 'kind === "save") return Qt.point' not in text
     assert "anchors.horizontalCenterOffset: opticalOffset.x" in action_component
     assert "anchors.verticalCenterOffset: opticalOffset.y" in action_component
     glyph_definition = text.split("component ToolbarGlyph: Canvas", 1)[1].split(
@@ -407,8 +402,9 @@ def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> No
     assert "anchors.verticalCenterOffset: opticalOffset.y" not in glyph_definition
     assert "HoverHandler {" in action_component
     assert "enabled: actionRoot.actionEnabled" in action_component
-    assert "actionHover.hovered ? 0.62 : 0.48" in action_component
-    assert "? pal.textMuted : pal.text" in action_component
+    # Disabled icons fade but keep the muted hue of their enabled neighbours.
+    assert "opacity: actionRoot.actionEnabled ? 1.0 : 0.45" in action_component
+    assert "? pal.text : pal.textMuted" in action_component
     assert "Behavior on iconColor" in text
     assert "Qt.tint(pal.surface" in action_component
     assert "#edf2ef" not in controls

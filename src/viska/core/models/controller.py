@@ -7,7 +7,9 @@ no Hugging Face navigation required (S5-7).
 
 from __future__ import annotations
 
+import re
 import shutil
+import sys
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -43,6 +45,56 @@ def auto_assign_language(settings: SettingsService, model: CatalogModel) -> None
             settings.set_language_model(code, model.id)
 
 
+# Engine-neutral names: the section header already states the language and
+# the engine is an advanced detail, so "(svenska, faster-whisper)" is noise.
+_NAME_SUFFIX = re.compile(r"\s*\([^)]*\)\s*$")
+_ENGINE_WORDS = re.compile(r"\s+(CT2|Q5)\b")
+# The one multilingual model offered by default; the rest sit under "Show all".
+_DEFAULT_MULTILINGUAL = "whisper-large-v3-turbo-ggml-q5"
+
+
+def display_name(model: CatalogModel) -> str:
+    return _ENGINE_WORDS.sub("", _NAME_SUFFIX.sub("", model.name)).strip()
+
+
+def group_order(favorites: list[str]) -> dict[str, int]:
+    """Specialist groups for the user's languages first, then multilingual."""
+    order: dict[str, int] = {}
+    for code in favorites:
+        if code in ("sv", "en") and code not in order:
+            order[code] = len(order)
+    order["multi"] = len(order)
+    for code in ("sv", "en"):
+        order.setdefault(code, len(order))
+    return order
+
+
+def is_featured(
+    model: CatalogModel,
+    favorites: list[str],
+    installed: bool,
+    nvidia_ready: bool,
+) -> bool:
+    """Whether a model belongs in the default, uncluttered list."""
+    if installed or not model.downloadable:
+        return True
+    group = _group(model)
+    wants_multilingual = any(code not in ("sv", "en") for code in favorites)
+    if model.engine == "fasterwhisper":
+        # CT2 builds matter for NVIDIA GPUs; elsewhere GGML is the better pick.
+        return nvidia_ready and (group in favorites or group == "multi")
+    if group == "multi":
+        return model.id == _DEFAULT_MULTILINGUAL or (
+            wants_multilingual and model.tier == "large"
+        )
+    if group not in favorites:
+        return False
+    if model.recommended:
+        return True
+    # A larger Swedish specialist is worth showing on Apple Silicon (Metal).
+    return group == "sv" and sys.platform == "darwin" and model.tier == "medium"
+
+
 def _display_mb(byte_count: int) -> float:
     mb = byte_count / 1_000_000
     return round(mb, 1) if mb < 10 else round(mb)
@@ -65,6 +117,7 @@ class ModelsController(QObject):
         self._downloads = downloads
         self._ui_language = ui_language
         self._catalog = load_catalog()
+        settings.languageFavoritesChanged.connect(self.refresh)
         self._progress: dict[str, float] = {}  # model id → 0..1 while downloading
         self._progress_bytes: dict[str, int] = {}
         self._progress_totals: dict[str, int] = {}
@@ -217,6 +270,7 @@ class ModelsController(QObject):
 
     def _get_rows(self) -> list[dict[str, Any]]:
         directory = self._dir()
+        favorites = self._settings.language_favorites_value()
         rows: list[dict[str, Any]] = []
         for model in self._catalog.models:
             accelerator_label, accelerator_active, accelerator_detected = self._model_acceleration(
@@ -232,6 +286,7 @@ class ModelsController(QObject):
                 "downloading",
                 "verifying",
             )
+            installed = is_installed(model, directory)
             received = self._progress_bytes.get(model.id, 0)
             total = self._progress_totals.get(model.id, 0)
             progress = self._progress.get(model.id, 0.0)
@@ -239,6 +294,14 @@ class ModelsController(QObject):
                 {
                     "id": model.id,
                     "name": model.name,
+                    "displayName": display_name(model),
+                    "tier": model.tier,
+                    "speedLabel": self._speed_label(model),
+                    "sizeLabel": self._size_label(model.size_bytes),
+                    "recommendedLabel": self._recommended_label(model, favorites),
+                    "featured": is_featured(
+                        model, favorites, installed, self._cuda_status.cuda_ready
+                    ),
                     "languages": list(model.languages),
                     "group": _group(model),
                     "blurb": model.blurb_for(self._ui_language),
@@ -254,7 +317,7 @@ class ModelsController(QObject):
                     "ct2": model.engine == "fasterwhisper",
                     "downloadable": model.downloadable,
                     "external": not model.downloadable,
-                    "installed": is_installed(model, directory),
+                    "installed": installed,
                     "downloading": downloading,
                     "progress": progress,
                     "progressKnown": total > 0 and received > 0,
@@ -266,13 +329,55 @@ class ModelsController(QObject):
                     "dependencyHint": self._dependency_hint(model),
                 }
             )
-        # Installed and recommended models first, then language group and size.
-        order = {"sv": 0, "en": 1, "multi": 2}
+        # Group first so each section header appears exactly once (a
+        # ListView section only spans consecutive rows); within a group,
+        # installed and recommended models lead, then size.
+        order = group_order(favorites)
         rows.sort(key=lambda r: (
-            not r["installed"], not r["recommended"],
-            order.get(r["group"], 3), r["sizeMb"],
+            order.get(r["group"], len(order)),
+            not r["installed"], not r["recommended"], r["sizeMb"],
         ))
         return rows
+
+    def _speed_label(self, model: CatalogModel) -> str:
+        labels = {
+            "tiny": self.tr("Fastest"),
+            "base": self.tr("Fast"),
+            "small": self.tr("Balanced"),
+            "medium": self.tr("Accurate"),
+            "large": self.tr("Most accurate"),
+        }
+        label = labels.get(model.tier, "")
+        if "turbo" in model.id and label:
+            label = self.tr("Most accurate, faster")
+        return label
+
+    def _size_label(self, byte_count: int) -> str:
+        if byte_count <= 0:
+            return ""
+        if byte_count < 1_000_000_000:
+            return self.tr("%1 MB").replace("%1", str(round(byte_count / 1e6)))
+        return self.tr("%1 GB").replace("%1", f"{byte_count / 1e9:.1f}")
+
+    def _recommended_label(self, model: CatalogModel, favorites: list[str]) -> str:
+        group = _group(model)
+        if model.recommended and group in favorites:
+            if group == "sv":
+                return self.tr("Recommended for Swedish")
+            if group == "en":
+                return self.tr("Recommended for English")
+        if model.id == _DEFAULT_MULTILINGUAL and any(
+            code not in ("sv", "en") for code in favorites
+        ):
+            return self.tr("Recommended for other languages")
+        return ""
+
+    @Slot(str)
+    def setUiLanguage(self, language: str) -> None:
+        """Re-translate blurbs after a live UI-language switch."""
+        if language and language != self._ui_language:
+            self._ui_language = language
+            self.refresh()
 
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]
 

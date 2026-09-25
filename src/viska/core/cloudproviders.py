@@ -78,6 +78,8 @@ class CloudProvidersController(QObject):
                     "name": name,
                     "model": model,
                     "hasKey": bool(secrets.get_key(provider_id)),
+                    # Proofreading-only providers must not be offered as STT engines.
+                    "stt": provider_id in CLOUD_ENGINES,
                 }
             )
         return rows

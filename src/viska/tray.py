@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from viska.core.languages import LANGUAGE_NAMES
@@ -87,13 +87,48 @@ class TrayIcon(QSystemTrayIcon):
         self._toggle_action = QAction(menu)
         self._toggle_action.triggered.connect(self._actions.toggle)
         menu.addAction(self._toggle_action)
+        # The second recording action always gives the opposite of the
+        # automatic-proofreading switch, like the second hotkey.
+        self._alternate_action = QAction(menu)
+        self._alternate_action.triggered.connect(self._toggle_alternate)
+        self._alternate_action.setVisible(
+            settings is not None and hasattr(self._actions, "toggleAlternate")
+        )
+        menu.addAction(self._alternate_action)
         self._language_action = QAction(menu)
         self._language_action.triggered.connect(self._toggle_language)
         self._language_action.setVisible(settings is not None)
         menu.addAction(self._language_action)
+        self._language_menu = QMenu(menu)
+        self._language_group = QActionGroup(self._language_menu)
+        self._language_menu_action = menu.addMenu(self._language_menu)
+        self._language_menu_action.setVisible(False)
+        menu.addSeparator()
+        self._proofread_auto_action = QAction(menu)
+        self._proofread_auto_action.setCheckable(True)
+        self._proofread_auto_action.toggled.connect(self._set_proofread_auto)
+        menu.addAction(self._proofread_auto_action)
+        self._level_menu = QMenu(menu)
+        self._level_group = QActionGroup(self._level_menu)
+        self._level_actions: dict[str, QAction] = {}
+        for level in ("grammar", "intuitive"):
+            action = QAction(self._level_menu)
+            action.setCheckable(True)
+            action.triggered.connect(lambda _checked=False, value=level: self._set_level(value))
+            self._level_group.addAction(action)
+            self._level_menu.addAction(action)
+            self._level_actions[level] = action
+        self._level_menu_action = menu.addMenu(self._level_menu)
+        proofread_visible = settings is not None and hasattr(settings, "proofreadAutoChanged")
+        self._proofread_auto_action.setVisible(proofread_visible)
+        self._level_menu_action.setVisible(proofread_visible)
+        menu.addSeparator()
         if settings is not None:
             settings.activeLanguageChanged.connect(lambda _c: self._sync())
             settings.languageModelsChanged.connect(self._sync)
+            if proofread_visible:
+                settings.proofreadAutoChanged.connect(lambda _v: self._sync())
+                settings.proofreadLevelChanged.connect(lambda _v: self._sync())
         if languages is not None:
             languages.availableChanged.connect(self._sync)
         self._show_action = QAction(menu)
@@ -165,6 +200,66 @@ class TrayIcon(QSystemTrayIcon):
         if self._settings is not None:
             self._settings.setProperty("activeLanguage", self._next_language())
 
+    def _toggle_alternate(self) -> None:
+        toggle_alternate = getattr(self._actions, "toggleAlternate", None)
+        if toggle_alternate is not None:
+            toggle_alternate()
+
+    def _set_proofread_auto(self, enabled: bool) -> None:
+        if self._settings is not None and self._settings.proofread_auto_value() != enabled:
+            self._settings.setProperty("proofreadAuto", enabled)
+
+    def _set_level(self, level: str) -> None:
+        if self._settings is not None:
+            self._settings.setProperty("proofreadLevel", level)
+
+    def _choose_language(self, code: str) -> None:
+        if self._languages is not None and hasattr(self._languages, "select"):
+            self._languages.select(code)
+        elif self._settings is not None:
+            self._settings.setProperty("activeLanguage", code)
+
+    def _language_name(self, code: str) -> str:
+        if code == "auto":
+            return self.tr("Automatic")
+        return LANGUAGE_NAMES.get(code, code.upper())
+
+    def _sync_language_menu(self, current: str, available: list[str]) -> None:
+        self._language_menu.setTitle(self.tr("Dictation language"))
+        self._language_menu.clear()
+        for action in self._language_group.actions():
+            self._language_group.removeAction(action)
+        for code in available:
+            action = QAction(self._language_name(code), self._language_menu)
+            action.setCheckable(True)
+            action.setChecked(code == current)
+            action.triggered.connect(
+                lambda _checked=False, value=code: self._choose_language(value)
+            )
+            self._language_group.addAction(action)
+            self._language_menu.addAction(action)
+        self._language_menu_action.setVisible(len(available) > 2)
+
+    def _sync_proofreading(self, idle: bool) -> None:
+        if self._settings is None or not hasattr(self._settings, "proofread_auto_value"):
+            return
+        auto = self._settings.proofread_auto_value()
+        self._proofread_auto_action.blockSignals(True)
+        self._proofread_auto_action.setChecked(auto)
+        self._proofread_auto_action.blockSignals(False)
+        self._proofread_auto_action.setText(self.tr("Proofread automatically"))
+        self._level_menu.setTitle(self.tr("Proofreading mode"))
+        self._level_actions["grammar"].setText(self.tr("Grammar"))
+        self._level_actions["intuitive"].setText(self.tr("Intuitive"))
+        level = self._settings.proofread_level_value()
+        if level in self._level_actions:
+            self._level_actions[level].setChecked(True)
+        self._alternate_action.setText(
+            self.tr("Record without proofreading") if auto
+            else self.tr("Record with proofreading")
+        )
+        self._alternate_action.setEnabled(idle)
+
     def _pulse_tick(self) -> None:
         self._pulse_phase = 1 - self._pulse_phase
         code = self._active_language()
@@ -187,10 +282,11 @@ class TrayIcon(QSystemTrayIcon):
         label = self._state_label(state)
         tooltip = self.tr("Viska — %1").replace("%1", label)
         if code:
-            language_name = LANGUAGE_NAMES.get(code, code.upper())
+            language_name = self._language_name(code)
             tooltip += f" · {language_name}"
             next_code = self._next_language()
-            next_name = LANGUAGE_NAMES.get(next_code, next_code.upper())
+            next_name = self._language_name(next_code)
+            self._sync_language_menu(code, self._available_languages())
             # Hide the switch action when only one language is available.
             show_switch = next_code != code and len(self._available_languages()) > 1
             self._language_action.setVisible(show_switch)
@@ -208,6 +304,7 @@ class TrayIcon(QSystemTrayIcon):
             self._toggle_action.setText(self.tr("Stop dictation"))
         else:
             self._toggle_action.setText(self.tr("Start dictation"))
+        self._sync_proofreading(state is AppState.IDLE)
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:

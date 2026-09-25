@@ -32,7 +32,9 @@ ApplicationWindow {
     readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
         "window": "#f4f7f5", "surface": "#ffffff", "surfaceElevated": "#ffffff",
         "border": "#d5dcd8", "text": "#1a1f1c", "textMuted": "#5c655f",
-        "accent": "#14a06e", "onAccent": "#ffffff", "danger": "#b00020"
+        "accent": "#14a06e", "onAccent": "#ffffff", "danger": "#b00020",
+        "success": pal.success, "onSuccess": "#ffffff", "warning": "#a15c00",
+        "selectionText": "#06140f"
     })
 
     property string partial: ""
@@ -52,8 +54,6 @@ ApplicationWindow {
         readonly property point opticalOffset: {
             if (kind === "copy") return Qt.point(0.5, 0.0)
             if (kind === "clear") return Qt.point(0.8, 0.9)
-            if (kind === "import") return Qt.point(0.0, -1.5)
-            if (kind === "save") return Qt.point(0.0, -2.5)
             return Qt.point(0.0, 0.0)
         }
 
@@ -104,37 +104,30 @@ ApplicationWindow {
                 ctx.moveTo(13.1, 10.4)
                 ctx.lineTo(13.1, 15.8)
                 ctx.stroke()
-            } else if (kind === "import") {
-                // Conventional Upload: an upward arrow rising from a shared tray.
+            } else if (kind === "import" || kind === "save") {
+                // Upload and Download share one tray and one arrow; only the
+                // arrow direction differs. Integer centres keep the 2 px
+                // strokes on the pixel grid, so both glyphs render equally
+                // crisp and sit at the same height without optical offsets.
                 ctx.beginPath()
                 ctx.lineWidth = 2.0
-                ctx.moveTo(11.5, 14.5)
-                ctx.lineTo(11.5, 4.5)
-                ctx.moveTo(7.5, 8.5)
-                ctx.lineTo(11.5, 4.5)
-                ctx.lineTo(15.5, 8.5)
-                ctx.moveTo(4.5, 14.5)
-                ctx.lineTo(4.5, 18.5)
-                ctx.quadraticCurveTo(4.5, 19.5, 5.5, 19.5)
-                ctx.lineTo(17.5, 19.5)
-                ctx.quadraticCurveTo(18.5, 19.5, 18.5, 18.5)
-                ctx.lineTo(18.5, 14.5)
-                ctx.stroke()
-            } else if (kind === "save") {
-                // Conventional Download mirrors Upload into the same shared tray.
-                ctx.beginPath()
-                ctx.lineWidth = 2.0
-                ctx.moveTo(11.5, 3.5)
-                ctx.lineTo(11.5, 14.5)
-                ctx.moveTo(7.5, 10.5)
-                ctx.lineTo(11.5, 14.5)
-                ctx.lineTo(15.5, 10.5)
-                ctx.moveTo(4.5, 14.5)
-                ctx.lineTo(4.5, 19.5)
-                ctx.quadraticCurveTo(4.5, 20.5, 5.5, 20.5)
-                ctx.lineTo(17.5, 20.5)
-                ctx.quadraticCurveTo(18.5, 20.5, 18.5, 19.5)
-                ctx.lineTo(18.5, 14.5)
+                ctx.moveTo(11, 4)
+                ctx.lineTo(11, 14)
+                if (kind === "import") {
+                    ctx.moveTo(7, 8)
+                    ctx.lineTo(11, 4)
+                    ctx.lineTo(15, 8)
+                } else {
+                    ctx.moveTo(7, 10)
+                    ctx.lineTo(11, 14)
+                    ctx.lineTo(15, 10)
+                }
+                ctx.moveTo(4, 14)
+                ctx.lineTo(4, 17)
+                ctx.quadraticCurveTo(4, 19, 6, 19)
+                ctx.lineTo(16, 19)
+                ctx.quadraticCurveTo(18, 19, 18, 17)
+                ctx.lineTo(18, 14)
                 ctx.stroke()
             }
         }
@@ -167,7 +160,7 @@ ApplicationWindow {
             Accessible.name: actionRoot.accessibleName
             Accessible.description: actionRoot.accessibleDescription
             onClicked: actionRoot.triggered()
-            opacity: actionRoot.actionEnabled ? 1.0 : (actionHover.hovered ? 0.62 : 0.48)
+            opacity: actionRoot.actionEnabled ? 1.0 : 0.45
 
             Behavior on opacity {
                 NumberAnimation { duration: 110 }
@@ -210,11 +203,13 @@ ApplicationWindow {
                     anchors.horizontalCenterOffset: opticalOffset.x
                     anchors.verticalCenterOffset: opticalOffset.y
                     kind: actionRoot.kind
+                    // Disabled buttons keep the muted colour and only fade,
+                    // so neighbouring enabled/disabled icons share one hue.
                     iconColor: actionRoot.actionEnabled
-                               && !actionHover.hovered
-                               && !actionButton.down
-                               && !actionButton.activeFocus
-                               ? pal.textMuted : pal.text
+                               && (actionHover.hovered
+                                   || actionButton.down
+                                   || actionButton.activeFocus)
+                               ? pal.text : pal.textMuted
                 }
             }
         }
@@ -817,12 +812,34 @@ ApplicationWindow {
         return Math.round(Math.max(lower, Math.min(maximum, value)))
     }
 
+    // The first-run wizard now covers what the welcome dialog used to say,
+    // so a finished wizard only records that the welcome was seen. The
+    // dialog stays reachable from Help for returning users.
     function maybeShowWelcome() {
         if (!settingsService || !settingsService.onboardingDone || settingsService.welcomeSeen)
             return
-        if (welcomeDialog.opened)
-            return
-        welcomeDialog.open()
+        settingsService.welcomeSeen = true
+    }
+
+    // Hotkey gestures as shown in onboarding and Help, per platform.
+    function hotkeyGuide() {
+        if (root.isMacOS)
+            return [
+                { keys: qsTr("Double-press left ⌘"), action: qsTr("Start or stop recording") },
+                { keys: qsTr("Hold ⇧ + double-press left ⌘"), action: qsTr("Record with the other proofreading choice") },
+                { keys: qsTr("Double-press right ⌘"), action: qsTr("Switch dictation language") }
+            ]
+        if (Qt.platform.os === "windows")
+            return [
+                { keys: "Ctrl+Alt+D", action: qsTr("Start or stop recording") },
+                { keys: "Ctrl+Alt+Shift+D", action: qsTr("Record with the other proofreading choice") },
+                { keys: "Ctrl+Alt+Shift+L", action: qsTr("Switch dictation language") }
+            ]
+        return [
+            { keys: "Ctrl+Alt+D", action: qsTr("Start or stop recording") },
+            { keys: "Ctrl+Alt+Shift+D", action: qsTr("Record with the other proofreading choice") },
+            { keys: "Ctrl+Alt+Shift+L", action: qsTr("Switch dictation language") }
+        ]
     }
 
     function pad2(value) {
@@ -971,6 +988,19 @@ ApplicationWindow {
             defaultRecordingFolderUrl(), qsTr("Transcribe audio file"))
     }
 
+    function proofreadLevelOptions() {
+        return [
+            { label: qsTr("Grammar", "proofread mode"), value: "grammar" },
+            { label: qsTr("Intuitive", "proofread mode"), value: "intuitive" }
+        ]
+    }
+
+    function proofreadLevelDescription(level) {
+        if (level === "intuitive")
+            return qsTr("Understands context: removes filler words, false starts and cut-off sentences, and fills in words that are clearly missing.")
+        return qsTr("Fixes spelling, punctuation and grammar with minimal changes. Your wording and spoken style stay.")
+    }
+
     function scrollSettingsBy(pixelDelta, angleDelta) {
         if (!settingsScroll)
             return
@@ -1042,7 +1072,12 @@ ApplicationWindow {
                 color: root.listening ? pal.accent : pal.text
                 text: {
                     switch (root.dictationState) {
-                    case "listening": return qsTr("Listening…")
+                    case "listening":
+                        // Say when this recording will be proofread, so the
+                        // second hotkey's effect is visible while speaking.
+                        return root.dictation && root.dictation.recordingProofreads
+                               ? qsTr("Listening… (proofreading after)")
+                               : qsTr("Listening…")
                     case "transcribing": return qsTr("Transcribing…")
                     case "error": return qsTr("Something went wrong")
                     default: return qsTr("Ready")
@@ -1292,7 +1327,7 @@ ApplicationWindow {
                     wrapMode: TextEdit.Wrap
                     font.pixelSize: 15
                     color: pal.text
-                    selectedTextColor: "#06140f"
+                    selectedTextColor: pal.selectionText
                     selectionColor: pal.accent
                     cursorVisible: false
                     selectByMouse: true
@@ -1344,12 +1379,21 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 textRole: "label"
                 valueRole: "value"
-                model: [
-                    { label: qsTr("Light", "proofread level"), value: "light" },
-                    { label: qsTr("Standard"), value: "standard" },
-                    { label: qsTr("Rewrite"), value: "rewrite" }
-                ]
-                currentIndex: 1
+                model: root.proofreadLevelOptions()
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: root.proofreadLevelDescription(currentValue)
+                function sync() {
+                    currentIndex = Math.max(0, indexOfValue(
+                        settingsService ? settingsService.proofreadLevel : "grammar"))
+                }
+                Component.onCompleted: sync()
+                onModelChanged: sync()
+                onActivated: if (settingsService) settingsService.proofreadLevel = currentValue
+                Connections {
+                    target: settingsService
+                    function onProofreadLevelChanged() { levelBox.sync() }
+                }
             }
             Button {
                 Layout.fillWidth: true
@@ -1380,7 +1424,7 @@ ApplicationWindow {
                     proofreadDialog.original = editor.text
                     proofreadDialog.startRequest(editor.text, levelBox.currentValue,
                         settingsService ? settingsService.proofreadCloudProvider
-                                        : "openrouter")
+                                        : "ollama-cloud")
                 }
             }
         }
@@ -1407,7 +1451,7 @@ ApplicationWindow {
                     var cp = (typeof cloudProviders !== "undefined" && cloudProviders)
                              ? cloudProviders.providers : []
                     for (var i = 0; i < cp.length; i++) {
-                        if (cp[i].hasKey)
+                        if (cp[i].hasKey && cp[i].stt)
                             items.push({ label: cp[i].name + " (" + qsTr("cloud") + ")",
                                          value: cp[i].id })
                     }
@@ -1500,13 +1544,21 @@ ApplicationWindow {
                     y: -height
 
                     MenuItem {
-                        text: qsTr("Models")
-                        onTriggered: {
-                            if (typeof modelsController !== "undefined" && modelsController)
-                                modelsController.refresh()
-                            modelsDialog.open()
-                        }
+                        // Mirrors the second recording hotkey.
+                        enabled: root.dictation !== null && !root.listening && !root.transcribing
+                        text: settingsService && settingsService.proofreadAuto
+                              ? qsTr("Record without proofreading")
+                              : qsTr("Record with proofreading")
+                        onTriggered: if (root.dictation && root.dictation.toggleAlternate)
+                            root.dictation.toggleAlternate()
                     }
+                    MenuItem {
+                        checkable: true
+                        checked: settingsService ? settingsService.proofreadAuto : false
+                        text: qsTr("Proofread automatically")
+                        onTriggered: if (settingsService) settingsService.proofreadAuto = checked
+                    }
+                    MenuSeparator {}
                     MenuItem {
                         text: qsTr("Recent segments")
                         onTriggered: recentSegmentsDialog.open()
@@ -1521,12 +1573,25 @@ ApplicationWindow {
                     }
                     MenuSeparator {}
                     MenuItem {
+                        text: qsTr("Models")
+                        onTriggered: {
+                            if (typeof modelsController !== "undefined" && modelsController)
+                                modelsController.refresh()
+                            modelsDialog.open()
+                        }
+                    }
+                    MenuItem {
                         text: qsTr("Settings")
                         onTriggered: settingsDialog.open()
                     }
+                    MenuSeparator {}
                     MenuItem {
                         text: qsTr("Help")
                         onTriggered: helpDialog.open()
+                    }
+                    MenuItem {
+                        text: qsTr("Show the introduction again")
+                        onTriggered: if (settingsService) settingsService.onboardingDone = false
                     }
                     MenuItem {
                         text: qsTr("About")
@@ -1686,10 +1751,37 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
                     text: root.isMacOS
-                          ? qsTr("On macOS, finished text is copied to the clipboard for Command+V. Double-Command and the fallback shortcut require Input Monitoring; Viska explains the permission under System-wide setup.")
+                          ? qsTr("On macOS, finished text is copied to the clipboard for Command+V. The double-press gestures and shortcuts require Input Monitoring; Viska explains the permission under System-wide dictation.")
                           : root.isWindows
-                            ? qsTr("Windows uses the native Ctrl+Alt+D global shortcut. Finished text can be pasted safely into the external window that was active when recording stopped.")
-                            : qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On KDE Plasma and Wayland, system-wide shortcuts may require the portal setup shown under System-wide setup.")
+                            ? qsTr("Windows uses global key combinations; double-press Ctrl can be enabled in Settings. Finished text can be pasted safely into the external window that was active when recording stopped.")
+                            : qsTr("Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On Wayland, system-wide shortcuts may require the portal setup shown under System-wide dictation.")
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 14
+                    rowSpacing: 6
+                    Repeater {
+                        model: root.hotkeyGuide()
+                        delegate: Label {
+                            Layout.row: index
+                            Layout.column: 0
+                            font.bold: true
+                            color: pal.text
+                            text: modelData.keys
+                        }
+                    }
+                    Repeater {
+                        model: root.hotkeyGuide()
+                        delegate: Label {
+                            Layout.row: index
+                            Layout.column: 1
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.textMuted
+                            text: modelData.action
+                        }
+                    }
                 }
 
                 Label {
@@ -1715,7 +1807,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
-                    text: qsTr("Proofread locally uses Ollama. Configure the local Ollama model in Settings under Proofreading, for example gemma3, gemma4:e2b or gemma4:e4b. Cloud proofreading uses the selected cloud provider and should only be used for text you are comfortable sending there.")
+                    text: qsTr("Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, DeepSeek V4.1 Flash on Ollama Cloud, does not log or train on your text.")
                 }
 
                 Label {
@@ -1857,6 +1949,7 @@ ApplicationWindow {
 
         Flickable {
             id: settingsScroll
+            objectName: "settingsFlick"
             anchors.fill: parent
             anchors.margins: 24
             clip: true
@@ -2140,6 +2233,15 @@ ApplicationWindow {
                             settingsService.macosFallbackHotkey = text
                     }
 
+                    Label { text: qsTr("Record with the other proofreading choice") }
+                    TextField {
+                        Layout.fillWidth: true
+                        placeholderText: "cmd+alt+shift+d"
+                        text: settingsService ? settingsService.macosAltHotkey : "cmd+alt+shift+d"
+                        onEditingFinished: if (settingsService)
+                            settingsService.macosAltHotkey = text
+                    }
+
                     Label { text: qsTr("Switch dictation language") }
                     TextField {
                         Layout.fillWidth: true
@@ -2154,13 +2256,13 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                         color: pal.textMuted
-                        text: qsTr("Double-tap left Command is enabled by default. Command+Shift+D remains available as a fallback. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.")
+                        text: qsTr("Double-press left Command to record; hold Shift while doing it for the other proofreading choice; double-press right Command to switch language. The shortcuts above remain available as fallbacks. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.")
                     }
                 }
 
                 GridLayout {
                     Layout.fillWidth: true
-                    visible: root.isLinux
+                    visible: root.isLinux || root.isWindows
                     columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
@@ -2179,9 +2281,24 @@ ApplicationWindow {
                             }
                         }
                     }
-
-                    Label { color: pal.textMuted; text: qsTr("Push-to-talk") }
+                    Label { color: pal.textMuted; text: qsTr("Record with the other proofreading choice") }
                     TextField {
+                        Layout.fillWidth: true
+                        text: settingsService ? settingsService.hotkeyToggleAlt : "ctrl+alt+shift+d"
+                        onEditingFinished:
+                            if (settingsService) settingsService.hotkeyToggleAlt = text
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
+                    }
+
+                    Label { visible: root.isLinux; color: pal.textMuted; text: qsTr("Push-to-talk") }
+                    TextField {
+                        visible: root.isLinux
                         Layout.fillWidth: true
                         text: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
                         onEditingFinished:
@@ -2211,6 +2328,21 @@ ApplicationWindow {
                     font.pixelSize: 12
                     color: pal.textMuted
                     text: qsTr("Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.")
+                }
+
+                Switch {
+                    Layout.fillWidth: true
+                    visible: root.isWindows
+                    text: qsTr("Double-press Ctrl to dictate")
+                    checked: settingsService ? settingsService.windowsDoubleTapEnabled === true : false
+                    onToggled: {
+                        if (checked && settingsService && !settingsService.windowsDoubleTapEnabled) {
+                            checked = false
+                            windowsHookConsent.open()
+                        } else if (!checked && settingsService) {
+                            settingsService.windowsDoubleTapEnabled = false
+                        }
+                    }
                 }
 
                 ColumnLayout {
@@ -2332,11 +2464,67 @@ ApplicationWindow {
                     text: qsTr("Proofreading")
                 }
 
+                Switch {
+                    id: proofreadAutoSwitch
+                    Layout.fillWidth: true
+                    text: qsTr("Proofread automatically after each recording")
+                    checked: settingsService ? settingsService.proofreadAuto : false
+                    onToggled: if (settingsService) settingsService.proofreadAuto = checked
+                }
+
                 GridLayout {
                     Layout.fillWidth: true
                     columns: width < 560 ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 10
+
+                    Label { color: pal.textMuted; text: qsTr("Mode") }
+                    ComboBox {
+                        id: autoProofreadLevelBox
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: root.proofreadLevelOptions()
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.proofreadLevel : "grammar"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService) settingsService.proofreadLevel = currentValue
+                        Connections {
+                            target: settingsService
+                            function onProofreadLevelChanged() { autoProofreadLevelBox.sync() }
+                        }
+                    }
+
+                    Item { visible: parent.columns > 1; implicitWidth: 1 }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: root.proofreadLevelDescription(autoProofreadLevelBox.currentValue)
+                    }
+
+                    Label { color: pal.textMuted; text: qsTr("Where") }
+                    ComboBox {
+                        id: proofreadTargetBox
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("On this computer (Ollama)"), value: "local" },
+                            { label: qsTr("In the cloud (provider below)"), value: "cloud" }
+                        ]
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.proofreadTarget : "local"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService) settingsService.proofreadTarget = currentValue
+                    }
 
                     Label { color: pal.textMuted; text: qsTr("Local model (Ollama)") }
                     TextField {
@@ -2356,105 +2544,136 @@ ApplicationWindow {
 
                     Label { color: pal.textMuted; text: qsTr("Cloud provider") }
                     ComboBox {
+                        id: cloudProviderBox
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
-                        model: [
-                            { label: "OpenRouter", value: "openrouter" },
-                            { label: "OpenAI", value: "openai" },
-                            { label: "Anthropic", value: "anthropic" }
-                        ]
+                        model: {
+                            var providers = (typeof proofreadController !== "undefined"
+                                             && proofreadController)
+                                            ? proofreadController.cloudProviders : []
+                            var items = []
+                            for (var i = 0; i < providers.length; i++) {
+                                items.push({
+                                    label: providers[i].recommended
+                                           ? qsTr("%1 — recommended, no data retention")
+                                                 .arg(providers[i].name)
+                                           : providers[i].name,
+                                    value: providers[i].id,
+                                    defaultModel: providers[i].defaultModel,
+                                    zeroRetention: providers[i].zeroRetention
+                                })
+                            }
+                            return items
+                        }
                         function sync() {
                             currentIndex = Math.max(0, indexOfValue(settingsService
-                                ? settingsService.proofreadCloudProvider : "openrouter"))
+                                ? settingsService.proofreadCloudProvider : "ollama-cloud"))
+                        }
+                        function defaultModel() {
+                            return currentIndex >= 0 && model.length > currentIndex
+                                   ? model[currentIndex].defaultModel : ""
                         }
                         Component.onCompleted: sync()
                         onModelChanged: sync()
-                        onActivated: if (settingsService)
+                        onActivated: {
+                            if (!settingsService)
+                                return
                             settingsService.proofreadCloudProvider = currentValue
+                            // Model names are provider-specific; start from the new default.
+                            settingsService.proofreadModel = ""
+                            cloudModelField.text = ""
+                        }
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Cloud model") }
-                    TextField {
+                    RowLayout {
                         Layout.fillWidth: true
-                        placeholderText: qsTr("Provider default — used by the Cloud button")
-                        text: settingsService ? settingsService.proofreadModel : ""
-                        onEditingFinished:
-                            if (settingsService) settingsService.proofreadModel = text
-                        WheelHandler {
-                            target: null
-                            onWheel: event => {
-                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
-                                event.accepted = true
+                        spacing: 6
+                        TextField {
+                            id: cloudModelField
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("%1 (default)").arg(cloudProviderBox.defaultModel())
+                            text: settingsService ? settingsService.proofreadModel : ""
+                            onEditingFinished:
+                                if (settingsService) settingsService.proofreadModel = text
+                            WheelHandler {
+                                target: null
+                                onWheel: event => {
+                                    root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                    event.accepted = true
+                                }
                             }
                         }
-                    }
-
-                    Label { color: pal.textMuted; text: qsTr("Automatic proofreading") }
-                    ComboBox {
-                        id: autoProofreadModeBox
-                        Layout.fillWidth: true
-                        textRole: "label"
-                        valueRole: "value"
-                        model: [
-                            { label: qsTr("Off — deliver the transcript unchanged"), value: "off" },
-                            { label: qsTr("Local — proofread privately with Ollama"), value: "local" },
-                            { label: qsTr("Cloud — use the selected provider"), value: "cloud" }
-                        ]
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.autoProofreadMode : "off"))
+                        Button {
+                            id: fetchModelsButton
+                            visible: cloudProviderBox.currentValue === "ollama-cloud"
+                            text: qsTr("Choose…")
+                            property var names: []
+                            onClicked: {
+                                if (typeof proofreadController !== "undefined" && proofreadController)
+                                    proofreadController.fetchCloudModels(cloudProviderBox.currentValue)
+                            }
+                            Menu {
+                                id: cloudModelMenu
+                                Repeater {
+                                    model: fetchModelsButton.names
+                                    MenuItem {
+                                        text: modelData
+                                        onTriggered: {
+                                            cloudModelField.text = modelData
+                                            if (settingsService) settingsService.proofreadModel = modelData
+                                        }
+                                    }
+                                }
+                            }
+                            Connections {
+                                target: (typeof proofreadController !== "undefined")
+                                        ? proofreadController : null
+                                function onCloudModelsReady(providerId, names) {
+                                    fetchModelsButton.names = names
+                                    cloudModelMenu.popup(fetchModelsButton, 0, fetchModelsButton.height)
+                                }
+                                function onCloudModelsFailed(providerId, message) {
+                                    proofreadStatusNote.fetchError = message
+                                }
+                            }
                         }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        onActivated: if (settingsService)
-                            settingsService.autoProofreadMode = currentValue
-                    }
-
-                    Label { color: pal.textMuted; text: qsTr("Automatic proofreading level") }
-                    ComboBox {
-                        id: autoProofreadLevelBox
-                        Layout.fillWidth: true
-                        enabled: autoProofreadModeBox.currentValue !== "off"
-                        textRole: "label"
-                        valueRole: "value"
-                        model: [
-                            { label: qsTr("Light", "proofread level"), value: "light" },
-                            { label: qsTr("Standard"), value: "standard" },
-                            { label: qsTr("Rewrite"), value: "rewrite" }
-                        ]
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.autoProofreadLevel : "standard"))
-                        }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        onActivated:
-                            if (settingsService) settingsService.autoProofreadLevel = currentValue
                     }
                 }
 
                 Label {
+                    id: proofreadStatusNote
+                    property string fetchError: ""
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
-                    color: autoProofreadModeBox.currentValue === "cloud"
-                           ? "#f9a825" : pal.textMuted
+                    readonly property bool cloudWithoutZdr: proofreadTargetBox.currentValue === "cloud"
+                        && cloudProviderBox.currentIndex >= 0
+                        && cloudProviderBox.model.length > cloudProviderBox.currentIndex
+                        && !cloudProviderBox.model[cloudProviderBox.currentIndex].zeroRetention
+                    color: fetchError.length > 0 || cloudWithoutZdr ? pal.warning : pal.textMuted
                     text: {
-                        if (autoProofreadModeBox.currentValue === "local") {
+                        if (fetchError.length > 0)
+                            return qsTr("Could not fetch the model list: %1").arg(fetchError)
+                        var where
+                        if (proofreadTargetBox.currentValue === "local") {
                             var localModel = settingsService
                                     && settingsService.proofreadLocalModel.length > 0
                                     ? settingsService.proofreadLocalModel : "gemma3"
-                            return qsTr("Runs locally through Ollama. Effective model: %1.")
-                                    .arg(localModel)
+                            where = qsTr("locally with Ollama (%1)").arg(localModel)
+                        } else {
+                            var cloudModel = cloudModelField.text.length > 0
+                                    ? cloudModelField.text : cloudProviderBox.defaultModel()
+                            where = qsTr("by %1 (%2)").arg(cloudProviderBox.currentText).arg(cloudModel)
                         }
-                        if (autoProofreadModeBox.currentValue === "cloud") {
-                            var cloudProvider = settingsService
-                                    ? settingsService.proofreadCloudProvider : "openrouter"
-                            return qsTr("Sends each finished transcript to %1 for proofreading. The provider's data and cost terms apply.")
-                                    .arg(cloudProvider)
-                        }
-                        return qsTr("No automatic post-processing. The original transcript is delivered unchanged.")
+                        var zdr = proofreadTargetBox.currentValue === "cloud" && !cloudWithoutZdr
+                                  ? " " + qsTr("Ollama does not log or train on your text.") : ""
+                        var terms = cloudWithoutZdr
+                                  ? " " + qsTr("The provider's data and cost terms apply.") : ""
+                        if (!proofreadAutoSwitch.checked)
+                            return qsTr("Off: recordings are delivered as transcribed. The second recording hotkey proofreads %1.").arg(where) + zdr + terms
+                        return qsTr("Each recording is proofread %1 before it is inserted. The second recording hotkey skips proofreading.").arg(where) + zdr + terms
                     }
                 }
 
@@ -2466,7 +2685,7 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                         color: pal.textMuted
-                        text: qsTr("OpenRouter and other cloud API keys are stored in Cloud providers.")
+                        text: qsTr("API keys for Ollama Cloud and other providers are stored in your system keychain under Cloud providers.")
                     }
                     Button {
                         text: qsTr("Configure API keys")
@@ -2593,7 +2812,8 @@ ApplicationWindow {
                     }
                     Button {
                         Layout.fillWidth: true
-                        text: qsTr("Usage & costs")
+                        // Buttons treat "&" as a mnemonic marker; double it to show it.
+                        text: qsTr("Usage & costs").replace("&", "&&")
                         onClicked: {
                             if (typeof usageController !== "undefined" && usageController)
                                 usageController.refresh()
@@ -2683,9 +2903,9 @@ ApplicationWindow {
             ? modelsController : null
 
         function groupTitle(group) {
-            if (group === "sv") return qsTr("Svenska — specialist models")
-            if (group === "en") return qsTr("English — specialist models")
-            return qsTr("Multilingual")
+            if (group === "sv") return qsTr("Swedish specialists")
+            if (group === "en") return qsTr("English specialists")
+            return qsTr("Multilingual models")
         }
 
         function installedFor(code) {
@@ -2696,7 +2916,10 @@ ApplicationWindow {
                 if (rows[i].installed
                         && (languages.indexOf("multi") >= 0
                             || languages.indexOf(code) >= 0))
-                    result.push({ label: rows[i].name, value: rows[i].id })
+                    result.push({
+                        label: rows[i].displayName + (rows[i].ct2 ? " · CT2" : ""),
+                        value: rows[i].id
+                    })
             }
             return result
         }
@@ -2740,15 +2963,10 @@ ApplicationWindow {
                 .arg(progressTotalMb)
         }
 
+        // Relevance lives in ModelsController.is_featured: the user's
+        // languages, installed models and NVIDIA readiness decide it.
         function isFeatured(row) {
-            return row.installed
-                || row.recommended
-                || row.external
-                || (mc && mc.nvidiaReady && row.id.indexOf("-ct2") >= 0)
-                || row.id === "whisper-large-v3-ct2"
-                || row.id === "whisper-large-v3-turbo-ct2"
-                || (root.isMacOS && row.id === "kb-whisper-medium-ggml-q5")
-                || row.id === "whisper-large-v3-turbo-ggml-q5"
+            return row.featured
         }
 
         function visibleRows() {
@@ -2766,7 +2984,7 @@ ApplicationWindow {
                         && languages.indexOf(modelLanguageFilter) < 0) continue
                 if (modelRuntimeFilter === "ct2" && !row.ct2) continue
                 if (modelRuntimeFilter === "ggml" && row.ct2) continue
-                if (modelSearch.trim() !== "" && (row.name + " " + row.blurb)
+                if (modelSearch.trim() !== "" && (row.name + " " + row.displayName + " " + row.blurb)
                         .toLocaleLowerCase().indexOf(modelSearch.trim().toLocaleLowerCase()) < 0)
                     continue
                 if (row)
@@ -2777,7 +2995,9 @@ ApplicationWindow {
 
         function listRow(row) {
             return {
-                modelId: row.id, name: row.name, group: row.group, blurb: row.blurb,
+                modelId: row.id, name: row.displayName, group: row.group, blurb: row.blurb,
+                speedLabel: row.speedLabel, sizeLabel: row.sizeLabel,
+                recommendedLabel: row.recommendedLabel,
                 languages: row.languages,
                 sizeMb: row.sizeMb, recommended: row.recommended, gpu: row.gpu,
                 gpuActive: row.gpuActive, gpuDetected: row.gpuDetected,
@@ -2901,7 +3121,7 @@ ApplicationWindow {
                 radius: 8
                 color: pal.surface
                 border.color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                              ? "#2e7d32" : pal.border
+                              ? pal.success : pal.border
                 border.width: 1
 
                 ColumnLayout {
@@ -2916,7 +3136,7 @@ ApplicationWindow {
                         Rectangle {
                             width: 10; height: 10; radius: 5
                             color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                                   ? "#2e7d32" : "#f9a825"
+                                   ? pal.success : pal.warning
                         }
                         Label {
                             Layout.fillWidth: true
@@ -2942,7 +3162,7 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                         color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                               ? "#2e7d32" : pal.textMuted
+                               ? pal.success : pal.textMuted
                         text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
                     }
 
@@ -3024,7 +3244,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
                 color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                       ? "#2e7d32" : pal.textMuted
+                       ? pal.success : pal.textMuted
                 text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
             }
 
@@ -3162,13 +3382,22 @@ ApplicationWindow {
                         ? languageController.options.map(function(o) {
                             return {label: o.name, value: o.code}
                         }) : [])
+                    currentIndex: Math.max(0, indexOfValue(modelsDialog.modelLanguageFilter))
                     onActivated: modelsDialog.modelLanguageFilter = currentValue
                 }
                 ComboBox {
-                    Layout.preferredWidth: 125
-                    model: [qsTr("All engines"), "GGML", "CT2"]
-                    onActivated: modelsDialog.modelRuntimeFilter =
-                        currentIndex === 1 ? "ggml" : (currentIndex === 2 ? "ct2" : "all")
+                    // Engine formats are an advanced detail: GGML runs everywhere,
+                    // CT2 (faster-whisper) is mainly for NVIDIA GPUs.
+                    Layout.preferredWidth: 150
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("All engines"), value: "all" },
+                        { label: qsTr("GGML (all systems)"), value: "ggml" },
+                        { label: qsTr("CT2 (NVIDIA)"), value: "ct2" }
+                    ]
+                    currentIndex: Math.max(0, indexOfValue(modelsDialog.modelRuntimeFilter))
+                    onActivated: modelsDialog.modelRuntimeFilter = currentValue
                 }
                 CheckBox {
                     text: qsTr("Installed")
@@ -3230,7 +3459,7 @@ ApplicationWindow {
                     implicitHeight: Math.max(cardColumn.implicitHeight + 16, 106)
                     radius: 8
                     color: pal.surface
-                    border.color: installed ? "#2e7d32" : pal.border
+                    border.color: installed ? pal.success : pal.border
                     border.width: 1
 
                     ColumnLayout {
@@ -3250,7 +3479,7 @@ ApplicationWindow {
                                 text: name
                             }
                             Rectangle {
-                                visible: recommended
+                                visible: recommendedLabel.length > 0
                                 radius: height / 2
                                 color: pal.accent
                                 implicitWidth: recBadge.implicitWidth + 10
@@ -3260,20 +3489,20 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     font.pixelSize: 10
                                     color: pal.onAccent
-                                    text: qsTr("Recommended")
+                                    text: recommendedLabel
                                 }
                             }
                             Rectangle {
                                 visible: gpuActive
                                 radius: height / 2
-                                color: "#2e7d32"
+                                color: pal.success
                                 implicitWidth: gpuBadge.implicitWidth + 10
                                 implicitHeight: gpuBadge.implicitHeight + 2
                                 Label {
                                     id: gpuBadge
                                     anchors.centerIn: parent
                                     font.pixelSize: 10
-                                    color: "white"
+                                    color: pal.onSuccess
                                     text: acceleratorLabel
                                 }
                             }
@@ -3286,9 +3515,10 @@ ApplicationWindow {
                             Label {
                                 font.pixelSize: 12
                                 color: pal.textMuted
-                                text: downloadable
-                                      ? qsTr("%1 MB").arg(sizeMb)
-                                      : qsTr("external")
+                                text: !downloadable
+                                      ? qsTr("external")
+                                      : (speedLabel.length > 0
+                                         ? speedLabel + " · " + sizeLabel : sizeLabel)
                             }
                         }
 
@@ -3351,7 +3581,7 @@ ApplicationWindow {
 
                             Label {
                                 visible: installed && !downloading
-                                color: "#2e7d32"
+                                color: pal.success
                                 text: qsTr("✓ Installed")
                             }
                             Item { Layout.fillWidth: true }
@@ -3770,7 +4000,7 @@ ApplicationWindow {
                         spacing: 8
                         Rectangle {
                             width: 10; height: 10; radius: 5
-                            color: modelData.hasKey ? "#2e7d32" : pal.border
+                            color: modelData.hasKey ? pal.success : pal.border
                         }
                         Label {
                             font.bold: true
@@ -3934,8 +4164,8 @@ ApplicationWindow {
                             spacing: 8
                             Rectangle {
                                 width: 10; height: 10; radius: 5
-                                color: modelData.state === "ready" ? "#2e7d32"
-                                     : modelData.state === "degraded" ? "#f9a825" : pal.danger
+                                color: modelData.state === "ready" ? pal.success
+                                     : modelData.state === "degraded" ? pal.warning : pal.danger
                             }
                             Label {
                                 color: pal.text
@@ -4033,8 +4263,8 @@ ApplicationWindow {
                         spacing: 8
                         Rectangle {
                             width: 10; height: 10; radius: 5
-                            color: modelData.state === "ready" ? "#2e7d32"
-                                 : modelData.state === "degraded" ? "#f9a825" : pal.danger
+                            color: modelData.state === "ready" ? pal.success
+                                 : modelData.state === "degraded" ? pal.warning : pal.danger
                         }
                         Label { color: pal.text; text: modelData.name }
                         Label {
@@ -4145,9 +4375,52 @@ ApplicationWindow {
         }
     }
 
-    // First-run wizard: language → recommended model download → first dictation.
+    ViskaDialog {
+        id: windowsHookConsent
+        objectName: "windowsHookConsent"
+        width: Math.min(parent.width - 48, 520)
+        title: qsTr("Let Viska watch the Ctrl keys?")
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                text: qsTr("Double-press gestures need a Windows keyboard hook that sees every key you press, in every app — technically the same capability as a keylogger. Viska only looks at when Ctrl and Shift go up and down, ignores its own paste keystrokes, and never stores or sends any keys. The source code is open for inspection.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("Double-press left Ctrl to record, hold Shift while doing it for the other proofreading choice, and double-press right Ctrl to switch language. The key combinations keep working either way.")
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+                Button {
+                    text: qsTr("I understand — enable")
+                    onClicked: {
+                        if (settingsService) settingsService.windowsDoubleTapEnabled = true
+                        windowsHookConsent.close()
+                    }
+                }
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: windowsHookConsent.close()
+                }
+            }
+        }
+    }
+
+    // First-run wizard: languages → model → hotkeys → proofreading → done.
     Rectangle {
         id: onboardingOverlay
+        objectName: "onboardingOverlay"
         anchors.fill: parent
         color: pal.window
         z: 10
@@ -4155,203 +4428,380 @@ ApplicationWindow {
 
         readonly property var ob:
             (typeof onboarding !== "undefined" && onboarding) ? onboarding : null
+        readonly property int stepCount: 5
         property int step: 0
+        property var dictationLanguages: ["sv", "en"]
+        onVisibleChanged: if (visible) step = 0
 
-        ColumnLayout {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 64, 460)
-            spacing: 18
+        function toggleDictationLanguage(code, on) {
+            var codes = dictationLanguages.slice()
+            var index = codes.indexOf(code)
+            if (on && index < 0)
+                codes.push(code)
+            if (!on && index >= 0 && codes.length > 1)
+                codes.splice(index, 1)
+            dictationLanguages = codes
+        }
 
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                font.pixelSize: 26
-                font.bold: true
-                color: pal.text
-                text: qsTr("Welcome to Viska")
-            }
+        component StepTitle: Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            font.pixelSize: 17
+            font.bold: true
+            color: pal.text
+        }
 
-            StackLayout {
-                Layout.fillWidth: true
-                currentIndex: onboardingOverlay.step
+        component StepText: Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: pal.textMuted
+        }
 
-                // Step 1: UI language
-                ColumnLayout {
-                    spacing: 12
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: pal.textMuted
-                        text: qsTr("Which language should Viska use?")
-                    }
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 8
-                        Button {
-                            text: "Svenska"
-                            onClicked: {
-                                if (onboardingOverlay.ob) onboardingOverlay.ob.chooseLanguage("sv")
-                                onboardingOverlay.step = 1
-                            }
-                        }
-                        Button {
-                            text: "English"
-                            onClicked: {
-                                if (onboardingOverlay.ob) onboardingOverlay.ob.chooseLanguage("en")
-                                onboardingOverlay.step = 1
-                            }
-                        }
-                        Button {
-                            text: qsTr("Follow system")
-                            onClicked: {
-                                if (onboardingOverlay.ob) onboardingOverlay.ob.chooseLanguage("system")
-                                onboardingOverlay.step = 1
-                            }
+        Flickable {
+            anchors.fill: parent
+            contentWidth: width
+            contentHeight: Math.max(height, onboardingColumn.implicitHeight + 64)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            ColumnLayout {
+                id: onboardingColumn
+                width: Math.min(parent.width - 64, 500)
+                x: (parent.width - width) / 2
+                y: Math.max(32, (parent.height - implicitHeight) / 2)
+                spacing: 18
+
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    font.pixelSize: 26
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("Welcome to Viska")
+                }
+
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 6
+                    Repeater {
+                        model: onboardingOverlay.stepCount
+                        Rectangle {
+                            width: index === onboardingOverlay.step ? 22 : 8
+                            height: 8
+                            radius: 4
+                            color: index <= onboardingOverlay.step ? pal.accent : pal.border
+                            Behavior on width { NumberAnimation { duration: 140 } }
                         }
                     }
                 }
 
-                // Step 2: recommended model + download
-                ColumnLayout {
-                    spacing: 12
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: pal.textMuted
-                        text: onboardingOverlay.ob
-                            ? qsTr("Recommended for your computer (%1 GB RAM):")
-                                  .arg(onboardingOverlay.ob.ramGb)
-                            : ""
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.bold: true
-                        color: pal.text
-                        text: onboardingOverlay.ob
-                            ? qsTr("%1 — %2 MB download")
-                                  .arg(onboardingOverlay.ob.recommendedModelName)
-                                  .arg(onboardingOverlay.ob.recommendedSizeMb)
-                            : ""
-                    }
-                    ProgressBar {
-                        Layout.fillWidth: true
-                        from: 0; to: 1
-                        value: onboardingOverlay.ob ? onboardingOverlay.ob.progress : 0
-                        visible: onboardingOverlay.ob
-                                 && onboardingOverlay.ob.downloadState === "downloading"
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: pal.danger
-                        visible: onboardingOverlay.ob
-                                 && onboardingOverlay.ob.downloadState === "failed"
-                        text: onboardingOverlay.ob ? onboardingOverlay.ob.errorDetail : ""
-                    }
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 8
-                        Button {
-                            visible: !onboardingOverlay.ob
-                                     || onboardingOverlay.ob.downloadState !== "downloading"
-                            enabled: onboardingOverlay.ob && !onboardingOverlay.ob.modelInstalled
-                            text: onboardingOverlay.ob
-                                  && onboardingOverlay.ob.downloadState === "failed"
-                                  ? qsTr("Try again") : qsTr("Download")
-                            onClicked: onboardingOverlay.ob.startDownload()
+                StackLayout {
+                    Layout.fillWidth: true
+                    currentIndex: onboardingOverlay.step
+
+                    // 1: interface language and dictation languages
+                    ColumnLayout {
+                        spacing: 12
+                        StepTitle { text: qsTr("Languages") }
+                        StepText { text: qsTr("Which language should Viska's menus use?") }
+                        RowLayout {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { label: "Svenska", value: "sv" },
+                                    { label: "English", value: "en" },
+                                    { label: qsTr("Follow system"), value: "system" }
+                                ]
+                                Button {
+                                    text: modelData.label
+                                    highlighted: settingsService
+                                                 && settingsService.language === modelData.value
+                                    onClicked: if (onboardingOverlay.ob)
+                                        onboardingOverlay.ob.chooseLanguage(modelData.value)
+                                }
+                            }
+                        }
+                        StepText { text: qsTr("Which languages do you dictate in? The first one is used from the start; the language hotkey switches between them.") }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { label: qsTr("Swedish"), value: "sv" },
+                                    { label: qsTr("English"), value: "en" },
+                                    { label: qsTr("German"), value: "de" },
+                                    { label: qsTr("French"), value: "fr" },
+                                    { label: qsTr("Spanish"), value: "es" },
+                                    { label: qsTr("Other (detect automatically)"), value: "auto" }
+                                ]
+                                CheckBox {
+                                    text: modelData.label
+                                    checked: onboardingOverlay.dictationLanguages.indexOf(modelData.value) >= 0
+                                    onToggled: onboardingOverlay.toggleDictationLanguage(modelData.value, checked)
+                                }
+                            }
                         }
                         Button {
+                            Layout.alignment: Qt.AlignRight
+                            highlighted: true
+                            text: qsTr("Next")
+                            onClicked: {
+                                if (onboardingOverlay.ob)
+                                    onboardingOverlay.ob.chooseDictationLanguages(
+                                        onboardingOverlay.dictationLanguages)
+                                onboardingOverlay.step = 1
+                            }
+                        }
+                    }
+
+                    // 2: recommended model + download
+                    ColumnLayout {
+                        spacing: 12
+                        StepTitle { text: qsTr("Speech model") }
+                        StepText {
+                            text: onboardingOverlay.ob
+                                ? qsTr("Recommended for your languages and this computer (%1 GB RAM). It runs locally; nothing leaves the machine.")
+                                      .arg(onboardingOverlay.ob.ramGb)
+                                : ""
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            font.bold: true
+                            color: pal.text
+                            text: onboardingOverlay.ob
+                                ? qsTr("%1 — %2 MB download")
+                                      .arg(onboardingOverlay.ob.recommendedModelName)
+                                      .arg(onboardingOverlay.ob.recommendedSizeMb)
+                                : ""
+                        }
+                        ProgressBar {
+                            Layout.fillWidth: true
+                            from: 0; to: 1
+                            value: onboardingOverlay.ob ? onboardingOverlay.ob.progress : 0
                             visible: onboardingOverlay.ob
                                      && onboardingOverlay.ob.downloadState === "downloading"
-                            text: qsTr("Cancel")
-                            onClicked: onboardingOverlay.ob.cancelDownload()
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.danger
+                            visible: onboardingOverlay.ob
+                                     && onboardingOverlay.ob.downloadState === "failed"
+                            text: onboardingOverlay.ob ? onboardingOverlay.ob.errorDetail : ""
+                        }
+                        Label {
+                            visible: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
+                            color: pal.success
+                            text: qsTr("✓ Installed")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Button {
+                                visible: !onboardingOverlay.ob
+                                         || onboardingOverlay.ob.downloadState !== "downloading"
+                                enabled: onboardingOverlay.ob && !onboardingOverlay.ob.modelInstalled
+                                text: onboardingOverlay.ob
+                                      && onboardingOverlay.ob.downloadState === "failed"
+                                      ? qsTr("Try again") : qsTr("Download")
+                                onClicked: onboardingOverlay.ob.startDownload()
+                            }
+                            Button {
+                                visible: onboardingOverlay.ob
+                                         && onboardingOverlay.ob.downloadState === "downloading"
+                                text: qsTr("Cancel")
+                                onClicked: onboardingOverlay.ob.cancelDownload()
+                            }
+                            Button {
+                                flat: true
+                                text: qsTr("Choose another model…")
+                                onClicked: modelsDialog.open()
+                            }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                highlighted: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
+                                text: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
+                                      ? qsTr("Next") : qsTr("Skip for now")
+                                onClicked: onboardingOverlay.step = 2
+                            }
+                        }
+                    }
+
+                    // 3: hotkeys and typing into other apps
+                    ColumnLayout {
+                        spacing: 12
+                        StepTitle { text: qsTr("Dictate in any app") }
+                        StepText { text: qsTr("Place the cursor where the text should go and use a hotkey — Viska can stay in the background.") }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 14
+                            rowSpacing: 8
+                            Repeater {
+                                model: root.hotkeyGuide()
+                                delegate: Label {
+                                    Layout.row: index
+                                    Layout.column: 0
+                                    font.bold: true
+                                    color: pal.text
+                                    text: modelData.keys
+                                }
+                            }
+                            Repeater {
+                                model: root.hotkeyGuide()
+                                delegate: Label {
+                                    Layout.row: index
+                                    Layout.column: 1
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: pal.textMuted
+                                    text: modelData.action
+                                }
+                            }
                         }
                         Button {
-                            enabled: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
+                            visible: Qt.platform.os === "windows"
+                                     && settingsService
+                                     && settingsService.windowsDoubleTapEnabled === false
+                            text: qsTr("Use double-press Ctrl instead…")
+                            onClicked: windowsHookConsent.open()
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.text
+                            text: {
+                                var hk = (typeof hotkeyManager !== "undefined" && hotkeyManager)
+                                         ? hotkeyManager.statusList : []
+                                for (var i = 0; i < hk.length; i++)
+                                    if (hk[i].active === "yes")
+                                        return qsTr("Hotkeys: %1 is active").arg(hk[i].name)
+                                return qsTr("Hotkeys: none available — bind a system shortcut to `viska --toggle` instead")
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.text
+                            text: {
+                                var inj = (typeof injectionLadder !== "undefined" && injectionLadder)
+                                          ? injectionLadder.statusList : []
+                                for (var i = 0; i < inj.length; i++)
+                                    if (inj[i].state !== "unavailable")
+                                        return qsTr("Typing into windows: via %1").arg(inj[i].name)
+                                return qsTr("Typing into windows: unavailable")
+                            }
+                        }
+                        StepText {
+                            font.pixelSize: 12
+                            text: qsTr("You can test and fix this later in Settings under “System-wide dictation”.")
+                        }
+                        Button {
+                            Layout.alignment: Qt.AlignRight
+                            highlighted: true
                             text: qsTr("Next")
-                            onClicked: onboardingOverlay.step = 2
+                            onClicked: onboardingOverlay.step = 3
+                        }
+                    }
+
+                    // 4: optional automatic proofreading
+                    ColumnLayout {
+                        spacing: 12
+                        StepTitle { text: qsTr("Proofreading (optional)") }
+                        StepText { text: qsTr("Viska can proofread each recording before it is inserted. You can change this at any time in Settings.") }
+                        Switch {
+                            id: onboardingProofreadSwitch
+                            Layout.fillWidth: true
+                            text: qsTr("Proofread automatically after each recording")
+                            checked: settingsService ? settingsService.proofreadAuto : false
+                            onToggled: if (settingsService) settingsService.proofreadAuto = checked
+                        }
+                        Repeater {
+                            model: root.proofreadLevelOptions()
+                            RadioButton {
+                                Layout.fillWidth: true
+                                text: modelData.label + " — " + root.proofreadLevelDescription(modelData.value)
+                                checked: settingsService
+                                         && settingsService.proofreadLevel === modelData.value
+                                onClicked: if (settingsService) settingsService.proofreadLevel = modelData.value
+                                contentItem: Label {
+                                    leftPadding: parent.indicator.width + parent.spacing
+                                    wrapMode: Text.WordWrap
+                                    color: pal.text
+                                    text: parent.text
+                                }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Button {
+                                text: qsTr("On this computer (Ollama)")
+                                highlighted: settingsService && settingsService.proofreadTarget === "local"
+                                onClicked: if (settingsService) settingsService.proofreadTarget = "local"
+                            }
+                            Button {
+                                text: qsTr("Ollama Cloud (DeepSeek)")
+                                highlighted: settingsService && settingsService.proofreadTarget === "cloud"
+                                onClicked: {
+                                    if (!settingsService)
+                                        return
+                                    settingsService.proofreadTarget = "cloud"
+                                    settingsService.proofreadCloudProvider = "ollama-cloud"
+                                }
+                            }
+                        }
+                        StepText {
+                            font.pixelSize: 12
+                            text: settingsService && settingsService.proofreadTarget === "cloud"
+                                  ? qsTr("Ollama Cloud runs DeepSeek V4.1 Flash and does not log or train on your text. It needs an API key from ollama.com.")
+                                  : qsTr("Local proofreading needs Ollama installed with a model such as gemma3. Nothing leaves the computer.")
+                        }
+                        Button {
+                            visible: settingsService && settingsService.proofreadTarget === "cloud"
+                            text: qsTr("Add API key…")
+                            onClicked: {
+                                cloudDialog.ownerWindow = root
+                                cloudDialog.open()
+                            }
+                        }
+                        Button {
+                            Layout.alignment: Qt.AlignRight
+                            highlighted: true
+                            text: qsTr("Next")
+                            onClicked: onboardingOverlay.step = 4
+                        }
+                    }
+
+                    // 5: done
+                    ColumnLayout {
+                        spacing: 12
+                        StepTitle { text: qsTr("All set") }
+                        StepText { text: qsTr("Press the round button or your hotkey and speak; stop the same way. The text appears here and, when you dictate into another app, at your cursor.") }
+                        StepText { text: qsTr("Help in the menu has setup notes, proofreading tips and every shortcut.") }
+                        Button {
+                            Layout.alignment: Qt.AlignHCenter
+                            highlighted: true
+                            text: qsTr("Start dictating")
+                            onClicked: if (onboardingOverlay.ob) onboardingOverlay.ob.finish()
                         }
                     }
                 }
 
-                // Step 3: system-wide setup check (details in the system dialog)
-                ColumnLayout {
-                    spacing: 12
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: pal.textMuted
-                        text: qsTr("System-wide dictation needs a global hotkey and a way to type into other windows. Current status:")
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: pal.text
-                        text: {
-                            var hk = (typeof hotkeyManager !== "undefined" && hotkeyManager)
-                                     ? hotkeyManager.statusList : []
-                            for (var i = 0; i < hk.length; i++)
-                                if (hk[i].active === "yes")
-                                    return qsTr("Hotkeys: %1 is active").arg(hk[i].name)
-                            return qsTr("Hotkeys: none available — bind a system shortcut to `viska --toggle` instead")
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: pal.text
-                        text: {
-                            var inj = (typeof injectionLadder !== "undefined" && injectionLadder)
-                                      ? injectionLadder.statusList : []
-                            for (var i = 0; i < inj.length; i++)
-                                if (inj[i].state !== "unavailable")
-                                    return qsTr("Typing into windows: via %1").arg(inj[i].name)
-                            return qsTr("Typing into windows: unavailable")
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        color: pal.textMuted
-                        text: qsTr("You can test and fix all of this later under “System-wide setup…”.")
-                    }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 8
                     Button {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Next")
-                        onClicked: onboardingOverlay.step = 3
+                        flat: true
+                        visible: onboardingOverlay.step > 0
+                        text: qsTr("Back")
+                        onClicked: onboardingOverlay.step -= 1
                     }
-                }
-
-                // Step 4: first dictation
-                ColumnLayout {
-                    spacing: 12
                     Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
                         color: pal.textMuted
-                        text: qsTr("All set! Press the round button and speak — press it again to stop. Your words appear in the editor.")
+                        text: qsTr("Step %1 of %2").arg(onboardingOverlay.step + 1)
+                                                   .arg(onboardingOverlay.stepCount)
                     }
-                    Button {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Start dictating")
-                        onClicked: if (onboardingOverlay.ob) onboardingOverlay.ob.finish()
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 8
-                Button {
-                    flat: true
-                    visible: onboardingOverlay.step > 0
-                    text: qsTr("Back")
-                    onClicked: onboardingOverlay.step -= 1
-                }
-                Label {
-                    color: pal.textMuted
-                    text: (onboardingOverlay.step + 1) + " / 4"
                 }
             }
         }
@@ -4458,7 +4908,7 @@ ApplicationWindow {
                         textFormat: proofreadDialog.diffHtml.length > 0
                                     ? TextEdit.RichText : TextEdit.PlainText
                         color: pal.text
-                        selectedTextColor: "#06140f"
+                        selectedTextColor: pal.selectionText
                         selectionColor: pal.accent
                         font.pixelSize: 15
                         // Stream plain text while working; show the diff when done.

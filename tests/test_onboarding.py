@@ -123,3 +123,30 @@ class TestWizardFlow:
         with qtbot.waitSignal(controller.stateChanged, timeout=1000,
                               check_params_cb=lambda s: s == "done"):
             controller.startDownload()
+
+
+class TestDictationLanguages:
+    def test_chosen_languages_become_the_rotation(self, qapp, tmp_path, monkeypatch) -> None:
+        import viska.core.onboarding as onboarding_mod
+
+        seen: list[str] = []
+        monkeypatch.setattr(
+            onboarding_mod,
+            "recommend_model",
+            lambda catalog, ram, language, *a, **kw: seen.append(language) or None,
+        )
+        monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": tmp_path)
+        settings = SettingsService(tmp_path / "config.json")
+        manager = DownloadManager(tmp_path)
+        controller = OnboardingController(settings, downloads=manager, ui_language="en")
+        try:
+            controller.chooseDictationLanguages(["en", "sv", "de"])
+            assert settings.language_favorites_value() == ["en", "sv", "de"]
+            assert settings.activeLanguage == "en"
+            assert seen[-1] == "sv"  # Swedish in the set → KB-Whisper recommendation
+
+            controller.chooseDictationLanguages(["en"])
+            assert settings.language_favorites_value() == ["en"]
+            assert seen[-1] == "en"
+        finally:
+            manager.shutdown()
