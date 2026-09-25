@@ -134,8 +134,8 @@ Status: `[ ]` pending · `[x]` done
       (`scripts/junk_eval.py` benchmark.)
 - [x] S6-5 UI: unified toolbar glyphs, palette tokens, relevance-driven Models list,
       five-step introduction, tray/menu proofreading controls.
-- [ ] S6-6 Field pass on macOS (double-press left/right ⌘, Shift variant, auto-proofread with
-      Ollama Cloud), Kubuntu VM and a physical Windows 11 machine before release.
+- [ ] S6-6 Field pass: macOS done by the owner on 2026-09-25 (0.6.0 in daily use); the
+      Kubuntu VM and a physical Windows 11 machine are still pending.
 
 ## Parked (post-1.0)
 

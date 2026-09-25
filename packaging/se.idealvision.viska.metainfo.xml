@@ -24,7 +24,7 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.6.0" date="2026-09-25" type="development">
+    <release version="0.6.0" date="2026-09-25">
       <description>
         <p>Adds Grammar and Intuitive proofreading with an automatic switch and a
         second recording hotkey for the opposite choice, recommends DeepSeek V4.1
