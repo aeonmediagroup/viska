@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The macOS recording overlay no longer hides and re-shows its transparent
+  window in the instant a recording stops, which could flash black while
+  transcription started on the GPU (reported on a Mac mini).
 - The upload and download icons share one geometry on whole pixels and one
   colour rule, so they no longer differ in height, sharpness or shade.
 - Each model group heading appears once in the Models window.
@@ -58,7 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for macOS development.
 - Proofreading has two modes: **Grammar** corrects spelling, punctuation and
   grammar with minimal edits, while **Intuitive** also removes filler words,
-  false starts and cut-off sentences and fills in clearly missing words. The
+  false starts and cut-off sentences, fills in clearly missing words, and
+  helps find the word you were reaching for — a misheard product, company or
+  model name such as "cloud code" becoming "Claude Code" — without adding
+  anything you did not say. The
   dictation is sent as marked text, so a spoken request such as "Explain
   quantum computing" is corrected rather than answered.
   Existing settings migrate: Light and Standard become Grammar, Rewrite

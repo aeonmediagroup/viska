@@ -309,7 +309,11 @@ def test_macos_recording_overlay_is_non_activating_and_state_bound() -> None:
     assert "Qt.WindowStaysOnTopHint" in overlay
     assert "Qt.WindowDoesNotAcceptFocus" in overlay
     assert "double-tap Command to stop" in overlay
-    assert "width: Math.min(440, Screen.width - 32)" in overlay
+    assert "Screen.width > 64 ? Math.min(440, Screen.width - 32) : 440" in overlay
+    # A stop must never hide and re-show the transparent window in one frame.
+    assert "visible: shown" in overlay
+    assert "overlayHideTimer.restart()" in overlay
+    assert "interval: 400" in overlay
 
 
 def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> None:

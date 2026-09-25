@@ -1604,14 +1604,37 @@ ApplicationWindow {
 
     Window {
         id: macStatusOverlay
-        width: Math.min(440, Screen.width - 32)
+        // Screen.width can read 0 while the window moves between displays.
+        width: Screen.width > 64 ? Math.min(440, Screen.width - 32) : 440
         height: 58
-        x: Math.round((Screen.width - width) / 2)
+        x: Screen.width > 64 ? Math.round((Screen.width - width) / 2) : 0
         y: 28
         color: "transparent"
-        visible: root.isMacOS && (root.listening || root.transcribing)
+        // Listening ends one signal before transcribing begins. Binding
+        // visibility straight to both hid and re-showed this transparent
+        // native window within one frame, just as Whisper started heavy
+        // Metal work; macOS then briefly showed the window's black backing
+        // (field report on a Mac mini). Show at once, hide only after a
+        // short, cancellable delay, so a stop never orders the window out.
+        readonly property bool wanted: root.isMacOS && (root.listening || root.transcribing)
+        property bool shown: false
+        visible: shown
+        onWantedChanged: {
+            if (wanted) {
+                overlayHideTimer.stop()
+                shown = true
+            } else {
+                overlayHideTimer.restart()
+            }
+        }
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                | Qt.WindowDoesNotAcceptFocus
+
+        Timer {
+            id: overlayHideTimer
+            interval: 400
+            onTriggered: macStatusOverlay.shown = macStatusOverlay.wanted
+        }
 
         Rectangle {
             anchors.fill: parent
