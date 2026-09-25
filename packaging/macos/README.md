@@ -41,3 +41,22 @@ On first use, macOS can request:
 
 Accessibility is not required for the default clipboard path. It is requested
 only when the user enables auto-paste into a captured background app.
+
+## Developer ID signing and notarisation
+
+Release builds are signed with `Developer ID Application: Aeon Media Group AB
+(TEAMID)` and notarised with an App Store Connect API key, so no Apple ID is
+signed in on the build Mac. The private key, certificate and API key live in
+`~/.viska-signing/` (mode 700); the identity is in the login keychain.
+
+```sh
+.venv/bin/python packaging/macos/build_app.py
+VISKA_SIGN_IDENTITY="Developer ID Application: Aeon Media Group AB (TEAMID)" \
+VISKA_NOTARY_KEY=~/.viska-signing/AuthKey_XXXXXXXXXX.p8 \
+VISKA_NOTARY_KEY_ID=XXXXXXXXXX VISKA_NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
+.venv/bin/python packaging/macos/sign_and_notarize.py --version X.Y.Z --out dist/macos
+```
+
+The script signs every Mach-O inside-out with the hardened runtime and
+`viska.entitlements`, notarises and staples the app, then builds, signs,
+notarises and staples the DMG, and checks it with `spctl`.
