@@ -206,7 +206,9 @@ class TestMacOSBackendGestures:
             backend._handle_key_event(12, 54, _FLAG_COMMAND, 0.15)
             backend._handle_key_event(12, 54, 0, 0.20)
 
-    def test_probe_rejects_unsupported_alt_combo(self, qapp) -> None:
+    def test_probe_rejects_unsupported_alt_combo(self, monkeypatch, qapp) -> None:
+        # The combo check follows the platform check, so pin the platform: CI runs on Linux.
+        monkeypatch.setattr("viska.core.hotkeys.macos.sys.platform", "darwin")
         backend = MacOSHotkeyBackend(alt_combo="cmd+alt+shift")
         status = backend.probe()
         assert status.state == "unavailable"
