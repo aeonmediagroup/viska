@@ -1,9 +1,15 @@
-"""Windows global shortcut backend using ``RegisterHotKey``.
+"""Windows global shortcut backend using ``RegisterHotKey``, plus an opt-in
+low-level keyboard hook for the double-tap/alt/language gestures.
 
-Unlike the Linux backends this does not depend on X11, portals, evdev or a
-keyboard hook.  Windows delivers ``WM_HOTKEY`` to a private message queue on
-the listener thread, so ordinary modifier use is never observed or handled by
-Viska.
+Unlike the Linux backends this does not depend on X11, portals or evdev.
+Windows delivers ``WM_HOTKEY`` to a private message queue on the listener
+thread, so ordinary modifier use is never observed by the combo path.
+
+The double-tap gestures need to see every keystroke, which is the same
+keylogging-equivalent capability the Linux evdev backend needs — so it is
+opt-in behind ``windows_double_tap_enabled`` (CLAUDE.md rule; the consent
+screen itself is UI work done elsewhere). When it is off, or the hook fails
+to install, the three combos keep working on their own.
 """
 
 from __future__ import annotations
@@ -11,6 +17,8 @@ from __future__ import annotations
 import ctypes
 import sys
 import threading
+import time
+from collections.abc import Callable
 from contextlib import suppress
 from ctypes import wintypes
 from typing import Any
@@ -18,11 +26,11 @@ from typing import Any
 from PySide6.QtCore import QObject
 
 from viska.core.hotkeys.base import BackendStatus, Capability, HotkeyBackend
+from viska.core.hotkeys.evdev import ModifierGestures
 
 _WM_HOTKEY = 0x0312
 _WM_QUIT = 0x0012
 _PM_NOREMOVE = 0x0000
-_HOTKEY_ID = 0x5649
 _MOD_ALT = 0x0001
 _MOD_CONTROL = 0x0002
 _MOD_SHIFT = 0x0004
@@ -38,6 +46,28 @@ _MODIFIERS = {
     "super": _MOD_WIN,
 }
 _KEYS = {"space": 0x20, "tab": 0x09, "enter": 0x0D, "return": 0x0D, "esc": 0x1B}
+
+# One RegisterHotKey id per action; a single wrong/conflicting combo must not
+# stop the other two from registering.
+_HOTKEY_ACTIONS = ("toggle", "alt", "language")
+_HOTKEY_IDS = {"toggle": 0x5649, "alt": 0x564A, "language": 0x564B}
+
+# -- low-level keyboard hook constants (Windows-only at runtime; the ctypes
+# structures below are plain memory layouts and import fine everywhere so
+# this module stays importable, and unit-testable, on macOS) --------------
+_WH_KEYBOARD_LL = 13
+_WM_KEYDOWN = 0x0100
+_WM_KEYUP = 0x0101
+_WM_SYSKEYDOWN = 0x0104
+_WM_SYSKEYUP = 0x0105
+_LLKHF_INJECTED = 0x10
+_ALTGR_FAKE_LCONTROL_SCANCODE = 0x21D  # bit 0x200 marks Windows' synthesized LCtrl before RAlt
+_VK_LCONTROL = 0xA2
+_VK_RCONTROL = 0xA3
+_VK_LSHIFT = 0xA0
+_VK_RSHIFT = 0xA1
+_VK_SHIFT = 0x10
+_VK_RMENU = 0xA5
 
 
 def parse_windows_combo(combo: str) -> tuple[int, int] | None:
@@ -72,56 +102,72 @@ def hotkey_message_matches(lparam: int, modifiers: int, virtual_key: int) -> boo
     return received_key == virtual_key and (received_modifiers & _MODIFIER_MASK) == modifiers
 
 
-class WindowsHotkeyBackend(HotkeyBackend):
-    """A native Ctrl+Alt+D toggle listener. PTT is intentionally unsupported."""
+def _normalize_windows_key(vk: int, flags: int, scan_code: int) -> str | None:
+    """Pure translator: raw low-level-hook fields → ModifierGestures's keys.
 
-    id = "windows"
-    name = "Windows (RegisterHotKey)"
-    capabilities = Capability.TOGGLE
+    Ignores injected events outright — Viska's own Ctrl+V paste injection
+    must never count as a keystroke here — and treats AltGr's synthesized
+    fake left-Ctrl as a foreign key rather than a real left-Ctrl tap.
+    """
+    if flags & _LLKHF_INJECTED:
+        return None
+    if scan_code == _ALTGR_FAKE_LCONTROL_SCANCODE:
+        return "altgr"
+    if vk == _VK_LCONTROL:
+        return "left"
+    if vk == _VK_RCONTROL:
+        return "right"
+    if vk in (_VK_LSHIFT, _VK_RSHIFT, _VK_SHIFT):
+        return "shift"
+    if vk == _VK_RMENU:
+        return "altgr"
+    return f"vk{vk}"
 
-    def __init__(self, combo: str = "ctrl+alt+d", parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._combo = combo
-        self._parsed = parse_windows_combo(combo)
+
+class _KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wintypes.DWORD),
+        ("scanCode", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_void_p),
+    ]
+
+
+class _LowLevelKeyboardHook:
+    """WH_KEYBOARD_LL on its own thread with its own message loop.
+
+    The Win32 callback only extracts (vkCode, pressed, flags, scanCode,
+    time) and forwards them to ``on_event`` — no translation, no state, and
+    it never logs keys or text. It always returns CallNextHookEx()
+    immediately, never blocking the system's keyboard input path.
+    """
+
+    def __init__(self, on_event: Callable[[int, bool, int, int, int], None]) -> None:
+        self._on_event = on_event
         self._thread: threading.Thread | None = None
         self._thread_id = 0
+        self._hook_handle = 0
+        self._user32: Any = None
+        self._proc: Any = None  # keeps the WINFUNCTYPE callback instance alive
         self._ready = threading.Event()
         self._stopped = threading.Event()
-        self._started = False
-        self._start_error = ""
+        self._installed = False
+        self._error = ""
 
-    def probe(self) -> BackendStatus:
-        if sys.platform != "win32":
-            status = BackendStatus("unavailable", "Windows-only backend")
-        elif self._parsed is None:
-            status = BackendStatus(
-                "unavailable",
-                f"unsupported global shortcut: {self._combo}",
-                "Use modifiers plus one key, for example Ctrl+Alt+D.",
-            )
-        else:
-            status = BackendStatus("ready", f"native global shortcut {self._combo}")
-        self._set_status(status)
-        return status
+    @property
+    def error(self) -> str:
+        return self._error
 
     def start(self) -> bool:
-        if self._thread is not None and self._thread.is_alive():
-            return self._started
-        if not self.probe().usable or self._parsed is None:
-            return False
         self._ready.clear()
         self._stopped.clear()
-        self._started = False
-        self._start_error = ""
-        self._thread = threading.Thread(target=self._message_loop, name="viska-hotkey", daemon=True)
+        self._installed = False
+        self._error = ""
+        self._thread = threading.Thread(target=self._run, name="viska-kbdhook", daemon=True)
         self._thread.start()
-        if not self._ready.wait(2.0) or not self._started:
-            detail = self._start_error or "Windows hotkey thread did not start"
-            self._set_status(BackendStatus("unavailable", detail, self._conflict_hint()))
-            self.stop()
-            return False
-        self._set_status(BackendStatus("ready", f"active: {self._combo}"))
-        return True
+        self._ready.wait(2.0)
+        return self._installed
 
     def stop(self) -> None:
         thread = self._thread
@@ -129,63 +175,279 @@ class WindowsHotkeyBackend(HotkeyBackend):
             return
         if self._thread_id:
             with suppress(Exception):
-                self._user32().PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+                _user32().PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
         self._stopped.wait(1.0)
         thread.join(timeout=1.0)
         self._thread = None
         self._thread_id = 0
+
+    def _callback(self, code: int, wparam: int, lparam: int) -> int:
+        try:
+            if code >= 0 and wparam in (_WM_KEYDOWN, _WM_KEYUP, _WM_SYSKEYDOWN, _WM_SYSKEYUP):
+                info = ctypes.cast(lparam, ctypes.POINTER(_KBDLLHOOKSTRUCT)).contents
+                pressed = wparam in (_WM_KEYDOWN, _WM_SYSKEYDOWN)
+                self._on_event(info.vkCode, pressed, info.flags, info.scanCode, info.time)
+        except Exception:
+            pass  # the hook callback must never raise into the OS
+        return self._user32.CallNextHookEx(None, code, wparam, lparam)
+
+    def _run(self) -> None:
+        hook_handle = 0
+        try:
+            user32 = _user32()
+            kernel32 = _kernel32()
+            self._user32 = user32
+            self._thread_id = int(kernel32.GetCurrentThreadId())
+            message = wintypes.MSG()
+            # Explicitly create this thread's queue before stop() can post to it.
+            user32.PeekMessageW(ctypes.byref(message), None, 0, 0, _PM_NOREMOVE)
+            proc_type = ctypes.__dict__["WINFUNCTYPE"](
+                ctypes.c_long, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
+            )
+            self._proc = proc_type(self._callback)
+            hmod = kernel32.GetModuleHandleW(None)
+            hook_handle = user32.SetWindowsHookExW(_WH_KEYBOARD_LL, self._proc, hmod, 0)
+            if not hook_handle:
+                last_error = ctypes.__dict__["get_last_error"]()
+                self._error = f"SetWindowsHookExW failed (error {last_error})"
+                return
+            self._hook_handle = hook_handle
+            self._installed = True
+            self._ready.set()
+            while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+                pass
+        except Exception as exc:
+            self._error = f"keyboard hook failed: {exc}"
+        finally:
+            if hook_handle and self._user32 is not None:
+                with suppress(Exception):
+                    self._user32.UnhookWindowsHookEx(hook_handle)
+            self._hook_handle = 0
+            self._ready.set()
+            self._stopped.set()
+
+
+class WindowsHotkeyBackend(HotkeyBackend):
+    """Three native RegisterHotKey combos, plus an opt-in double-tap hook."""
+
+    id = "windows"
+    name = "Windows (RegisterHotKey)"
+    capabilities = Capability.TOGGLE
+
+    def __init__(
+        self,
+        toggle_combo: str = "ctrl+alt+d",
+        alt_combo: str = "ctrl+alt+shift+d",
+        language_combo: str = "ctrl+alt+shift+l",
+        double_tap_enabled: bool = False,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._combos = {"toggle": toggle_combo, "alt": alt_combo, "language": language_combo}
+        self._parsed = {action: parse_windows_combo(c) for action, c in self._combos.items()}
+        self._double_tap_enabled = double_tap_enabled
+        self._thread: threading.Thread | None = None
+        self._thread_id = 0
+        self._ready = threading.Event()
+        self._stopped = threading.Event()
         self._started = False
+        self._start_error = ""
+        self._failed_combos: list[str] = []
+        self._hook: _LowLevelKeyboardHook | None = None
+        self._gestures = ModifierGestures()
+        self._keys_down: set[int] = set()
+
+    def probe(self) -> BackendStatus:
+        if sys.platform != "win32":
+            status = BackendStatus("unavailable", "Windows-only backend")
+        else:
+            invalid = [
+                f"{action}={self._combos[action]}"
+                for action in _HOTKEY_ACTIONS
+                if self._parsed[action] is None
+            ]
+            if invalid:
+                status = BackendStatus(
+                    "unavailable",
+                    f"unsupported global shortcut(s): {', '.join(invalid)}",
+                    "Use modifiers plus one key, for example Ctrl+Alt+D.",
+                )
+            else:
+                status = BackendStatus("ready", self._combo_summary())
+        self._set_status(status)
+        return status
+
+    def _combo_summary(self) -> str:
+        return "native global shortcuts: " + ", ".join(
+            f"{action}={combo}" for action, combo in self._combos.items()
+        )
+
+    def start(self) -> bool:
+        if self._thread is not None and self._thread.is_alive():
+            return self._started
+        if not self.probe().usable:
+            return False
+        self._ready.clear()
+        self._stopped.clear()
+        self._started = False
+        self._start_error = ""
+        self._failed_combos = []
+        self._thread = threading.Thread(target=self._message_loop, name="viska-hotkey", daemon=True)
+        self._thread.start()
+        if not self._ready.wait(2.0) or not self._started:
+            detail = self._start_error or "Windows hotkey thread did not start"
+            self._set_status(BackendStatus("unavailable", detail, self._conflict_hint()))
+            self.stop()
+            return False
+        detail = "active"
+        fix_hint = ""
+        if self._failed_combos:
+            detail += "; failed: " + "; ".join(self._failed_combos)
+            fix_hint = self._conflict_hint()
+        self._set_status(BackendStatus("ready", detail, fix_hint))
+        if self._double_tap_enabled:
+            self._start_hook()
+        return True
+
+    def stop(self) -> None:
+        thread = self._thread
+        if thread is not None:
+            if self._thread_id:
+                with suppress(Exception):
+                    self._user32().PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+            self._stopped.wait(1.0)
+            thread.join(timeout=1.0)
+            self._thread = None
+            self._thread_id = 0
+            self._started = False
+        if self._hook is not None:
+            self._hook.stop()
+            self._hook = None
 
     def _message_loop(self) -> None:
         user32: Any = None
-        registered = False
+        registered_ids: dict[str, int] = {}
         try:
             user32 = self._user32()
             self._thread_id = int(self._kernel32().GetCurrentThreadId())
             # Explicitly create this thread's queue before the starter tries to stop it.
             message = wintypes.MSG()
             user32.PeekMessageW(ctypes.byref(message), None, 0, 0, _PM_NOREMOVE)
-            modifiers, virtual_key = self._parsed or (0, 0)
-            registered = bool(
-                user32.RegisterHotKey(None, _HOTKEY_ID, modifiers | _MOD_NOREPEAT, virtual_key)
-            )
-            if not registered:
-                self._start_error = f"{self._combo} is already registered by another application"
+            failed: list[str] = []
+            for action in _HOTKEY_ACTIONS:
+                parsed = self._parsed[action]
+                if parsed is None:
+                    failed.append(f"{action} ({self._combos[action]}: unsupported shortcut)")
+                    continue
+                modifiers, virtual_key = parsed
+                hotkey_id = _HOTKEY_IDS[action]
+                if user32.RegisterHotKey(None, hotkey_id, modifiers | _MOD_NOREPEAT, virtual_key):
+                    registered_ids[action] = hotkey_id
+                else:
+                    failed.append(
+                        f"{action} ({self._combos[action]}: already registered by "
+                        "another application)"
+                    )
+            self._failed_combos = failed
+            if not registered_ids:
+                self._start_error = "; ".join(failed) or "no hotkeys registered"
                 return
             self._started = True
             self._ready.set()
             while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
-                if (
-                    message.message == _WM_HOTKEY
-                    and message.wParam == _HOTKEY_ID
-                    and hotkey_message_matches(int(message.lParam), modifiers, virtual_key)
-                ):
-                    self.toggleRequested.emit()
+                if message.message != _WM_HOTKEY:
+                    continue
+                for action, hotkey_id in registered_ids.items():
+                    if message.wParam != hotkey_id:
+                        continue
+                    modifiers, virtual_key = self._parsed[action]  # type: ignore[misc]
+                    if hotkey_message_matches(int(message.lParam), modifiers, virtual_key):
+                        self._emit(action)
+                    break
         except Exception as exc:
             self._start_error = f"Windows hotkey failed: {exc}"
         finally:
-            if registered and user32 is not None:
-                with suppress(Exception):
-                    user32.UnregisterHotKey(None, _HOTKEY_ID)
+            if user32 is not None:
+                for hotkey_id in registered_ids.values():
+                    with suppress(Exception):
+                        user32.UnregisterHotKey(None, hotkey_id)
             self._ready.set()
             self._stopped.set()
 
-    @staticmethod
-    def _user32() -> Any:
-        user32 = ctypes.__dict__["WinDLL"]("user32", use_last_error=True)
-        _configure_user32(user32)
-        return user32
+    def _emit(self, action: str) -> None:
+        if action == "toggle":
+            self.toggleRequested.emit()
+        elif action == "alt":
+            self.toggleAltRequested.emit()
+        elif action == "language":
+            self.languageRequested.emit()
 
-    @staticmethod
-    def _kernel32() -> Any:
-        kernel32 = ctypes.__dict__["WinDLL"]("kernel32", use_last_error=True)
-        kernel32.GetCurrentThreadId.argtypes = []
-        kernel32.GetCurrentThreadId.restype = wintypes.DWORD
-        return kernel32
+    # -- opt-in double-tap keyboard hook ------------------------------------
+
+    def _start_hook(self) -> None:
+        self._keys_down.clear()
+        self._gestures = ModifierGestures()
+        hook = _LowLevelKeyboardHook(self._on_hook_event)
+        if hook.start():
+            self._hook = hook
+            return
+        # Combos keep working; the reason for no double-tap goes in the status.
+        reason = hook.error or "keyboard hook unavailable"
+        current = self.status
+        self._set_status(
+            BackendStatus("ready", f"{current.detail}; double-tap unavailable: {reason}")
+        )
+
+    def _on_hook_event(
+        self, vk: int, pressed: bool, flags: int, scan_code: int, time_ms: int
+    ) -> None:
+        """Pure-Python event handling: testable without any ctypes calls."""
+        key = _normalize_windows_key(vk, flags, scan_code)
+        if key is None:
+            return
+        if pressed:
+            if vk in self._keys_down:
+                return  # autorepeat: a key already down firing WM_KEYDOWN again
+            self._keys_down.add(vk)
+        else:
+            self._keys_down.discard(vk)
+        gesture = self._gestures.feed(key, pressed, time.monotonic())
+        if gesture == "toggle":
+            self.toggleRequested.emit()
+        elif gesture == "alt":
+            self.toggleAltRequested.emit()
+        elif gesture == "language":
+            self.languageRequested.emit()
 
     @staticmethod
     def _conflict_hint() -> str:
-        return "Choose another shortcut if another application already uses Ctrl+Alt+D."
+        return "Choose another shortcut if another application already uses it."
+
+    # Instance-callable (not free functions) so a test can monkeypatch one
+    # backend's Win32 access without touching the module-level loaders that
+    # _LowLevelKeyboardHook also uses.
+    @staticmethod
+    def _user32() -> Any:
+        return _user32()
+
+    @staticmethod
+    def _kernel32() -> Any:
+        return _kernel32()
+
+
+def _user32() -> Any:
+    user32 = ctypes.__dict__["WinDLL"]("user32", use_last_error=True)
+    _configure_user32(user32)
+    return user32
+
+
+def _kernel32() -> Any:
+    kernel32 = ctypes.__dict__["WinDLL"]("kernel32", use_last_error=True)
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    return kernel32
 
 
 def _configure_user32(user32: Any) -> None:
@@ -216,3 +478,19 @@ def _configure_user32(user32: Any) -> None:
         wintypes.UINT,
     ]
     user32.GetMessageW.restype = ctypes.c_int
+    user32.SetWindowsHookExW.argtypes = [
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.HMODULE,
+        wintypes.DWORD,
+    ]
+    user32.SetWindowsHookExW.restype = wintypes.HHOOK
+    user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+    user32.CallNextHookEx.argtypes = [
+        wintypes.HHOOK,
+        ctypes.c_int,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.CallNextHookEx.restype = ctypes.c_long

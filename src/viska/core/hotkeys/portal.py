@@ -40,6 +40,7 @@ PORTAL_IFACE = "org.freedesktop.portal.GlobalShortcuts"
 TOGGLE_ID = "toggle-dictation"
 PTT_ID = "push-to-talk"
 LANGUAGE_ID = "switch-language"
+TOGGLE_ALT_ID = "toggle-dictation-alt"
 
 CLI_HINT = "Bind a system shortcut to `viska --toggle` as a fallback."
 
@@ -54,12 +55,14 @@ class PortalHotkeyBackend(HotkeyBackend):
         toggle_trigger: str = "CTRL+ALT+d",
         ptt_trigger: str = "CTRL+ALT+space",
         language_trigger: str = "CTRL+ALT+SHIFT+l",
+        toggle_alt_trigger: str = "CTRL+ALT+SHIFT+d",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._toggle_trigger = toggle_trigger
         self._ptt_trigger = ptt_trigger
         self._language_trigger = language_trigger
+        self._toggle_alt_trigger = toggle_alt_trigger
         self._session_handle: str | None = None
         self._bus: QDBusConnection | None = None
         self._connected_slots: dict[str, bytes] = {}
@@ -171,6 +174,11 @@ class PortalHotkeyBackend(HotkeyBackend):
                 (TOGGLE_ID, self.tr("Toggle dictation"), self._toggle_trigger),
                 (PTT_ID, self.tr("Push to talk"), self._ptt_trigger),
                 (LANGUAGE_ID, self.tr("Switch dictation language"), self._language_trigger),
+                (
+                    TOGGLE_ALT_ID,
+                    self.tr("Record with the other proofreading choice"),
+                    self._toggle_alt_trigger,
+                ),
             ]
             shortcuts = QDBusArgument()
             shortcuts.beginArray(QMetaType.Type.UnknownType.value)
@@ -242,6 +250,8 @@ class PortalHotkeyBackend(HotkeyBackend):
             self.pttPressed.emit()
         elif shortcut_id == LANGUAGE_ID:
             self.languageRequested.emit()
+        elif shortcut_id == TOGGLE_ALT_ID:
+            self.toggleAltRequested.emit()
 
     @Slot(QDBusMessage)
     def onDeactivated(self, message: QDBusMessage) -> None:

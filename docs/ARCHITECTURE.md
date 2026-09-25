@@ -98,14 +98,22 @@ hotkey/tray/button → AudioRecorder start → level meter + VAD
 
 ## Platform matrix
 
+Three gestures exist everywhere: **toggle** (start/stop, follows the
+auto-proofread switch), **toggle-alt** (start/stop with the opposite
+proofread choice — Shift held through the toggle double-tap, or a
+Ctrl+Alt+Shift+D-style combo) and **language** (cycle dictation language —
+double-tap the RIGHT modifier, or a Ctrl+Alt+Shift+L-style combo). The
+choice made when a recording starts applies for that whole recording.
+
 | Environment | Hotkeys | Injection |
 |---|---|---|
-| KDE Plasma 6 Wayland (reference) | Portal GlobalShortcuts (toggle + PTT); evdev opt-in for double-tap/bare-modifier | ydotool → IBus commit → clipboard (wtype unsupported by KWin) |
-| KDE Plasma X11 | pynput | xdotool → clipboard |
+| KDE Plasma 6 Wayland (reference) | Portal GlobalShortcuts (toggle + toggle-alt + language + PTT); evdev opt-in for double-tap/bare-modifier (left double-tap toggles, right double-tap switches language) | ydotool → IBus commit → clipboard (wtype unsupported by KWin) |
+| KDE Plasma X11 | pynput (all three combos; toggle-alt matched exactly so it never gets swallowed by the plain toggle combo) | xdotool → clipboard |
 | GNOME 48+ Wayland | Portal (known flaky → also offer CLI fallback) | ydotool → IBus → clipboard |
 | GNOME < 48 Wayland | System custom shortcut → `viska --toggle` (D-Bus) | ydotool → IBus → clipboard |
 | wlroots (Sway/Hyprland/Niri) | Compositor bind → CLI; portal where present | wtype → ydotool → clipboard |
-| macOS | Quartz listen-only event tap: double-Command + configurable combo | Clipboard by default; opt-in Accessibility paste into the captured external target |
+| macOS | Quartz listen-only event tap: double-Command (Shift held → alt), double-right-Command (language), plus configurable toggle/alt/language combos | Clipboard by default; opt-in Accessibility paste into the captured external target |
+| Windows | `RegisterHotKey` for all three combos (one id each — one failing to register never blocks the others); double-tap gestures via an opt-in `WH_KEYBOARD_LL` hook behind its own consent screen (same keylogging-equivalent capability as Linux evdev) — combos keep working if the hook can't install | Clipboard by default; opt-in `SendInput` Ctrl+V paste into the captured external target |
 
 ## Model catalog schema
 

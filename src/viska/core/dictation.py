@@ -131,6 +131,7 @@ class DictationService(QObject):
     modelStatusChanged = Signal()
     latestRecordingChanged = Signal()
     preparingDelivery = Signal()  # capture an external macOS paste target
+    recordingProofreadChoiceChanged = Signal()  # per-recording override armed/changed at start
 
     _workDone = Signal(int, str, str, str)  # job id, text, error, hint (worker → GUI)
 
@@ -165,6 +166,9 @@ class DictationService(QObject):
         self._shutting_down = False
         self._level = 0.0
         self._last_recording: Any = None
+        # None = follow the automatic-proofread switch; set at the start of a
+        # recording by toggleAlternate(), and read back at delivery time.
+        self._proofread_override: bool | None = None
         self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
@@ -265,6 +269,28 @@ class DictationService(QObject):
 
     hasLastRecording = Property(bool, _get_has_last_recording, notify=latestRecordingChanged)
 
+    def proofread_override_for_recording(self) -> bool | None:
+        """The per-recording proofread override captured at start; None follows the switch."""
+        return self._proofread_override
+
+    def _get_recording_overrides_proofread(self) -> bool:
+        return self._proofread_override is not None
+
+    def _get_recording_proofreads(self) -> bool:
+        if self._proofread_override is not None:
+            return self._proofread_override
+        return self._settings.proofread_auto_value()
+
+    # For a badge in the UI: whether the current/last-started recording uses
+    # the alternate (Shift double-tap / ctrl+alt+shift+d) choice, and what
+    # that choice resolves to.
+    recordingOverridesProofread = Property(
+        bool, _get_recording_overrides_proofread, notify=recordingProofreadChoiceChanged
+    )
+    recordingProofreads = Property(
+        bool, _get_recording_proofreads, notify=recordingProofreadChoiceChanged
+    )
+
     @Slot()
     def refreshModelStatus(self) -> None:
         self.modelStatusChanged.emit()
@@ -320,12 +346,30 @@ class DictationService(QObject):
             self.startListening()
 
     @Slot()
+    def toggleAlternate(self) -> None:
+        """Record with the OPPOSITE of the automatic-proofread switch.
+
+        The choice is made when recording starts; stopping this recording
+        with either hotkey keeps that choice (stopListening never touches
+        the override).
+        """
+        if self._controller.app_state is AppState.LISTENING:
+            self.stopListening()
+        else:
+            self._start_listening(not self._settings.proofread_auto_value())
+
+    @Slot()
     def startListening(self) -> None:
+        self._start_listening(None)
+
+    def _start_listening(self, proofread_override: bool | None) -> None:
         if self._has_active_job() or self._controller.app_state in (
             AppState.LISTENING,
             AppState.TRANSCRIBING,
         ):
             return
+        self._proofread_override = proofread_override
+        self.recordingProofreadChoiceChanged.emit()
         model = self.current_model() if self._settings.engine_value() == "local" else None
         if self._settings.engine_value() == "local" and model is None:
             self._controller.fail()

@@ -102,6 +102,9 @@ def test_windows_wrappers_configure_x64_safe_ctypes_signatures() -> None:
         PostThreadMessageW = Procedure()  # noqa: N815
         PeekMessageW = Procedure()  # noqa: N815
         GetMessageW = Procedure()  # noqa: N815
+        SetWindowsHookExW = Procedure()  # noqa: N815
+        UnhookWindowsHookEx = Procedure()  # noqa: N815
+        CallNextHookEx = Procedure()  # noqa: N815
         GetForegroundWindow = Procedure()  # noqa: N815
         GetWindowThreadProcessId = Procedure()  # noqa: N815
         SendInput = Procedure()  # noqa: N815
@@ -114,6 +117,8 @@ def test_windows_wrappers_configure_x64_safe_ctypes_signatures() -> None:
     assert user32.GetWindowThreadProcessId.argtypes[0] is windows_inject.wintypes.HWND
     assert user32.SendInput.argtypes[1] == ctypes.POINTER(_Input)
     assert user32.RegisterHotKey.argtypes[0] is windows_inject.wintypes.HWND
+    assert user32.SetWindowsHookExW.restype is windows_inject.wintypes.HHOOK
+    assert user32.CallNextHookEx.argtypes[0] is windows_inject.wintypes.HHOOK
 
 
 def test_windows_paste_refuses_focus_change_without_touching_clipboard(monkeypatch) -> None:

@@ -52,7 +52,8 @@ class DeliveryContext:
     external: bool
     native_targets: tuple[tuple[str, Any], ...] = ()
     # Per-recording override of the automatic-proofread switch; None follows
-    # the setting. Nothing sets this yet — a future per-recording control will.
+    # the setting. Set by the app shell from DictationService.toggleAlternate()
+    # (Shift double-tap / ctrl+alt+shift+d) when the recording started that way.
     proofread_override: bool | None = None
 
 

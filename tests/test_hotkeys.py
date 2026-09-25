@@ -11,9 +11,11 @@ from viska.core.hotkeys.evdev import (
     DoubleTapDetector,
     EvdevHotkeyBackend,
     HoldDetector,
+    ModifierGestures,
+    _normalize_evdev_key,
 )
 from viska.core.hotkeys.manager import HotkeyManager, _portal_trigger
-from viska.core.hotkeys.portal import PortalHotkeyBackend
+from viska.core.hotkeys.portal import TOGGLE_ALT_ID, TOGGLE_ID, PortalHotkeyBackend
 from viska.core.hotkeys.x11 import X11HotkeyBackend, parse_combo
 from viska.core.settings import SettingsService
 
@@ -67,6 +69,124 @@ class TestDoubleTap:
         d.feed("ctrl", False, 0.25)
         d.feed("ctrl", True, 0.30)
         assert not d.feed("ctrl", False, 0.35)
+
+    def test_dirty_tap_does_not_arm_the_next_one(self) -> None:
+        """Regression: Ctrl+C's release must not count as tap one of a new
+        pair. Before the fix, a dirty release still armed a pending tap, so a
+        quick bare Ctrl tap right after Ctrl+C falsely triggered."""
+        d = DoubleTapDetector("ctrl")
+        d.feed("ctrl", True, 0.00)
+        d.feed("KEY_C", True, 0.02)
+        d.feed("KEY_C", False, 0.04)
+        d.feed("ctrl", False, 0.06)  # Ctrl+C's release: dirty, must not arm
+        d.feed("ctrl", True, 0.10)
+        assert not d.feed("ctrl", False, 0.15)  # only a lone clean tap so far
+
+
+class TestModifierGestures:
+    def test_left_double_tap_toggles(self) -> None:
+        g = ModifierGestures()
+        assert g.feed("left", True, 0.00) is None
+        assert g.feed("left", False, 0.05) is None
+        assert g.feed("left", True, 0.15) is None
+        assert g.feed("left", False, 0.20) == "toggle"
+
+    def test_shift_held_through_left_double_tap_gives_alt(self) -> None:
+        g = ModifierGestures()
+        g.feed("shift", True, -0.10)
+        assert g.feed("left", True, 0.00) is None
+        assert g.feed("left", False, 0.05) is None
+        assert g.feed("left", True, 0.15) is None
+        assert g.feed("left", False, 0.20) == "alt"
+
+    def test_shift_pressed_between_taps_cancels(self) -> None:
+        g = ModifierGestures()
+        g.feed("left", True, 0.00)
+        g.feed("left", False, 0.05)
+        g.feed("shift", True, 0.06)
+        g.feed("shift", False, 0.07)
+        g.feed("left", True, 0.10)
+        assert g.feed("left", False, 0.15) is None
+
+    def test_two_quick_ctrl_shift_layout_switches_do_not_record(self) -> None:
+        # Ctrl+Shift switches keyboard layout on Windows and many desktops.
+        g = ModifierGestures()
+        results = []
+        for start in (0.00, 0.20):
+            results.append(g.feed("left", True, start))
+            results.append(g.feed("shift", True, start + 0.02))
+            results.append(g.feed("shift", False, start + 0.06))
+            results.append(g.feed("left", False, start + 0.08))
+        assert results == [None] * 8
+
+    def test_shift_autorepeat_does_not_cancel_held_gesture(self) -> None:
+        g = ModifierGestures()
+        g.feed("shift", True, -0.10)
+        g.feed("left", True, 0.00)
+        g.feed("shift", True, 0.02)  # repeated press event while held
+        g.feed("left", False, 0.05)
+        g.feed("left", True, 0.15)
+        assert g.feed("left", False, 0.20) == "alt"
+
+    def test_right_double_tap_switches_language(self) -> None:
+        g = ModifierGestures()
+        g.feed("right", True, 0.00)
+        g.feed("right", False, 0.05)
+        g.feed("right", True, 0.15)
+        assert g.feed("right", False, 0.20) == "language"
+
+    def test_left_and_right_mixed_triggers_nothing(self) -> None:
+        g = ModifierGestures()
+        g.feed("left", True, 0.00)
+        g.feed("left", False, 0.05)
+        g.feed("right", True, 0.06)
+        g.feed("right", False, 0.07)
+        assert g.feed("left", True, 0.10) is None
+        assert g.feed("left", False, 0.15) is None
+
+    def test_ctrl_c_then_quick_left_tap_triggers_nothing(self) -> None:
+        g = ModifierGestures()
+        g.feed("left", True, 0.00)
+        g.feed("c", True, 0.02)
+        g.feed("c", False, 0.04)
+        g.feed("left", False, 0.06)
+        g.feed("left", True, 0.10)
+        assert g.feed("left", False, 0.15) is None
+
+    def test_shift_double_tap_triggers_nothing(self) -> None:
+        g = ModifierGestures()
+        g.feed("shift", True, 0.00)
+        g.feed("shift", False, 0.05)
+        g.feed("shift", True, 0.15)
+        assert g.feed("shift", False, 0.20) is None
+
+    def test_debounce_blocks_retrigger(self) -> None:
+        g = ModifierGestures()
+        g.feed("left", True, 0.00)
+        g.feed("left", False, 0.05)
+        g.feed("left", True, 0.10)
+        assert g.feed("left", False, 0.15) == "toggle"
+        g.feed("left", True, 0.20)
+        g.feed("left", False, 0.25)
+        g.feed("left", True, 0.30)
+        assert g.feed("left", False, 0.35) is None
+
+
+class TestNormalizeEvdevKey:
+    def test_maps_left_and_right_modifier(self) -> None:
+        assert _normalize_evdev_key("KEY_LEFTCTRL", "ctrl") == "left"
+        assert _normalize_evdev_key("KEY_RIGHTCTRL", "ctrl") == "right"
+
+    def test_maps_shift_regardless_of_configured_modifier(self) -> None:
+        assert _normalize_evdev_key("KEY_LEFTSHIFT", "ctrl") == "shift"
+        assert _normalize_evdev_key("KEY_RIGHTSHIFT", "ctrl") == "shift"
+
+    def test_other_keys_pass_through_unchanged(self) -> None:
+        assert _normalize_evdev_key("KEY_C", "ctrl") == "KEY_C"
+
+    def test_respects_the_configured_modifier(self) -> None:
+        assert _normalize_evdev_key("KEY_LEFTMETA", "meta") == "left"
+        assert _normalize_evdev_key("KEY_LEFTCTRL", "meta") == "KEY_LEFTCTRL"
 
 
 class TestHoldPtt:
@@ -147,6 +267,8 @@ class TestManager:
         manager.start()
         with qtbot.waitSignal(manager.toggleRequested):
             backend.toggleRequested.emit()
+        with qtbot.waitSignal(manager.toggleAltRequested):
+            backend.toggleAltRequested.emit()
         with qtbot.waitSignal(manager.pttPressed):
             backend.pttPressed.emit()
         with qtbot.waitSignal(manager.pttReleased):
@@ -180,3 +302,58 @@ class TestBackendProbes:
     def test_x11_probe_never_raises(self, qapp) -> None:
         status = X11HotkeyBackend().probe()
         assert isinstance(status, BackendStatus)
+
+
+class TestPortalToggleAlt:
+    """The portal backend dispatches its Activated signal by shortcut id;
+    onActivated can be driven directly with a duck-typed message."""
+
+    class _FakeMessage:
+        def __init__(self, args: list) -> None:
+            self._args = args
+
+        def arguments(self) -> list:
+            return self._args
+
+    def test_toggle_alt_shortcut_emits_toggle_alt_requested(self, qapp, qtbot) -> None:
+        backend = PortalHotkeyBackend()
+        with qtbot.waitSignal(backend.toggleAltRequested):
+            backend.onActivated(self._FakeMessage(["session", TOGGLE_ALT_ID, 0, {}]))
+
+    def test_toggle_shortcut_still_emits_toggle_requested(self, qapp, qtbot) -> None:
+        backend = PortalHotkeyBackend()
+        with qtbot.waitSignal(backend.toggleRequested):
+            backend.onActivated(self._FakeMessage(["session", TOGGLE_ID, 0, {}]))
+
+
+class TestX11ToggleAlt:
+    """_key_name() needs pynput (a Linux-only extra not installed here);
+    stub it to identity so _on_press's own matching logic can run alone."""
+
+    def _backend(self, monkeypatch) -> X11HotkeyBackend:
+        backend = X11HotkeyBackend(
+            toggle_combo="ctrl+alt+d", toggle_alt_combo="ctrl+alt+shift+d"
+        )
+        monkeypatch.setattr(backend, "_key_name", lambda key: key)
+        return backend
+
+    def test_toggle_alt_combo_fires_and_not_toggle(self, qapp, monkeypatch) -> None:
+        backend = self._backend(monkeypatch)
+        toggled: list[str] = []
+        backend.toggleRequested.connect(lambda: toggled.append("toggle"))
+        backend.toggleAltRequested.connect(lambda: toggled.append("alt"))
+        backend._on_press("ctrl")
+        backend._on_press("alt")
+        backend._on_press("shift")
+        backend._on_press("d")
+        assert toggled == ["alt"]
+
+    def test_plain_toggle_combo_still_fires_toggle(self, qapp, monkeypatch) -> None:
+        backend = self._backend(monkeypatch)
+        toggled: list[str] = []
+        backend.toggleRequested.connect(lambda: toggled.append("toggle"))
+        backend.toggleAltRequested.connect(lambda: toggled.append("alt"))
+        backend._on_press("ctrl")
+        backend._on_press("alt")
+        backend._on_press("d")
+        assert toggled == ["toggle"]

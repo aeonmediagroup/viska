@@ -83,9 +83,80 @@ class DoubleTapDetector:
             self._last_trigger_at = tap_at
             self._last_tap_at = None
         else:
-            self._last_tap_at = tap_at
+            # A dirty tap (a foreign key intruded since it started) must never
+            # arm itself as the first half of the NEXT double-tap either —
+            # otherwise Ctrl+C followed by a quick bare Ctrl tap falsely
+            # triggers, because the Ctrl+C release used to be armed as tap one.
+            self._last_tap_at = None if self._dirty else tap_at
         self._dirty = False
         return triggered
+
+    @property
+    def has_pending_tap(self) -> bool:
+        """True once a clean first tap is armed, waiting for its pair."""
+        return self._last_tap_at is not None
+
+    @property
+    def is_down(self) -> bool:
+        """True while the watched modifier is physically held."""
+        return self._modifier_down
+
+
+class ModifierGestures:
+    """Left/right modifier double-tap, with Shift turning the left tap into
+    the "alt" gesture instead of the plain "toggle" one.
+
+    Pure and OS-independent — the evdev, Windows and macOS backends each
+    translate their native events into normalized "left"/"right"/"shift"/
+    (anything else) keys and feed them here. Rules:
+
+    * Shift held down through a whole left double-tap selects "alt". Shift
+      pressed or released *during* the gesture cancels it instead: Ctrl+Shift
+      is the keyboard-layout switch on Windows and many Linux desktops, and
+      two quick layout switches must never start a recording.
+    * "shift" is foreign to the right detector (the language gesture stays
+      clean).
+    * "left" is foreign to the right detector and vice versa.
+    * any other key is foreign to both.
+    * a bare Shift press+release never triggers anything by itself.
+    """
+
+    def __init__(
+        self,
+        window_s: float = DOUBLE_TAP_WINDOW_S,
+        debounce_s: float = DEBOUNCE_S,
+    ) -> None:
+        self._left = DoubleTapDetector("left", window_s, debounce_s)
+        self._right = DoubleTapDetector("right", window_s, debounce_s)
+        self._shift_down = False
+
+    def feed(self, key: str, pressed: bool, now: float) -> str | None:
+        """Returns "toggle", "alt", "language" or None."""
+        if key == "shift":
+            if pressed == self._shift_down:
+                return None  # autorepeat or a duplicate event
+            self._shift_down = pressed
+            if self._left.is_down or self._left.has_pending_tap:
+                # A Shift change inside the gesture is a chord, not "alt".
+                self._left.feed("shift", True, now)
+            self._right.feed("shift", True, now)  # foreign to the right
+            return None
+        if key == "left":
+            triggered = self._left.feed("left", pressed, now)
+            self._right.feed("left", pressed, now)  # foreign to the right
+            if not triggered:
+                return None
+            # Shift could not change during the gesture (that cancels it), so
+            # its state now is its state for the whole double-tap.
+            return "alt" if self._shift_down else "toggle"
+        if key == "right":
+            triggered = self._right.feed("right", pressed, now)
+            self._left.feed("right", pressed, now)  # foreign to the left
+            return "language" if triggered else None
+        # Any other key is foreign to both gestures.
+        self._left.feed(key, pressed, now)
+        self._right.feed(key, pressed, now)
+        return None
 
 
 class HoldDetector:
@@ -137,12 +208,32 @@ class HoldDetector:
         return ""
 
 
+def _normalize_evdev_key(name: str, modifier: str) -> str:
+    """Map a raw evdev KEY_* name to "left"/"right"/"shift"/itself.
+
+    Pure and unit-tested: only the LEFT side of `modifier` starts/toggles
+    recording, only the RIGHT side switches language, and either Shift key
+    counts as "shift" for ModifierGestures regardless of `modifier`.
+    """
+    base = modifier.upper()
+    if name == f"KEY_LEFT{base}":
+        return "left"
+    if name == f"KEY_RIGHT{base}":
+        return "right"
+    if name in ("KEY_LEFTSHIFT", "KEY_RIGHTSHIFT"):
+        return "shift"
+    return name
+
+
 class EvdevHotkeyBackend(HotkeyBackend):
     """Double-tap only. The bare-modifier HoldDetector is deliberately NOT
     wired in: it listened on the same modifier, so a slowish single press
     armed PTT and its release stopped the recording (field feedback:
     "single tap stops it"). Double-tap starts, double-tap stops — focus-
-    independent, including over Viska's own window."""
+    independent, including over Viska's own window.
+
+    Left double-tap toggles recording (or "alt" with Shift held); right
+    double-tap switches the dictation language."""
 
     id = "evdev"
     name = "evdev (raw input)"
@@ -205,10 +296,6 @@ class EvdevHotkeyBackend(HotkeyBackend):
 
     # -- Linux-only reader thread -----------------------------------------
 
-    def _modifier_keycodes(self) -> set[str]:
-        base = self._modifier.upper()
-        return {f"KEY_LEFT{base}", f"KEY_RIGHT{base}"}
-
     def _read_loop(self) -> None:  # pragma: no cover — exercised on the VM
         import contextlib
         import select
@@ -216,8 +303,7 @@ class EvdevHotkeyBackend(HotkeyBackend):
 
         import evdev
 
-        double_tap = DoubleTapDetector("mod")
-        mod_codes = self._modifier_keycodes()
+        gestures = ModifierGestures()
 
         # Keyed by device PATH, never by fd: the old fd-keyed rescan
         # re-opened every device each pass (fds are always new numbers)
@@ -259,10 +345,15 @@ class EvdevHotkeyBackend(HotkeyBackend):
                             continue  # 2 = autorepeat
                         names = evdev.ecodes.KEY.get(event.code, "")
                         name = names[0] if isinstance(names, (list, tuple)) else names
-                        key = "mod" if name in mod_codes else name
+                        key = _normalize_evdev_key(name, self._modifier)
                         pressed = event.value == 1
-                        if double_tap.feed(key, pressed, now):
+                        gesture = gestures.feed(key, pressed, now)
+                        if gesture == "toggle":
                             self.toggleRequested.emit()
+                        elif gesture == "alt":
+                            self.toggleAltRequested.emit()
+                        elif gesture == "language":
+                            self.languageRequested.emit()
                 except OSError:
                     # SYN_DROPPED storms / unplugged device → drop (and close).
                     close_device(path)

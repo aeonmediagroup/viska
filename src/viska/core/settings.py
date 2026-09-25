@@ -66,6 +66,7 @@ class Settings:
     welcome_seen: bool = False  # first-run welcome dialog acknowledged
     hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
     hotkey_toggle: str = "ctrl+alt+d"
+    hotkey_toggle_alt: str = "ctrl+alt+shift+d"  # record with the opposite proofread choice
     hotkey_ptt: str = "ctrl+shift+space"
     hotkey_language: str = "ctrl+alt+shift+l"
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
@@ -74,7 +75,11 @@ class Settings:
     # maps here) by default. Existing explicit opt-outs remain respected.
     macos_double_tap_enabled: bool = True
     macos_fallback_hotkey: str = "cmd+shift+d"
+    macos_alt_hotkey: str = "cmd+alt+shift+d"
     macos_language_hotkey: str = "ctrl+alt+shift+l"
+    # Opt-in: a low-level keyboard hook, behind its own consent screen —
+    # the same keylogging-equivalent capability as Linux evdev (CLAUDE.md).
+    windows_double_tap_enabled: bool = False
     output_mode: str = "type"  # one of OUTPUT_MODES
     engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
@@ -286,10 +291,13 @@ class SettingsService(QObject):
     sttDeviceChanged = Signal(str)
     hotkeysEnabledChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
+    hotkeyToggleAltChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
     evdevModifierChanged = Signal(str)
     macosDoubleTapEnabledChanged = Signal(bool)
     macosFallbackHotkeyChanged = Signal(str)
+    macosAltHotkeyChanged = Signal(str)
+    windowsDoubleTapEnabledChanged = Signal(bool)
     modelsWindowWidthChanged = Signal(int)
     modelsWindowHeightChanged = Signal(int)
     settingsWindowWidthChanged = Signal(int)
@@ -323,6 +331,9 @@ class SettingsService(QObject):
     def hotkey_toggle_value(self) -> str:
         return self._settings.hotkey_toggle
 
+    def hotkey_toggle_alt_value(self) -> str:
+        return self._settings.hotkey_toggle_alt
+
     def hotkey_ptt_value(self) -> str:
         return self._settings.hotkey_ptt
 
@@ -341,8 +352,14 @@ class SettingsService(QObject):
     def macos_fallback_hotkey_value(self) -> str:
         return self._settings.macos_fallback_hotkey
 
+    def macos_alt_hotkey_value(self) -> str:
+        return self._settings.macos_alt_hotkey
+
     def macos_language_hotkey_value(self) -> str:
         return self._settings.macos_language_hotkey
+
+    def windows_double_tap_enabled_value(self) -> bool:
+        return self._settings.windows_double_tap_enabled
 
     def usage_tracking_enabled_value(self) -> bool:
         return self._settings.usage_tracking_enabled
@@ -577,6 +594,9 @@ class SettingsService(QObject):
         "hotkeys_enabled", "hotkeysEnabledChanged"
     )
     _get_hotkey_toggle, _set_hotkey_toggle = _make_str("hotkey_toggle", "hotkeyToggleChanged")
+    _get_hotkey_toggle_alt, _set_hotkey_toggle_alt = _make_str(
+        "hotkey_toggle_alt", "hotkeyToggleAltChanged"
+    )
     _get_hotkey_ptt, _set_hotkey_ptt = _make_str("hotkey_ptt", "hotkeyPttChanged")
     _get_hotkey_language, _set_hotkey_language = _make_str(
         "hotkey_language", "hotkeyLanguageChanged"
@@ -587,8 +607,14 @@ class SettingsService(QObject):
     _get_macos_fallback_hotkey, _set_macos_fallback_hotkey = _make_str(
         "macos_fallback_hotkey", "macosFallbackHotkeyChanged"
     )
+    _get_macos_alt_hotkey, _set_macos_alt_hotkey = _make_str(
+        "macos_alt_hotkey", "macosAltHotkeyChanged"
+    )
     _get_macos_language_hotkey, _set_macos_language_hotkey = _make_str(
         "macos_language_hotkey", "macosLanguageHotkeyChanged"
+    )
+    _get_windows_double_tap, _set_windows_double_tap = _make_bool(
+        "windows_double_tap_enabled", "windowsDoubleTapEnabledChanged"
     )
     _get_models_window_width, _set_models_window_width = _make_window_dimension(
         "models_window_width", "modelsWindowWidthChanged"
@@ -859,6 +885,9 @@ class SettingsService(QObject):
         bool, _get_hotkeys_enabled, _set_hotkeys_enabled, notify=hotkeysEnabledChanged
     )
     hotkeyToggle = Property(str, _get_hotkey_toggle, _set_hotkey_toggle, notify=hotkeyToggleChanged)
+    hotkeyToggleAlt = Property(
+        str, _get_hotkey_toggle_alt, _set_hotkey_toggle_alt, notify=hotkeyToggleAltChanged
+    )
     hotkeyPtt = Property(str, _get_hotkey_ptt, _set_hotkey_ptt, notify=hotkeyPttChanged)
     hotkeyLanguage = Property(
         str, _get_hotkey_language, _set_hotkey_language, notify=hotkeyLanguageChanged
@@ -878,9 +907,16 @@ class SettingsService(QObject):
         _set_macos_fallback_hotkey,
         notify=macosFallbackHotkeyChanged,
     )
+    macosAltHotkey = Property(
+        str, _get_macos_alt_hotkey, _set_macos_alt_hotkey, notify=macosAltHotkeyChanged,
+    )
     macosLanguageHotkey = Property(
         str, _get_macos_language_hotkey, _set_macos_language_hotkey,
         notify=macosLanguageHotkeyChanged,
+    )
+    windowsDoubleTapEnabled = Property(
+        bool, _get_windows_double_tap, _set_windows_double_tap,
+        notify=windowsDoubleTapEnabledChanged,
     )
     modelsWindowWidth = Property(
         int, _get_models_window_width, _set_models_window_width,

@@ -18,7 +18,7 @@ from typing import Any
 from PySide6.QtCore import QObject
 
 from viska.core.hotkeys.base import BackendStatus, Capability, HotkeyBackend
-from viska.core.hotkeys.evdev import DoubleTapDetector
+from viska.core.hotkeys.evdev import ModifierGestures
 
 _INPUT_MONITORING_HINT = (
     "Allow Viska in System Settings → Privacy & Security → Input Monitoring, then restart Viska."
@@ -98,10 +98,18 @@ _KEY_CODES = {
     "esc": 53,
 }
 # kVK_Command is the left Command key.  On a PC keyboard attached to a Mac,
-# macOS maps the Windows/Meta key at this position to Command as well.  The
-# right Command key is deliberately not included: only the left key owns the
-# bare double-tap gesture.
+# macOS maps the Windows/Meta key at this position to Command as well.
 _LEFT_COMMAND_KEY_CODES = {55}
+# kVK_RightCommand: its own double-tap now switches the dictation language.
+_RIGHT_COMMAND_KEY_CODES = {54}
+_COMMAND_KEY_CODES = _LEFT_COMMAND_KEY_CODES | _RIGHT_COMMAND_KEY_CODES
+# kVK_Shift / kVK_RightShift: held through a left-Command double-tap, either
+# one selects "alt" (record with the opposite proofread choice) instead of
+# cancelling the gesture.
+_SHIFT_KEY_CODES = {56, 60}
+# Control and Option must still invalidate a double-tap in progress; Command
+# and Shift are handled on their own dedicated paths above.
+_NON_ALT_SHORTCUT_MODIFIER_FLAGS = _FLAG_CONTROL | _FLAG_OPTION
 
 
 def _load_quartz() -> Any:
@@ -129,66 +137,74 @@ def _parse_fallback_combo(combo: str) -> tuple[int, int] | None:
 
 
 class _MacOSGestureDetector:
-    """Pure Quartz-event interpretation for double-left-Command and combos."""
+    """Pure Quartz-event interpretation for the double-Command gestures
+    (left → toggle/alt, right → language) plus the toggle fallback combo.
+
+    Translates FlagsChanged/KeyDown into ModifierGestures's normalized
+    "left"/"right"/"shift"/foreign keys, keeping the chord-purity
+    protections a shared CGEventFlags bit needs: Command and Shift are each
+    shared between their left/right physical keys, so a key's own press vs.
+    release has to be inferred from whether it was already tracked as down.
+    """
 
     def __init__(self, fallback_combo: str, double_tap_enabled: bool = True) -> None:
-        self._double_tap = DoubleTapDetector("cmd")
+        self._gestures = ModifierGestures()
         self._double_tap_enabled = double_tap_enabled
         self._fallback = _parse_fallback_combo(fallback_combo)
         self._fallback_down = False
-        self._command_down: set[int] = set()
-        self._right_command_down = False
-        self._foreign_key_during_command = False
+        self._command_keys_down: set[int] = set()  # subset of _COMMAND_KEY_CODES
+        self._shift_keys_down: set[int] = set()  # subset of _SHIFT_KEY_CODES
 
-    def feed(self, event_type: int, keycode: int, flags: int, now: float) -> bool:
-        """Return True for one toggle request, without any Quartz dependency."""
-        if event_type == _EVENT_FLAGS_CHANGED and keycode not in _LEFT_COMMAND_KEY_CODES:
-            if keycode == 54:
-                self._right_command_down = (
-                    bool(flags & _FLAG_COMMAND) and not self._right_command_down
-                )
-            # Modifier changes are not regular keyDown events. Even a modifier
-            # released before Command must invalidate the entire chord.
-            if self._command_down:
-                self._foreign_key_during_command = True
-            self._double_tap.feed("foreign", True, now)
-            return False
-        if event_type == _EVENT_FLAGS_CHANGED and keycode in _LEFT_COMMAND_KEY_CODES:
-            # A Command chord must never become a bare double-Command tap.
-            # Mark other active modifiers before completing this physical tap.
-            if self._right_command_down or flags & (_ALL_SHORTCUT_MODIFIER_FLAGS & ~_FLAG_COMMAND):
-                self._foreign_key_during_command = True
-                self._double_tap.feed("foreign", True, now)
-            pressed = self._command_transition(keycode, flags)
-            if pressed is None or not self._double_tap_enabled:
-                return False
-            triggered = self._double_tap.feed("cmd", pressed, now)
-            if not pressed and self._foreign_key_during_command:
-                # DoubleTapDetector clears its dirty bit on modifier release.
-                # Keep Command+key use impure for the following tap as well.
-                self._double_tap.feed("foreign", True, now)
-                self._foreign_key_during_command = False
-                return False
-            return triggered
-
-        if event_type == _EVENT_KEY_DOWN:
-            # Regular keyDown is the purity check: Command+key cannot become
-            # a clean double-Command gesture. Modifier keys use FlagsChanged.
-            if self._command_down:
-                self._foreign_key_during_command = True
-            triggered = (
-                self._double_tap.feed(str(keycode), True, now)
+    def feed(self, event_type: int, keycode: int, flags: int, now: float) -> str | None:
+        """Return "toggle"/"alt"/"language" for one gesture, or None."""
+        if event_type == _EVENT_FLAGS_CHANGED:
+            result = self._feed_flags_changed(keycode, flags, now)
+        elif event_type == _EVENT_KEY_DOWN:
+            # Regular keyDown is the purity check: Command/Shift+key cannot
+            # become a clean double-tap gesture. Modifier keys use
+            # FlagsChanged and are handled above.
+            result = (
+                self._gestures.feed(f"key{keycode}", True, now)
                 if self._double_tap_enabled
-                else False
+                else None
             )
         else:
-            triggered = False
+            result = None
+        return self._feed_fallback(event_type, keycode, flags) or result
 
+    def _feed_flags_changed(self, keycode: int, flags: int, now: float) -> str | None:
+        if keycode in _COMMAND_KEY_CODES:
+            # A Command chord (the other Command key, or Control/Option) must
+            # never become a bare double-tap — recheck on every event so the
+            # taint persists for as long as the other modifier stays down.
+            other_command_down = bool(self._command_keys_down - {keycode})
+            if self._double_tap_enabled and (
+                other_command_down or flags & _NON_ALT_SHORTCUT_MODIFIER_FLAGS
+            ):
+                self._gestures.feed("foreign", True, now)
+            pressed = self._transition(self._command_keys_down, keycode, _FLAG_COMMAND, flags)
+            if pressed is None or not self._double_tap_enabled:
+                return None
+            side = "left" if keycode in _LEFT_COMMAND_KEY_CODES else "right"
+            return self._gestures.feed(side, pressed, now)
+        if keycode in _SHIFT_KEY_CODES:
+            pressed = self._transition(self._shift_keys_down, keycode, _FLAG_SHIFT, flags)
+            if pressed is None or not self._double_tap_enabled:
+                return None
+            return self._gestures.feed("shift", pressed, now)
+        # Any other modifier (Control, Option, Caps Lock, Fn, …) is foreign to
+        # both gestures, on press or release: it can only ever break a chord.
+        if self._double_tap_enabled:
+            self._gestures.feed("foreign", True, now)
+        return None
+
+    def _feed_fallback(self, event_type: int, keycode: int, flags: int) -> str | None:
         if self._fallback is None or keycode != self._fallback[1]:
-            return triggered
+            return None
         if event_type == _EVENT_KEY_UP:
             self._fallback_down = False
-        elif (
+            return None
+        if (
             event_type == _EVENT_KEY_DOWN
             and not self._fallback_down
             # Shortcut modifiers must match exactly: cmd+shift+d does not
@@ -196,21 +212,24 @@ class _MacOSGestureDetector:
             and flags & _ALL_SHORTCUT_MODIFIER_FLAGS == self._fallback[0]
         ):
             self._fallback_down = True
-            triggered = True
-        return triggered
+            return "toggle"
+        return None
 
-    def _command_transition(self, keycode: int, flags: int) -> bool | None:
-        """Derive one physical left-Command transition from FlagsChanged state."""
-        if flags & _FLAG_COMMAND:
-            if keycode not in self._command_down:
-                self._command_down.add(keycode)
+    @staticmethod
+    def _transition(tracking: set[int], keycode: int, flag: int, flags: int) -> bool | None:
+        """Derive one physical key's press/release from a shared CGEventFlags
+        bit (Command and Shift each share one bit between their two keys)."""
+        if flags & flag:
+            if keycode not in tracking:
+                tracking.add(keycode)
                 return True
-            # The shared Command flag can remain set if right Command is held,
-            # so a repeated left-key keycode here is that key's release.
-            self._command_down.remove(keycode)
+            # The shared flag bit can remain set if the other physical key
+            # (left/right) is still held, so a repeated keycode here is a
+            # release, not a second press.
+            tracking.discard(keycode)
             return False
-        if keycode in self._command_down:
-            self._command_down.remove(keycode)
+        if keycode in tracking:
+            tracking.discard(keycode)
             return False
         return None
 
@@ -237,7 +256,7 @@ class _MacOSComboDetector:
 
 
 class MacOSHotkeyBackend(HotkeyBackend):
-    """Double-left-Command plus a configurable fallback combo in one event tap."""
+    """Double-Command gestures plus two configurable combos in one event tap."""
 
     id = "macos"
     name = "macOS (Quartz)"
@@ -247,14 +266,17 @@ class MacOSHotkeyBackend(HotkeyBackend):
         self,
         fallback_combo: str = "cmd+shift+d",
         double_tap_enabled: bool = True,
+        alt_combo: str = "cmd+alt+shift+d",
         language_combo: str = "ctrl+alt+shift+l",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._fallback_combo = fallback_combo
         self._double_tap_enabled = double_tap_enabled
+        self._alt_combo = alt_combo
         self._language_combo = language_combo
         self._detector = _MacOSGestureDetector(fallback_combo, double_tap_enabled)
+        self._alt_detector = _MacOSComboDetector(alt_combo)
         self._language_detector = _MacOSComboDetector(language_combo)
         self._stop_event = threading.Event()
         self._ready_event = threading.Event()
@@ -272,6 +294,10 @@ class MacOSHotkeyBackend(HotkeyBackend):
                 "unavailable",
                 f"unsupported fallback combo: {self._fallback_combo}",
                 "Use one key with modifiers, for example cmd+shift+d.",
+            )
+        elif _parse_fallback_combo(self._alt_combo) is None:
+            status = BackendStatus(
+                "unavailable", f"unsupported alt combo: {self._alt_combo}"
             )
         elif _parse_fallback_combo(self._language_combo) is None:
             status = BackendStatus(
@@ -343,6 +369,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
             self._detector = _MacOSGestureDetector(
                 self._fallback_combo, self._double_tap_enabled
             )
+            self._alt_detector = _MacOSComboDetector(self._alt_combo)
             self._language_detector = _MacOSComboDetector(self._language_combo)
             self._thread = threading.Thread(
                 target=self._run_event_loop,
@@ -376,9 +403,16 @@ class MacOSHotkeyBackend(HotkeyBackend):
             self._thread = None
 
     def _handle_key_event(self, event_type: int, keycode: int, flags: int, now: float) -> None:
-        """Emit toggle after pure gesture interpretation; exposed for unit tests."""
-        if self._detector.feed(event_type, keycode, flags, now):
+        """Emit the matching signal after pure gesture interpretation; exposed for unit tests."""
+        gesture = self._detector.feed(event_type, keycode, flags, now)
+        if gesture == "toggle":
             self.toggleRequested.emit()
+        elif gesture == "alt":
+            self.toggleAltRequested.emit()
+        elif gesture == "language":
+            self.languageRequested.emit()
+        if self._alt_detector.feed(event_type, keycode, flags):
+            self.toggleAltRequested.emit()
         if self._language_detector.feed(event_type, keycode, flags):
             self.languageRequested.emit()
 
@@ -399,6 +433,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
                 self._detector = _MacOSGestureDetector(
                     self._fallback_combo, self._double_tap_enabled
                 )
+                self._alt_detector = _MacOSComboDetector(self._alt_combo)
                 self._language_detector = _MacOSComboDetector(self._language_combo)
                 if not self._stop_event.is_set() and self._tap is not None:
                     try:

@@ -55,6 +55,21 @@ Use the checklist in [MACOS.md](MACOS.md). Unit tests cover event interpretation
 failure behavior; a physical-keyboard pass is mandatory for Input Monitoring, modifier
 purity, the cross-app status overlay, microphone consent, and clipboard delivery.
 
+### Windows native pass
+
+Unit tests cover `_normalize_windows_key`, the translator+`ModifierGestures` sequence and
+multi-id `RegisterHotKey` dispatch with a mocked Win32 layer — none of it touches real
+ctypes calls, so it all runs on macOS CI. Not verifiable from there, and still needing a
+physical Windows machine before their roadmap box is ticked:
+
+- The opt-in `WH_KEYBOARD_LL` hook actually installs, and its consent screen is honest
+  about the keylogging-equivalent capability it grants.
+- Double-tap toggle/toggle-alt/language fire correctly from real keystrokes, including
+  with an AltGr-equipped international keyboard layout.
+- All three `RegisterHotKey` combos (toggle/toggle-alt/language) register and fire; a
+  conflict with another application's shortcut leaves the other two combos working.
+- Ctrl+V paste injection is never seen by the hook as a user keystroke.
+
 ## Kubuntu VM (UTM on Apple Silicon)
 
 - UTM + Kubuntu 24.04 LTS (or current) **arm64** ISO, 8 GB RAM / 4 cores / 40 GB disk.

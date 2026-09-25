@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import sys
 from pathlib import Path
@@ -116,6 +117,7 @@ class ViskaShell:
         self.downloads.downloadFinished.connect(lambda _id: self.languages.refresh())
         self.hotkeys = HotkeyManager(self.settings, parent=app)
         self.hotkeys.toggleRequested.connect(self.dictation.toggle)
+        self.hotkeys.toggleAltRequested.connect(self.dictation.toggleAlternate)
         self.hotkeys.languageRequested.connect(self.languages.cycle)
         self.hotkeys.pttPressed.connect(self.dictation.startListening)
         self.hotkeys.pttReleased.connect(self.dictation.stopListening)
@@ -125,11 +127,14 @@ class ViskaShell:
         self.settings.evdevEnabledChanged.connect(lambda _on: self.hotkeys.restart())
         self.settings.evdevModifierChanged.connect(lambda _m: self.hotkeys.restart())
         self.settings.hotkeyToggleChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.hotkeyToggleAltChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyPttChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyLanguageChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.macosDoubleTapEnabledChanged.connect(lambda _on: self.hotkeys.restart())
         self.settings.macosFallbackHotkeyChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.macosAltHotkeyChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.macosLanguageHotkeyChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.windowsDoubleTapEnabledChanged.connect(lambda _on: self.hotkeys.restart())
         self.settings.hotkeysEnabledChanged.connect(
             lambda on: self.hotkeys.restart() if on else self.hotkeys.stop()
         )
@@ -270,7 +275,11 @@ class ViskaShell:
         self._notify(QCoreApplication.translate("DictationService", "Transcription ready"), preview)
 
     def _captureDeliveryContext(self) -> None:
-        self._delivery_contexts.append(self.router.captureExternalTarget())
+        context = self.router.captureExternalTarget()
+        context = dataclasses.replace(
+            context, proofread_override=self.dictation.proofread_override_for_recording()
+        )
+        self._delivery_contexts.append(context)
 
     def _discardLatestDeliveryContext(self, was_live_recording: bool) -> None:
         if was_live_recording and self._delivery_contexts:

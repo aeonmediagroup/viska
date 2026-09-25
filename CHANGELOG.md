@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A modifier tap directly after a shortcut such as Ctrl+C no longer counts as
+  the first half of a double-tap on Linux.
 - Split long local dictations (over two minutes) at natural pauses instead of
   every 60 seconds with a two-second overlap. The overlapping seams produced
   duplicated half-sentences and stray words; on a three-minute test dictation
@@ -19,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A second recording hotkey gives the opposite of the automatic-proofreading
+  switch: Shift + double-tap of the left modifier, or Ctrl+Alt+Shift+D
+  (⌘⌥⇧D on macOS). The choice made when recording starts applies.
+- Double-tap the right Ctrl (right ⌘ on macOS) to switch dictation language.
+  Ctrl+Alt+Shift+L still works.
+- Windows can use double-tap gestures through an opt-in keyboard hook. Viska
+  ignores its own synthetic paste keystrokes and AltGr.
 - Drop known subtitle lines ("Tack för att du tittade", "Textning: …",
   "Thanks for watching") when a whole first or last segment consists of one.
   Lines in the middle of a dictation are never touched, and the filter can be
@@ -39,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On Linux with the evdev backend, only the left Ctrl double-tap starts
+  recording; the right Ctrl double-tap now switches language.
 - The proofreading prompt follows the dictation language instead of the
   interface language.
 - faster-whisper no longer conditions each window on earlier text, so one

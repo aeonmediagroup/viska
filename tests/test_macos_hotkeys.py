@@ -19,8 +19,12 @@ from viska.core.hotkeys.macos import (
 
 
 class TestMacOSGestureDetector:
+    # Shift is deliberately excluded here: holding it through a left-Command
+    # double-tap is now the "alt" gesture, not a cancelling chord (see
+    # test_shift_held_through_left_command_gives_alt below). Control, Option
+    # and a simultaneous right Command still cancel it.
     @pytest.mark.parametrize("keycode,modifier", [
-        (56, _FLAG_SHIFT), (59, _FLAG_CONTROL), (58, _FLAG_OPTION), (54, _FLAG_COMMAND),
+        (59, _FLAG_CONTROL), (58, _FLAG_OPTION), (54, _FLAG_COMMAND),
     ])
     def test_modifier_released_before_command_still_cancels_gesture(self, keycode, modifier):
         detector = _MacOSGestureDetector("cmd+shift+d")
@@ -33,14 +37,16 @@ class TestMacOSGestureDetector:
         detector.feed(12, 55, _FLAG_COMMAND, 0.20)
         assert detector.feed(12, 55, 0, 0.25)  # two subsequent clean taps recover
 
-    def test_modifier_between_taps_cancels_gesture(self):
+    def test_shift_between_taps_cancels(self):
+        """Only Shift held through the whole gesture selects "alt"; touching
+        Shift mid-gesture is a chord (e.g. a layout switch) and cancels."""
         detector = _MacOSGestureDetector("cmd+shift+d")
         detector.feed(12, 55, _FLAG_COMMAND, 0.00)
         detector.feed(12, 55, 0, 0.05)
         detector.feed(12, 56, _FLAG_SHIFT, 0.06)
         detector.feed(12, 56, 0, 0.07)
         detector.feed(12, 55, _FLAG_COMMAND, 0.10)
-        assert not detector.feed(12, 55, 0, 0.15)
+        assert detector.feed(12, 55, 0, 0.15) is None
 
     def test_held_right_command_prevents_bare_left_command_taps(self):
         detector = _MacOSGestureDetector("cmd+shift+d")
@@ -55,14 +61,22 @@ class TestMacOSGestureDetector:
         assert not detector.feed(12, 55, _FLAG_COMMAND, 0.00)
         assert not detector.feed(12, 55, 0, 0.05)
         assert not detector.feed(12, 55, _FLAG_COMMAND, 0.15)
-        assert detector.feed(12, 55, 0, 0.20)
+        assert detector.feed(12, 55, 0, 0.20) == "toggle"
 
-    def test_right_command_does_not_count_as_a_tap(self) -> None:
+    def test_shift_held_through_left_command_gives_alt(self) -> None:
+        detector = _MacOSGestureDetector("cmd+shift+d")
+        detector.feed(12, 56, _FLAG_SHIFT, -0.10)  # Shift held before the taps start
+        assert not detector.feed(12, 55, _FLAG_SHIFT | _FLAG_COMMAND, 0.00)
+        assert not detector.feed(12, 55, _FLAG_SHIFT, 0.05)
+        assert not detector.feed(12, 55, _FLAG_SHIFT | _FLAG_COMMAND, 0.15)
+        assert detector.feed(12, 55, _FLAG_SHIFT, 0.20) == "alt"
+
+    def test_double_right_command_switches_language(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
         assert not detector.feed(12, 54, _FLAG_COMMAND, 0.00)
         assert not detector.feed(12, 54, 0, 0.05)
         assert not detector.feed(12, 54, _FLAG_COMMAND, 0.15)
-        assert not detector.feed(12, 54, 0, 0.20)
+        assert detector.feed(12, 54, 0, 0.20) == "language"
 
     def test_foreign_key_makes_double_command_impure(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
@@ -73,13 +87,15 @@ class TestMacOSGestureDetector:
         detector.feed(12, 55, _FLAG_COMMAND, 0.10)
         assert not detector.feed(12, 55, 0, 0.16)
 
-    def test_modifier_chord_makes_double_command_impure(self) -> None:
+    def test_command_shift_chord_during_tap_cancels(self) -> None:
+        """Pressing Shift while Command is down is a ⌘⇧ shortcut chord, not
+        the "alt" gesture — see test_shift_held_through_left_command_gives_alt."""
         detector = _MacOSGestureDetector("cmd+shift+d")
         detector.feed(12, 55, _FLAG_COMMAND, 0.00)
         detector.feed(12, 56, _FLAG_COMMAND | _FLAG_SHIFT, 0.02)  # Command+Shift
         detector.feed(12, 55, _FLAG_SHIFT, 0.05)
         detector.feed(12, 55, _FLAG_COMMAND, 0.10)
-        assert not detector.feed(12, 55, 0, 0.16)
+        assert detector.feed(12, 55, 0, 0.16) is None
 
     def test_double_control_does_not_toggle(self) -> None:
         detector = _MacOSGestureDetector("cmd+shift+d")
@@ -135,6 +151,57 @@ def test_language_chord_is_exact_and_fires_once_per_press() -> None:
     assert not detector.feed(10, 37, flags)
     assert not detector.feed(11, 37, flags)
     assert detector.feed(10, 37, flags)
+
+
+def test_alt_combo_fires_once_per_press() -> None:
+    detector = _MacOSComboDetector("cmd+alt+shift+d")
+    flags = _FLAG_COMMAND | _FLAG_OPTION | _FLAG_SHIFT
+    assert not detector.feed(10, 2, _FLAG_COMMAND | _FLAG_SHIFT)  # missing Option
+    assert detector.feed(10, 2, flags)
+    assert not detector.feed(10, 2, flags)  # key repeat
+    assert not detector.feed(11, 2, flags)
+    assert detector.feed(10, 2, flags)
+
+
+class TestMacOSBackendGestures:
+    """MacOSHotkeyBackend wiring from a gesture/combo result to a signal."""
+
+    def test_left_double_tap_emits_toggle(self, qapp, qtbot) -> None:
+        backend = MacOSHotkeyBackend()
+        with qtbot.waitSignal(backend.toggleRequested, timeout=1000):
+            backend._handle_key_event(12, 55, _FLAG_COMMAND, 0.00)
+            backend._handle_key_event(12, 55, 0, 0.05)
+            backend._handle_key_event(12, 55, _FLAG_COMMAND, 0.15)
+            backend._handle_key_event(12, 55, 0, 0.20)
+
+    def test_shift_left_double_tap_emits_toggle_alt(self, qapp, qtbot) -> None:
+        backend = MacOSHotkeyBackend()
+        with qtbot.waitSignal(backend.toggleAltRequested, timeout=1000):
+            backend._handle_key_event(12, 56, _FLAG_SHIFT, 0.00)
+            backend._handle_key_event(12, 55, _FLAG_SHIFT | _FLAG_COMMAND, 0.01)
+            backend._handle_key_event(12, 55, _FLAG_SHIFT, 0.05)
+            backend._handle_key_event(12, 55, _FLAG_SHIFT | _FLAG_COMMAND, 0.15)
+            backend._handle_key_event(12, 55, _FLAG_SHIFT, 0.20)
+
+    def test_alt_combo_emits_toggle_alt(self, qapp, qtbot) -> None:
+        backend = MacOSHotkeyBackend()
+        flags = _FLAG_COMMAND | _FLAG_OPTION | _FLAG_SHIFT
+        with qtbot.waitSignal(backend.toggleAltRequested, timeout=1000):
+            backend._handle_key_event(10, 2, flags, 0.00)
+
+    def test_right_double_tap_emits_language(self, qapp, qtbot) -> None:
+        backend = MacOSHotkeyBackend()
+        with qtbot.waitSignal(backend.languageRequested, timeout=1000):
+            backend._handle_key_event(12, 54, _FLAG_COMMAND, 0.00)
+            backend._handle_key_event(12, 54, 0, 0.05)
+            backend._handle_key_event(12, 54, _FLAG_COMMAND, 0.15)
+            backend._handle_key_event(12, 54, 0, 0.20)
+
+    def test_probe_rejects_unsupported_alt_combo(self, qapp) -> None:
+        backend = MacOSHotkeyBackend(alt_combo="cmd+alt+shift")
+        status = backend.probe()
+        assert status.state == "unavailable"
+        assert "alt combo" in status.detail
 
 
 class TestMacOSProbe:

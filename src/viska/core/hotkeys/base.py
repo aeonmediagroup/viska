@@ -39,6 +39,7 @@ class HotkeyBackend(QObject):
     capabilities: Capability = Capability.TOGGLE
 
     toggleRequested = Signal()
+    toggleAltRequested = Signal()  # record with the opposite of the auto-proofread switch
     languageRequested = Signal()
     pttPressed = Signal()
     pttReleased = Signal()
