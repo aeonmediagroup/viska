@@ -120,6 +120,23 @@ Status: `[ ]` pending · `[x]` done
       import and CPU-engine smoke tests are automated; physical Hyprland shortcut,
       microphone and insertion QA remains before Arch support is marked stable.
 
+## M6 — Proofreading everywhere, faster hotkeys (v0.6.0)
+
+- [x] S6-1 Two proofreading modes (Grammar, Intuitive) with an automatic switch, one shared
+      level, local/cloud target and injection-safe `<dictation>` framing; prompts follow the
+      dictation language. Live-tested against DeepSeek V4.1 Flash.
+- [x] S6-2 Ollama Cloud provider (DeepSeek V4.1 Flash default, `think: false`, ZDR) as the
+      recommended cloud path; pricing in `pricing.json`.
+- [x] S6-3 Hotkeys: alternate recording (Shift + left double-tap / combo), right-modifier
+      double-tap for language, Windows RegisterHotKey per action and opt-in LL hook.
+      (Physical Windows and Linux evdev passes pending — docs/TESTING.md.)
+- [x] S6-4 Junk text: pause-aligned long-form chunks, edge subtitle filter, cloud edge trim.
+      (`scripts/junk_eval.py` benchmark.)
+- [x] S6-5 UI: unified toolbar glyphs, palette tokens, relevance-driven Models list,
+      five-step introduction, tray/menu proofreading controls.
+- [ ] S6-6 Field pass on macOS (double-press left/right ⌘, Shift variant, auto-proofread with
+      Ollama Cloud), Kubuntu VM and a physical Windows 11 machine before release.
+
 ## Parked (post-1.0)
 
 - XDG RemoteDesktop portal + libei injection backend (the sanctioned path; Plasma ≥ 6.1).

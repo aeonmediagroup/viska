@@ -35,18 +35,26 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 - **Real global hotkeys on Wayland and X11.** Push-to-talk (hold a key, speak, release),
   double-tap-a-modifier toggle (opt-in evdev backend), and XDG portal shortcuts on
   KDE Plasma 6 / GNOME 48+.
-- **Native macOS hotkey path.** A passive Quartz listener uses `Command+Shift+D` by
-  default, with double-left-Command enabled on macOS and explicit Input Monitoring guidance. Finished text
-  is copied for Command+V, with a visible recording/transcribing overlay.
-- **Windows x64 preview.** Native `Ctrl+Alt+D` global toggle and safe clipboard-first
-  `Ctrl+V` output to the external foreground window captured when recording stops.
-  See [packaging/windows/README.md](packaging/windows/README.md); it is unsigned and
-  awaits hosted Windows CI runtime validation.
+- **Three quick gestures on every system.** Double-press the left modifier to record,
+  hold Shift while doing it to record with the opposite proofreading choice, and
+  double-press the right modifier to switch dictation language. Key combinations
+  (`Ctrl+Alt+D`, `Ctrl+Alt+Shift+D`, `Ctrl+Alt+Shift+L`; `⌘⇧D`, `⌘⌥⇧D` on macOS) work
+  as fallbacks.
+- **Native macOS hotkey path.** A passive Quartz listener with explicit Input Monitoring
+  guidance. Finished text is copied for Command+V, with a visible recording/transcribing
+  overlay.
+- **Windows x64 preview.** Native global key combinations, an opt-in keyboard hook for
+  double-press Ctrl, and safe clipboard-first `Ctrl+V` output to the external foreground
+  window captured when recording stops. See
+  [packaging/windows/README.md](packaging/windows/README.md); it is unsigned, and
+  microphone, hotkey and paste behaviour still need physical Windows testing.
 - **Optional cloud STT.** Bring your own API key for Groq, OpenAI, OpenRouter, Deepgram,
   ElevenLabs, Mistral, xAI or Gemini — with an opt-in usage tracker that shows real costs
   in USD, SEK or EUR.
-- **Built-in proofreading.** Three levels (spelling/punctuation → grammar/fluency → rewrite),
-  powered by a local Ollama model or a cloud LLM, with a diff preview before anything changes.
+- **Built-in proofreading.** Two modes — Grammar (minimal corrections) and Intuitive
+  (removes filler words, false starts and cut-off sentences) — run on demand with a diff
+  preview, or automatically after every recording. Local Ollama stays the default;
+  DeepSeek V4.1 Flash on Ollama Cloud is the recommended zero-retention cloud option.
 - **Polished UI.** Qt 6 / QML, dark/light/system theme, English base with complete Swedish
   translation (auto-selected from your locale).
 - **Privacy by default.** Audio never leaves the machine unless you explicitly pick a cloud
