@@ -5,7 +5,7 @@ PyInstaller **one-folder** ZIP. Build on a 64-bit Windows host with Python
 3.11. The build tooling is pinned in `requirements-build.txt`.
 
 ```powershell
-py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows]"
+py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows,host]"
 py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
 py -3.11 -m pip install -c packaging/windows/constraints.txt sounddevice numpy requests tqdm
 py -3.11 packaging/windows/build_whisper_runtime.py

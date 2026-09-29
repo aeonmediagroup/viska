@@ -43,7 +43,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 13
+    schema_version: int = 14
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -102,6 +102,12 @@ class Settings:
     recording_save_mode: str = "ask"  # ask | folder
     recording_format: str = "ogg"  # ogg | wav
     recording_save_dir: str = ""  # "" = XDG Downloads/Home fallback
+    # Host mode (docs/ARCHITECTURE.md D14): serve the local Whisper engines to
+    # other devices on the tailnet. Off by default; binds 127.0.0.1 only.
+    host_enabled: bool = False
+    host_port: int = 8765
+    host_allow_proofread: bool = True  # honour proofread requests from clients
+    host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
     models_window_width: int = 900
     models_window_height: int = 700
     settings_window_width: int = 820
@@ -159,6 +165,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "metal", "vulkan", "cuda"):
         settings.stt_device = defaults.stt_device
+    if not 1 <= settings.host_port <= 65535:
+        settings.host_port = defaults.host_port
     if not 0 <= settings.engine_idle_unload_minutes <= 1440:
         settings.engine_idle_unload_minutes = defaults.engine_idle_unload_minutes
     # -- proofreading level: the new field wins; else map the legacy name ---
@@ -294,6 +302,10 @@ class SettingsService(QObject):
     sttDeviceChanged = Signal(str)
     engineIdleUnloadMinutesChanged = Signal(int)
     hotkeysEnabledChanged = Signal(bool)
+    hostEnabledChanged = Signal(bool)
+    hostPortChanged = Signal(int)
+    hostAllowProofreadChanged = Signal(bool)
+    hostModelsChanged = Signal()
     hotkeyToggleChanged = Signal(str)
     hotkeyToggleAltChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
@@ -328,6 +340,38 @@ class SettingsService(QObject):
 
     def engine_idle_unload_minutes_value(self) -> int:
         return self._settings.engine_idle_unload_minutes
+
+    def vad_enabled_value(self) -> bool:
+        return self._settings.vad_enabled
+
+    def filter_subtitle_phrases_value(self) -> bool:
+        return self._settings.filter_subtitle_phrases
+
+    def host_enabled_value(self) -> bool:
+        return self._settings.host_enabled
+
+    def host_port_value(self) -> int:
+        return self._settings.host_port
+
+    def host_allow_proofread_value(self) -> bool:
+        return self._settings.host_allow_proofread
+
+    def host_models_value(self) -> dict[str, str]:
+        return dict(self._settings.host_models)
+
+    def set_host_model(self, code: str, model_id: str) -> None:
+        """model_id "" clears the slot (that language falls back to the suggestion)."""
+        current = self._settings.host_models
+        if model_id:
+            if current.get(code) == model_id:
+                return
+            current[code] = model_id
+        elif code in current:
+            del current[code]
+        else:
+            return
+        self.save()
+        self.hostModelsChanged.emit()
 
     def transcription_mode_value(self) -> str:
         return self._settings.transcription_mode
@@ -623,6 +667,10 @@ class SettingsService(QObject):
     _get_windows_double_tap, _set_windows_double_tap = _make_bool(
         "windows_double_tap_enabled", "windowsDoubleTapEnabledChanged"
     )
+    _get_host_enabled, _set_host_enabled = _make_bool("host_enabled", "hostEnabledChanged")
+    _get_host_allow_proofread, _set_host_allow_proofread = _make_bool(
+        "host_allow_proofread", "hostAllowProofreadChanged"
+    )
     _get_models_window_width, _set_models_window_width = _make_window_dimension(
         "models_window_width", "modelsWindowWidthChanged"
     )
@@ -866,6 +914,18 @@ class SettingsService(QObject):
         self.save()
         self.sttDeviceChanged.emit(value)
 
+    def _get_host_port(self) -> int:
+        return self._settings.host_port
+
+    def _set_host_port(self, value: int) -> None:
+        if type(value) is not int or not 1 <= value <= 65535:
+            return
+        if value == self._settings.host_port:
+            return
+        self._settings.host_port = value
+        self.save()
+        self.hostPortChanged.emit(value)
+
     def _get_engine_idle_unload_minutes(self) -> int:
         return self._settings.engine_idle_unload_minutes
 
@@ -1051,6 +1111,14 @@ class SettingsService(QObject):
     )
     languageFavorites = Property(
         "QVariantList", language_favorites_value, notify=languageFavoritesChanged  # type: ignore[arg-type]
+    )
+    hostEnabled = Property(bool, _get_host_enabled, _set_host_enabled, notify=hostEnabledChanged)
+    hostPort = Property(int, _get_host_port, _set_host_port, notify=hostPortChanged)
+    hostAllowProofread = Property(
+        bool,
+        _get_host_allow_proofread,
+        _set_host_allow_proofread,
+        notify=hostAllowProofreadChanged,
     )
     sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
     engineIdleUnloadMinutes = Property(

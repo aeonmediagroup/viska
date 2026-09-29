@@ -228,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 13
+    assert Settings().schema_version == 14
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
@@ -423,3 +423,44 @@ class TestProofreadMigration:
         s.autoProofreadLevel = "rewrite"
         assert s.autoProofreadLevel == "intuitive"
         assert s.proofreadLevel == "intuitive"
+
+
+class TestHostSettings:
+    def test_defaults_are_off_and_suggesting(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        assert s.hostEnabled is False
+        assert s.hostPort == 8765
+        assert s.hostAllowProofread is True
+        assert s.host_models_value() == {}
+
+    def test_round_trip_and_signals(self, qapp, qtbot, tmp_path) -> None:
+        s = service(tmp_path)
+        with qtbot.waitSignal(s.hostEnabledChanged) as enabled:
+            s.hostEnabled = True
+        assert enabled.args == [True]
+        with qtbot.waitSignal(s.hostPortChanged) as port:
+            s.hostPort = 9001
+        assert port.args == [9001]
+        s.hostAllowProofread = False
+        with qtbot.waitSignal(s.hostModelsChanged):
+            s.set_host_model("sv", "kb-whisper-large-ct2")
+        again = service(tmp_path)
+        assert again.hostEnabled is True and again.hostPort == 9001
+        assert again.hostAllowProofread is False
+        assert again.host_models_value() == {"sv": "kb-whisper-large-ct2"}
+
+    def test_clearing_a_model_slot(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        s.set_host_model("en", "whisper-large-v3-turbo-ct2")
+        s.set_host_model("en", "")
+        assert s.host_models_value() == {}
+
+    def test_invalid_port_is_rejected_and_coerced(self, qapp, tmp_path) -> None:
+        s = service(tmp_path)
+        for bad in (0, 70000, -1):
+            s.hostPort = bad
+            assert s.hostPort == 8765
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({"host_port": 99999, "host_models": {"sv": 3}}))
+        loaded = SettingsService(path)
+        assert loaded.hostPort == 8765 and loaded.host_models_value() == {}

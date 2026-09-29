@@ -7,6 +7,9 @@ logs. Every failure degrades to "no key" plus a reason for the UI.
 
 from __future__ import annotations
 
+import os
+from secrets import token_urlsafe
+
 import keyring
 import keyring.errors
 
@@ -47,3 +50,38 @@ def delete_key(provider: str) -> bool:
         return False
     except Exception:
         return False
+
+
+# -- host-mode bearer token (docs/ARCHITECTURE.md D14) -----------------------
+
+HOST_TOKEN_ACCOUNT = "viska-host"
+HOST_TOKEN_ENV = "VISKA_HOST_TOKEN"
+
+
+def get_host_token() -> str | None:
+    """The host bearer token: ``VISKA_HOST_TOKEN`` wins, else the keyring entry.
+
+    The environment override exists for headless and service use, where a
+    systemd user service may not reach the Secret Service.
+    """
+    override = os.environ.get(HOST_TOKEN_ENV, "").strip()
+    if override:
+        return override
+    return get_key(HOST_TOKEN_ACCOUNT) or None
+
+
+def rotate_host_token() -> str | None:
+    """Generate a fresh token and store it in the keyring; None if that fails.
+
+    The value is read back: a null keyring backend accepts writes and forgets
+    them, which would silently issue a new token on every start.
+    """
+    token = token_urlsafe(32)
+    if not set_key(HOST_TOKEN_ACCOUNT, token):
+        return None
+    return token if get_key(HOST_TOKEN_ACCOUNT) == token else None
+
+
+def ensure_host_token() -> str | None:
+    """The existing host token, or a newly generated one. None without any keyring."""
+    return get_host_token() or rotate_host_token()

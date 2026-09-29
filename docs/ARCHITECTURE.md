@@ -17,6 +17,7 @@
 | D11 | i18n: Qt Linguist, en source, sv complete | Auto-select from locale (Plasma Swedish → Swedish UI), manual override. |
 | D12 | License GPL-3.0 | Linux desktop norm; allows porting VocaLinux (GPL-3.0) snippets if ever needed. |
 | D13 | Shared Qt-free `EngineManager` | One loaded engine per key, leased by consumers (GUI now, host-mode server later). Per-engine inference lock served by priority (local before remote), idle unload (`engine_idle_unload_minutes`), and per-priority interest so one consumer's settings change never evicts an engine another still wants. |
+| D14 | Network host security model | Host mode serves the local engines to the user's other devices (docs/HOST_PROTOCOL.md). **Opt-in** (`host_enabled`, default off). The server binds **127.0.0.1 only**; TLS and reachability come from `tailscale serve` on the tailnet, so Viska never opens a port to the LAN. Every endpoint but `/health` needs a **bearer token** (`secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`) kept in the **keyring** under account `viska-host`, never in the settings JSON; `?token=` is accepted for WebSockets only and masked in every log line. **`VISKA_HOST_TOKEN`** overrides the keyring for headless and service use, because a systemd user service may not reach the Secret Service; the override is read, never written. Requests lease the shared engines with `Priority.REMOTE`, so local dictation always goes first. **No content logging**: only durations, byte counts and status; proofreading uses the host's own provider settings and keyring key. |
 
 ## Module map
 
@@ -76,6 +77,12 @@ src/viska/
       tracker.py    SQLite events: ts, provider, model, audio_ms, tokens_in/out, cost_uusd
       pricing.py    bundled pricing.json + user override, µUSD math
       currency.py   frankfurter.dev primary, open.er-api.com fallback, daily cache
+  host/             host mode (D14; optional `[host]` extra: starlette + uvicorn)
+    server.py       Starlette app factory (create_app) + HostServer (uvicorn thread, loopback)
+    backend.py      requests → EngineManager (Priority.REMOTE), language → model mapping
+    models.py       suggest_host_models: hardware-aware model suggestion per language
+    proofread.py    async wrapper over the core proofread providers (no Qt controller)
+    audio.py        PCM16 frames and ffmpeg upload decoding
   ui/               QML
     Main.qml        window: dictation workspace, engine/model selector, status chips
     views/          DictationView, ModelsView, UsageView, SettingsView, OnboardingWizard

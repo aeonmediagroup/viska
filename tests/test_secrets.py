@@ -121,3 +121,35 @@ class TestProvidersController:
         with qtbot.waitSignal(controller.testResult, timeout=5000) as blocker:
             controller.testConnection("groq")
         assert blocker.args[1] is False
+
+
+class TestHostToken:
+    def test_generated_once_and_stored_in_the_keyring(self, fake_keyring, monkeypatch) -> None:
+        monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)
+        assert secrets_mod.get_host_token() is None
+        token = secrets_mod.ensure_host_token()
+        assert token is not None and len(token) >= 43  # token_urlsafe(32)
+        assert fake_keyring.store[(secrets_mod.SERVICE, "viska-host")] == token
+        assert secrets_mod.ensure_host_token() == token  # stable across calls
+
+    def test_rotation_replaces_the_token(self, fake_keyring, monkeypatch) -> None:
+        monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)
+        first = secrets_mod.ensure_host_token()
+        second = secrets_mod.rotate_host_token()
+        assert second is not None and second != first
+        assert secrets_mod.get_host_token() == second
+
+    def test_environment_override_wins_and_is_never_stored(
+        self, fake_keyring, monkeypatch
+    ) -> None:
+        secrets_mod.set_key("viska-host", "from-keyring")
+        monkeypatch.setenv("VISKA_HOST_TOKEN", "  from-env-0123456789  ")
+        assert secrets_mod.get_host_token() == "from-env-0123456789"
+        assert secrets_mod.ensure_host_token() == "from-env-0123456789"
+        assert fake_keyring.store[(secrets_mod.SERVICE, "viska-host")] == "from-keyring"
+
+    def test_null_keyring_is_not_mistaken_for_storage(self, monkeypatch) -> None:
+        # The test suite runs on the null backend: writes vanish silently.
+        monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)
+        assert secrets_mod.rotate_host_token() is None
+        assert secrets_mod.ensure_host_token() is None

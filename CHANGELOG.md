@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Host mode server (opt-in, off by default, optional `[host]` extra): a Starlette/uvicorn
+  server on 127.0.0.1 that lets other devices on your tailnet, such as the Viska Voice
+  Android keyboard, use this machine's Whisper engines. It shares the very same loaded
+  engines as local dictation (local dictation always goes first), serves one model per
+  language (`host_models` setting; empty means a suggestion based on your GPU, using only
+  installed models), and offers `WS /v1/dictate`, `POST /v1/audio/transcriptions`,
+  `GET /health` and the new `GET /v1/models`. Access needs a bearer token that lives in the
+  keyring (`VISKA_HOST_TOKEN` overrides it for headless use). Optional proofreading uses the
+  host's own provider and key (`host_allow_proofread`). New settings: `host_enabled`,
+  `host_port`, `host_allow_proofread`, `host_models`. Protocol: docs/HOST_PROTOCOL.md;
+  security model: docs/ARCHITECTURE.md D14. No audio or text is ever logged.
+- `core/gpu.py` can read NVIDIA VRAM (`nvidia-smi`), used for the model suggestions.
+
 ### Changed
 
 - Loaded speech models are now unloaded after 20 idle minutes to free memory

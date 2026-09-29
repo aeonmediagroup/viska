@@ -56,7 +56,7 @@ build() {
   # libwhisper.so outside the extension module's runtime search path.
   python -m pip wheel --wheel-dir "${srcdir}/wheelhouse" \
     --only-binary pywhispercpp \
-    "${srcdir}/viska-${pkgver}-py3-none-any.whl[stt,vad,linux]"
+    "${srcdir}/viska-${pkgver}-py3-none-any.whl[stt,vad,linux,host]"
 }
 
 package() {
@@ -65,7 +65,7 @@ package() {
   python -m venv --copies "${pkgdir}/opt/viska/venv"
   "${pkgdir}/opt/viska/venv/bin/python" -m pip install --no-index \
     --find-links "${srcdir}/wheelhouse" \
-    "${srcdir}/viska-${pkgver}-py3-none-any.whl[stt,vad,linux]"
+    "${srcdir}/viska-${pkgver}-py3-none-any.whl[stt,vad,linux,host]"
   for script in "${pkgdir}/opt/viska/venv/bin/"*; do
     [ -f "${script}" ] && [ "$(head -c 2 "${script}")" = '#!' ] || continue
     sed -i "s|${pkgdir}/opt/viska/venv|/opt/viska/venv|g" "${script}"

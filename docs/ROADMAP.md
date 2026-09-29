@@ -141,8 +141,12 @@ Status: `[ ]` pending · `[x]` done
 
 - [x] B1 Qt-free multi-model `EngineManager` (leases, priority inference lock, idle unload,
       per-priority interest); the GUI dictation service now uses it.
-- [ ] B2 Network server on top of the manager (language-to-model mapping, `withdraw(REMOTE)`
-      when the mapping changes).
+- [x] B2 Network server on top of the manager (`src/viska/host/`, protocol in
+      docs/HOST_PROTOCOL.md, security model D14): Starlette + uvicorn on loopback, bearer
+      token in the keyring, language-to-model mapping (`host_models`, `withdraw(REMOTE)`
+      when it changes), `GET /v1/models`, host-side proofreading.
+- [x] B2b Hardware-aware model suggestions per language (`host/models.py`, VRAM probe in
+      `core/gpu.py`); the first-run guide that offers the download is B5.
 - [ ] B3 Client mode: use a remote host as the speech engine.
 - [ ] B4 Discovery, pairing and authentication.
 - [ ] B5 Host-mode UI and settings.

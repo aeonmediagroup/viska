@@ -1,0 +1,538 @@
+"""The host HTTP/WebSocket server: docs/HOST_PROTOCOL.md v1 on Starlette + uvicorn.
+
+``create_app`` is the pure ASGI app (fake backend and proofreader in tests);
+``HostServer`` runs it under uvicorn in a background thread with its own event
+loop, bound to 127.0.0.1 only (``tailscale serve`` adds TLS, D14).
+
+Privacy: neither audio nor text is ever logged, only durations, byte counts and
+status. ``?token=`` is masked in every uvicorn log line.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hmac
+import json
+import logging
+import re
+import socket
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket, WebSocketDisconnect
+
+from viska import __version__
+from viska.core import secrets
+from viska.core.engines.manager import EngineManager, Priority
+from viska.core.settings import SettingsService
+from viska.host.audio import SAMPLE_RATE, FfmpegMissing, decode_audio, pcm16_to_float32
+from viska.host.backend import (
+    EngineManagerBackend,
+    HostBackend,
+    HostUnavailable,
+    ModelNotInstalled,
+)
+from viska.host.proofread import (
+    Proofreader,
+    ProofreadFailed,
+    ProofreadTimeout,
+    ProviderProofreader,
+    prompt_language,
+)
+
+log = logging.getLogger("viska.host")
+
+BIND_HOST = "127.0.0.1"
+DEFAULT_PORT = 8765
+MAX_UPLOAD_BYTES = 256 * 1024 * 1024
+_LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+_MODES = ("off", "intuitive")
+
+_HTTP_STATUS = {
+    "bad_request": 400,
+    "empty_audio": 400,
+    "too_long": 413,
+    "not_ready": 503,
+    "model_not_installed": 409,
+    "internal": 500,
+}
+
+
+@dataclass(frozen=True)
+class HostSettings:
+    """A snapshot of the settings the HTTP layer needs, read per request."""
+
+    allow_proofread: bool = True
+    proofread_timeout: float = 4.0
+    max_audio_seconds: float = 600.0
+    idle_timeout: float = 30.0
+    min_audio_ms: int = 300
+
+
+class HostStats:
+    """Thread-safe request counters for the UI (never any content)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._requests = 0
+        self._errors = 0
+
+    def record(self, ok: bool) -> None:
+        with self._lock:
+            self._requests += 1
+            if not ok:
+                self._errors += 1
+
+    @property
+    def requests(self) -> int:
+        with self._lock:
+            return self._requests
+
+    @property
+    def errors(self) -> int:
+        with self._lock:
+            return self._errors
+
+
+class RedactToken(logging.Filter):
+    """uvicorn logs WS request paths including ``?token=``; blank the value."""
+
+    _pattern = re.compile(r"([?&]token=)[^&\s\"]*", re.IGNORECASE)
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if "token=" in message.lower():
+            record.msg, record.args = self._pattern.sub(r"\1***", message), ()
+        return True
+
+
+def install_log_redaction() -> None:
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        target = logging.getLogger(name)
+        if not any(isinstance(f, RedactToken) for f in target.filters):
+            target.addFilter(RedactToken())
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # no request URLs in logs
+
+
+def _language(value: Any) -> tuple[bool, str | None]:
+    """(valid, whisper language). Omitted/null/"auto" means detect (None)."""
+    if value is None or value == "" or value == "auto":
+        return True, None
+    if not isinstance(value, str) or not _LANG.match(value):
+        return False, None
+    return True, value.split("-")[0].lower()
+
+
+def _bearer(header: str | None) -> str | None:
+    if header and header[:7].lower() == "bearer ":
+        return header[7:].strip()
+    return None
+
+
+class _PipelineError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def create_app(
+    backend: HostBackend,
+    settings_snapshot: Callable[[], HostSettings],
+    token_provider: Callable[[], str | None],
+    proofreader: Proofreader,
+    stats: HostStats | None = None,
+) -> Starlette:
+    counters = stats or HostStats()
+
+    def token_ok(candidate: str | None) -> bool:
+        expected = token_provider()
+        if not candidate or not expected:
+            return False
+        return hmac.compare_digest(candidate.encode(), expected.encode())
+
+    def log_request(kind: str, status: str, audio_ms: int, nbytes: int,
+                    asr_ms: int = 0, proof_ms: int = 0) -> None:
+        counters.record(status == "ok")
+        log.info("%s status=%s audio_ms=%d asr_ms=%d proof_ms=%d bytes=%d",
+                 kind, status, audio_ms, asr_ms, proof_ms, nbytes)
+
+    async def run_pipeline(
+        audio: np.ndarray, lang: str | None, mode: str, model: str | None
+    ) -> dict[str, Any]:
+        """Resolve the model, transcribe, then optionally proofread."""
+        cfg = settings_snapshot()
+        t0 = time.monotonic()
+        audio_ms = int(len(audio) * 1000 / SAMPLE_RATE)
+        raw, asr_ms, proof_ms = "", 0, 0
+        text, applied, warning = "", False, None
+        if audio_ms >= cfg.min_audio_ms:
+            try:
+                model_id = await backend.resolve(lang, model)
+            except ModelNotInstalled as exc:
+                raise _PipelineError("model_not_installed", "model is not installed") from exc
+            t1 = time.monotonic()
+            try:
+                raw = await backend.transcribe(audio, lang, model_id)
+            except HostUnavailable as exc:
+                raise _PipelineError("not_ready", str(exc)) from exc
+            except ModelNotInstalled as exc:
+                raise _PipelineError("model_not_installed", "model is not installed") from exc
+            asr_ms = int((time.monotonic() - t1) * 1000)
+            text = raw
+            if mode == "intuitive" and raw:
+                if not cfg.allow_proofread or not proofreader.available:
+                    warning = "proofread_unavailable"
+                else:
+                    t2 = time.monotonic()
+                    try:
+                        text = await proofreader.proofread(
+                            raw, prompt_language(lang), cfg.proofread_timeout
+                        )
+                        applied = True
+                    except ProofreadTimeout:
+                        warning = "proofread_timeout"
+                    except ProofreadFailed:
+                        warning = "proofread_failed"
+                    except Exception:
+                        warning = "proofread_failed"
+                    proof_ms = int((time.monotonic() - t2) * 1000)
+                    if not applied:
+                        text = raw
+        return {
+            "raw": raw, "text": text, "proofread_applied": applied, "warning": warning,
+            "audio_ms": audio_ms,
+            "timings": {"asr_ms": asr_ms, "proof_ms": proof_ms,
+                        "total_ms": int((time.monotonic() - t0) * 1000)},
+        }
+
+    # -- GET /health (no auth: it leaks nothing but the model name) -----------
+    async def health(_request: Request) -> Response:
+        info = await backend.health_info()
+        cfg = settings_snapshot()
+        return JSONResponse({
+            "status": "ok",
+            "model": info.get("model", ""),
+            "device": info.get("device", ""),
+            "compute_type": info.get("compute_type", ""),
+            "ready": bool(info.get("ready", False)),
+            "proofread": bool(cfg.allow_proofread and proofreader.available),
+            "version": __version__,
+        })
+
+    # -- GET /v1/models ---------------------------------------------------------
+    async def models(request: Request) -> Response:
+        if not token_ok(_bearer(request.headers.get("authorization"))):
+            return _unauthorized()
+        info = await backend.models_info()
+        return JSONResponse(info)
+
+    # -- WS /v1/dictate -----------------------------------------------------------
+    async def dictate(ws: WebSocket) -> None:
+        candidate = _bearer(ws.headers.get("authorization")) or ws.query_params.get("token")
+        if not token_ok(candidate):
+            try:
+                await ws.send_denial_response(Response("unauthorized", status_code=401))
+            except RuntimeError:
+                await ws.close(code=4401)
+            return
+        await ws.accept()
+
+        async def send_error(code: str, message: str) -> None:
+            await ws.send_text(json.dumps({"type": "error", "code": code, "message": message}))
+            await ws.close(code=1000)
+
+        buf = bytearray()
+        started = False
+        lang: str | None = None
+        mode = "off"
+        model: str | None = None
+        try:
+            while True:
+                cfg = settings_snapshot()
+                max_bytes = int(cfg.max_audio_seconds * SAMPLE_RATE * 2)
+                try:
+                    msg = await asyncio.wait_for(ws.receive(), cfg.idle_timeout)
+                except TimeoutError:
+                    await send_error("bad_request", "idle timeout")
+                    log_request("dictate", "idle", 0, len(buf))
+                    return
+                if msg["type"] == "websocket.disconnect":
+                    log_request("dictate", "disconnected", 0, len(buf))
+                    return
+                if msg.get("bytes") is not None:
+                    buf += msg["bytes"]
+                    if len(buf) > max_bytes:
+                        await send_error("too_long", "audio too long")
+                        log_request("dictate", "too_long", 0, len(buf))
+                        return
+                    continue
+                try:
+                    data = json.loads(msg.get("text") or "")
+                    kind = data.get("type")
+                except (ValueError, AttributeError):
+                    await send_error("bad_request", "invalid message")
+                    return
+                if kind == "start":
+                    if started:
+                        await send_error("bad_request", "duplicate start")
+                        return
+                    ok, lang = _language(data.get("lang"))
+                    mode = data.get("proofread") or "off"
+                    model = data.get("model")
+                    if (not ok or mode not in _MODES
+                            or data.get("sample_rate", SAMPLE_RATE) != SAMPLE_RATE
+                            or not (model is None
+                                    or (isinstance(model, str) and _MODEL_ID.match(model)))):
+                        await send_error("bad_request", "invalid start message")
+                        return
+                    try:
+                        model_id = await backend.resolve(lang, model)
+                    except ModelNotInstalled:
+                        await send_error("model_not_installed", "model is not installed")
+                        log_request("dictate", "model_not_installed", 0, len(buf))
+                        return
+                    started = True
+                    await ws.send_text('{"type":"ready"}')
+                    await backend.prewarm(model_id)  # load while the user speaks
+                elif kind == "cancel":
+                    log_request("dictate", "cancelled", 0, len(buf))
+                    await ws.close(code=1000)
+                    return
+                elif kind == "end":
+                    if not started:
+                        await send_error("bad_request", "end before start")
+                        return
+                    override = data.get("proofread")
+                    if override is not None:  # `end` may override the mode from `start`
+                        if override not in _MODES:
+                            await send_error("bad_request", "invalid proofread value")
+                            return
+                        mode = override
+                    if "lang" in data:  # `end` may override the language from `start`
+                        ok, end_lang = _language(data.get("lang"))
+                        if not ok:
+                            await send_error("bad_request", "invalid lang value")
+                            return
+                        lang = end_lang
+                    nbytes = len(buf)
+                    audio = pcm16_to_float32(buf)  # odd trailing byte dropped
+                    del buf[:]
+                    try:
+                        result = await run_pipeline(audio, lang, mode, model)
+                    except _PipelineError as exc:
+                        await send_error(exc.code, str(exc))
+                        log_request("dictate", exc.code, 0, nbytes)
+                        return
+                    await ws.send_text(json.dumps({"type": "result", **result},
+                                                  ensure_ascii=False))
+                    t = result["timings"]
+                    log_request("dictate", "ok", result["audio_ms"], nbytes,
+                                t["asr_ms"], t["proof_ms"])
+                    await ws.close(code=1000)
+                    return
+                else:
+                    await send_error("bad_request", "unknown message type")
+                    return
+        except WebSocketDisconnect:
+            log_request("dictate", "disconnected", 0, len(buf))
+        except Exception as exc:
+            log.error("dictate failed: %s", type(exc).__name__)
+            with contextlib.suppress(Exception):
+                await send_error("internal", "internal error")
+
+    # -- POST /v1/audio/transcriptions -----------------------------------------------
+    async def transcriptions(request: Request) -> Response:
+        if not token_ok(_bearer(request.headers.get("authorization"))):
+            return _unauthorized()
+        try:
+            declared = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            declared = 0
+        if declared > MAX_UPLOAD_BYTES:
+            return JSONResponse({"error": "too_long"}, status_code=413)
+        try:
+            form = await request.form(max_files=1, max_fields=10)
+        except Exception:
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        upload = form.get("file")
+        if upload is None or isinstance(upload, str):
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        language = str(form.get("language") or "sv")
+        response_format = str(form.get("response_format") or "json")
+        mode = str(form.get("proofread") or "off")
+        ok, lang = _language(language)
+        if not ok or mode not in _MODES or response_format not in ("json", "text"):
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        data = await upload.read()
+        try:
+            audio = await asyncio.to_thread(decode_audio, data)
+        except ValueError:
+            return JSONResponse({"error": "bad_request", "message": "undecodable audio"},
+                                status_code=400)
+        except FfmpegMissing:
+            return JSONResponse({"error": "internal", "message": "ffmpeg missing"},
+                                status_code=500)
+        if len(audio) > settings_snapshot().max_audio_seconds * SAMPLE_RATE:
+            return JSONResponse({"error": "too_long"}, status_code=413)
+        try:
+            result = await run_pipeline(audio, lang, mode, None)
+        except _PipelineError as exc:
+            log_request("transcribe", exc.code, 0, len(data))
+            return JSONResponse({"error": exc.code, "message": str(exc)},
+                                status_code=_HTTP_STATUS.get(exc.code, 500))
+        t = result["timings"]
+        log_request("transcribe", "ok", result["audio_ms"], len(data),
+                    t["asr_ms"], t["proof_ms"])
+        if response_format == "text":
+            return PlainTextResponse(result["text"])
+        body: dict[str, Any] = {"text": result["text"]}
+        if result["proofread_applied"]:
+            body["raw"] = result["raw"]
+        return JSONResponse(body)
+
+    def _unauthorized() -> Response:
+        return JSONResponse({"error": "unauthorized"}, status_code=401,
+                            headers={"WWW-Authenticate": "Bearer"})
+
+    return Starlette(
+        routes=[
+            Route("/health", health, methods=["GET"]),
+            Route("/v1/models", models, methods=["GET"]),
+            Route("/v1/audio/transcriptions", transcriptions, methods=["POST"]),
+            WebSocketRoute("/v1/dictate", dictate),
+        ],
+    )
+
+
+class HostTokenUnavailable(RuntimeError):
+    """No bearer token could be read or stored (no keyring, no VISKA_HOST_TOKEN)."""
+
+
+class HostServer:
+    """uvicorn in a background thread with its own asyncio loop, loopback only.
+
+    Shares ``engines`` and ``settings`` with the caller; requests lease engines
+    with ``Priority.REMOTE``. ``start()`` raises ``OSError`` if the port is busy
+    and ``HostTokenUnavailable`` if no token exists. ``port`` is the port the
+    server is bound to (a requested port of 0 picks a free one).
+    """
+
+    def __init__(
+        self,
+        engines: EngineManager,
+        settings: SettingsService,
+        *,
+        port: int | None = None,
+        proofreader: Proofreader | None = None,
+    ) -> None:
+        self._engines = engines
+        self._settings = settings
+        self._requested_port = port
+        self._proofreader = proofreader
+        self._thread: threading.Thread | None = None
+        self._server: Any = None
+        self._sock: socket.socket | None = None
+        self._backend: EngineManagerBackend | None = None
+        self._token: str | None = None
+        self._bound_port = 0
+        self.stats = HostStats()
+
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def port(self) -> int:
+        return self._bound_port or self._requested_port or self._settings.host_port_value()
+
+    def snapshot(self) -> HostSettings:
+        return HostSettings(allow_proofread=self._settings.host_allow_proofread_value())
+
+    def rotate_token(self) -> str | None:
+        """Replace the stored token; running clients must be re-paired (B4/B5)."""
+        token = secrets.rotate_host_token()
+        if token is not None:
+            self._token = token
+        return token
+
+    def start(self) -> None:
+        import uvicorn
+
+        if self.is_running:
+            return
+        token = secrets.ensure_host_token()
+        if token is None:
+            raise HostTokenUnavailable(
+                "no host token: the keyring is unusable and VISKA_HOST_TOKEN is not set"
+            )
+        self._token = token
+        port = self._requested_port if self._requested_port is not None else (
+            self._settings.host_port_value()
+        )
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # POSIX: allow quick restarts
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((BIND_HOST, port))
+        except OSError:
+            sock.close()
+            raise
+        self._sock = sock
+        self._bound_port = sock.getsockname()[1]
+        backend = EngineManagerBackend(self._engines, self._settings)
+        self._backend = backend
+        app = create_app(
+            backend,
+            self.snapshot,
+            lambda: self._token,
+            self._proofreader or ProviderProofreader(self._settings),
+            self.stats,
+        )
+        install_log_redaction()
+        config = uvicorn.Config(
+            app, log_config=None, access_log=False, ws="wsproto", lifespan="off",
+            server_header=False, date_header=False, timeout_graceful_shutdown=2,
+        )
+        server = uvicorn.Server(config)
+        self._server = server
+        self._thread = threading.Thread(
+            target=lambda: asyncio.run(server.serve(sockets=[sock])),
+            name="viska-host",
+            daemon=True,
+        )
+        self._thread.start()
+        deadline = time.monotonic() + 10
+        while not server.started and self._thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not server.started:
+            self.stop()
+            raise RuntimeError("host server failed to start")
+        log.info("host_started port=%d", self._bound_port)
+
+    def stop(self) -> None:
+        server, thread, sock, backend = self._server, self._thread, self._sock, self._backend
+        self._server = self._thread = self._sock = self._backend = None
+        if backend is not None:
+            backend.close()  # cancels waiting requests so shutdown is prompt
+        if server is not None:
+            server.should_exit = True
+        if thread is not None:
+            thread.join(timeout=5)
+            if thread.is_alive() and server is not None:
+                server.force_exit = True
+                thread.join(timeout=2)
+        if sock is not None:
+            sock.close()
+        self._engines.withdraw(Priority.REMOTE)
+        if thread is not None:
+            log.info("host_stopped")

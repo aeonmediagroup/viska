@@ -20,7 +20,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXTRAS = "stt,vad"  # required; [linux] remains best-effort in postinst
-DEPS_MARKER = "stt-vad-linux-v4-vulkan-abi"
+DEPS_MARKER = "stt-vad-linux-host-v5-vulkan-abi"
 VULKAN_WHEEL_RE = re.compile(
     r"^pywhispercpp-[0-9][A-Za-z0-9_.+]*-"
     r"(?P<python>cp\d+)-(?P<abi>cp\d+)-(?P<platform>linux_x86_64)\.whl$"
@@ -116,6 +116,9 @@ PY
       # must never block the install (first VM run: missing Python.h).
       "$venv_python" -m pip install "/opt/viska/{wheel_name}[linux]" \\
         || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
+      # Host mode (pure-Python starlette/uvicorn); optional, off by default.
+      "$venv_python" -m pip install "/opt/viska/{wheel_name}[host]" \\
+        || echo "Viska: optional [host] extra failed — host mode stays unavailable"
       install_selected_vulkan_wheel
       echo "{deps_marker}" > "$marker"
     fi
