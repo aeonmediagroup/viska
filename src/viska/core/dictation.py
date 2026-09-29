@@ -26,31 +26,47 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from viska.core.audio import TARGET_RATE
 from viska.core.engines.base import (
+    EngineUnavailable,
     Segment,
-    SegmentCallback,
     TranscribeResult,
     drop_edge_hallucinations,
     strip_non_speech,
 )
+from viska.core.engines.longform import (  # noqa: F401  (re-exported for tests/scripts)
+    LONG_FORM_CHUNK_SECONDS,
+    LONG_FORM_CUT_HOP_MS,
+    LONG_FORM_CUT_SEARCH_SECONDS,
+    LONG_FORM_CUT_WINDOW_MS,
+    LONG_FORM_MIN_TAIL_SECONDS,
+    LONG_FORM_THRESHOLD_SECONDS,
+    _offset_segment,
+    _plan_long_form_chunks,
+    _should_chunk,
+    _transcribe_with_long_form_chunks,
+)
+from viska.core.engines.manager import (
+    EngineCancelled,
+    EngineKey,
+    EngineLease,
+    EngineManager,
+    LoadHandle,
+    Priority,
+    local_engine_key,
+)
+from viska.core.engines.remote import REMOTE_HOST_ENGINE_ID, RemoteHostError
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.models.catalog import CatalogModel, load_catalog
-from viska.core.models.registry import is_installed, model_path, models_dir, select_model
+from viska.core.models.registry import is_installed, models_dir, select_model
 from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
 from viska.core.startup import no_console_subprocess_kwargs as _no_console_subprocess_kwargs
 from viska.core.state import AppController, AppState
 
 MIN_UTTERANCE_SECONDS = 0.3
-LONG_FORM_THRESHOLD_SECONDS = 120
-LONG_FORM_CHUNK_SECONDS = 60
-# Chunk boundaries are placed in the quietest window of the last part of each
-# chunk. Cutting inside a pause, without overlap, avoids the duplicated or
-# half-heard words that fixed-length overlapping chunks produced at seams.
-LONG_FORM_CUT_SEARCH_SECONDS = 15
-LONG_FORM_CUT_WINDOW_MS = 300
-LONG_FORM_CUT_HOP_MS = 20
-LONG_FORM_MIN_TAIL_SECONDS = 10
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
+# After the remote host failed, use the local model for this long before
+# trying the host again (never one failed request per dictation).
+REMOTE_HOST_BACKOFF_SECONDS = 60.0
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
 FFMPEG_DECODE_TIMEOUT_SECONDS = 300
 
@@ -62,19 +78,6 @@ _MACOS_FFMPEG_PATHS = (
     Path("/usr/local/bin/ffmpeg"),
     Path("/opt/local/bin/ffmpeg"),
 )
-
-
-@dataclass
-class _EngineLoad:
-    """One asynchronous local-model load shared by dictation workers."""
-
-    key: tuple[str, ...]
-    engine: Any
-    done: threading.Event
-    started_at: float
-    load_seconds: float = 0.0
-    error: Exception | None = None
-    discarded: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,8 +97,8 @@ class _TranscriptionJob:
     filter_subtitle_phrases: bool = True
 
 
-class _JobCancelled(Exception):
-    """An in-flight job was invalidated during application shutdown."""
+# An in-flight job was invalidated, or the engine manager was shut down.
+_JobCancelled = EngineCancelled
 
 
 def _is_executable_file(path: Path) -> bool:
@@ -127,6 +130,7 @@ class DictationService(QObject):
     # recording and file-import results differently.
     finalTextForDelivery = Signal(str, bool)  # text, came_from_live_recording
     deliveryAborted = Signal(bool)  # came_from_live_recording
+    noticeOccurred = Signal(str, str)  # non-fatal: message, detail (e.g. host fallback)
     levelChanged = Signal(float)
     errorOccurred = Signal(str, str)  # message, fix hint
     modelStatusChanged = Signal()
@@ -142,6 +146,7 @@ class DictationService(QObject):
         settings: SettingsService,
         tracker: Any = None,  # UsageTracker; writes only when the user opted in
         parent: QObject | None = None,
+        engines: EngineManager | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
@@ -149,14 +154,15 @@ class DictationService(QObject):
         self._tracker = tracker
         self._cues = CuePlayer(self)
         self._recorder: Any = None
-        self._engine: Any = None
-        self._engine_key: tuple[str, ...] | None = None
-        self._engine_lock = threading.RLock()
-        self._engine_loads: dict[tuple[str, ...], _EngineLoad] = {}
-        self._desired_engine_key: tuple[str, ...] | None = None
-        self._retired_engines: list[Any] = []
-        self._engine_users: dict[int, int] = {}
-        self._recording_prewarm: _EngineLoad | None = None
+        self._owns_engines = engines is None
+        self._engines = engines if engines is not None else EngineManager()
+        self._engines.set_idle_unload_seconds(settings.engine_idle_unload_minutes_value() * 60)
+        self._gui_key: EngineKey | None = None
+        self._remote_host_down_until = 0.0  # time.monotonic() deadline of the host backoff
+        # A LocalHostDetector (host.local_service), set by the app: while a background
+        # host service of this machine is healthy, "local" dictation uses it.
+        self.local_host: Any = None
+        self._recording_prewarm: LoadHandle | None = None
         self._vad: Any = None
         self._frames: Any = None
         self._autostop: Any = None
@@ -178,6 +184,11 @@ class DictationService(QObject):
         settings.activeLanguageChanged.connect(self._on_local_engine_setting_changed)
         settings.languageModelsChanged.connect(self._on_local_engine_setting_changed)
         settings.sttDeviceChanged.connect(self._on_local_engine_setting_changed)
+        settings.remoteHostUrlChanged.connect(self._on_remote_host_setting_changed)
+        settings.remoteHostProofreadChanged.connect(self._on_remote_host_setting_changed)
+        settings.engineIdleUnloadMinutesChanged.connect(
+            lambda minutes: self._engines.set_idle_unload_seconds(minutes * 60)
+        )
 
     def _on_engine_setting_changed(self, _engine_id: str) -> None:
         self._invalidate_engine()
@@ -187,6 +198,21 @@ class DictationService(QObject):
         """Discard a loaded/prewarming model when its local configuration changes."""
         self._invalidate_engine()
         self.modelStatusChanged.emit()
+
+    def _on_remote_host_setting_changed(self, *_args: object) -> None:
+        """A new host address/option: drop the old client and forget the backoff."""
+        self._remote_host_down_until = 0.0
+        self.remote_host_changed()
+
+    def remote_host_changed(self) -> None:
+        """Also called when the host token changes (it lives in the keyring)."""
+        self._invalidate_engine()
+        self.modelStatusChanged.emit()
+
+    @property
+    def _engine(self) -> Any:
+        """The GUI's currently loaded engine, if any."""
+        return self._engines.peek(self._gui_key)
 
     def _set_level(self, level: float) -> None:
         self._level = level
@@ -231,6 +257,8 @@ class DictationService(QObject):
 
     def _get_model_name(self) -> str:
         engine_id = self._settings.engine_value()
+        if engine_id == REMOTE_HOST_ENGINE_ID:
+            return self._remote_host_label()
         if engine_id != "local":
             from viska.core.engines.cloud import CLOUD_ENGINES
 
@@ -239,18 +267,28 @@ class DictationService(QObject):
         model = self.current_model()
         return model.name if model is not None else ""
 
+    def _remote_host_label(self) -> str:
+        from urllib.parse import urlsplit
+
+        host = urlsplit(self._settings.remote_host_url_value()).hostname or ""
+        label = self.tr("Remote GPU (Viska host)")
+        return f"{label} — {host}" if host else label
+
     def _get_is_cloud(self) -> bool:
-        return self._settings.engine_value() != "local"
+        return self._settings.engine_value() not in ("local", REMOTE_HOST_ENGINE_ID)
+
+    def _get_is_remote_host(self) -> bool:
+        return self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
 
     modelName = Property(str, _get_model_name, notify=modelStatusChanged)
     isCloud = Property(bool, _get_is_cloud, notify=modelStatusChanged)
+    isRemoteHost = Property(bool, _get_is_remote_host, notify=modelStatusChanged)
 
     def diagnostics_status(self) -> tuple[str, str]:
         """Return an allowlisted engine identity/status without error details."""
         engine_id = self._settings.engine_value()
-        with self._engine_lock:
-            loaded = self._engine is not None
-            loading = bool(self._engine_loads)
+        loaded = self._engine is not None
+        loading = self._engines.is_loading()
         if engine_id != "local":
             return engine_id, "ready" if loaded else "configured"
         model = self.current_model()
@@ -319,6 +357,15 @@ class DictationService(QObject):
             )
             self._active_job = job
             return job
+
+    def _job_model(self, engine_id: str) -> CatalogModel | None:
+        """The local model a job needs: the engine itself, or the host's fallback."""
+        if engine_id == "local" or (
+            engine_id == REMOTE_HOST_ENGINE_ID
+            and self._settings.remote_host_fallback_local_value()
+        ):
+            return self.current_model()
+        return None
 
     def _has_active_job(self) -> bool:
         with self._job_lock:
@@ -402,7 +449,11 @@ class DictationService(QObject):
         # Loading a local model can take several seconds for medium/large
         # variants. Do it only after audio capture is live, on a worker, so
         # the record button and first samples are never delayed by model I/O.
-        self._recording_prewarm = self._prewarm_local_engine(model) if model is not None else None
+        self._recording_prewarm = (
+            self._prewarm_local_engine(model)
+            if model is not None and not self._local_host_likely(model)
+            else None
+        )
         if self._settings.soundCues:
             self._cues.play("start")
 
@@ -454,7 +505,7 @@ class DictationService(QObject):
         self._last_recording = utterance.copy()
         self.latestRecordingChanged.emit()
         engine_id = self._settings.engine_value()
-        model = self.current_model() if engine_id == "local" else None
+        model = self._job_model(engine_id)
         prewarm = self._recording_prewarm
         self._recording_prewarm = None
         if engine_id == "local" and model is None:
@@ -490,7 +541,7 @@ class DictationService(QObject):
             )
             return False
         engine_id = self._settings.engine_value()
-        model = self.current_model() if engine_id == "local" else None
+        model = self._job_model(engine_id)
         if engine_id == "local" and model is None:
             self._controller.fail()
             self.errorOccurred.emit(
@@ -709,44 +760,40 @@ class DictationService(QObject):
             return
         self._transcribe(audio, job)
 
-    @staticmethod
-    def _local_engine_key(
-        model: CatalogModel, threads: int, device: str, directory: Path
-    ) -> tuple[str, ...]:
+    def _local_engine_args(
+        self,
+        model: CatalogModel,
+        threads: int | None,
+        device: str | None,
+        directory: Path | None,
+    ) -> tuple[int, str, Path]:
+        threads = self._settings.stt_threads_value() if threads is None else threads
+        device = self._settings.stt_device_value() if device is None else device
+        if directory is None:
+            directory = models_dir(self._settings.models_dir_value())
+        return threads, device, directory
+
+    def _loopback_allowed(self, model: CatalogModel | None) -> bool:
+        """Whisper dictation may use the host service of this machine (opt-out setting)."""
         return (
-            "local",
-            model.id,
-            str(threads),
-            device,
-            str(directory.resolve()),
+            self.local_host is not None
+            and model is not None
+            and model.engine in ("fasterwhisper", "whispercpp")
+            and self._settings.use_local_host_service_value()
         )
 
-    def _new_local_engine(
-        self, model: CatalogModel, threads: int, device: str, directory: Path
-    ) -> Any:
-        """Construct, but do not load, an engine from one settings snapshot."""
-        path = model_path(model, directory)
-        if model.engine == "parakeet":
-            from viska.core.engines.nvidia import ParakeetEngine
+    def _local_host_likely(self, model: CatalogModel) -> bool:
+        """Non-blocking hint for the prewarm: skip loading a second model copy."""
+        return self._loopback_allowed(model) and bool(self.local_host.cached())
 
-            return ParakeetEngine(model)
-        if model.engine == "canary":
-            from viska.core.engines.nvidia import CanaryEngine
+    def _loopback_target(self, job: _TranscriptionJob) -> tuple[str, str] | None:
+        """(URL, token) of the healthy local host service for this job, else None.
+        Worker thread: a stale detection blocks for up to a second."""
+        if not self._loopback_allowed(job.model):
+            return None
+        return cast("tuple[str, str] | None", self.local_host.target())
 
-            return CanaryEngine(model)
-        if model.engine == "nemotron":
-            from viska.core.engines.nemotron import NemotronAsrEngine
-
-            return NemotronAsrEngine(path, threads=threads)
-        if model.engine == "fasterwhisper":
-            from viska.core.engines.fasterwhisper import FasterWhisperEngine
-
-            return FasterWhisperEngine(path, threads=threads, device=device)
-        from viska.core.engines.whispercpp import WhisperCppEngine
-
-        return WhisperCppEngine(path, threads=threads, device=device)
-
-    def _prewarm_local_engine(self, model: CatalogModel) -> _EngineLoad | None:
+    def _prewarm_local_engine(self, model: CatalogModel) -> LoadHandle | None:
         """Start loading the selected local model without blocking recording."""
         return self._start_local_engine_load(model)
 
@@ -756,197 +803,53 @@ class DictationService(QObject):
         threads: int | None = None,
         device: str | None = None,
         directory: Path | None = None,
-    ) -> _EngineLoad | None:
-        """Return the one shared load job for ``model``, starting it if needed."""
-        threads = self._settings.stt_threads_value() if threads is None else threads
-        device = self._settings.stt_device_value() if device is None else device
-        if directory is None:
-            directory = models_dir(self._settings.models_dir_value())
-        key = self._local_engine_key(model, threads, device, directory)
-        unload_now: list[Any] = []
-        with self._engine_lock:
-            if self._shutting_down:
-                raise _JobCancelled
-            if self._engine is not None and self._engine_key == key:
-                self._desired_engine_key = key
-                return None
-            existing = self._engine_loads.get(key)
-            if existing is not None and not existing.discarded:
-                self._desired_engine_key = key
-                return existing
-            unload_now = self._retire_current_engine_locked()
-            engine = self._new_local_engine(model, threads, device, directory)
-            self._desired_engine_key = key
-            load = _EngineLoad(
-                key=key,
-                engine=engine,
-                done=threading.Event(),
-                started_at=time.perf_counter(),
-            )
-            self._engine_loads[key] = load
-        self._unload_engines(unload_now)
-        threading.Thread(target=self._load_local_engine, args=(load,), daemon=True).start()
-        return load
-
-    def _load_local_engine(self, load: _EngineLoad) -> None:
-        """Run the expensive load outside the GUI thread and publish it atomically."""
-        try:
-            load.engine.load()
-        except Exception as exc:
-            load.error = exc
-            log.info("model_prewarm_failed key=%s error=%s", load.key, exc)
-        finally:
-            load.load_seconds = time.perf_counter() - load.started_at
-
-        unload_now: list[Any] = []
-        with self._engine_lock:
-            if self._engine_loads.get(load.key) is load:
-                del self._engine_loads[load.key]
-            if (
-                load.error is None
-                and not self._shutting_down
-                and not load.discarded
-                and load.key == self._desired_engine_key
-                and self._engine is None
-            ):
-                self._engine = load.engine
-                self._engine_key = load.key
-            elif load.error is None:
-                unload_now.append(load.engine)
-            load.done.set()
-        self._unload_engines(unload_now)
-
-    def _wait_for_local_engine(
-        self,
-        model: CatalogModel,
-        prewarm: _EngineLoad | None = None,
-        *,
-        threads: int | None = None,
-        device: str | None = None,
-        directory: Path | None = None,
-        cancelled: Callable[[], bool] | None = None,
-        reserve: bool = False,
-    ) -> tuple[Any, float, float]:
-        """Get a local engine, waiting for the recording's shared prewarm if needed."""
-        threads = self._settings.stt_threads_value() if threads is None else threads
-        device = self._settings.stt_device_value() if device is None else device
-        if directory is None:
-            directory = models_dir(self._settings.models_dir_value())
-        key = self._local_engine_key(model, threads, device, directory)
-        if cancelled is not None and cancelled():
+    ) -> LoadHandle | None:
+        """Return the one shared load for ``model``, starting it if needed."""
+        threads, device, directory = self._local_engine_args(model, threads, device, directory)
+        key = local_engine_key(model, threads, device, directory)
+        if self._shutting_down:
             raise _JobCancelled
-        load = prewarm if prewarm is not None and prewarm.key == key else None
-        if load is None:
-            load = self._start_local_engine_load(model, threads, device, directory)
-        if load is None:
-            with self._engine_lock:
-                if self._engine is not None and self._engine_key == key:
-                    if reserve:
-                        self._reserve_engine_locked(self._engine)
-                    return self._engine, 0.0, 0.0
-            return self._wait_for_local_engine(
-                model,
-                threads=threads,
-                device=device,
-                directory=directory,
-                cancelled=cancelled,
-                reserve=reserve,
-            )
-
-        wait_started = time.perf_counter()
-        while not load.done.wait(timeout=0.1):
-            if cancelled is not None and cancelled():
-                raise _JobCancelled
-        wait_seconds = time.perf_counter() - wait_started
-        if cancelled is not None and cancelled():
-            raise _JobCancelled
-        if load.error is not None:
-            raise load.error
-        if load.discarded:
-            return self._wait_for_local_engine(
-                model,
-                threads=threads,
-                device=device,
-                directory=directory,
-                cancelled=cancelled,
-                reserve=reserve,
-            )
-        with self._engine_lock:
-            if self._engine is load.engine and self._engine_key == key:
-                if reserve:
-                    self._reserve_engine_locked(load.engine)
-                return load.engine, load.load_seconds, wait_seconds
-        return self._wait_for_local_engine(
+        # Anything else the GUI loaded is stale now (e.g. a models_dir change,
+        # which has no signal).
+        self._engines.withdraw(Priority.LOCAL, keep={key})
+        self._gui_key = key
+        return self._engines.prewarm(
             model,
             threads=threads,
             device=device,
-            directory=directory,
-            cancelled=cancelled,
-            reserve=reserve,
+            models_dir=directory,
+            priority=Priority.LOCAL,
         )
 
-    def _retire_current_engine_locked(self) -> list[Any]:
-        """Detach the cached engine; active transcriptions release it later."""
-        engine = self._engine
-        self._engine = None
-        self._engine_key = None
-        if engine is None:
-            return []
-        if self._engine_users.get(id(engine), 0):
-            self._retired_engines.append(engine)
-            return []
-        return [engine]
+    def _acquire_local_engine(
+        self,
+        model: CatalogModel,
+        prewarm: LoadHandle | None,
+        *,
+        threads: int,
+        device: str,
+        directory: Path,
+        cancelled: Callable[[], bool],
+    ) -> EngineLease:
+        key = local_engine_key(model, threads, device, directory)
+        if self._shutting_down:
+            raise _JobCancelled
+        self._engines.withdraw(Priority.LOCAL, keep={key})
+        self._gui_key = key
+        return self._engines.acquire(
+            model,
+            threads=threads,
+            device=device,
+            models_dir=directory,
+            priority=Priority.LOCAL,
+            cancelled=cancelled,
+            prewarm=prewarm,
+        )
 
     def _invalidate_engine(self) -> None:
-        """Retire loaded/prewarming engines after any engine-affecting setting change."""
-        with self._engine_lock:
-            self._desired_engine_key = None
-            if self._recording_prewarm is not None:
-                self._recording_prewarm.discarded = True
-            for key, load in tuple(self._engine_loads.items()):
-                load.discarded = True
-                del self._engine_loads[key]
-            unload_now = self._retire_current_engine_locked()
-        self._unload_engines(unload_now)
-
-    def _reserve_engine(self, engine: Any) -> None:
-        with self._engine_lock:
-            self._reserve_engine_locked(engine)
-
-    def _reserve_engine_locked(self, engine: Any) -> None:
-        engine_id = id(engine)
-        self._engine_users[engine_id] = self._engine_users.get(engine_id, 0) + 1
-
-    def _release_engine(self, engine: Any) -> None:
-        unload_now: list[Any] = []
-        with self._engine_lock:
-            engine_id = id(engine)
-            remaining = self._engine_users.get(engine_id, 1) - 1
-            if remaining > 0:
-                self._engine_users[engine_id] = remaining
-            else:
-                self._engine_users.pop(engine_id, None)
-                for retired in tuple(self._retired_engines):
-                    if retired is engine:
-                        self._retired_engines.remove(retired)
-                        unload_now.append(retired)
-                        break
-        self._unload_engines(unload_now)
-
-    @staticmethod
-    def _unload_engines(engines: list[Any]) -> None:
-        for engine in engines:
-            try:
-                engine.unload()
-            except Exception:
-                log.exception("engine_unload_failed engine=%s", getattr(engine, "id", "unknown"))
-
-    def _ensure_engine(self, model: CatalogModel | None) -> Any:
-        engine_id = self._settings.engine_value()
-        if engine_id != "local":
-            return self._ensure_cloud_engine(engine_id)
-        assert model is not None  # guarded in stopListening
-        return self._wait_for_local_engine(model)[0]
+        """Drop the GUI's interest in loaded/prewarming engines after a setting change."""
+        self._recording_prewarm = None
+        self._engines.withdraw(Priority.LOCAL)
 
     def _new_cloud_engine(self, engine_id: str) -> Any:
         from viska.core import secrets
@@ -969,69 +872,123 @@ class DictationService(QObject):
         engine.load()
         return engine
 
-    def _ensure_cloud_engine(self, engine_id: str) -> Any:
-        """Get a cached cloud engine without holding the engine lock during load."""
-        key: tuple[str, ...] = ("cloud", engine_id)
-        with self._engine_lock:
-            if self._engine is not None and self._engine_key == key:
-                return self._engine
-        created = self._new_cloud_engine(engine_id)
-        unload_now: list[Any] = []
-        with self._engine_lock:
-            if self._engine is not None and self._engine_key == key:
-                unload_now.append(created)
-                engine = self._engine
-            else:
-                unload_now = self._retire_current_engine_locked()
-                self._engine = created
-                self._engine_key = key
-                engine = created
-        self._unload_engines(unload_now)
-        return engine
-
     def _acquire_cloud_engine(
         self, engine_id: str, cancelled: Callable[[], bool]
-    ) -> Any:
-        """Get and reserve a cloud engine atomically with respect to retirement."""
-        key: tuple[str, ...] = ("cloud", engine_id)
-        with self._engine_lock:
-            if self._engine is not None and self._engine_key == key:
-                if cancelled():
-                    raise _JobCancelled
-                self._reserve_engine_locked(self._engine)
-                return self._engine
-        created = self._new_cloud_engine(engine_id)
-        if cancelled():
-            self._unload_engines([created])
-            raise _JobCancelled
-        unload_now: list[Any] = []
-        with self._engine_lock:
-            if cancelled():
-                unload_now.append(created)
-                engine = None
-            elif self._engine is not None and self._engine_key == key:
-                unload_now.append(created)
-                engine = self._engine
-                self._reserve_engine_locked(engine)
-            else:
-                unload_now = self._retire_current_engine_locked()
-                self._engine = created
-                self._engine_key = key
-                self._reserve_engine_locked(created)
-                engine = created
-        self._unload_engines(unload_now)
-        if engine is None:
-            raise _JobCancelled
+    ) -> EngineLease:
+        key: EngineKey = ("cloud", engine_id)
+        self._engines.withdraw(Priority.LOCAL, keep={key})
+        self._gui_key = key
+        return self._engines.acquire_engine(
+            key,
+            lambda: self._new_cloud_engine(engine_id),
+            priority=Priority.LOCAL,
+            cancelled=cancelled,
+        )
+
+    def _new_remote_host_engine(self, target: tuple[str, str] | None = None) -> Any:
+        from viska.core import secrets
+
+        if target is not None:  # the host service of this machine: no proofreading here
+            from viska.core.engines.remote import RemoteHostEngine
+
+            engine = RemoteHostEngine(target[0], target[1], proofread=False)
+            engine.load()
+            return engine
+        url = self._settings.remote_host_url_value()
+        if not url:
+            raise RemoteHostError(
+                "no Viska host address set",
+                hint=self.tr("Enter the host address under Remote GPU settings."),
+                kind="config",
+            )
+        token = secrets.get_remote_host_token()
+        if not token:
+            raise RemoteHostError(
+                "no Viska host token stored",
+                hint=self.tr("Add the host token under Remote GPU settings."),
+                kind="config",
+            )
+        from viska.core.engines.remote import RemoteHostEngine
+
+        engine = RemoteHostEngine(
+            url, token, proofread=self._settings.remote_host_proofread_value()
+        )
+        engine.load()
         return engine
+
+    def _acquire_remote_host_engine(
+        self, cancelled: Callable[[], bool], target: tuple[str, str] | None = None
+    ) -> EngineLease:
+        key: EngineKey = (
+            (REMOTE_HOST_ENGINE_ID, target[0], "loopback")
+            if target is not None
+            else (
+                REMOTE_HOST_ENGINE_ID,
+                self._settings.remote_host_url_value(),
+                str(self._settings.remote_host_proofread_value()),
+            )
+        )
+        self._engines.withdraw(Priority.LOCAL, keep={key})
+        self._gui_key = key
+        return self._engines.acquire_engine(
+            key,
+            (lambda: self._new_remote_host_engine(target)) if target else (
+                self._new_remote_host_engine
+            ),
+            priority=Priority.LOCAL,
+            cancelled=cancelled,
+        )
+
+    def _remote_host_backed_off(self) -> bool:
+        return time.monotonic() < self._remote_host_down_until
+
+    def _fallback_to_local(
+        self,
+        job: _TranscriptionJob,
+        prewarm: LoadHandle | None,
+        cancelled: Callable[[], bool],
+        error: EngineUnavailable,
+        loopback: bool = False,
+    ) -> EngineLease:
+        """Serve this job from the local model after the host failed.
+
+        Dictated text must never be lost, so the local model takes over
+        (when the user allows it) and the user gets a non-fatal notice.
+        Re-raises ``error`` when no fallback is possible.
+        """
+        if job.model is None:
+            raise error
+        kind = getattr(error, "kind", "error")
+        if loopback:  # automatic routing: quietly local, and stop trying for a while
+            self.local_host.mark_failed()
+            log.info("local_host_fallback kind=%s", kind)
+        elif kind != "too_long":
+            self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
+        if not loopback:
+            log.info("remote_host_fallback kind=%s", kind)
+        if not loopback and self._is_active_job(job):
+            if kind == "too_long":
+                message = self.tr("Recording too long for the host — using the local model")
+            else:
+                message = self.tr("Host unreachable — using the local model")
+            self.noticeOccurred.emit(message, getattr(error, "hint", ""))
+        return self._acquire_local_engine(
+            job.model,
+            prewarm,
+            threads=job.threads,
+            device=job.device,
+            directory=job.model_directory,
+            cancelled=cancelled,
+        )
 
     def _transcribe(
         self,
         audio: Any,
         job: _TranscriptionJob,
-        prewarm: _EngineLoad | None = None,
+        prewarm: LoadHandle | None = None,
     ) -> None:
         pipeline_started = time.perf_counter()
-        engine: Any = None
+        lease: EngineLease | None = None
         original_audio = audio
         try:
             if not self._is_active_job(job):
@@ -1069,25 +1026,51 @@ class DictationService(QObject):
                         retained_seconds,
                         detector,
                     )
+            def cancelled() -> bool:
+                return not self._is_active_job(job)
+
             if job.engine_id == "local":
                 assert job.model is not None  # guarded by the caller
-                engine, model_load_seconds, engine_wait_seconds = self._wait_for_local_engine(
-                    job.model,
-                    prewarm,
-                    threads=job.threads,
-                    device=job.device,
-                    directory=job.model_directory,
-                    cancelled=lambda: not self._is_active_job(job),
-                    reserve=True,
-                )
+                loopback = self._loopback_target(job)
+                if loopback is not None:
+                    try:
+                        lease = self._acquire_remote_host_engine(cancelled, loopback)
+                    except EngineUnavailable as exc:
+                        lease = self._fallback_to_local(
+                            job, prewarm, cancelled, exc, loopback=True
+                        )
+                else:
+                    lease = self._acquire_local_engine(
+                        job.model,
+                        prewarm,
+                        threads=job.threads,
+                        device=job.device,
+                        directory=job.model_directory,
+                        cancelled=cancelled,
+                    )
+            elif job.engine_id == REMOTE_HOST_ENGINE_ID:
+                if not self._is_active_job(job):
+                    raise _JobCancelled
+                remote_error: EngineUnavailable | None = None
+                if self._remote_host_backed_off():
+                    remote_error = RemoteHostError(
+                        "the Viska host failed recently", kind="unreachable"
+                    )
+                else:
+                    try:
+                        lease = self._acquire_remote_host_engine(cancelled)
+                    except EngineUnavailable as exc:
+                        remote_error = exc
+                if remote_error is not None:
+                    lease = self._fallback_to_local(job, prewarm, cancelled, remote_error)
             else:
                 if not self._is_active_job(job):
                     raise _JobCancelled
-                engine = self._acquire_cloud_engine(
-                    job.engine_id, lambda: not self._is_active_job(job)
-                )
-                model_load_seconds = 0.0
-                engine_wait_seconds = 0.0
+                lease = self._acquire_cloud_engine(job.engine_id, cancelled)
+            assert lease is not None
+            engine = lease.engine
+            model_load_seconds = lease.load_seconds
+            engine_wait_seconds = lease.wait_seconds
             parts: list[str] = []
             last_preview_emit = 0.0
 
@@ -1115,13 +1098,33 @@ class DictationService(QObject):
                 original_audio.size / TARGET_RATE,
             )
             inference_started = time.perf_counter()
-            result, chunk_count = _transcribe_with_long_form_chunks(
-                engine,
-                audio,
-                language,
-                on_segment if preview else None,
-                emit_preview if preview else None,
-            )
+            try:
+                result, chunk_count = _transcribe_with_long_form_chunks(
+                    engine,
+                    audio,
+                    language,
+                    on_segment if preview else None,
+                    emit_preview if preview else None,
+                    inference=lambda: cast(EngineLease, lease).inference(cancelled=cancelled),
+                )
+            except EngineUnavailable as exc:
+                if getattr(engine, "id", "") != REMOTE_HOST_ENGINE_ID:
+                    raise
+                # The host failed mid-request: redo it with the local model.
+                lease.release()
+                lease = None
+                lease = self._fallback_to_local(
+                    job, prewarm, cancelled, exc, loopback=job.engine_id == "local"
+                )
+                engine = lease.engine
+                result, chunk_count = _transcribe_with_long_form_chunks(
+                    engine,
+                    audio,
+                    language,
+                    on_segment if preview else None,
+                    emit_preview if preview else None,
+                    inference=lambda: lease.inference(cancelled=cancelled),
+                )
             if job.filter_subtitle_phrases:
                 kept = drop_edge_hallucinations(result.segments)
                 if len(kept) != len(result.segments):
@@ -1174,12 +1177,14 @@ class DictationService(QObject):
             if self._is_active_job(job):
                 self._workDone.emit(job.id, "", str(exc), hint)
         finally:
-            if engine is not None:
-                self._release_engine(engine)
+            if lease is not None:
+                lease.release()
 
     def _record_usage(self, engine: Any, model: CatalogModel | None, audio: Any) -> None:
         if self._tracker is None or not self._settings.usage_tracking_enabled_value():
             return
+        if getattr(engine, "id", "") == REMOTE_HOST_ENGINE_ID:
+            return  # the user's own host: no cloud usage or cost to record
         try:
             usage = getattr(engine, "last_usage", None)
             if usage is not None:  # cloud: provider-reported numbers
@@ -1231,108 +1236,7 @@ class DictationService(QObject):
             self._active_job = None
         if self._recorder is not None and self._recorder.is_recording:
             self._recorder.stop()
-        self._recording_prewarm = None
         self._invalidate_engine()
+        if self._owns_engines:
+            self._engines.shutdown()
         self._cues.shutdown()  # QtMultimedia must die before the app does
-
-
-def _transcribe_with_long_form_chunks(
-    engine: Any,
-    audio: Any,
-    language: str | None,
-    on_segment: SegmentCallback | None = None,
-    emit_preview: Callable[[bool], None] | None = None,
-) -> tuple[TranscribeResult, int]:
-    """Transcribe long local Whisper audio in bounded chunks split at pauses.
-
-    whisper.cpp and faster-whisper both become noticeably slower and more memory
-    hungry on multi-minute inputs because they decode a growing context. Keeping
-    chunks bounded gives predictable latency while preserving the existing path
-    for short utterances and engines that manage chunking themselves.
-    """
-    if not _should_chunk(engine, audio):
-        return engine.transcribe(audio, language=language, on_segment=on_segment), 1
-
-    accepted_segments: list[Segment] = []
-    detected_language: str | None = None
-    bounds = _plan_long_form_chunks(audio)
-
-    for start, end in bounds:
-        chunk = audio[start:end]
-        offset_ms = int(start * 1000 / TARGET_RATE)
-        chunk_segments: list[Segment] = []
-
-        def on_chunk_segment(
-            segment: Segment,
-            *,
-            current_offset_ms: int = offset_ms,
-            current_chunk_segments: list[Segment] = chunk_segments,
-        ) -> None:
-            adjusted = _offset_segment(segment, current_offset_ms)
-            accepted_segments.append(adjusted)
-            current_chunk_segments.append(adjusted)
-            if on_segment is not None:
-                on_segment(adjusted)
-
-        result = engine.transcribe(
-            chunk,
-            language=language,
-            on_segment=on_chunk_segment if on_segment is not None else None,
-        )
-        detected_language = detected_language or result.language
-        if on_segment is None:
-            for segment in result.segments:
-                adjusted = _offset_segment(segment, offset_ms)
-                accepted_segments.append(adjusted)
-                chunk_segments.append(adjusted)
-        if emit_preview is not None and chunk_segments:
-            emit_preview(True)
-    chunk_count = len(bounds)
-
-    result_language = None if language in (None, "", "auto") else language
-    return (
-        TranscribeResult(segments=accepted_segments, language=result_language or detected_language),
-        max(chunk_count, 1),
-    )
-
-
-def _should_chunk(engine: Any, audio: Any) -> bool:
-    if getattr(engine, "id", "") not in {"whispercpp", "fasterwhisper"}:
-        return False
-    size = int(getattr(audio, "size", 0))
-    return size > LONG_FORM_THRESHOLD_SECONDS * TARGET_RATE
-
-
-def _plan_long_form_chunks(audio: Any) -> list[tuple[int, int]]:
-    """Split long audio at pauses into chunks of at most the configured length."""
-    import numpy as np
-
-    total = int(audio.size)
-    limit = LONG_FORM_CHUNK_SECONDS * TARGET_RATE
-    search = LONG_FORM_CUT_SEARCH_SECONDS * TARGET_RATE
-    window = LONG_FORM_CUT_WINDOW_MS * TARGET_RATE // 1000
-    hop = LONG_FORM_CUT_HOP_MS * TARGET_RATE // 1000
-    bounds: list[tuple[int, int]] = []
-    start = 0
-    while total - start > limit:
-        region = np.asarray(audio[start + limit - search : start + limit], dtype=np.float32)
-        squared = np.concatenate(([0.0], np.cumsum(region.astype(np.float64) ** 2)))
-        offsets = np.arange(0, region.size - window + 1, hop)
-        energy = squared[offsets + window] - squared[offsets]
-        # Prefer the latest of equally quiet windows so chunks stay long.
-        best = int(offsets[len(energy) - 1 - int(np.argmin(energy[::-1]))])
-        cut = start + limit - search + best + window // 2
-        bounds.append((start, cut))
-        start = cut
-    if bounds and total - start < LONG_FORM_MIN_TAIL_SECONDS * TARGET_RATE:
-        # A few seconds of trailing air alone is exactly what Whisper
-        # hallucinates on; the chunk limit is soft, so fold it into the last one.
-        bounds[-1] = (bounds[-1][0], total)
-    else:
-        bounds.append((start, total))
-    return bounds
-
-
-def _offset_segment(segment: Segment, offset_ms: int) -> Segment:
-    return Segment(segment.text, segment.t0_ms + offset_ms, segment.t1_ms + offset_ms)
-

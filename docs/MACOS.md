@@ -33,7 +33,7 @@ Python 3.11 or newer is required.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev,stt,vad,macos]"
+python -m pip install -e ".[dev,stt,vad,macos,host]"
 viska
 ```
 

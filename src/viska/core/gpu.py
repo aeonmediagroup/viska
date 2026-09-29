@@ -63,6 +63,39 @@ def _run_ok(cmd: list[str]) -> tuple[bool, str]:
         return False, str(exc)
 
 
+@dataclass(frozen=True)
+class GpuMemory:
+    """NVIDIA VRAM in MiB, as reported by nvidia-smi."""
+
+    total_mb: int
+    free_mb: int
+
+
+def probe_vram() -> GpuMemory | None:
+    """Total/free VRAM of the largest NVIDIA GPU, or None when nvidia-smi is unusable."""
+    if shutil.which("nvidia-smi") is None:
+        return None
+    ok, out = _run_ok(
+        [
+            "nvidia-smi",
+            "--query-gpu=memory.total,memory.free",
+            "--format=csv,noheader,nounits",
+        ]
+    )
+    if not ok:
+        return None
+    best: GpuMemory | None = None
+    for line in out.splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        try:
+            candidate = GpuMemory(total_mb=int(parts[0]), free_mb=int(parts[1]))
+        except (IndexError, ValueError):
+            continue
+        if best is None or candidate.total_mb > best.total_mb:
+            best = candidate
+    return best
+
+
 def _runtime_library_roots() -> tuple[Path, ...]:
     """Return package and frozen-app roots that may hold ggml backends."""
     roots: list[Path] = []

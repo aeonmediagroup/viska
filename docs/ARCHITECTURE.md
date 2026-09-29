@@ -16,6 +16,9 @@
 | D10 | App ID `se.idealvision.viska` | D-Bus name, desktop file, Flatpak id. |
 | D11 | i18n: Qt Linguist, en source, sv complete | Auto-select from locale (Plasma Swedish → Swedish UI), manual override. |
 | D12 | License GPL-3.0 | Linux desktop norm; allows porting VocaLinux (GPL-3.0) snippets if ever needed. |
+| D13 | Shared Qt-free `EngineManager` | One loaded engine per key, leased by consumers (GUI now, host-mode server later). Per-engine inference lock served by priority (local before remote), idle unload (`engine_idle_unload_minutes`), and per-priority interest so one consumer's settings change never evicts an engine another still wants. |
+| D14 | Network host security model | Host mode serves the local engines to the user's other devices (docs/HOST_PROTOCOL.md). **Opt-in** (`host_enabled`, default off). The server binds **127.0.0.1 only**; TLS and reachability come from `tailscale serve` on the tailnet, so Viska never opens a port to the LAN. Every endpoint but `/health` needs a **bearer token** (`secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`) kept in the **keyring** under account `viska-host`, never in the settings JSON; `?token=` is accepted for WebSockets only and masked in every log line. **`VISKA_HOST_TOKEN`** overrides the keyring for headless and service use, because a systemd user service may not reach the Secret Service; the override is read, never written. Requests lease the shared engines with `Priority.REMOTE`, so local dictation always goes first. **No content logging**: only durations, byte counts and status; proofreading uses the host's own provider settings and keyring key. |
+| D15 | Remote GPU client is its own engine kind | `engine = "remote-host"` (`core/engines/remote.py`) talks to the user's own Viska host over a private network (Tailscale), not to a provider: no cloud badge (`isCloud` false, `isRemoteHost` true), no usage or cost recording, no cloud-consent flow. Address in settings (`remote_host_url`, normalised to https), token only in the keyring (account `viska-remote-host`). The client always sends the language; the host picks its model. If the host is unreachable or errors, dictation falls back to the local model for the language (`remote_host_fallback_local`, default on) with a non-fatal notice, and the host is not retried for 60 s, so dictated text is never lost. |
 
 ## Module map
 
@@ -34,14 +37,17 @@ src/viska/
     mictest.py      QML-facing mic-test controller (lazy [stt] import, status surfacing)
     vad.py          Silero ONNX VAD + amplitude fallback, frame buffer, silence auto-stop
     settings.py     dataclass schema ↔ JSON, change signals
-    dictation.py    pipeline orchestration: recorder → VAD → engine → text signals
+    dictation.py    pipeline orchestration: recorder → VAD → engine lease → text signals
     sounds.py       start/stop/error cues via QtMultimedia (optional, degrades silent)
     onboarding.py   first-run wizard: RAM+language → model recommendation → download
     sysinfo.py      system probes (RAM) for recommendations
-    secrets.py      keyring wrapper (get/set/delete per provider)
+    secrets.py      keyring wrapper (get/set/delete per provider; host token D14, remote-host token D15)
+    remotehost.py  QML-facing remote GPU settings: URL, token, connection test (D15)
     engines/
       base.py       STTEngine ABC: load(), transcribe(audio, lang) → segments, unload()
+      manager.py    Qt-free EngineManager: engine cache, leases, priority inference lock, idle unload
       whispercpp.py pywhispercpp engine (default)
+      remote.py     RemoteHostEngine: client for a Viska host (D15), never served by the host itself
       fasterwhisper.py  optional [ct2] engine
       cloud/
         compat.py   OpenAI-compatible base (OpenAI, Groq, OpenRouter via base_url)
@@ -74,6 +80,18 @@ src/viska/
       tracker.py    SQLite events: ts, provider, model, audio_ms, tokens_in/out, cost_uusd
       pricing.py    bundled pricing.json + user override, µUSD math
       currency.py   frankfurter.dev primary, open.er-api.com fallback, daily cache
+  host/             host mode (D14; optional `[host]` extra: starlette + uvicorn)
+    server.py       Starlette app factory (create_app) + HostServer (uvicorn thread, loopback)
+    backend.py      requests → EngineManager (Priority.REMOTE), language → model mapping
+    models.py       suggest_host_models: hardware-aware model suggestion per language
+    proofread.py    async wrapper over the core proofread providers (no Qt controller)
+                    (provider from `host_proofread_provider`: auto | ollama_cloud | local)
+    controller.py   HostController: in-app server lifecycle, status, token and pairing slots
+    setup.py        HostSetupController: model picker, Tailscale, background service (B5)
+    tailscale.py    `tailscale serve` publish/unpublish and name lookup (Qt-free, injectable)
+    pairing.py      `viska-voice://pair?...` link and QR code (segno)
+    local_service.py  detect the host service of this machine (health probe, cached)
+    audio.py        PCM16 frames and ffmpeg upload decoding
   ui/               QML
     Main.qml        window: dictation workspace, engine/model selector, status chips
     views/          DictationView, ModelsView, UsageView, SettingsView, OnboardingWizard
@@ -95,6 +113,35 @@ hotkey/tray/button → AudioRecorder start → level meter + VAD
   → editor + OutputRouter + history + notification (each exactly once)
   → UsageTracker.record (if enabled)  → notification + sound
 ```
+
+## Host mode
+
+Three ways to run the host, all on the same `HostServer` (loopback only, D14):
+
+- **In the app**: `ViskaShell` owns a `HostController` (context property `hostController`:
+  `running`, `url`, `lastError`, `loadedModels`, `requests`, `errors`). It starts and stops the
+  server when `host_enabled` changes and sits on the GUI's own `EngineManager`, so dictation and
+  remote requests share the loaded models.
+- **Headless**: `viska --host [--port N]` builds only a `QCoreApplication`, the settings, an
+  `EngineManager` and the server (no window, no display, no cue player). It ignores
+  `host_enabled` (never persisted), exits 1 if the port already answers `/health`, and shuts
+  down cleanly on SIGINT/SIGTERM.
+- **As a service**: `host/service.py` installs `packaging/linux/viska-host.service`
+  (`systemd --user`; `loginctl enable-linger` keeps it running without a login) or
+  `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) around `viska --host`.
+  Set `VISKA_HOST_TOKEN` (for example through `EnvironmentFile=`) when the service cannot
+  reach the keyring.
+
+The settings page ("Host mode – share GPU", `hostDialog` in Main.qml, B5) is driven by
+`hostController` and `hostSetup`. When the background service already answers `/health` with this
+version on the port, the in-app host does not start a second server (`externalService`). While
+that service is healthy and accepts the keyring token, the GUI's own Whisper dictation
+(`engine == "local"`, `use_local_host_service`, default on) is routed to it over loopback instead
+of loading a second model copy (`LocalHostDetector`, cached 30 s); a failing host falls back to
+the local model without a notice.
+
+Expose the port on the tailnet with `tailscale serve --bg 8765`; the protocol is in
+docs/HOST_PROTOCOL.md.
 
 ## Platform matrix
 

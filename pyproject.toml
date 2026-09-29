@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viska"
-version = "0.6.0"
+version = "0.7.0"
 description = "System-wide speech-to-text for Linux, macOS and Windows. Local Whisper models, cloud providers, proofreading."
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
@@ -52,6 +52,17 @@ macos = [
     "pyobjc-framework-Quartz>=10.3; platform_system == 'Darwin'",
 ]
 windows = ["Pillow>=10; platform_system == 'Windows'"]
+# Host mode (docs/HOST_PROTOCOL.md): serve the local engines to other devices.
+# wsproto (pure Python, on top of h11) carries the WebSocket; python-multipart
+# parses the OpenAI-compatible upload endpoint; segno (pure Python, BSD-3-Clause)
+# draws the pairing QR code.
+host = [
+    "starlette>=0.37",
+    "uvicorn>=0.30",
+    "wsproto>=1.2",
+    "python-multipart>=0.0.9",
+    "segno>=1.6",
+]
 dev = [
     "pytest>=8",
     "pytest-qt>=4.4",

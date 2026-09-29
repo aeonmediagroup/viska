@@ -1,0 +1,30 @@
+# Viska host mode: serve this machine's speech engines to your other devices
+# (systemd --user unit; docs/HOST_PROTOCOL.md, docs/ARCHITECTURE.md D14).
+#
+# Install:  cp viska-host.service ~/.config/systemd/user/ &&
+#           systemctl --user daemon-reload && systemctl --user enable --now viska-host
+#           (or let Viska do it: host/service.py install_service()).
+# A user service only runs while you are logged in. To keep it running without a
+# login session, run once:  loginctl enable-linger "$USER"
+#
+# The server listens on 127.0.0.1 only; expose it on your tailnet with
+#   tailscale serve --bg 8765
+# The bearer token comes from the keyring. A systemd user service may not reach the
+# Secret Service; if it fails with "no host token", provide the token instead:
+#   systemctl --user edit viska-host   ->   [Service]
+#                                           EnvironmentFile=%h/.config/viska/host.env
+# with a private file (chmod 600) containing VISKA_HOST_TOKEN=<token>.
+# Use a drop-in for a different port:  ExecStart=  then  ExecStart=viska --host --port N
+
+[Unit]
+Description=Viska host (speech-to-text server for your tailnet)
+Documentation=https://github.com/aeonmediagroup/viska
+
+[Service]
+Type=simple
+ExecStart=viska --host
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

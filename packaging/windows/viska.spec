@@ -62,6 +62,13 @@ analysis = Analysis(
         *collect_submodules("faster_whisper"),
         *collect_submodules("ctranslate2"),
         *collect_submodules("av"),
+        # Host mode: uvicorn selects its protocol/loop modules by name at runtime.
+        *collect_submodules("uvicorn"),
+        *collect_submodules("starlette"),
+        "wsproto",
+        "h11",
+        "python_multipart",
+        "segno",  # pairing QR code (host mode)
         "_pywhispercpp",
         "onnxruntime",
         "sounddevice",

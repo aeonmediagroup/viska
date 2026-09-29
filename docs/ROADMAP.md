@@ -137,6 +137,23 @@ Status: `[ ]` pending · `[x]` done
 - [ ] S6-6 Field pass: macOS done by the owner on 2026-09-25 (0.6.0 in daily use); the
       Kubuntu VM and a physical Windows 11 machine are still pending.
 
+## M7 — Host mode
+
+- [x] B1 Shared multi-model EngineManager (leases, priority inference lock, idle unload,
+      per-priority interest); the GUI dictation service uses it.
+- [x] B2 Host server (WS /v1/dictate, OpenAI-compatible POST, /health, /v1/models);
+      `src/viska/host/`, protocol in docs/HOST_PROTOCOL.md, security model D14.
+- [x] B2b Per-language host models with GPU-based suggestions (`host/models.py`, VRAM probe
+      in `core/gpu.py`).
+- [x] B3 Run the host in-app, headless (`viska --host`) and as a user service (systemd unit,
+      launchd agent, `host/service.py`).
+- [x] B4 Remote GPU client mode ("remote-host" engine with local fallback; D15).
+- [x] B5 Host and client UI (host settings page, first-run model picker, token/QR pairing,
+      Tailscale publish, background service, loopback routing to the local service; a visual
+      pass on real hardware with Tailscale and a phone is still pending)
+- [ ] B6 Viska Voice pairing deep link and language follow
+- [ ] B7 Retire the standalone viska-remote server
+
 ## Parked (post-1.0)
 
 - XDG RemoteDesktop portal + libei injection backend (the sanctioned path; Plasma ≥ 6.1).

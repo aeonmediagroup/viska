@@ -539,3 +539,61 @@ class TestTray:
     def test_icon_renders_per_state(self, qapp) -> None:
         for state in AppState:
             assert not make_tray_icon(state).isNull()
+
+
+class TestHostMode:
+    """B3a: the shell owns a HostController that follows the host_enabled setting."""
+
+    @staticmethod
+    def free_port() -> int:
+        import socket
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+
+    def test_host_controller_is_registered_and_idle_by_default(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        assert shell.engine.rootContext().contextProperty("hostController") is shell.host
+        assert shell.host.running is False and shell.host.lastError == ""
+
+    def test_setting_starts_and_stops_a_server_sharing_the_engines(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        import httpx
+
+        monkeypatch.setenv("VISKA_HOST_TOKEN", "shell-test-token-0123456789")
+        shell = make_shell(qapp, tmp_path)
+        port = self.free_port()
+        shell.settings.hostPort = port
+        shell.settings.hostEnabled = True
+        assert shell.host.running and shell.host.url == f"http://127.0.0.1:{port}"
+        assert shell.host._server._engines is shell.engines  # one shared manager
+        assert httpx.get(f"{shell.host.url}/health", timeout=5).status_code == 200
+        shell.settings.hostEnabled = False
+        assert shell.host.running is False
+        with pytest.raises(httpx.TransportError):
+            httpx.get(f"http://127.0.0.1:{port}/health", timeout=1)
+
+    def test_enabled_at_startup_and_busy_port_is_reported(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        import socket
+
+        monkeypatch.setenv("VISKA_HOST_TOKEN", "shell-test-token-0123456789")
+        blocker = socket.socket()
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen()
+        try:
+            settings = SettingsService(tmp_path / "config.json")
+            settings.hostPort = blocker.getsockname()[1]
+            settings.hostEnabled = True
+            settings.language = "en"
+            settings.hotkeysEnabled = False
+            settings.soundCues = False
+            shell = ViskaShell(qapp, settings=settings, with_tray=False)
+            _shells.append(shell)
+            assert shell.host.running is False
+            assert "used by another program" in shell.host.lastError
+        finally:
+            blocker.close()

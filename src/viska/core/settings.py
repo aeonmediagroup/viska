@@ -13,6 +13,7 @@ import json
 import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import platformdirs
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -35,6 +36,8 @@ RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 PROOFREAD_TARGETS = ("local", "cloud")
+HOST_PUBLIC_PORTS = (443, 8443, 10000)
+HOST_PROOFREAD_PROVIDERS = ("auto", "ollama_cloud", "local")
 WINDOW_DIMENSION_MIN = 320
 WINDOW_DIMENSION_MAX = 7680
 
@@ -43,7 +46,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 12
+    schema_version: int = 15
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -58,6 +61,7 @@ class Settings:
     language_hint: str = "auto"  # transcription language, "auto" = detect
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
     stt_device: str = "auto"  # auto | cpu | metal | vulkan | cuda
+    engine_idle_unload_minutes: int = 20  # unload idle loaded models; 0 = never
     auto_copy: bool = True  # copy the transcript to the clipboard automatically
     auto_paste: bool = False  # macOS only; paste into a captured external target
     sound_cues: bool = True  # start/stop/error beeps
@@ -81,7 +85,7 @@ class Settings:
     # the same keylogging-equivalent capability as Linux evdev (CLAUDE.md).
     windows_double_tap_enabled: bool = False
     output_mode: str = "type"  # one of OUTPUT_MODES
-    engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
+    engine: str = "local"  # "local", "remote-host" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
     proofread_cloud_provider: str = "ollama-cloud"  # the cloud quick-button target
@@ -101,10 +105,47 @@ class Settings:
     recording_save_mode: str = "ask"  # ask | folder
     recording_format: str = "ogg"  # ogg | wav
     recording_save_dir: str = ""  # "" = XDG Downloads/Home fallback
+    # Host mode (docs/ARCHITECTURE.md D14): serve the local Whisper engines to
+    # other devices on the tailnet. Off by default; binds 127.0.0.1 only.
+    host_enabled: bool = False
+    host_port: int = 8765
+    host_public_port: int = 8443  # tailscale serve HTTPS port: 443 | 8443 | 10000
+    host_allow_proofread: bool = True  # honour proofread requests from clients
+    host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
+    host_proofread_provider: str = "auto"  # auto | ollama_cloud | local (host proofreading)
+    use_local_host_service: bool = True  # route own dictation to a local background host
+    # -- remote GPU client mode (host mode B4) -----------------------------
+    remote_host_url: str = ""  # https://host[:port]; the token lives in the keyring
+    remote_host_fallback_local: bool = True  # use the local model when the host fails
+    remote_host_proofread: bool = False  # ask the host to proofread (client pipeline exists)
     models_window_width: int = 900
     models_window_height: int = 700
     settings_window_width: int = 820
     settings_window_height: int = 680
+
+
+def normalize_remote_host_url(value: str) -> str:
+    """Reduce a host address to ``scheme://host[:port]``; "" when unusable.
+
+    wss:// (and a missing scheme) become https://, ws:// becomes http://.
+    Paths, queries and credentials are dropped.
+    """
+    text = value.strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        text = "https://" + text
+    try:
+        parts = urlsplit(text)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return ""
+    scheme = {"https": "https", "wss": "https", "http": "http", "ws": "http"}.get(parts.scheme)
+    if scheme is None or not host:
+        return ""
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    return f"{scheme}://{host}" + (f":{port}" if port else "")
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -158,6 +199,15 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "metal", "vulkan", "cuda"):
         settings.stt_device = defaults.stt_device
+    if not 1 <= settings.host_port <= 65535:
+        settings.host_port = defaults.host_port
+    if settings.host_public_port not in HOST_PUBLIC_PORTS:
+        settings.host_public_port = defaults.host_public_port
+    if settings.host_proofread_provider not in HOST_PROOFREAD_PROVIDERS:
+        settings.host_proofread_provider = defaults.host_proofread_provider
+    settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
+    if not 0 <= settings.engine_idle_unload_minutes <= 1440:
+        settings.engine_idle_unload_minutes = defaults.engine_idle_unload_minutes
     # -- proofreading level: the new field wins; else map the legacy name ---
     # (settings.proofread_level's default happens to be a valid LEVELS member,
     # so the presence check must be against raw, not the coerced value.)
@@ -264,6 +314,9 @@ class SettingsService(QObject):
     evdevEnabledChanged = Signal(bool)
     outputModeChanged = Signal(str)
     engineChanged = Signal(str)
+    remoteHostUrlChanged = Signal(str)
+    remoteHostFallbackLocalChanged = Signal(bool)
+    remoteHostProofreadChanged = Signal(bool)
     usageTrackingChanged = Signal(bool)
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
@@ -289,7 +342,15 @@ class SettingsService(QObject):
     hotkeyLanguageChanged = Signal(str)
     macosLanguageHotkeyChanged = Signal(str)
     sttDeviceChanged = Signal(str)
+    engineIdleUnloadMinutesChanged = Signal(int)
     hotkeysEnabledChanged = Signal(bool)
+    hostEnabledChanged = Signal(bool)
+    hostPortChanged = Signal(int)
+    hostPublicPortChanged = Signal(int)
+    hostAllowProofreadChanged = Signal(bool)
+    hostModelsChanged = Signal()
+    hostProofreadProviderChanged = Signal(str)
+    useLocalHostServiceChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
     hotkeyToggleAltChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
@@ -321,6 +382,50 @@ class SettingsService(QObject):
 
     def stt_device_value(self) -> str:
         return self._settings.stt_device
+
+    def engine_idle_unload_minutes_value(self) -> int:
+        return self._settings.engine_idle_unload_minutes
+
+    def vad_enabled_value(self) -> bool:
+        return self._settings.vad_enabled
+
+    def filter_subtitle_phrases_value(self) -> bool:
+        return self._settings.filter_subtitle_phrases
+
+    def host_enabled_value(self) -> bool:
+        return self._settings.host_enabled
+
+    def host_port_value(self) -> int:
+        return self._settings.host_port
+
+    def host_public_port_value(self) -> int:
+        return self._settings.host_public_port
+
+    def host_allow_proofread_value(self) -> bool:
+        return self._settings.host_allow_proofread
+
+    def host_proofread_provider_value(self) -> str:
+        return self._settings.host_proofread_provider
+
+    def use_local_host_service_value(self) -> bool:
+        return self._settings.use_local_host_service
+
+    def host_models_value(self) -> dict[str, str]:
+        return dict(self._settings.host_models)
+
+    def set_host_model(self, code: str, model_id: str) -> None:
+        """model_id "" clears the slot (that language falls back to the suggestion)."""
+        current = self._settings.host_models
+        if model_id:
+            if current.get(code) == model_id:
+                return
+            current[code] = model_id
+        elif code in current:
+            del current[code]
+        else:
+            return
+        self.save()
+        self.hostModelsChanged.emit()
 
     def transcription_mode_value(self) -> str:
         return self._settings.transcription_mode
@@ -366,6 +471,15 @@ class SettingsService(QObject):
 
     def engine_value(self) -> str:
         return self._settings.engine
+
+    def remote_host_url_value(self) -> str:
+        return self._settings.remote_host_url
+
+    def remote_host_fallback_local_value(self) -> bool:
+        return self._settings.remote_host_fallback_local
+
+    def remote_host_proofread_value(self) -> bool:
+        return self._settings.remote_host_proofread
 
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
@@ -616,6 +730,13 @@ class SettingsService(QObject):
     _get_windows_double_tap, _set_windows_double_tap = _make_bool(
         "windows_double_tap_enabled", "windowsDoubleTapEnabledChanged"
     )
+    _get_host_enabled, _set_host_enabled = _make_bool("host_enabled", "hostEnabledChanged")
+    _get_host_allow_proofread, _set_host_allow_proofread = _make_bool(
+        "host_allow_proofread", "hostAllowProofreadChanged"
+    )
+    _get_use_local_host_service, _set_use_local_host_service = _make_bool(
+        "use_local_host_service", "useLocalHostServiceChanged"
+    )
     _get_models_window_width, _set_models_window_width = _make_window_dimension(
         "models_window_width", "modelsWindowWidthChanged"
     )
@@ -650,6 +771,24 @@ class SettingsService(QObject):
         self.outputModeChanged.emit(value)
 
     _get_engine, _set_engine = _make_str("engine", "engineChanged")
+
+    _get_remote_host_fallback, _set_remote_host_fallback = _make_bool(
+        "remote_host_fallback_local", "remoteHostFallbackLocalChanged"
+    )
+    _get_remote_host_proofread, _set_remote_host_proofread = _make_bool(
+        "remote_host_proofread", "remoteHostProofreadChanged"
+    )
+
+    def _get_remote_host_url(self) -> str:
+        return self._settings.remote_host_url
+
+    def set_remote_host_url(self, value: str) -> None:
+        normalized = normalize_remote_host_url(value)
+        if normalized == self._settings.remote_host_url:
+            return
+        self._settings.remote_host_url = normalized
+        self.save()
+        self.remoteHostUrlChanged.emit(normalized)
     _get_proofread_cloud, _set_proofread_cloud = _make_str(
         "proofread_cloud_provider", "proofreadProviderChanged"
     )
@@ -859,6 +998,49 @@ class SettingsService(QObject):
         self.save()
         self.sttDeviceChanged.emit(value)
 
+    def _get_host_proofread_provider(self) -> str:
+        return self._settings.host_proofread_provider
+
+    def _set_host_proofread_provider(self, value: str) -> None:
+        if value not in HOST_PROOFREAD_PROVIDERS or value == self._settings.host_proofread_provider:
+            return
+        self._settings.host_proofread_provider = value
+        self.save()
+        self.hostProofreadProviderChanged.emit(value)
+
+    def _get_host_public_port(self) -> int:
+        return self._settings.host_public_port
+
+    def _set_host_public_port(self, value: int) -> None:
+        if value not in HOST_PUBLIC_PORTS or value == self._settings.host_public_port:
+            return
+        self._settings.host_public_port = value
+        self.save()
+        self.hostPublicPortChanged.emit(value)
+
+    def _get_host_port(self) -> int:
+        return self._settings.host_port
+
+    def _set_host_port(self, value: int) -> None:
+        if type(value) is not int or not 1 <= value <= 65535:
+            return
+        if value == self._settings.host_port:
+            return
+        self._settings.host_port = value
+        self.save()
+        self.hostPortChanged.emit(value)
+
+    def _get_engine_idle_unload_minutes(self) -> int:
+        return self._settings.engine_idle_unload_minutes
+
+    def _set_engine_idle_unload_minutes(self, value: int) -> None:
+        clamped = max(0, min(1440, int(value)))
+        if clamped == self._settings.engine_idle_unload_minutes:
+            return
+        self._settings.engine_idle_unload_minutes = clamped
+        self.save()
+        self.engineIdleUnloadMinutesChanged.emit(clamped)
+
     language = Property(str, _get_language, _set_language, notify=languageChanged)
     theme = Property(str, _get_theme, _set_theme, notify=themeChanged)
     audioDevice = Property(str, _get_audio_device, _set_audio_device, notify=audioDeviceChanged)
@@ -936,6 +1118,17 @@ class SettingsService(QObject):
     )
     outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
     engine = Property(str, _get_engine, _set_engine, notify=engineChanged)
+    remoteHostUrl = Property(
+        str, _get_remote_host_url, set_remote_host_url, notify=remoteHostUrlChanged
+    )
+    remoteHostFallbackLocal = Property(
+        bool, _get_remote_host_fallback, _set_remote_host_fallback,
+        notify=remoteHostFallbackLocalChanged,
+    )
+    remoteHostProofread = Property(
+        bool, _get_remote_host_proofread, _set_remote_host_proofread,
+        notify=remoteHostProofreadChanged,
+    )
     usageTrackingEnabled = Property(
         bool, _get_usage_tracking, _set_usage_tracking, notify=usageTrackingChanged
     )
@@ -1034,7 +1227,39 @@ class SettingsService(QObject):
     languageFavorites = Property(
         "QVariantList", language_favorites_value, notify=languageFavoritesChanged  # type: ignore[arg-type]
     )
+    hostEnabled = Property(bool, _get_host_enabled, _set_host_enabled, notify=hostEnabledChanged)
+    hostPort = Property(int, _get_host_port, _set_host_port, notify=hostPortChanged)
+    hostPublicPort = Property(
+        int, _get_host_public_port, _set_host_public_port, notify=hostPublicPortChanged
+    )
+    hostAllowProofread = Property(
+        bool,
+        _get_host_allow_proofread,
+        _set_host_allow_proofread,
+        notify=hostAllowProofreadChanged,
+    )
+    hostModels = Property(
+        "QVariantMap", host_models_value, notify=hostModelsChanged  # type: ignore[arg-type]
+    )
+    useLocalHostService = Property(
+        bool,
+        _get_use_local_host_service,
+        _set_use_local_host_service,
+        notify=useLocalHostServiceChanged,
+    )
+    hostProofreadProvider = Property(
+        str,
+        _get_host_proofread_provider,
+        _set_host_proofread_provider,
+        notify=hostProofreadProviderChanged,
+    )
     sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
+    engineIdleUnloadMinutes = Property(
+        int,
+        _get_engine_idle_unload_minutes,
+        _set_engine_idle_unload_minutes,
+        notify=engineIdleUnloadMinutesChanged,
+    )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
     )

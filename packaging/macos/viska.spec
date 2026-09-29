@@ -20,6 +20,13 @@ hidden_imports = [
     "onnxruntime",
     *collect_submodules("keyring.backends"),
     *collect_submodules("pywhispercpp"),
+    # Host mode: uvicorn selects its protocol/loop modules by name at runtime.
+    *collect_submodules("uvicorn"),
+    *collect_submodules("starlette"),
+    "wsproto",
+    "h11",
+    "python_multipart",
+    "segno",  # pairing QR code (host mode)
 ]
 
 analysis = Analysis(

@@ -1,4 +1,6 @@
-"""CLI entrypoint: `viska [--toggle|--start|--stop|--settings]`.
+"""CLI entrypoint: `viska [--toggle|--start|--stop|--settings|--host]`.
+
+`viska --host [--port N]` runs the headless host server (host mode) instead.
 
 A verb is delivered to the running instance — D-Bus first, then the
 local socket channel (covers sessions without a usable bus). This is
@@ -44,6 +46,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--smoke-test",
         action="store_true",
         help="run the packaged QML and local-engine self-test",
+    )
+    group.add_argument(
+        "--host",
+        action="store_true",
+        help="run the host server headless (no window): serve the speech engines "
+        "to other devices on 127.0.0.1, for tailscale serve",
+    )
+    parser.add_argument(
+        "--port", type=int, help="with --host: listen on this port instead of host_port"
     )
     parser.add_argument("--model", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--audio", type=Path, help=argparse.SUPPRESS)
@@ -107,6 +118,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--model, --audio and --report require --smoke-test")
     if args.smoke_language != "auto":
         parser.error("--smoke-language requires --smoke-test")
+    if args.port is not None and not args.host:
+        parser.error("--port requires --host")
+    if args.port is not None and not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+    if args.host:
+        from viska.host.headless import run_headless
+
+        return run_headless(args.port)
     verb = picked_verb(args)
     if verb is None:
         try:

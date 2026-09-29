@@ -7,6 +7,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-09-30
+
+Host mode: share your GPU over Tailscale. Viska can now serve its Whisper models to your other
+devices, such as the Viska Voice Android keyboard, and can itself use another Viska host as its
+engine. Highlights:
+
+- **Host mode** (Settings > "Host mode – share GPU"): one model per language, unloaded when idle,
+  private publishing through Tailscale, and an optional proofreading service.
+- **Remote GPU client**: pick "Remote GPU (Viska host)" as the engine to dictate with the GPU of
+  another computer, with a local fallback if it is unreachable.
+- **Headless and background**: `viska --host` runs the host without a window, and a systemd or
+  launchd background service keeps it running.
+- **Viska Voice pairing**: a QR code or pairing link sets up a phone or another computer.
+
+### Added
+
+- Host mode server (opt-in, off by default, optional `[host]` extra): a Starlette/uvicorn
+  server on 127.0.0.1 that lets other devices on your tailnet, such as the Viska Voice
+  Android keyboard, use this machine's Whisper engines. It shares the very same loaded
+  engines as local dictation (local dictation always goes first), serves one model per
+  language (`host_models` setting; empty means a suggestion based on your GPU, using only
+  installed models), and offers `WS /v1/dictate`, `POST /v1/audio/transcriptions`,
+  `GET /health` and the new `GET /v1/models`. Access needs a bearer token that lives in the
+  keyring (`VISKA_HOST_TOKEN` overrides it for headless use). Optional proofreading uses the
+  host's own provider and key (`host_allow_proofread`). New settings: `host_enabled`,
+  `host_port`, `host_allow_proofread`, `host_models`. Protocol: docs/HOST_PROTOCOL.md;
+  security model: docs/ARCHITECTURE.md D14. No audio or text is ever logged.
+- `core/gpu.py` can read NVIDIA VRAM (`nvidia-smi`), used for the model suggestions.
+- Running the host: the app starts and stops the server when `host_enabled` changes
+  (a busy port or a missing token shows up as a status message, not a crash); `viska --host
+  [--port N]` runs it headless without a window or display and exits cleanly on
+  SIGINT/SIGTERM; `packaging/linux/viska-host.service` (systemd user unit) and
+  `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) keep it running in the
+  background, and `host/service.py` installs and removes them.
+- Remote GPU client: choose "Remote GPU (Viska host)" as the engine to send speech
+  to your own Viska host over Tailscale. Set the host address and token (kept in the
+  system keyring) and test the connection from the host settings dialog. It is not
+  counted as cloud use. If the host cannot be reached, Viska falls back to the local
+  model with a notice and retries the host after a minute (`remote_host_url`,
+  `remote_host_fallback_local`, `remote_host_proofread` in the settings file).
+
+- Host mode settings page (Settings > "Host mode – share GPU", Swedish "Värdläge – dela GPU"):
+  switch the host on or off, a first-run model picker with one dropdown per language (medium and
+  large CT2 and ggml models, the detected GPU and VRAM shown, the suggestion preselected, missing
+  models downloaded through the ordinary model downloader; reopen it with "Change models…"),
+  status (running or stopped, local address, loaded models with time since last use, request
+  and error counts, translated error messages), idle-unload minutes and port, and "Allow
+  proofreading for clients". The access token is masked and only shown, copied or renewed on
+  request (renewing asks first, since paired devices must be paired again).
+- Publish the host privately with one click: "Publish via Tailscale" runs `tailscale serve --bg
+  --https=<public port> http://127.0.0.1:<host port>` and shows the resulting ts.net address; "Stop
+  publishing" undoes it. The public HTTPS port is its own setting (`host_public_port`: 443, 8443
+  or 10000, the only ports Tailscale accepts; default 8443); Viska never overwrites a public port
+  that Tailscale already serves for something else without an explicit confirm. A missing Tailscale, the one-time `sudo tailscale set --operator=$USER`
+  permission (with a copy button) and disabled HTTPS certificates are explained in place.
+- Pairing: "Show pairing code" draws a QR code for `viska-voice://pair?url=...&token=...` (only on
+  request, with a warning that it contains the secret), and "Copy pairing link" gives the same
+  link for another computer. Pasting such a link into the host address field of the Remote GPU
+  settings fills in the address and stores the token in the keyring. The QR code uses the small
+  pure-Python `segno` library, added to the `[host]` extra (and to the deb, Flatpak, macOS and
+  Windows packaging). The link format is documented in docs/HOST_PROTOCOL.md.
+- A busy host port is now explained: if the old standalone Viska Remote server holds it, the host
+  dialog names it and shows `sudo systemctl disable --now viska-remote` with a copy button;
+  otherwise it says another program uses the port. `GET /health` of the host carries
+  `"app":"viska"` (and the app version) so the two can be told apart (docs/HOST_PROTOCOL.md).
+- "Run as a background service" switch (systemd user unit or launchd agent) with its status, and
+  the `loginctl enable-linger $USER` hint on Linux. While the service answers on the port, the
+  in-app switch reports "The host is running as a background service" and starts no second
+  server. While it is healthy, this app's own Whisper dictation uses it over loopback instead of
+  loading a second model copy, falling back to the local model if it fails (opt out with
+  `use_local_host_service`, on by default).
+- `host_proofread_provider` (`auto`, `ollama_cloud`, `local`; default `auto`) chooses the
+  proofreading provider of the host: `auto` is Ollama Cloud (DeepSeek V4.1 Flash) when its key is
+  in the keyring, otherwise the app's own proofreading settings. `/health` now reports
+  `proofread: true` only when that provider is usable (a key for cloud providers, a reachable
+  local Ollama for local, checked for at most 1 s and cached for 30 s).
+- Remote GPU client: choosing the "Remote GPU (Viska host)" engine opens its settings when the
+  address or token is missing; the settings offer "Let the host proofread" and the connection
+  test reports the round-trip time, the host's model per language and its loaded models.
+
+- After renewing the host token, "Restart the service" restarts the background service
+  (`systemctl --user restart` or `launchctl kickstart -k`), which reads the token only at start.
+  The proofreading note now names the provider that is actually in effect, for example
+  "Automatic → local Ollama (no Ollama Cloud key stored)".
+
+### Fixed
+
+- The QML "binding loop for pal" warning at shutdown (self-reference in the fallback palette).
+- A stray grey rectangle in the top-left corner of the host settings page (its scroll bar was
+  never positioned); the page now has a proper scroll bar.
+
+### Changed
+
+- Loaded speech models are now unloaded after 20 idle minutes to free memory
+  (`engine_idle_unload_minutes` in the settings file; 0 keeps them loaded).
+  The next dictation reloads the model.
+- The loaded-engine cache was extracted from the dictation service into a
+  shared, Qt-free `EngineManager`, in preparation for host mode. Engines can
+  now be held for several models at once, and long recordings share the
+  engine between chunks.
+
 ## [0.6.0] - 2026-09-25
 
 ### Fixed
