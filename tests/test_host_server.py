@@ -174,8 +174,9 @@ def test_health_no_token_needed(client):
     r = client.get("/health")
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"status", "model", "device", "compute_type", "ready", "proofread",
-                         "version"}
+    assert set(body) == {"status", "app", "model", "device", "compute_type", "ready",
+                         "proofread", "version"}
+    assert body["app"] == "viska"
     assert body["status"] == "ok" and body["ready"] is True and body["proofread"] is True
     assert body["model"] == "kb-whisper-large-ct2"
 

@@ -28,11 +28,12 @@ from viska.core.engines.manager import EngineManager
 from viska.core.models.catalog import load_catalog
 from viska.core.models.controller import display_name
 from viska.core.settings import SettingsService
-from viska.host.local_service import probe_host_service
+from viska.host.local_service import probe_host_service, probe_port_owner
 from viska.host.pairing import build_pair_link, qr_png_data_url
 
 log = logging.getLogger("viska.host")
 
+LEGACY_STOP_COMMAND = "sudo systemctl disable --now viska-remote"
 REFRESH_INTERVAL_MS = 2000
 EXTERNAL_PROBE_TIMEOUT_S = 0.5
 
@@ -41,6 +42,7 @@ class HostController(QObject):
     runningChanged = Signal()
     urlChanged = Signal()
     lastErrorChanged = Signal()
+    lastErrorCommandChanged = Signal()
     loadedModelsChanged = Signal()
     requestsChanged = Signal()
     externalServiceChanged = Signal()
@@ -55,6 +57,7 @@ class HostController(QObject):
         server_factory: Callable[[EngineManager, SettingsService], Any] | None = None,
         service_probe: Callable[[int], Any] | None = None,
         clipboard: Callable[[str], bool] | None = None,
+        port_owner_probe: Callable[[int], str] | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
@@ -64,6 +67,10 @@ class HostController(QObject):
             lambda port: probe_host_service(port, EXTERNAL_PROBE_TIMEOUT_S)
         )
         self._clipboard = clipboard
+        self._port_owner = port_owner_probe or (
+            lambda port: probe_port_owner(port, EXTERNAL_PROBE_TIMEOUT_S)
+        )
+        self._last_error_command = ""
         self._external = False
         self._loaded_info: list[tuple[str, int, bool]] = []
         self._server: Any = None
@@ -132,6 +139,9 @@ class HostController(QObject):
     running = Property(bool, _get_running, notify=runningChanged)
     url = Property(str, _get_url, notify=urlChanged)
     lastError = Property(str, _get_last_error, notify=lastErrorChanged)
+    lastErrorCommand = Property(
+        str, lambda self: self._last_error_command, notify=lastErrorCommandChanged
+    )
     loadedModels = Property(
         "QVariantList", _get_loaded_models, notify=loadedModelsChanged  # type: ignore[arg-type]
     )
@@ -140,7 +150,10 @@ class HostController(QObject):
 
     # -- lifecycle ---------------------------------------------------------------
 
-    def _set_error(self, message: str) -> None:
+    def _set_error(self, message: str, command: str = "") -> None:
+        if command != self._last_error_command:
+            self._last_error_command = command
+            self.lastErrorCommandChanged.emit()
         if message != self._last_error:
             self._last_error = message
             self.lastErrorChanged.emit()
@@ -199,11 +212,7 @@ class HostController(QObject):
             server.start()
         except OSError:
             log.warning("host_port_unavailable port=%d", server.port)
-            self._set_error(
-                self.tr(
-                    "Port %1 is already in use. Choose another port for host mode."
-                ).replace("%1", str(server.port))
-            )
+            self._set_busy_port_error(server.port)
             return
         except HostTokenUnavailable:
             self._set_error(
@@ -224,6 +233,27 @@ class HostController(QObject):
         self.urlChanged.emit()
         self._timer.start()
         self.refresh()
+
+    def _set_busy_port_error(self, port: int) -> None:
+        if self._port_owner(port) == "legacy_remote":
+            self._set_error(
+                self.tr(
+                    "Port %1 is used by the old standalone Viska Remote server. "
+                    "Stop it with:"
+                ).replace("%1", str(port)),
+                LEGACY_STOP_COMMAND,
+            )
+        else:
+            self._set_error(
+                self.tr(
+                    "Port %1 is used by another program. Choose another port."
+                ).replace("%1", str(port))
+            )
+
+    @Slot(result=bool)
+    def copyErrorCommand(self) -> bool:
+        """Copy the command shown with the last error (a non-secret hint)."""
+        return bool(self._last_error_command) and self._copy(self._last_error_command)
 
     @Slot()
     def stop(self) -> None:

@@ -225,6 +225,7 @@ def create_app(
         cfg = settings_snapshot()
         return JSONResponse({
             "status": "ok",
+            "app": "viska",
             "model": info.get("model", ""),
             "device": info.get("device", ""),
             "compute_type": info.get("compute_type", ""),

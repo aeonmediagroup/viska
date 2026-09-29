@@ -4364,6 +4364,23 @@ ApplicationWindow {
                     visible: text.length > 0
                     text: hostDialog.hc ? hostDialog.hc.lastError : ""
                 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.hc && hostDialog.hc.lastErrorCommand.length > 0
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        font.family: "monospace"
+                        color: pal.text
+                        text: hostDialog.hc ? hostDialog.hc.lastErrorCommand : ""
+                    }
+                    Button {
+                        objectName: "hostCopyErrorCommandButton"
+                        text: qsTr("Copy")
+                        onClicked: hostDialog.hc.copyErrorCommand()
+                    }
+                }
 
                 // -- status ----------------------------------------------------
                 ColumnLayout {

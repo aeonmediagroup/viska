@@ -15,7 +15,10 @@ that cannot set headers may pass `?token=<host token>` instead; the host masks i
 logs. The token is compared in constant time.
 
 ## GET /health
-200 `{"status":"ok","model":"kb-whisper-large-ct2","device":"cuda","compute_type":"ct2-fp16","ready":true,"proofread":true,"version":"0.6.0"}`
+200 `{"status":"ok","app":"viska","model":"kb-whisper-large-ct2","device":"cuda","compute_type":"ct2-fp16","ready":true,"proofread":true,"version":"0.7.0"}`
+`app` is always `"viska"`: it tells our host apart from other servers on the same port (the
+old standalone Viska Remote answers `/health` with a `model` key and `version` 0.1.x but no
+`app`), which the host dialog uses to explain a busy port. `version` is the Viska app version.
 `ready=false` when no installed model can serve any language yet (models are loaded on
 demand, so `ready` does not mean "loaded"). `model` is the model used for `lang=auto`,
 `compute_type` is the catalog format of that model. `proofread=false` when the host has

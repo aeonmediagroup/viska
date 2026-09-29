@@ -54,7 +54,7 @@ def env(qapp, tmp_path):
     engines.shutdown()
 
 
-def controller(env, fail=None, probe=None, clipboard=None):
+def controller(env, fail=None, probe=None, clipboard=None, owner=None):
     settings, engines = env
     return HostController(
         settings,
@@ -62,6 +62,7 @@ def controller(env, fail=None, probe=None, clipboard=None):
         server_factory=lambda e, s: FakeServer(e, s, fail),
         service_probe=probe or (lambda port: None),  # never touch a real local service
         clipboard=clipboard,
+        port_owner_probe=owner or (lambda port: "other"),
     )
 
 
@@ -114,9 +115,32 @@ def test_busy_port_is_surfaced_not_raised(env, qtbot):
     with qtbot.waitSignal(c.lastErrorChanged):
         settings.hostEnabled = True
     assert not c.running
-    assert "8765" in c.lastError and "already in use" in c.lastError
+    assert "8765" in c.lastError and "used by another program" in c.lastError
+    assert c.lastErrorCommand == ""
     settings.hostEnabled = False  # switching it off clears the message
     assert c.lastError == ""
+
+
+def test_busy_port_of_the_old_standalone_server_names_it_and_offers_the_stop_command(
+    env, qtbot
+):
+    settings, _ = env
+    copied: list[str] = []
+    c = controller(
+        env,
+        fail=OSError(98, "Address already in use"),
+        owner=lambda port: "legacy_remote",
+        clipboard=lambda text: copied.append(text) or True,
+    )
+    with qtbot.waitSignal(c.lastErrorChanged):
+        settings.hostEnabled = True
+    assert "Port 8765 is used by the old standalone Viska Remote server" in c.lastError
+    assert c.lastErrorCommand == "sudo systemctl disable --now viska-remote"
+    assert c.copyErrorCommand() is True
+    assert copied == ["sudo systemctl disable --now viska-remote"]
+    settings.hostEnabled = False
+    assert c.lastError == "" and c.lastErrorCommand == ""
+    assert c.copyErrorCommand() is False
 
 
 def test_missing_token_is_surfaced(env):

@@ -594,6 +594,6 @@ class TestHostMode:
             shell = ViskaShell(qapp, settings=settings, with_tray=False)
             _shells.append(shell)
             assert shell.host.running is False
-            assert "already in use" in shell.host.lastError
+            assert "used by another program" in shell.host.lastError
         finally:
             blocker.close()

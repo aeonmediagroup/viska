@@ -29,6 +29,7 @@ log = logging.getLogger("viska.host")
 
 PROBE_TIMEOUT_S = 1.0
 DETECTION_TTL_S = 30.0
+HEALTH_APP = "viska"  # the marker our own /health carries
 
 
 def probe_host_service(port: int, timeout: float = PROBE_TIMEOUT_S) -> dict[str, Any] | None:
@@ -46,6 +47,19 @@ def probe_host_service(port: int, timeout: float = PROBE_TIMEOUT_S) -> dict[str,
     ):
         return data
     return None
+
+
+def probe_port_owner(port: int, timeout: float = PROBE_TIMEOUT_S) -> str:
+    """Who holds a busy port: ``"legacy_remote"`` for the old standalone Viska Remote
+    server (its ``/health`` has a ``model`` key but no ``"app": "viska"`` marker),
+    otherwise ``"other"``."""
+    try:
+        data = httpx.get(f"http://127.0.0.1:{port}/health", timeout=timeout).json()
+    except (httpx.HTTPError, ValueError):
+        return "other"
+    if isinstance(data, dict) and "model" in data and data.get("app") != HEALTH_APP:
+        return "legacy_remote"
+    return "other"
 
 
 def check_local_host(port: int, get_token: Callable[[], str | None]) -> bool:

@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   settings fills in the address and stores the token in the keyring. The QR code uses the small
   pure-Python `segno` library, added to the `[host]` extra (and to the deb, Flatpak, macOS and
   Windows packaging). The link format is documented in docs/HOST_PROTOCOL.md.
+- A busy host port is now explained: if the old standalone Viska Remote server holds it, the host
+  dialog names it and shows `sudo systemctl disable --now viska-remote` with a copy button;
+  otherwise it says another program uses the port. `GET /health` of the host carries
+  `"app":"viska"` (and the app version) so the two can be told apart (docs/HOST_PROTOCOL.md).
 - "Run as a background service" switch (systemd user unit or launchd agent) with its status, and
   the `loginctl enable-linger $USER` hint on Linux. While the service answers on the port, the
   in-app switch reports "The host is running as a background service" and starts no second

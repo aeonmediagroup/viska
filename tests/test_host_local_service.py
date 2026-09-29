@@ -255,3 +255,28 @@ class TestRouting:
         svc.local_host = FakeDetector(target=None, cached=False)
         svc.startListening()
         assert svc._recording_prewarm is not None
+
+
+def _serve_health(monkeypatch, payload=None, exc=None):
+    def fake_get(url, timeout):
+        if exc is not None:
+            raise exc
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(ls.httpx, "get", fake_get)
+
+
+def test_port_owner_recognises_the_old_standalone_server(monkeypatch):
+    _serve_health(monkeypatch, {"status": "ok", "model": "kb-whisper-large", "version": "0.1.0"})
+    assert ls.probe_port_owner(8765) == "legacy_remote"
+
+
+def test_port_owner_is_other_for_our_host_and_unknown_programs(monkeypatch):
+    _serve_health(monkeypatch, {"status": "ok", "app": "viska", "model": "m", "version": "0.7.0"})
+    assert ls.probe_port_owner(8765) == "other"
+    _serve_health(monkeypatch, {"hello": "world"})
+    assert ls.probe_port_owner(8765) == "other"
+    _serve_health(monkeypatch, ["model"])
+    assert ls.probe_port_owner(8765) == "other"
+    _serve_health(monkeypatch, exc=httpx.ConnectError("refused"))
+    assert ls.probe_port_owner(8765) == "other"
