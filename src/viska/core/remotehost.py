@@ -15,6 +15,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from viska.core import secrets
 from viska.core.engines.remote import RemoteHostEngine
 from viska.core.settings import SettingsService
+from viska.host.pairing import parse_pair_link
 
 HostFactory = Callable[[str, str], Any]  # (url, token) -> engine
 
@@ -53,6 +54,24 @@ class RemoteHostController(QObject):
         if not token or not secrets.set_remote_host_token(token):
             return False
         self.hasTokenChanged.emit()
+        return True
+
+    @Slot(str, result=bool)
+    def applyAddress(self, text: str) -> bool:
+        """Store what was typed or pasted in the address field.
+
+        A pairing link (``viska-voice://pair?url=...&token=...``, also ``viska://``)
+        fills in the address and stores the token in the keyring; True then.
+        Anything else is taken as a plain address; False.
+        """
+        pair = parse_pair_link(text)
+        if pair is None:
+            self._settings.set_remote_host_url(text)
+            return False
+        url, token = pair
+        self._settings.set_remote_host_url(url)
+        if secrets.set_remote_host_token(token):
+            self.hasTokenChanged.emit()
         return True
 
     @Slot()

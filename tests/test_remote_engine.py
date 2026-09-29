@@ -28,6 +28,7 @@ from viska.core.settings import (  # noqa: E402
     normalize_remote_host_url,
 )
 from viska.core.state import AppController, AppState  # noqa: E402
+from viska.host.pairing import build_pair_link  # noqa: E402
 
 URL = "https://gpu.tailnet.ts.net"
 HEALTH = {"status": "ok", "model": "kb-whisper-large", "device": "cuda", "ready": True}
@@ -183,6 +184,29 @@ class TestConnectionTest:
         assert "Loaded: kb-whisper-large" in message
         assert "whisper-small" not in message
 
+    def test_reports_rtt_models_per_language_and_loaded_models(self, host) -> None:
+        host.models = httpx.Response(
+            200,
+            json={
+                "models": [{"id": "kb-whisper-large-ct2", "loaded": True}],
+                "loaded": ["kb-whisper-large-ct2"],
+                "effective": {
+                    "sv": "kb-whisper-large-ct2",
+                    "en": "whisper-large-v3-turbo-ct2",
+                    "auto": "kb-whisper-large-ct2",
+                },
+            },
+        )
+        ok, message = make_engine(host).test_connection()
+        lines = message.split("\n")
+        assert ok
+        assert lines[0].startswith("Connected") and lines[0].endswith(" ms")
+        assert "Models per language: sv: kb-whisper-large-ct2, en: whisper-large-v3-turbo-ct2" in (
+            lines
+        )
+        assert "auto:" not in message
+        assert "Loaded: kb-whisper-large-ct2" in lines
+
     def test_without_models_endpoint_still_verifies_token(self, host) -> None:
         ok, message = make_engine(host).test_connection()
         assert ok
@@ -305,6 +329,32 @@ class TestTokenAndController:
         controller.clearToken()
         assert not controller.hasToken
         assert len(changed) == 2
+
+    def test_pasted_pairing_link_fills_in_address_and_token(
+        self, qapp, tmp_path, fake_keyring
+    ) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        controller = RemoteHostController(settings)
+        changed: list[bool] = []
+        controller.hasTokenChanged.connect(lambda: changed.append(True))
+        link = build_pair_link("https://gpu.tailnet.ts.net:8765", "s3cret/+token")
+        assert controller.applyAddress(link) is True
+        assert controller.url == "https://gpu.tailnet.ts.net:8765"
+        assert secrets_mod.get_remote_host_token() == "s3cret/+token"
+        assert changed == [True] and controller.hasToken
+        assert "s3cret" not in (tmp_path / "config.json").read_text()  # keyring only
+
+    def test_short_scheme_link_and_plain_addresses(self, qapp, tmp_path, fake_keyring) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        controller = RemoteHostController(settings)
+        link = build_pair_link("https://gpu.tailnet.ts.net", "tok").replace("viska-voice", "viska")
+        assert controller.applyAddress(link) is True
+        assert secrets_mod.get_remote_host_token() == "tok"
+        assert controller.applyAddress("wss://other.ts.net/") is False  # a plain address
+        assert controller.url == "https://other.ts.net"
+        assert secrets_mod.get_remote_host_token() == "tok"  # untouched
+        assert controller.applyAddress("viska-voice://pair?url=x") is False  # broken link
+        assert controller.url == ""
 
     def test_controller_test_connection(self, qapp, tmp_path, fake_keyring, host, qtbot) -> None:
         settings = SettingsService(tmp_path / "config.json")

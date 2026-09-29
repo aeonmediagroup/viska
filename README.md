@@ -87,6 +87,44 @@ The catalog includes Swedish KB-Whisper Small, Medium and Large CT2 models, plus
 Whisper Large V3 and Large V3 Turbo. Only cards carrying the green **GPU · CT2** badge use
 this faster-whisper/CUDA path; GGML models continue to use whisper.cpp on the CPU.
 
+## Share your GPU (host mode)
+
+A computer with a strong GPU can transcribe for your other devices: the Viska Voice keyboard on
+your phone, or Viska on another computer. Everything stays on your own tailnet.
+
+1. Open **Settings > Host mode – share GPU** and switch on **Share this computer's GPU**.
+2. Pick the models for Swedish and English (the suggestion fits your GPU; download what is
+   missing). **Change models…** reopens the picker later.
+3. Click **Publish via Tailscale**. Viska runs `tailscale serve` for you and shows the address,
+   for example `https://my-pc.tailnet.ts.net:8765`. If Tailscale asks for a one-time permission,
+   run the shown `sudo tailscale set --operator=$USER` once.
+4. Pair a device: on the phone, open Viska Voice and scan the code from **Show pairing code**.
+   On another computer, choose the engine **Remote GPU (Viska host)** and paste the link from
+   **Copy pairing link** into the host address field: address and token are filled in.
+5. Optional: **Run as a background service** keeps the host running without the Viska window.
+
+The token stays in the system keyring; renew it with **Renew** if a device is lost (paired
+devices must then be paired again). Protocol: [docs/HOST_PROTOCOL.md](docs/HOST_PROTOCOL.md).
+
+### Dela ditt grafikkort (värdläge)
+
+En dator med kraftigt grafikkort kan tolka tal åt dina andra enheter: tangentbordet Viska Voice i
+mobilen eller Viska på en annan dator. Allt stannar i ditt eget tailnet.
+
+1. Öppna **Inställningar > Värdläge – dela GPU** och slå på **Dela den här datorns grafikkort**.
+2. Välj modeller för svenska och engelska (förslaget passar ditt grafikkort; ladda ned det som
+   saknas). **Ändra modeller…** öppnar valet igen senare.
+3. Klicka **Publicera via Tailscale**. Viska kör `tailscale serve` åt dig och visar adressen, till
+   exempel `https://min-dator.tailnet.ts.net:8765`. Om Tailscale ber om en engångsbehörighet,
+   kör det visade kommandot `sudo tailscale set --operator=$USER` en gång.
+4. Parkoppla en enhet: i mobilen öppnar du Viska Voice och skannar koden från **Visa
+   parkopplingskod**. På en annan dator väljer du motorn **Fjärr-GPU (Viska-värd)** och klistrar
+   in länken från **Kopiera parkopplingslänk** i värdadressen: adress och token fylls i.
+5. Valfritt: **Kör som bakgrundstjänst** håller värden igång utan Viska-fönstret.
+
+Token ligger kvar i systemets nyckelring; förnya den med **Förnya** om en enhet försvinner
+(parkopplade enheter måste då parkopplas på nytt).
+
 ## Documentation
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) — milestones M0–M5 with stage checklists

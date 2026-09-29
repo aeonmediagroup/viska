@@ -34,6 +34,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model with a notice and retries the host after a minute (`remote_host_url`,
   `remote_host_fallback_local`, `remote_host_proofread` in the settings file).
 
+- Host mode settings page (Settings > "Host mode – share GPU", Swedish "Värdläge – dela GPU"):
+  switch the host on or off, a first-run model picker with one dropdown per language (medium and
+  large CT2 and ggml models, the detected GPU and VRAM shown, the suggestion preselected, missing
+  models downloaded through the ordinary model downloader; reopen it with "Change models…"),
+  status (running or stopped, local address, loaded models with time since last use, request
+  and error counts, translated error messages), idle-unload minutes and port, and "Allow
+  proofreading for clients". The access token is masked and only shown, copied or renewed on
+  request (renewing asks first, since paired devices must be paired again).
+- Publish the host privately with one click: "Publish via Tailscale" runs `tailscale serve --bg
+  --https=<port> http://127.0.0.1:<port>` and shows the resulting ts.net address; "Stop
+  publishing" undoes it. A missing Tailscale, the one-time `sudo tailscale set --operator=$USER`
+  permission (with a copy button) and disabled HTTPS certificates are explained in place.
+- Pairing: "Show pairing code" draws a QR code for `viska-voice://pair?url=...&token=...` (only on
+  request, with a warning that it contains the secret), and "Copy pairing link" gives the same
+  link for another computer. Pasting such a link into the host address field of the Remote GPU
+  settings fills in the address and stores the token in the keyring. The QR code uses the small
+  pure-Python `segno` library, added to the `[host]` extra (and to the deb, Flatpak, macOS and
+  Windows packaging). The link format is documented in docs/HOST_PROTOCOL.md.
+- "Run as a background service" switch (systemd user unit or launchd agent) with its status, and
+  the `loginctl enable-linger $USER` hint on Linux. While the service answers on the port, the
+  in-app switch reports "The host is running as a background service" and starts no second
+  server. While it is healthy, this app's own Whisper dictation uses it over loopback instead of
+  loading a second model copy, falling back to the local model if it fails (opt out with
+  `use_local_host_service`, on by default).
+- `host_proofread_provider` (`auto`, `ollama_cloud`, `local`; default `auto`) chooses the
+  proofreading provider of the host: `auto` is Ollama Cloud (DeepSeek V4.1 Flash) when its key is
+  in the keyring, otherwise the app's own proofreading settings. `/health` now reports
+  `proofread: true` only when that provider is usable (a key for cloud providers, a reachable
+  local Ollama for local, checked for at most 1 s and cached for 30 s).
+- Remote GPU client: choosing the "Remote GPU (Viska host)" engine opens its settings when the
+  address or token is missing; the settings offer "Let the host proofread" and the connection
+  test reports the round-trip time, the host's model per language and its loaded models.
+
 ### Changed
 
 - Loaded speech models are now unloaded after 20 idle minutes to free memory

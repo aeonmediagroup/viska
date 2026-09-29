@@ -68,6 +68,7 @@ analysis = Analysis(
         "wsproto",
         "h11",
         "python_multipart",
+        "segno",  # pairing QR code (host mode)
         "_pywhispercpp",
         "onnxruntime",
         "sounddevice",

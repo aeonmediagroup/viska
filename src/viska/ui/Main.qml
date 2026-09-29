@@ -1452,6 +1452,7 @@ ApplicationWindow {
 
             ComboBox {
                 id: engineBox
+                objectName: "engineBox"
                 Layout.fillWidth: true
                 textRole: "label"
                 valueRole: "value"
@@ -1477,7 +1478,14 @@ ApplicationWindow {
                 }
                 Component.onCompleted: sync()
                 onModelChanged: sync()
-                onActivated: if (settingsService) settingsService.engine = currentValue
+                onActivated: {
+                    if (settingsService) settingsService.engine = currentValue
+                    // Nothing to send to yet: ask for the address and token right away.
+                    if (currentValue === "remote-host" && remoteHostDialog.rc
+                            && (remoteHostDialog.rc.url.length === 0
+                                || !remoteHostDialog.rc.hasToken))
+                        remoteHostDialog.open()
+                }
             }
 
             Button {
@@ -2855,6 +2863,15 @@ ApplicationWindow {
                     }
                     Button {
                         Layout.fillWidth: true
+                        objectName: "hostModeButton"
+                        text: qsTr("Host mode – share GPU")
+                        onClicked: {
+                            hostDialog.ownerWindow = settingsDialog
+                            hostDialog.open()
+                        }
+                    }
+                    Button {
+                        Layout.fillWidth: true
                         // Buttons treat "&" as a mnemonic marker; double it to show it.
                         text: qsTr("Usage & costs").replace("&", "&&")
                         onClicked: {
@@ -4103,6 +4120,7 @@ ApplicationWindow {
 
     ViskaDialog {
         id: remoteHostDialog
+        objectName: "remoteHostDialog"
         width: Math.min(parent.width - 48, 560)
         title: qsTr("Remote GPU (Viska host)")
         standardButtons: Dialog.Close
@@ -4137,10 +4155,19 @@ ApplicationWindow {
             }
             TextField {
                 id: hostUrlField
+                objectName: "hostUrlField"
                 Layout.fillWidth: true
-                placeholderText: "https://my-gpu.tailnet.ts.net"
+                placeholderText: qsTr("https://my-gpu.tailnet.ts.net or a pairing link")
                 text: remoteHostDialog.rc ? remoteHostDialog.rc.url : ""
-                onEditingFinished: if (remoteHostDialog.rc) remoteHostDialog.rc.url = text
+                onEditingFinished: if (remoteHostDialog.rc) remoteHostDialog.rc.applyAddress(text)
+                // A pasted pairing link (viska-voice://pair?...) fills in address and token.
+                onTextEdited: {
+                    if (remoteHostDialog.rc && /^viska(-voice)?:\/\/pair/i.test(text)
+                            && remoteHostDialog.rc.applyAddress(text)) {
+                        remoteHostDialog.testMessage = qsTr("Paired: the address and the token were saved.")
+                        text = Qt.binding(function() { return remoteHostDialog.rc.url })
+                    }
+                }
             }
 
             Label {
@@ -4179,6 +4206,13 @@ ApplicationWindow {
                 onToggled: if (settingsService) settingsService.remoteHostFallbackLocal = checked
             }
 
+            CheckBox {
+                Layout.fillWidth: true
+                text: qsTr("Let the host proofread the text (with the host's own provider)")
+                checked: settingsService ? settingsService.remoteHostProofread : false
+                onToggled: if (settingsService) settingsService.remoteHostProofread = checked
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -4193,11 +4227,684 @@ ApplicationWindow {
                     }
                 }
                 Label {
+                    objectName: "remoteHostTestResult"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
                     text: remoteHostDialog.testMessage
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: hostDialog
+        objectName: "hostDialog"
+        width: Math.min(parent.width - 48, 640)
+        height: Math.min(parent.height - 32, 760)
+        title: qsTr("Host mode – share GPU")
+        standardButtons: Dialog.Close
+
+        readonly property var hc:
+            (typeof hostController !== "undefined" && hostController) ? hostController : null
+        readonly property var hs:
+            (typeof hostSetup !== "undefined" && hostSetup) ? hostSetup : null
+        readonly property bool inService: hc ? hc.externalService : false
+        property string tokenShown: ""      // the secret is only held while it is shown
+        property string qrSource: ""        // ditto: the pairing code contains the token
+        property string copyNotice: ""
+
+        function hideSecrets() {
+            tokenShown = ""
+            qrSource = ""
+        }
+
+        function idleText(seconds, busy) {
+            if (busy) return qsTr("in use now")
+            if (seconds < 10) return qsTr("used just now")
+            if (seconds < 60) return qsTr("used %1 s ago").arg(seconds)
+            return qsTr("used %1 min ago").arg(Math.floor(seconds / 60))
+        }
+
+        function chosenModelText(lang) {
+            var models = settingsService ? settingsService.hostModels : ({})
+            return models && models[lang] ? models[lang] : qsTr("automatic (suggested for this GPU)")
+        }
+
+        function openModelPicker() {
+            hostModelsDialog.ownerWindow = hostDialog.ownerWindow
+            hostModelsDialog.open()
+        }
+
+        onAboutToShow: {
+            if (hs) {
+                hs.refreshModels()
+                hs.refreshTailscale()
+                hs.refreshService()
+            }
+            if (hc) hc.refresh()
+        }
+        onClosed: hideSecrets()
+
+        ScrollView {
+            id: hostScroll
+            objectName: "hostScroll"
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.vertical: ViskaScrollBar {}
+
+            ColumnLayout {
+                width: hostScroll.availableWidth
+                spacing: 10
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Lend this computer's GPU to your other devices: the Viska Voice keyboard on your phone or Viska on another computer send speech here and get text back. The host only listens on this computer (localhost) and is published privately through Tailscale, never on the open internet.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.danger
+                    visible: hostDialog.hc && !hostDialog.hc.available
+                    text: qsTr("Host mode needs the optional network components. Install them with: pip install \"viska[host]\"")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Switch {
+                        id: hostSwitch
+                        objectName: "hostEnabledSwitch"
+                        text: qsTr("Share this computer's GPU")
+                        enabled: hostDialog.hc && hostDialog.hc.available
+                        checked: settingsService ? settingsService.hostEnabled : false
+                        onToggled: {
+                            if (!settingsService) return
+                            settingsService.hostEnabled = checked
+                            if (checked && hostDialog.hs && hostDialog.hs.needsModelChoice)
+                                hostDialog.openModelPicker()  // first run: choose the models
+                        }
+                    }
+                    Rectangle {
+                        width: 10; height: 10; radius: 5
+                        color: hostDialog.hc && (hostDialog.hc.running || hostDialog.inService)
+                               ? pal.success : pal.border
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: pal.textMuted
+                        text: !hostDialog.hc ? ""
+                              : hostDialog.inService ? qsTr("The host is running as a background service")
+                              : hostDialog.hc.running ? qsTr("Running")
+                              : qsTr("Stopped")
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.danger
+                    visible: text.length > 0
+                    text: hostDialog.hc ? hostDialog.hc.lastError : ""
+                }
+
+                // -- status ----------------------------------------------------
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    visible: hostDialog.hc && hostDialog.hc.running
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        color: pal.textMuted
+                        text: qsTr("Local address: %1").arg(hostDialog.hc ? hostDialog.hc.url : "")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        color: pal.textMuted
+                        text: qsTr("Requests: %1 (%2 failed)")
+                              .arg(hostDialog.hc ? hostDialog.hc.requests : 0)
+                              .arg(hostDialog.hc ? hostDialog.hc.errors : 0)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        color: pal.textMuted
+                        visible: hostDialog.hc && hostDialog.hc.loadedModelsInfo.length === 0
+                        text: qsTr("No model is loaded right now; it loads when the first request arrives.")
+                    }
+                    Repeater {
+                        model: hostDialog.hc ? hostDialog.hc.loadedModelsInfo : []
+                        delegate: Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            color: pal.text
+                            text: qsTr("Loaded: %1 — %2")
+                                  .arg(modelData.name)
+                                  .arg(hostDialog.idleText(modelData.idleSeconds, modelData.busy))
+                        }
+                    }
+                }
+
+                // -- models ------------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Models") }
+                Label {
+                    Layout.fillWidth: true
+                    color: pal.textMuted
+                    wrapMode: Text.WordWrap
+                    visible: hostDialog.hs && hostDialog.hs.gpuLabel.length > 0
+                    text: qsTr("Detected: %1").arg(hostDialog.hs ? hostDialog.hs.gpuLabel : "")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            color: pal.text
+                            text: qsTr("Swedish: %1").arg(hostDialog.chosenModelText("sv"))
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            color: pal.text
+                            text: qsTr("English: %1").arg(hostDialog.chosenModelText("en"))
+                        }
+                    }
+                    Button {
+                        objectName: "hostChangeModelsButton"
+                        text: qsTr("Change models…")
+                        onClicked: hostDialog.openModelPicker()
+                    }
+                }
+
+                // -- limits -------------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Resources") }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.text
+                        text: qsTr("Unload idle models after (minutes, 0 = never)")
+                    }
+                    SpinBox {
+                        from: 0; to: 1440
+                        editable: true
+                        value: settingsService ? settingsService.engineIdleUnloadMinutes : 20
+                        onValueModified: if (settingsService)
+                                             settingsService.engineIdleUnloadMinutes = value
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.text
+                        text: qsTr("Port")
+                    }
+                    SpinBox {
+                        objectName: "hostPortSpin"
+                        from: 1; to: 65535
+                        editable: true
+                        textFromValue: function(value) { return String(value) }
+                        valueFromText: function(text) { return parseInt(text) }
+                        value: settingsService ? settingsService.hostPort : 8765
+                        onValueModified: if (settingsService) settingsService.hostPort = value
+                    }
+                }
+
+                // -- proofreading ----------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Proofreading") }
+                Switch {
+                    text: qsTr("Allow proofreading for clients")
+                    checked: settingsService ? settingsService.hostAllowProofread : true
+                    onToggled: if (settingsService) settingsService.hostAllowProofread = checked
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    enabled: settingsService ? settingsService.hostAllowProofread : true
+                    Label { color: pal.text; text: qsTr("Provider") }
+                    ComboBox {
+                        id: hostProofreadBox
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: qsTr("Automatic — Ollama Cloud if a key exists"), value: "auto" },
+                            { label: qsTr("Ollama Cloud"), value: "ollama_cloud" },
+                            { label: qsTr("Local Ollama"), value: "local" }
+                        ]
+                        currentIndex: {
+                            var v = settingsService ? settingsService.hostProofreadProvider : "auto"
+                            var i = indexOfValue(v)
+                            return i >= 0 ? i : 0
+                        }
+                        onActivated: if (settingsService)
+                                         settingsService.hostProofreadProvider = currentValue
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: (hostDialog.hs ? hostDialog.hs.proofreadSummary + " " : "")
+                          + qsTr("Automatic uses Ollama Cloud when its key is stored under Cloud providers, otherwise your own proofreading settings.")
+                }
+
+                // -- token ---------------------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Access token") }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: hostDialog.hc && hostDialog.hc.tokenFromEnvironment
+                          ? qsTr("The token comes from the VISKA_HOST_TOKEN environment variable and cannot be renewed here.")
+                          : qsTr("Every device needs this token. It is stored in the system keyring and only shown when you ask.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideMiddle
+                        font.family: "monospace"
+                        color: pal.text
+                        text: hostDialog.tokenShown.length > 0
+                              ? hostDialog.tokenShown : "••••••••••••••••"
+                    }
+                    Button {
+                        objectName: "hostShowTokenButton"
+                        text: hostDialog.tokenShown.length > 0 ? qsTr("Hide") : qsTr("Show")
+                        onClicked: hostDialog.tokenShown = hostDialog.tokenShown.length > 0
+                                   ? "" : (hostDialog.hc ? hostDialog.hc.revealToken() : "")
+                    }
+                    Button {
+                        text: qsTr("Copy")
+                        onClicked: hostDialog.copyNotice = hostDialog.hc && hostDialog.hc.copyToken()
+                                   ? qsTr("Token copied to the clipboard") : qsTr("Could not copy")
+                    }
+                    Button {
+                        objectName: "hostRenewTokenButton"
+                        text: qsTr("Renew")
+                        enabled: hostDialog.hc && !hostDialog.hc.tokenFromEnvironment
+                        onClicked: {
+                            hostRenewDialog.ownerWindow = hostDialog.ownerWindow
+                            hostRenewDialog.open()
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    visible: hostDialog.copyNotice.length > 0
+                    text: hostDialog.copyNotice
+                }
+
+                // -- Tailscale ---------------------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Tailscale") }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Publishing makes the host reachable over HTTPS from the devices on your tailnet only. It runs: tailscale serve --bg --https=%1 http://127.0.0.1:%1").arg(settingsService ? settingsService.hostPort : 8765)
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Button {
+                        objectName: "hostPublishButton"
+                        text: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
+                              ? qsTr("Stop publishing") : qsTr("Publish via Tailscale")
+                        enabled: hostDialog.hs && !hostDialog.hs.tailscaleBusy
+                        onClicked: {
+                            hostDialog.qrSource = ""
+                            if (hostDialog.hs.publicUrl.length > 0) hostDialog.hs.unpublish()
+                            else hostDialog.hs.publish()
+                        }
+                    }
+                    BusyIndicator {
+                        running: hostDialog.hs && hostDialog.hs.tailscaleBusy
+                        visible: running
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        color: pal.text
+                        text: qsTr("Public address: %1").arg(hostDialog.hs ? hostDialog.hs.publicUrl : "")
+                    }
+                    Button {
+                        text: qsTr("Copy")
+                        onClicked: hostDialog.hs.copyText(hostDialog.hs.publicUrl)
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.danger
+                    visible: hostDialog.hs && hostDialog.hs.tailscaleMessage.length > 0
+                    text: hostDialog.hs ? hostDialog.hs.tailscaleMessage : ""
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.hs && hostDialog.hs.tailscaleCode === "access_denied"
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        font.family: "monospace"
+                        color: pal.text
+                        text: hostDialog.hs ? hostDialog.hs.operatorCommand : ""
+                    }
+                    Button {
+                        objectName: "hostCopyOperatorButton"
+                        text: qsTr("Copy")
+                        onClicked: hostDialog.hs.copyText(hostDialog.hs.operatorCommand)
+                    }
+                }
+                Button {
+                    visible: hostDialog.hs && hostDialog.hs.tailscaleHelpUrl.length > 0
+                    text: qsTr("Open the Tailscale admin page")
+                    onClicked: Qt.openUrlExternally(hostDialog.hs.tailscaleHelpUrl)
+                }
+
+                // -- pairing ------------------------------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Pair a device") }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
+                          ? qsTr("Scan the code with Viska Voice on your phone, or copy the link and paste it into the host address field of Viska on another computer.")
+                          : qsTr("Publish via Tailscale first: the pairing code contains the public address.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Button {
+                        objectName: "hostShowPairingButton"
+                        text: hostDialog.qrSource.length > 0
+                              ? qsTr("Hide pairing code") : qsTr("Show pairing code")
+                        enabled: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
+                        onClicked: hostDialog.qrSource = hostDialog.qrSource.length > 0
+                                   ? "" : hostDialog.hc.pairingQr(hostDialog.hs.publicUrl)
+                    }
+                    Button {
+                        text: qsTr("Copy pairing link")
+                        enabled: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
+                        onClicked: hostDialog.copyNotice =
+                                   hostDialog.hc.copyPairingLink(hostDialog.hs.publicUrl)
+                                   ? qsTr("Pairing link copied to the clipboard (it contains the token)")
+                                   : qsTr("Could not copy")
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.qrSource.length > 0
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.danger
+                        text: qsTr("This code contains the secret token. Anyone who scans it can use your GPU. Show it only to your own devices.")
+                    }
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: 236
+                        implicitHeight: 236
+                        color: "#ffffff"
+                        radius: 6
+                        Image {
+                            objectName: "hostPairingQr"
+                            anchors.centerIn: parent
+                            width: 220
+                            height: 220
+                            fillMode: Image.PreserveAspectFit
+                            smooth: false
+                            source: hostDialog.qrSource
+                        }
+                    }
+                }
+
+                // -- background service --------------------------------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Background service") }
+                Switch {
+                    id: serviceSwitch
+                    objectName: "hostServiceSwitch"
+                    text: qsTr("Run as a background service")
+                    enabled: hostDialog.hs && !hostDialog.hs.serviceBusy
+                             && hostDialog.hs.serviceStatus !== "unsupported"
+                    checked: hostDialog.hs
+                             && (hostDialog.hs.serviceStatus === "running"
+                                 || hostDialog.hs.serviceStatus === "stopped")
+                    onToggled: hostDialog.hs.setServiceEnabled(checked)
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: !hostDialog.hs ? ""
+                          : hostDialog.hs.serviceStatus === "running" ? qsTr("The service is running. It keeps serving when Viska is closed and starts when you log in.")
+                          : hostDialog.hs.serviceStatus === "stopped" ? qsTr("The service is installed but not running.")
+                          : hostDialog.hs.serviceStatus === "unsupported" ? qsTr("A background service is not supported on this system.")
+                          : qsTr("Keeps the host running without the Viska window, and starts it when you log in.")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.danger
+                    visible: hostDialog.hs && hostDialog.hs.serviceMessage.length > 0
+                    text: hostDialog.hs ? hostDialog.hs.serviceMessage : ""
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.hs && hostDialog.hs.lingerCommand.length > 0
+                             && hostDialog.hs.serviceStatus !== "unsupported"
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("To keep the service running when you are logged out, run once in a terminal: %1").arg(hostDialog.hs ? hostDialog.hs.lingerCommand : "")
+                    }
+                    Button {
+                        text: qsTr("Copy")
+                        onClicked: hostDialog.hs.copyText(hostDialog.hs.lingerCommand)
+                    }
+                }
+                CheckBox {
+                    visible: hostDialog.hs && hostDialog.hs.serviceStatus === "running"
+                    text: qsTr("Use the background service for dictation in this window too")
+                    checked: settingsService ? settingsService.useLocalHostService : true
+                    onToggled: if (settingsService) settingsService.useLocalHostService = checked
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: hostRenewDialog
+        objectName: "hostRenewDialog"
+        width: Math.min(parent.width - 48, 460)
+        title: qsTr("Renew the access token?")
+        standardButtons: Dialog.NoButton
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                text: qsTr("A new token is created and the old one stops working. Every paired device, such as your phone or another computer, must be paired again. If the host runs as a background service, restart it (switch it off and on) so that it uses the new token.")
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 8
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: hostRenewDialog.close()
+                }
+                Button {
+                    objectName: "hostRenewConfirmButton"
+                    text: qsTr("Renew token")
+                    onClicked: {
+                        hostDialog.hideSecrets()
+                        hostDialog.copyNotice = hostDialog.hc && hostDialog.hc.rotateToken()
+                            ? qsTr("A new token was created. Pair your devices again.")
+                            : qsTr("The token could not be renewed.")
+                        hostRenewDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: hostModelsDialog
+        objectName: "hostModelsDialog"
+        width: Math.min(parent.width - 48, 620)
+        title: qsTr("Choose the host's models")
+        standardButtons: Dialog.NoButton
+
+        readonly property var hs:
+            (typeof hostSetup !== "undefined" && hostSetup) ? hostSetup : null
+        readonly property var languages: [
+            { code: "sv", name: qsTr("Swedish") },
+            { code: "en", name: qsTr("English") }
+        ]
+
+        function rowsFor(code) {
+            var rows = hs && hs.modelRows[code] ? hs.modelRows[code] : []
+            return rows.map(function(r) {
+                return { id: r.id, installed: r.installed,
+                         text: r.text + (r.suggested ? "  ★ " + qsTr("suggested") : "") }
+            })
+        }
+
+        function indexFor(code) {
+            var rows = hs && hs.modelRows[code] ? hs.modelRows[code] : []
+            var wanted = hs && hs.modelChoices[code] ? hs.modelChoices[code] : ""
+            for (var i = 0; i < rows.length; i++)
+                if (rows[i].id === wanted) return i
+            return -1
+        }
+
+        function isInstalled(code) {
+            var rows = hs && hs.modelRows[code] ? hs.modelRows[code] : []
+            var i = indexFor(code)
+            return i >= 0 ? rows[i].installed : true
+        }
+
+        onAboutToShow: if (hs) hs.refreshModels()
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("The host serves one model per language. The suggestion fits your GPU; larger models are more accurate but need more video memory. Models that are not installed can be downloaded here.")
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                visible: hostModelsDialog.hs && hostModelsDialog.hs.gpuLabel.length > 0
+                text: qsTr("Detected: %1").arg(hostModelsDialog.hs ? hostModelsDialog.hs.gpuLabel : "")
+            }
+
+            Repeater {
+                model: hostModelsDialog.languages
+                delegate: ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    readonly property string code: modelData.code
+                    readonly property string chosenId:
+                        hostModelsDialog.hs && hostModelsDialog.hs.modelChoices[code]
+                        ? hostModelsDialog.hs.modelChoices[code] : ""
+                    readonly property real progress:
+                        hostModelsDialog.hs && hostModelsDialog.hs.downloadProgress[chosenId] !== undefined
+                        ? hostModelsDialog.hs.downloadProgress[chosenId] : -1
+
+                    Label { font.bold: true; color: pal.text; text: modelData.name }
+                    ComboBox {
+                        objectName: "hostModelBox_" + code
+                        Layout.fillWidth: true
+                        textRole: "text"
+                        valueRole: "id"
+                        model: hostModelsDialog.rowsFor(code)
+                        currentIndex: hostModelsDialog.indexFor(code)
+                        onActivated: hostModelsDialog.hs.chooseModel(code, currentValue)
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: !hostModelsDialog.isInstalled(code)
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: pal.warning
+                            text: progress >= 0
+                                  ? qsTr("Downloading… %1%").arg(Math.round(progress * 100))
+                                  : qsTr("Not installed yet. The host cannot serve this language until it is downloaded.")
+                        }
+                        Button {
+                            objectName: "hostDownloadButton_" + code
+                            text: qsTr("Download")
+                            enabled: progress < 0
+                            onClicked: hostModelsDialog.hs.downloadModel(chosenId)
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 8
+                Button {
+                    text: qsTr("Close")
+                    onClicked: hostModelsDialog.close()
+                }
+                Button {
+                    objectName: "hostModelsSaveButton"
+                    text: qsTr("Save")
+                    highlighted: true
+                    onClicked: {
+                        hostModelsDialog.hs.saveModels()
+                        hostModelsDialog.close()
+                    }
                 }
             }
         }

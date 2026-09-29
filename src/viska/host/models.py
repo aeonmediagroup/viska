@@ -39,6 +39,7 @@ class HostGpuInfo:
     kind: str
     vram_mb: int | None = None  # NVIDIA total VRAM
     ram_gb: float | None = None  # unified memory on Apple Silicon
+    name: str = ""  # marketing name of the device, for display only
 
 
 @dataclass(frozen=True)
@@ -57,11 +58,13 @@ def probe_host_gpu() -> HostGpuInfo:
     status = detect_acceleration()
     if status.profile == "nvidia-cuda" and status.active:
         memory = probe_vram()
-        return HostGpuInfo("cuda", vram_mb=memory.total_mb if memory else None)
+        return HostGpuInfo(
+            "cuda", vram_mb=memory.total_mb if memory else None, name=status.device_name
+        )
     if status.profile == "apple-metal" and status.active:
-        return HostGpuInfo("metal", ram_gb=system_ram_gb())
+        return HostGpuInfo("metal", ram_gb=system_ram_gb(), name=status.device_name)
     if status.profile == "vulkan" and status.active:
-        return HostGpuInfo("vulkan")
+        return HostGpuInfo("vulkan", name=status.device_name)
     return HostGpuInfo("cpu")
 
 
@@ -104,6 +107,24 @@ def ranked_candidates(
         and m.supports_language(language)
     ]
     return sorted(candidates, key=key)
+
+
+def picker_candidates(
+    language: str, gpu: HostGpuInfo, catalog: Catalog
+) -> list[CatalogModel]:
+    """The models offered in the host's model picker: medium and large Whisper
+    models (CT2 and ggml) for ``language``, the hardware's best fit first."""
+    ranked = ranked_candidates(language, gpu, catalog)
+    offered = [m for m in ranked if m.tier in ("medium", "large")]
+    for model in catalog.models:  # larger than this hardware's target: still selectable
+        if (
+            model not in ranked
+            and model.engine in WHISPER_ENGINES
+            and model.tier in ("medium", "large")
+            and model.supports_language(language)
+        ):
+            offered.append(model)
+    return offered or ranked
 
 
 def suggest_host_models(

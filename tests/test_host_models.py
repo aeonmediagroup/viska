@@ -113,3 +113,37 @@ def test_probe_vram_none_on_failure_or_garbage(monkeypatch):
     assert gpu.probe_vram() is None
     monkeypatch.setattr(gpu.subprocess, "run", _fake_run("N/A, N/A\n"))
     assert gpu.probe_vram() is None
+
+
+def test_picker_offers_medium_and_large_of_both_engines(catalog):
+    from viska.host.models import picker_candidates
+
+    gpu_info = HostGpuInfo("cuda", vram_mb=32607)
+    sv = picker_candidates("sv", gpu_info, catalog)
+    assert sv[0].id == "kb-whisper-large-ct2"  # the hardware's best fit first
+    assert {m.engine for m in sv} == {"fasterwhisper", "whispercpp"}
+    assert {m.tier for m in sv} <= {"medium", "large"}
+    assert all(m.supports_language("sv") for m in sv)
+    assert len({m.id for m in sv}) == len(sv)
+
+
+def test_picker_still_offers_larger_models_than_the_hardware_target(catalog):
+    from viska.host.models import picker_candidates
+
+    small_gpu = HostGpuInfo("cuda", vram_mb=6000)  # target tier: medium
+    ids_ = [m.id for m in picker_candidates("sv", small_gpu, catalog)]
+    assert ids_[0] == "kb-whisper-medium-ct2"
+    assert "kb-whisper-large-ct2" in ids_
+
+
+def test_probe_reports_the_device_name(monkeypatch):
+    from viska.core.gpu import AcceleratorStatus, GpuMemory
+    from viska.host import models as host_models
+
+    monkeypatch.setattr(
+        gpu, "detect_acceleration",
+        lambda: AcceleratorStatus("nvidia-cuda", "active", "NVIDIA GeForce RTX 5090", "", True),
+    )
+    monkeypatch.setattr(gpu, "probe_vram", lambda: GpuMemory(32607, 30000))
+    info = host_models.probe_host_gpu()
+    assert (info.kind, info.vram_mb, info.name) == ("cuda", 32607, "NVIDIA GeForce RTX 5090")

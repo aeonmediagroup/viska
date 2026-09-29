@@ -18,7 +18,9 @@ logs. The token is compared in constant time.
 `ready=false` when no installed model can serve any language yet (models are loaded on
 demand, so `ready` does not mean "loaded"). `model` is the model used for `lang=auto`,
 `compute_type` is the catalog format of that model. `proofread=false` when the host has
-`host_allow_proofread` off or no usable proofreading provider/key. `/health` is the only
+`host_allow_proofread` off or the chosen proofreading provider is not usable right now (no
+Ollama Cloud key, or no local Ollama answering on localhost:11434; the local check is cached
+for 30 s). `/health` is the only
 endpoint that requires no token (it leaks no data), so the app can measure RTT before
 sending audio.
 
@@ -82,6 +84,25 @@ to the primary subtag.
 - Any other code: its configured model, else the `auto` model.
 - A model that is chosen but not installed gives `model_not_installed`; the host never
   downloads on demand.
+
+## Pairing link
+A host shares its address and token with a client as one link, shown by the host settings page
+as a QR code (for the Android app) and as a copyable link (for another desktop):
+
+```
+viska-voice://pair?url=<public url>&token=<token>
+```
+Both values are percent-encoded (`urllib.parse.quote(value, safe="")`), for example
+`viska-voice://pair?url=https%3A%2F%2Fmy-pc.tail1234.ts.net%3A8765&token=...`.
+- `url` is the address `tailscale serve` publishes (`https://<machine>.<tailnet>.ts.net`, with
+  `:<port>` unless the port is 443). It must be `http` or `https`; clients keep only
+  `scheme://host[:port]`.
+- `token` is the bearer token. The link is a secret: show it only on request, never log it, and
+  treat a scanned code like a password. Renewing the token on the host invalidates every link.
+- `viska://pair?...` is accepted as an alias. A link without `url` or `token`, with another
+  host part than `pair`, or with a non-http(s) `url` is not a pairing link.
+- Viska Desktop accepts a pasted link in the host address field (Remote GPU settings) and stores
+  the address in its settings and the token in the keyring. Viska Voice scans the QR code.
 
 ## Privacy
 Server never logs audio or text, or the token: only durations, byte counts, timings and status.

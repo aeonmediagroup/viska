@@ -12,3 +12,4 @@ starlette>=0.37
 uvicorn>=0.30
 wsproto>=1.2
 python-multipart>=0.0.9
+segno>=1.6

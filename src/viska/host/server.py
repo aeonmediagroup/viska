@@ -166,6 +166,10 @@ def create_app(
         log.info("%s status=%s audio_ms=%d asr_ms=%d proof_ms=%d bytes=%d",
                  kind, status, audio_ms, asr_ms, proof_ms, nbytes)
 
+    async def _proofread_usable() -> bool:
+        # ``available`` may probe a local Ollama (1 s, cached): keep it off the loop.
+        return bool(await asyncio.to_thread(lambda: proofreader.available))
+
     async def run_pipeline(
         audio: np.ndarray, lang: str | None, mode: str, model: str | None
     ) -> dict[str, Any]:
@@ -190,7 +194,7 @@ def create_app(
             asr_ms = int((time.monotonic() - t1) * 1000)
             text = raw
             if mode == "intuitive" and raw:
-                if not cfg.allow_proofread or not proofreader.available:
+                if not cfg.allow_proofread or not await _proofread_usable():
                     warning = "proofread_unavailable"
                 else:
                     t2 = time.monotonic()
@@ -225,7 +229,7 @@ def create_app(
             "device": info.get("device", ""),
             "compute_type": info.get("compute_type", ""),
             "ready": bool(info.get("ready", False)),
-            "proofread": bool(cfg.allow_proofread and proofreader.available),
+            "proofread": bool(cfg.allow_proofread and await _proofread_usable()),
             "version": __version__,
         })
 

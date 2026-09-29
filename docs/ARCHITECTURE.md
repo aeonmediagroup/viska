@@ -85,6 +85,12 @@ src/viska/
     backend.py      requests → EngineManager (Priority.REMOTE), language → model mapping
     models.py       suggest_host_models: hardware-aware model suggestion per language
     proofread.py    async wrapper over the core proofread providers (no Qt controller)
+                    (provider from `host_proofread_provider`: auto | ollama_cloud | local)
+    controller.py   HostController: in-app server lifecycle, status, token and pairing slots
+    setup.py        HostSetupController: model picker, Tailscale, background service (B5)
+    tailscale.py    `tailscale serve` publish/unpublish and name lookup (Qt-free, injectable)
+    pairing.py      `viska-voice://pair?...` link and QR code (segno)
+    local_service.py  detect the host service of this machine (health probe, cached)
     audio.py        PCM16 frames and ffmpeg upload decoding
   ui/               QML
     Main.qml        window: dictation workspace, engine/model selector, status chips
@@ -125,6 +131,14 @@ Three ways to run the host, all on the same `HostServer` (loopback only, D14):
   `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) around `viska --host`.
   Set `VISKA_HOST_TOKEN` (for example through `EnvironmentFile=`) when the service cannot
   reach the keyring.
+
+The settings page ("Host mode – share GPU", `hostDialog` in Main.qml, B5) is driven by
+`hostController` and `hostSetup`. When the background service already answers `/health` with this
+version on the port, the in-app host does not start a second server (`externalService`). While
+that service is healthy and accepts the keyring token, the GUI's own Whisper dictation
+(`engine == "local"`, `use_local_host_service`, default on) is routed to it over loopback instead
+of loading a second model copy (`LocalHostDetector`, cached 30 s); a failing host falls back to
+the local model without a notice.
 
 Expose the port on the tailnet with `tailscale serve --bg 8765`; the protocol is in
 docs/HOST_PROTOCOL.md.

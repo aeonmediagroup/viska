@@ -48,7 +48,7 @@ How the package works:
   does when running from source.
 - `postinst` creates `/opt/viska/venv` and installs the wheel with the
   `[stt,vad,linux,host]` extras from PyPI (PySide6, pywhispercpp, sounddevice,
-  onnxruntime, evdev, pynput, starlette, uvicorn; `[linux]` and `[host]` are
+  onnxruntime, evdev, pynput, starlette, uvicorn, segno; `[linux]` and `[host]` are
   best-effort) — **installation needs internet** and pulls a
   few hundred MB. After all dependency extras finish, the matching bundled
   Vulkan wheel is force-installed, so user machines do not compile native

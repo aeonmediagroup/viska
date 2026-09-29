@@ -635,7 +635,9 @@ def _proofreader(tmp_path, monkeypatch, behaviour, keys=None, **settings_kw):
         return made[-1]
 
     keys = {"ollama-cloud": "k"} if keys is None else keys
-    proofreader = ProviderProofreader(settings, key_getter=keys.get, provider_factory=factory)
+    proofreader = ProviderProofreader(
+        settings, key_getter=keys.get, provider_factory=factory, local_reachable=lambda: True
+    )
     return proofreader, made, ids
 
 

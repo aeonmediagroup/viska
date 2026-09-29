@@ -36,6 +36,7 @@ RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 PROOFREAD_TARGETS = ("local", "cloud")
+HOST_PROOFREAD_PROVIDERS = ("auto", "ollama_cloud", "local")
 WINDOW_DIMENSION_MIN = 320
 WINDOW_DIMENSION_MAX = 7680
 
@@ -109,6 +110,8 @@ class Settings:
     host_port: int = 8765
     host_allow_proofread: bool = True  # honour proofread requests from clients
     host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
+    host_proofread_provider: str = "auto"  # auto | ollama_cloud | local (host proofreading)
+    use_local_host_service: bool = True  # route own dictation to a local background host
     # -- remote GPU client mode (host mode B4) -----------------------------
     remote_host_url: str = ""  # https://host[:port]; the token lives in the keyring
     remote_host_fallback_local: bool = True  # use the local model when the host fails
@@ -196,6 +199,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.stt_device = defaults.stt_device
     if not 1 <= settings.host_port <= 65535:
         settings.host_port = defaults.host_port
+    if settings.host_proofread_provider not in HOST_PROOFREAD_PROVIDERS:
+        settings.host_proofread_provider = defaults.host_proofread_provider
     settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
     if not 0 <= settings.engine_idle_unload_minutes <= 1440:
         settings.engine_idle_unload_minutes = defaults.engine_idle_unload_minutes
@@ -339,6 +344,8 @@ class SettingsService(QObject):
     hostPortChanged = Signal(int)
     hostAllowProofreadChanged = Signal(bool)
     hostModelsChanged = Signal()
+    hostProofreadProviderChanged = Signal(str)
+    useLocalHostServiceChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
     hotkeyToggleAltChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
@@ -388,6 +395,12 @@ class SettingsService(QObject):
 
     def host_allow_proofread_value(self) -> bool:
         return self._settings.host_allow_proofread
+
+    def host_proofread_provider_value(self) -> str:
+        return self._settings.host_proofread_provider
+
+    def use_local_host_service_value(self) -> bool:
+        return self._settings.use_local_host_service
 
     def host_models_value(self) -> dict[str, str]:
         return dict(self._settings.host_models)
@@ -713,6 +726,9 @@ class SettingsService(QObject):
     _get_host_allow_proofread, _set_host_allow_proofread = _make_bool(
         "host_allow_proofread", "hostAllowProofreadChanged"
     )
+    _get_use_local_host_service, _set_use_local_host_service = _make_bool(
+        "use_local_host_service", "useLocalHostServiceChanged"
+    )
     _get_models_window_width, _set_models_window_width = _make_window_dimension(
         "models_window_width", "modelsWindowWidthChanged"
     )
@@ -974,6 +990,16 @@ class SettingsService(QObject):
         self.save()
         self.sttDeviceChanged.emit(value)
 
+    def _get_host_proofread_provider(self) -> str:
+        return self._settings.host_proofread_provider
+
+    def _set_host_proofread_provider(self, value: str) -> None:
+        if value not in HOST_PROOFREAD_PROVIDERS or value == self._settings.host_proofread_provider:
+            return
+        self._settings.host_proofread_provider = value
+        self.save()
+        self.hostProofreadProviderChanged.emit(value)
+
     def _get_host_port(self) -> int:
         return self._settings.host_port
 
@@ -1190,6 +1216,21 @@ class SettingsService(QObject):
         _get_host_allow_proofread,
         _set_host_allow_proofread,
         notify=hostAllowProofreadChanged,
+    )
+    hostModels = Property(
+        "QVariantMap", host_models_value, notify=hostModelsChanged  # type: ignore[arg-type]
+    )
+    useLocalHostService = Property(
+        bool,
+        _get_use_local_host_service,
+        _set_use_local_host_service,
+        notify=useLocalHostServiceChanged,
+    )
+    hostProofreadProvider = Property(
+        str,
+        _get_host_proofread_provider,
+        _set_host_proofread_provider,
+        notify=hostProofreadProviderChanged,
     )
     sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
     engineIdleUnloadMinutes = Property(

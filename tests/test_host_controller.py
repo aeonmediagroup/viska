@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
+from viska.core import secrets
 from viska.core.engines.manager import EngineManager
 from viska.core.settings import SettingsService
 from viska.host.controller import HostController
@@ -38,6 +41,9 @@ class FakeServer:
     def stop(self) -> None:
         self.running = False
 
+    def rotate_token(self):
+        return secrets.rotate_host_token()
+
 
 @pytest.fixture
 def env(qapp, tmp_path):
@@ -48,10 +54,14 @@ def env(qapp, tmp_path):
     engines.shutdown()
 
 
-def controller(env, fail=None):
+def controller(env, fail=None, probe=None, clipboard=None):
     settings, engines = env
     return HostController(
-        settings, engines, server_factory=lambda e, s: FakeServer(e, s, fail)
+        settings,
+        engines,
+        server_factory=lambda e, s: FakeServer(e, s, fail),
+        service_probe=probe or (lambda port: None),  # never touch a real local service
+        clipboard=clipboard,
     )
 
 
@@ -179,3 +189,139 @@ def test_shutdown_stops_and_ignores_later_changes(env):
     assert not c.running and not FakeServer.instances[0].running
     settings.hostEnabled = True
     assert len(FakeServer.instances) == 1
+
+
+# -- background service: no second server on the port (B5) ------------------------------
+
+
+def test_running_service_is_detected_and_no_second_server_starts(env):
+    settings, _ = env
+    c = controller(env, probe=lambda port: {"status": "ok"})
+    settings.hostEnabled = True
+    assert c.externalService and not c.running
+    assert FakeServer.instances == []
+    settings.hostEnabled = False
+    assert not c.externalService
+
+
+def test_service_going_away_hands_the_port_to_the_app(env):
+    settings, _ = env
+    answers = [{"status": "ok"}, {"status": "ok"}, None, None]  # start, refresh x2, restart
+    c = controller(env, probe=lambda port: answers.pop(0))
+    settings.hostEnabled = True
+    assert c.externalService
+    c.refresh()  # still there
+    assert c.externalService and FakeServer.instances == []
+    c.refresh()  # gone: the in-app switch is still on, so serve in the app
+    assert not c.externalService and c.running
+
+
+def test_probe_uses_the_configured_port(env):
+    settings, _ = env
+    seen: list[int] = []
+    settings.hostPort = 9100
+    c = controller(env, probe=lambda port: seen.append(port))
+    settings.hostEnabled = True
+    assert seen == [9100] and c.running
+
+
+# -- token and pairing: the secret only leaves through explicit slots (B5) -----------------
+
+SECRET_ENV = "VISKA_HOST_TOKEN"
+
+
+@pytest.fixture
+def keyring_token(monkeypatch):
+    """An in-memory host token store instead of the (null) keyring."""
+    store: dict[str, str] = {}
+    monkeypatch.delenv(SECRET_ENV, raising=False)
+    monkeypatch.setattr(secrets, "get_key", lambda account: store.get(account))
+    monkeypatch.setattr(
+        secrets, "set_key", lambda account, value: store.__setitem__(account, value) or True
+    )
+    return store
+
+
+def test_reveal_and_copy_return_the_token_without_logging_it(env, keyring_token, caplog):
+    copied: list[str] = []
+    c = controller(env, clipboard=lambda text: copied.append(text) or True)
+    with caplog.at_level(logging.DEBUG):
+        token = c.revealToken()
+        assert token and c.revealToken() == token  # created once, then stable
+        assert c.copyToken() is True
+    assert copied == [token]
+    assert token not in caplog.text
+    assert keyring_token[secrets.HOST_TOKEN_ACCOUNT] == token
+
+
+def test_rotate_replaces_the_token_and_never_logs_either_value(env, keyring_token, caplog):
+    c = controller(env)
+    old = c.revealToken()
+    changed: list[bool] = []
+    c.tokenChanged.connect(lambda: changed.append(True))
+    with caplog.at_level(logging.DEBUG):
+        assert c.rotateToken() is True
+    new = c.revealToken()
+    assert new and new != old and changed == [True]
+    assert old not in caplog.text and new not in caplog.text
+    assert "host_token_rotated" in caplog.text
+
+
+def test_rotate_goes_through_the_running_server(env, keyring_token):
+    settings, _ = env
+    c = controller(env)
+    settings.hostEnabled = True
+    rotated: list[str | None] = []
+    server = FakeServer.instances[0]
+    server.rotate_token = lambda: rotated.append(secrets.rotate_host_token()) or rotated[-1]
+    assert c.rotateToken() is True
+    assert rotated and rotated[0] == c.revealToken()
+
+
+def test_rotate_is_refused_when_the_environment_overrides_the_token(env, monkeypatch):
+    monkeypatch.setenv(SECRET_ENV, "from-env")
+    c = controller(env)
+    assert c.tokenFromEnvironment is True
+    assert c.rotateToken() is False
+    assert c.revealToken() == "from-env"
+
+
+def test_rotate_fails_cleanly_without_a_keyring(env, monkeypatch):
+    monkeypatch.delenv(SECRET_ENV, raising=False)
+    monkeypatch.setattr(secrets, "rotate_host_token", lambda: None)
+    assert controller(env).rotateToken() is False
+
+
+def test_pairing_link_and_qr_carry_the_token_but_are_never_logged(env, keyring_token, caplog):
+    copied: list[str] = []
+    c = controller(env, clipboard=lambda text: copied.append(text) or True)
+    url = "https://my-pc.tail1234.ts.net:8765"
+    with caplog.at_level(logging.DEBUG):
+        link = c.pairingLink(url)
+        assert c.copyPairingLink(url) is True
+        qr = c.pairingQr(url)
+    token = c.revealToken()
+    assert link.startswith("viska-voice://pair?url=https%3A%2F%2F") and f"token={token}" in link
+    assert copied == [link]
+    assert qr == "" or qr.startswith("data:image/png;base64,")
+    assert token not in caplog.text
+    assert c.pairingLink("") == ""  # nothing to pair with before publishing
+
+
+def test_loaded_models_info_has_names_and_idle_buckets(env, qtbot):
+    from viska.core.engines.manager import Priority
+
+    settings, engines = env
+    c = controller(env)
+    settings.hostEnabled = True
+    lease = engines.acquire_engine(
+        ("local", "kb-whisper-large-ct2", "0", "auto", "/m"),
+        lambda: type("E", (), {"unload": lambda self: None})(),
+        priority=Priority.REMOTE,
+    )
+    lease.release()
+    c.refresh()
+    info = c.loadedModelsInfo
+    assert len(info) == 1
+    assert info[0]["model"] == "kb-whisper-large-ct2" and "Whisper" in info[0]["name"]
+    assert info[0]["idleSeconds"] % 10 == 0 and info[0]["busy"] is False

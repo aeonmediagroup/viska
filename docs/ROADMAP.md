@@ -148,8 +148,9 @@ Status: `[ ]` pending · `[x]` done
 - [x] B3 Run the host in-app, headless (`viska --host`) and as a user service (systemd unit,
       launchd agent, `host/service.py`).
 - [x] B4 Remote GPU client mode ("remote-host" engine with local fallback; D15).
-- [ ] B5 Host and client UI (host settings page, first-run model picker, token/QR pairing,
-      Tailscale publish)
+- [x] B5 Host and client UI (host settings page, first-run model picker, token/QR pairing,
+      Tailscale publish, background service, loopback routing to the local service; a visual
+      pass on real hardware with Tailscale and a phone is still pending)
 - [ ] B6 Viska Voice pairing deep link and language follow
 - [ ] B7 Retire the standalone viska-remote server
 

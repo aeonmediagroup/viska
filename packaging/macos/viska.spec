@@ -26,6 +26,7 @@ hidden_imports = [
     "wsproto",
     "h11",
     "python_multipart",
+    "segno",  # pairing QR code (host mode)
 ]
 
 analysis = Analysis(

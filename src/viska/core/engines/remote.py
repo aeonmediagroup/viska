@@ -230,22 +230,26 @@ class RemoteHostEngine(STTEngine):
                     hint=QCoreApplication.translate("RemoteHostEngine", "Check the host address."),
                     kind="error",
                 )
-            loaded = self._verify_token(client)
+            loaded, effective = self._verify_token(client)
             message = QCoreApplication.translate("RemoteHostEngine", "Connected — %1 ms").replace(
                 "%1", str(rtt_ms)
             )
             model, device = health.get("model"), health.get("device")
             if model:
                 info = f"{model} ({device})" if device else str(model)
-                message += " · " + QCoreApplication.translate(
+                message += "\n" + QCoreApplication.translate(
                     "RemoteHostEngine", "Host model: %1"
                 ).replace("%1", info)
+            if effective:
+                message += "\n" + QCoreApplication.translate(
+                    "RemoteHostEngine", "Models per language: %1"
+                ).replace("%1", ", ".join(f"{lang}: {name}" for lang, name in effective.items()))
             if loaded:
-                message += " · " + QCoreApplication.translate(
+                message += "\n" + QCoreApplication.translate(
                     "RemoteHostEngine", "Loaded: %1"
                 ).replace("%1", ", ".join(loaded))
             if not health.get("ready", False):
-                message += " · " + QCoreApplication.translate(
+                message += "\n" + QCoreApplication.translate(
                     "RemoteHostEngine", "the host is still loading its model"
                 )
             return True, message
@@ -255,8 +259,9 @@ class RemoteHostEngine(STTEngine):
             if client is not self._client:
                 client.close()
 
-    def _verify_token(self, client: httpx.Client) -> list[str]:
-        """Check the token; returns the loaded model names when /v1/models exists.
+    def _verify_token(self, client: httpx.Client) -> tuple[list[str], dict[str, str]]:
+        """Check the token; returns the loaded model names and the model per language
+        (``effective``) when /v1/models exists.
 
         /health needs no token, so without /v1/models (404) a tiny silent
         transcription proves that the token is accepted.
@@ -273,9 +278,9 @@ class RemoteHostEngine(STTEngine):
             )
             if probe.status_code in (401, 403):
                 self._raise_for_status(probe)
-            return []
+            return [], {}
         self._raise_for_status(response)
-        return _loaded_models(response)
+        return _loaded_models(response), _effective_models(response)
 
 
 def _loaded_models(response: httpx.Response) -> list[str]:
@@ -292,3 +297,19 @@ def _loaded_models(response: httpx.Response) -> list[str]:
             if name:
                 names.append(str(name))
     return names
+
+
+def _effective_models(response: httpx.Response) -> dict[str, str]:
+    """Language to model id from the host's ``effective`` mapping (``auto`` left out)."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return {}
+    effective = payload.get("effective") if isinstance(payload, dict) else None
+    if not isinstance(effective, dict):
+        return {}
+    return {
+        str(lang): str(name)
+        for lang, name in effective.items()
+        if lang != "auto" and isinstance(name, str) and name
+    }

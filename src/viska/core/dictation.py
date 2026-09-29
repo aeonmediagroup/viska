@@ -159,6 +159,9 @@ class DictationService(QObject):
         self._engines.set_idle_unload_seconds(settings.engine_idle_unload_minutes_value() * 60)
         self._gui_key: EngineKey | None = None
         self._remote_host_down_until = 0.0  # time.monotonic() deadline of the host backoff
+        # A LocalHostDetector (host.local_service), set by the app: while a background
+        # host service of this machine is healthy, "local" dictation uses it.
+        self.local_host: Any = None
         self._recording_prewarm: LoadHandle | None = None
         self._vad: Any = None
         self._frames: Any = None
@@ -446,7 +449,11 @@ class DictationService(QObject):
         # Loading a local model can take several seconds for medium/large
         # variants. Do it only after audio capture is live, on a worker, so
         # the record button and first samples are never delayed by model I/O.
-        self._recording_prewarm = self._prewarm_local_engine(model) if model is not None else None
+        self._recording_prewarm = (
+            self._prewarm_local_engine(model)
+            if model is not None and not self._local_host_likely(model)
+            else None
+        )
         if self._settings.soundCues:
             self._cues.play("start")
 
@@ -766,6 +773,26 @@ class DictationService(QObject):
             directory = models_dir(self._settings.models_dir_value())
         return threads, device, directory
 
+    def _loopback_allowed(self, model: CatalogModel | None) -> bool:
+        """Whisper dictation may use the host service of this machine (opt-out setting)."""
+        return (
+            self.local_host is not None
+            and model is not None
+            and model.engine in ("fasterwhisper", "whispercpp")
+            and self._settings.use_local_host_service_value()
+        )
+
+    def _local_host_likely(self, model: CatalogModel) -> bool:
+        """Non-blocking hint for the prewarm: skip loading a second model copy."""
+        return self._loopback_allowed(model) and bool(self.local_host.cached())
+
+    def _loopback_target(self, job: _TranscriptionJob) -> tuple[str, str] | None:
+        """(URL, token) of the healthy local host service for this job, else None.
+        Worker thread: a stale detection blocks for up to a second."""
+        if not self._loopback_allowed(job.model):
+            return None
+        return cast("tuple[str, str] | None", self.local_host.target())
+
     def _prewarm_local_engine(self, model: CatalogModel) -> LoadHandle | None:
         """Start loading the selected local model without blocking recording."""
         return self._start_local_engine_load(model)
@@ -858,9 +885,15 @@ class DictationService(QObject):
             cancelled=cancelled,
         )
 
-    def _new_remote_host_engine(self) -> Any:
+    def _new_remote_host_engine(self, target: tuple[str, str] | None = None) -> Any:
         from viska.core import secrets
 
+        if target is not None:  # the host service of this machine: no proofreading here
+            from viska.core.engines.remote import RemoteHostEngine
+
+            engine = RemoteHostEngine(target[0], target[1], proofread=False)
+            engine.load()
+            return engine
         url = self._settings.remote_host_url_value()
         if not url:
             raise RemoteHostError(
@@ -883,17 +916,25 @@ class DictationService(QObject):
         engine.load()
         return engine
 
-    def _acquire_remote_host_engine(self, cancelled: Callable[[], bool]) -> EngineLease:
+    def _acquire_remote_host_engine(
+        self, cancelled: Callable[[], bool], target: tuple[str, str] | None = None
+    ) -> EngineLease:
         key: EngineKey = (
-            REMOTE_HOST_ENGINE_ID,
-            self._settings.remote_host_url_value(),
-            str(self._settings.remote_host_proofread_value()),
+            (REMOTE_HOST_ENGINE_ID, target[0], "loopback")
+            if target is not None
+            else (
+                REMOTE_HOST_ENGINE_ID,
+                self._settings.remote_host_url_value(),
+                str(self._settings.remote_host_proofread_value()),
+            )
         )
         self._engines.withdraw(Priority.LOCAL, keep={key})
         self._gui_key = key
         return self._engines.acquire_engine(
             key,
-            self._new_remote_host_engine,
+            (lambda: self._new_remote_host_engine(target)) if target else (
+                self._new_remote_host_engine
+            ),
             priority=Priority.LOCAL,
             cancelled=cancelled,
         )
@@ -907,6 +948,7 @@ class DictationService(QObject):
         prewarm: LoadHandle | None,
         cancelled: Callable[[], bool],
         error: EngineUnavailable,
+        loopback: bool = False,
     ) -> EngineLease:
         """Serve this job from the local model after the host failed.
 
@@ -917,10 +959,14 @@ class DictationService(QObject):
         if job.model is None:
             raise error
         kind = getattr(error, "kind", "error")
-        if kind != "too_long":
+        if loopback:  # automatic routing: quietly local, and stop trying for a while
+            self.local_host.mark_failed()
+            log.info("local_host_fallback kind=%s", kind)
+        elif kind != "too_long":
             self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
-        log.info("remote_host_fallback kind=%s", kind)
-        if self._is_active_job(job):
+        if not loopback:
+            log.info("remote_host_fallback kind=%s", kind)
+        if not loopback and self._is_active_job(job):
             if kind == "too_long":
                 message = self.tr("Recording too long for the host — using the local model")
             else:
@@ -985,14 +1031,23 @@ class DictationService(QObject):
 
             if job.engine_id == "local":
                 assert job.model is not None  # guarded by the caller
-                lease = self._acquire_local_engine(
-                    job.model,
-                    prewarm,
-                    threads=job.threads,
-                    device=job.device,
-                    directory=job.model_directory,
-                    cancelled=cancelled,
-                )
+                loopback = self._loopback_target(job)
+                if loopback is not None:
+                    try:
+                        lease = self._acquire_remote_host_engine(cancelled, loopback)
+                    except EngineUnavailable as exc:
+                        lease = self._fallback_to_local(
+                            job, prewarm, cancelled, exc, loopback=True
+                        )
+                else:
+                    lease = self._acquire_local_engine(
+                        job.model,
+                        prewarm,
+                        threads=job.threads,
+                        device=job.device,
+                        directory=job.model_directory,
+                        cancelled=cancelled,
+                    )
             elif job.engine_id == REMOTE_HOST_ENGINE_ID:
                 if not self._is_active_job(job):
                     raise _JobCancelled
@@ -1058,7 +1113,9 @@ class DictationService(QObject):
                 # The host failed mid-request: redo it with the local model.
                 lease.release()
                 lease = None
-                lease = self._fallback_to_local(job, prewarm, cancelled, exc)
+                lease = self._fallback_to_local(
+                    job, prewarm, cancelled, exc, loopback=job.engine_id == "local"
+                )
                 engine = lease.engine
                 result, chunk_count = _transcribe_with_long_form_chunks(
                     engine,

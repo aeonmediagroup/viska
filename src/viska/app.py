@@ -15,6 +15,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from viska import APP_ID, __version__
+from viska.core import secrets
 from viska.core.cloudproviders import CloudProvidersController
 from viska.core.delivery import FinalizationPipeline
 from viska.core.diagnostics import DiagnosticsController
@@ -42,6 +43,8 @@ from viska.core.usage.controller import UsageController
 from viska.core.usage.tracker import UsageTracker
 from viska.core.window_geometry import WindowGeometry
 from viska.host.controller import HostController
+from viska.host.local_service import LocalHostDetector
+from viska.host.setup import HostSetupController
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
@@ -107,6 +110,13 @@ class ViskaShell:
         self.dictation.notifier = self._notify
         # Host mode shares the engines above; it follows the host_enabled setting.
         self.host = HostController(self.settings, self.engines, parent=app)
+        # While a background host service of this machine is healthy, the GUI's own
+        # (local) dictation uses it instead of loading a second model copy.
+        self.dictation.local_host = LocalHostDetector(
+            self.settings.host_port_value,
+            secrets.get_host_token,
+            in_app_running=lambda: bool(self.host.running),
+        )
         self.downloads = DownloadManager(
             models_dir(self.settings.models_dir_value()), parent=app
         )
@@ -175,6 +185,10 @@ class ViskaShell:
         context.setContextProperty("injectionLadder", self.injection)
         context.setContextProperty("outputRouter", self.router)
         context.setContextProperty("hostController", self.host)
+        self.hostSetup = HostSetupController(
+            self.settings, models=self.models, host=self.host, parent=app
+        )
+        context.setContextProperty("hostSetup", self.hostSetup)
         self.windowGeometry = WindowGeometry(parent=app)
         context.setContextProperty("windowGeometry", self.windowGeometry)
         from viska.core.log import log_file_path
@@ -256,6 +270,7 @@ class ViskaShell:
                     f"viska: D-Bus service unavailable: {self.dbus_status.detail}", file=sys.stderr
                 )
         self.host.apply()  # starts the server when host_enabled; failures land in lastError
+        self.dictation.local_host.cached()  # start the first background service check
         app.aboutToQuit.connect(self.shutdown)
 
     def _onLanguageChanged(self) -> None:
