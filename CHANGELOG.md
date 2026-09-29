@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SIGINT/SIGTERM; `packaging/linux/viska-host.service` (systemd user unit) and
   `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) keep it running in the
   background, and `host/service.py` installs and removes them.
+- Remote GPU client: choose "Remote GPU (Viska host)" as the engine to send speech
+  to your own Viska host over Tailscale. Set the host address and token (kept in the
+  system keyring) and test the connection from the host settings dialog. It is not
+  counted as cloud use. If the host cannot be reached, Viska falls back to the local
+  model with a notice and retries the host after a minute (`remote_host_url`,
+  `remote_host_fallback_local`, `remote_host_proofread` in the settings file).
 
 ### Changed
 

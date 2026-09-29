@@ -1,0 +1,294 @@
+"""Client for a Viska host: a machine with a strong GPU serving its Whisper engines.
+
+This is a distinct engine kind, not a cloud provider. The host is the user's
+own machine on a private network (Tailscale), so nothing is counted as cloud
+use: no cloud badge and no usage or cost recording. The host picks its model
+per language itself; the client always sends the language and never a model.
+
+Protocol: docs of the voice project (PROTOCOL.md) — OpenAI-compatible
+POST /v1/audio/transcriptions, unauthenticated GET /health, optional
+authenticated GET /v1/models, Bearer token. The token is passed in by the
+caller (read from the keyring); it is never logged. Neither is audio or text.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+import httpx
+import numpy as np
+from PySide6.QtCore import QCoreApplication
+
+from viska.core.engines.base import (
+    EngineNotLoaded,
+    EngineUnavailable,
+    Segment,
+    SegmentCallback,
+    STTEngine,
+    TranscribeResult,
+)
+from viska.core.engines.cloud.base import to_wav_bytes
+
+log = logging.getLogger("viska.remote")
+
+REMOTE_HOST_ENGINE_ID = "remote-host"
+MAX_AUDIO_SECONDS = 600  # the host's limit (10 minutes)
+_RATE = 16_000
+CONNECT_TIMEOUT_S = 3.0
+HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
+REQUEST_TIMEOUT = httpx.Timeout(120.0, connect=CONNECT_TIMEOUT_S)
+
+
+class RemoteHostError(EngineUnavailable):
+    """The host could not serve the request.
+
+    ``kind`` is one of config, unreachable, auth, not_ready, too_long, error.
+    """
+
+    def __init__(self, message: str, hint: str = "", kind: str = "error") -> None:
+        super().__init__(message, hint)
+        self.kind = kind
+
+
+class RemoteHostEngine(STTEngine):
+    id = REMOTE_HOST_ENGINE_ID
+    name = "Viska host"
+
+    def __init__(
+        self,
+        url: str,
+        token: str,
+        proofread: bool = False,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._url = url.rstrip("/")
+        self._token = token
+        self._proofread = proofread
+        self._transport = transport
+        self._client: httpx.Client | None = None
+        self.health: dict[str, Any] = {}
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._client is not None
+
+    def _new_client(self) -> httpx.Client:
+        return httpx.Client(
+            base_url=self._url,
+            headers={"Authorization": f"Bearer {self._token}"},
+            timeout=REQUEST_TIMEOUT,
+            transport=self._transport,
+        )
+
+    def load(self) -> None:
+        """Create the client and check /health (short timeout)."""
+        if self._client is not None:
+            return
+        client = self._new_client()
+        try:
+            self.health = self._check_health(client)
+        except BaseException:
+            client.close()
+            raise
+        self._client = client
+
+    def unload(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    # -- requests ---------------------------------------------------------
+
+    def _send(self, client: httpx.Client, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        try:
+            response = client.request(method, path, **kwargs)
+        except httpx.TransportError as exc:
+            log.info("remote_host_transport_error type=%s", type(exc).__name__)
+            raise RemoteHostError(
+                "the Viska host is unreachable",
+                hint=QCoreApplication.translate(
+                    "RemoteHostEngine",
+                    "Is Tailscale connected? Check that the host is on and the address is right.",
+                ),
+                kind="unreachable",
+            ) from exc
+        return response
+
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        code = response.status_code
+        if code < 400:
+            return
+        log.info("remote_host_http_error status=%d", code)
+        if code in (401, 403):
+            raise RemoteHostError(
+                "the host rejected the token",
+                hint=QCoreApplication.translate(
+                    "RemoteHostEngine", "Check the token under Remote GPU settings."
+                ),
+                kind="auth",
+            )
+        if code == 503:
+            raise RemoteHostError(
+                "the host is not ready",
+                hint=QCoreApplication.translate(
+                    "RemoteHostEngine",
+                    "The host is still loading its model. Try again in a moment.",
+                ),
+                kind="not_ready",
+            )
+        if code == 413:
+            raise RemoteHostError(
+                "the recording is too long for the host",
+                hint=QCoreApplication.translate(
+                    "RemoteHostEngine", "The host accepts recordings up to 10 minutes."
+                ),
+                kind="too_long",
+            )
+        raise RemoteHostError(f"the host answered HTTP {code}", kind="error")
+
+    def _check_health(self, client: httpx.Client) -> dict[str, Any]:
+        response = self._send(client, "GET", "/health", timeout=HEALTH_TIMEOUT)
+        self._raise_for_status(response)
+        try:
+            health = response.json()
+        except ValueError:
+            health = None
+        if not isinstance(health, dict):
+            raise RemoteHostError(
+                "the address does not answer like a Viska host",
+                hint=QCoreApplication.translate("RemoteHostEngine", "Check the host address."),
+                kind="error",
+            )
+        if not health.get("ready", False):
+            raise RemoteHostError(
+                "the host is not ready",
+                hint=QCoreApplication.translate(
+                    "RemoteHostEngine",
+                    "The host is still loading its model. Try again in a moment.",
+                ),
+                kind="not_ready",
+            )
+        return health
+
+    def transcribe(
+        self,
+        audio: np.ndarray,
+        language: str | None = None,
+        on_segment: SegmentCallback | None = None,
+    ) -> TranscribeResult:
+        if self._client is None:
+            raise EngineNotLoaded("call load() first")
+        if audio.size > MAX_AUDIO_SECONDS * _RATE:
+            raise RemoteHostError(
+                "the recording is too long for the host",
+                hint=QCoreApplication.translate(
+                    "RemoteHostEngine", "The host accepts recordings up to 10 minutes."
+                ),
+                kind="too_long",
+            )
+        # The language is always sent so that the host picks its model for it.
+        lang = "auto" if language in (None, "") else language
+        data = {"language": lang, "response_format": "json"}
+        if self._proofread:
+            data["proofread"] = "intuitive"
+        response = self._send(
+            self._client,
+            "POST",
+            "/v1/audio/transcriptions",
+            files={"file": ("audio.wav", to_wav_bytes(audio), "audio/wav")},
+            data=data,
+        )
+        self._raise_for_status(response)
+        try:
+            text = str(response.json().get("text", ""))
+        except (ValueError, AttributeError) as exc:
+            raise RemoteHostError("the host sent an unreadable answer", kind="error") from exc
+        segment = Segment(text.strip(), 0, int(audio.size / 16))
+        if on_segment is not None and segment.text:
+            on_segment(segment)
+        return TranscribeResult(segments=[segment], language=None if lang == "auto" else lang)
+
+    # -- connection test --------------------------------------------------
+
+    def test_connection(self) -> tuple[bool, str]:
+        """Reach the host and verify the token; (ok, human-readable message)."""
+        client = self._client or self._new_client()
+        try:
+            started = time.perf_counter()
+            response = self._send(client, "GET", "/health", timeout=HEALTH_TIMEOUT)
+            rtt_ms = round((time.perf_counter() - started) * 1000)
+            self._raise_for_status(response)
+            try:
+                health = response.json()
+            except ValueError:
+                health = None
+            if not isinstance(health, dict):
+                raise RemoteHostError(
+                    "the address does not answer like a Viska host",
+                    hint=QCoreApplication.translate("RemoteHostEngine", "Check the host address."),
+                    kind="error",
+                )
+            loaded = self._verify_token(client)
+            message = QCoreApplication.translate("RemoteHostEngine", "Connected — %1 ms").replace(
+                "%1", str(rtt_ms)
+            )
+            model, device = health.get("model"), health.get("device")
+            if model:
+                info = f"{model} ({device})" if device else str(model)
+                message += " · " + QCoreApplication.translate(
+                    "RemoteHostEngine", "Host model: %1"
+                ).replace("%1", info)
+            if loaded:
+                message += " · " + QCoreApplication.translate(
+                    "RemoteHostEngine", "Loaded: %1"
+                ).replace("%1", ", ".join(loaded))
+            if not health.get("ready", False):
+                message += " · " + QCoreApplication.translate(
+                    "RemoteHostEngine", "the host is still loading its model"
+                )
+            return True, message
+        except RemoteHostError as exc:
+            return False, f"{exc} — {exc.hint}" if exc.hint else str(exc)
+        finally:
+            if client is not self._client:
+                client.close()
+
+    def _verify_token(self, client: httpx.Client) -> list[str]:
+        """Check the token; returns the loaded model names when /v1/models exists.
+
+        /health needs no token, so without /v1/models (404) a tiny silent
+        transcription proves that the token is accepted.
+        """
+        response = self._send(client, "GET", "/v1/models", timeout=HEALTH_TIMEOUT)
+        if response.status_code == 404:
+            silence = to_wav_bytes(np.zeros(1600, np.float32))
+            probe = self._send(
+                client,
+                "POST",
+                "/v1/audio/transcriptions",
+                files={"file": ("audio.wav", silence, "audio/wav")},
+                data={"language": "auto", "response_format": "json"},
+            )
+            if probe.status_code in (401, 403):
+                self._raise_for_status(probe)
+            return []
+        self._raise_for_status(response)
+        return _loaded_models(response)
+
+
+def _loaded_models(response: httpx.Response) -> list[str]:
+    """Names of the loaded models from a tolerant read of GET /v1/models."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return []
+    entries = payload.get("data") or payload.get("models") if isinstance(payload, dict) else payload
+    names: list[str] = []
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict) and entry.get("loaded"):
+            name = entry.get("id") or entry.get("name")
+            if name:
+                names.append(str(name))
+    return names

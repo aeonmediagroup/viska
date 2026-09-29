@@ -1,0 +1,464 @@
+"""Host mode B4: the remote GPU client engine, its settings and the dictation fallback."""
+
+import json
+import time
+
+import httpx
+import pytest
+
+np = pytest.importorskip("numpy")
+
+from test_dictation import FAKE_MODEL, FakeEngine, FakeRecorder  # noqa: E402
+from test_secrets import FakeKeyring  # noqa: E402
+
+import viska.core.dictation as dictation_mod  # noqa: E402
+import viska.core.engines.remote as remote_mod  # noqa: E402
+import viska.core.secrets as secrets_mod  # noqa: E402
+from viska.core.dictation import DictationService  # noqa: E402
+from viska.core.engines.base import EngineNotLoaded, EngineUnavailable  # noqa: E402
+from viska.core.engines.remote import (  # noqa: E402
+    RemoteHostEngine,
+    RemoteHostError,
+)
+from viska.core.remotehost import RemoteHostController  # noqa: E402
+from viska.core.settings import (  # noqa: E402
+    Settings,
+    SettingsService,
+    _coerced,
+    normalize_remote_host_url,
+)
+from viska.core.state import AppController, AppState  # noqa: E402
+
+URL = "https://gpu.tailnet.ts.net"
+HEALTH = {"status": "ok", "model": "kb-whisper-large", "device": "cuda", "ready": True}
+
+
+class Host:
+    """A scripted Viska host behind httpx.MockTransport."""
+
+    def __init__(self) -> None:
+        self.health: dict = dict(HEALTH)
+        self.models: httpx.Response | None = None  # None = 404
+        self.transcribe_status = 200
+        self.down = False
+        self.requests: list[httpx.Request] = []
+        self.forms: list[dict[str, str]] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("no route", request=request)
+        path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json=self.health)
+        if request.headers.get("authorization") != "Bearer secret":
+            return httpx.Response(401, json={"error": "unauthorized"})
+        if path == "/v1/models":
+            return self.models or httpx.Response(404)
+        if path == "/v1/audio/transcriptions":
+            body = request.content.decode("latin-1")
+            self.forms.append(
+                {
+                    name: body.split(f'name="{name}"\r\n\r\n', 1)[1].split("\r\n", 1)[0]
+                    for name in ("language", "response_format", "proofread")
+                    if f'name="{name}"' in body
+                }
+            )
+            if self.transcribe_status != 200:
+                return httpx.Response(self.transcribe_status, json={"error": "x"})
+            return httpx.Response(200, json={"text": " hej från värden "})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def host() -> Host:
+    return Host()
+
+
+def make_engine(host: Host, token: str = "secret", **kwargs) -> RemoteHostEngine:
+    return RemoteHostEngine(URL, token, transport=httpx.MockTransport(host), **kwargs)
+
+
+AUDIO = np.zeros(16_000, dtype=np.float32)
+
+
+class TestEngine:
+    def test_happy_path_sends_language_and_returns_text(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        seen: list[str] = []
+        result = engine.transcribe(AUDIO, "sv", lambda segment: seen.append(segment.text))
+        assert result.text == "hej från värden"
+        assert result.language == "sv"
+        assert seen == ["hej från värden"]
+        assert host.forms[-1]["language"] == "sv"
+        assert host.forms[-1]["response_format"] == "json"
+        assert "proofread" not in host.forms[-1]
+        assert engine.health["model"] == "kb-whisper-large"
+
+    def test_language_is_sent_even_when_auto(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        assert engine.transcribe(AUDIO, None).language is None
+        assert host.forms[-1]["language"] == "auto"
+
+    def test_proofread_is_opt_in(self, host) -> None:
+        engine = make_engine(host, proofread=True)
+        engine.load()
+        engine.transcribe(AUDIO, "sv")
+        assert host.forms[-1]["proofread"] == "intuitive"
+
+    def test_transcribe_before_load_raises(self, host) -> None:
+        with pytest.raises(EngineNotLoaded):
+            make_engine(host).transcribe(AUDIO, "sv")
+
+    def test_unload_closes_client(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        assert engine.is_loaded
+        engine.unload()
+        assert not engine.is_loaded
+
+    def test_wrong_token_hint(self, host) -> None:
+        engine = make_engine(host, token="wrong")
+        engine.load()  # /health needs no token
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO, "sv")
+        assert caught.value.kind == "auth"
+        assert "token" in caught.value.hint.lower()
+        assert isinstance(caught.value, EngineUnavailable)
+
+    def test_unreachable_host_hint(self) -> None:
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("no route", request=request)
+
+        engine = RemoteHostEngine(URL, "secret", transport=httpx.MockTransport(refuse))
+        with pytest.raises(RemoteHostError) as caught:
+            engine.load()
+        assert caught.value.kind == "unreachable"
+        assert "Tailscale" in caught.value.hint
+        assert not engine.is_loaded
+
+    def test_health_not_ready_is_503_hint(self, host) -> None:
+        host.health["ready"] = False
+        with pytest.raises(RemoteHostError) as caught:
+            make_engine(host).load()
+        assert caught.value.kind == "not_ready"
+        assert "loading" in caught.value.hint
+
+    def test_transcribe_503_not_ready(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        host.transcribe_status = 503
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO, "sv")
+        assert caught.value.kind == "not_ready"
+
+    def test_recording_over_ten_minutes_is_a_clear_error(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        before = len(host.requests)
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(np.zeros(601 * 16_000, dtype=np.float32), "sv")
+        assert caught.value.kind == "too_long"
+        assert "10 minutes" in caught.value.hint
+        assert len(host.requests) == before  # nothing was uploaded
+
+
+class TestConnectionTest:
+    def test_with_models_endpoint(self, host) -> None:
+        host.models = httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "kb-whisper-large", "installed": True, "loaded": True},
+                    {"id": "whisper-small", "installed": True, "loaded": False},
+                ]
+            },
+        )
+        ok, message = make_engine(host).test_connection()
+        assert ok
+        assert "ms" in message
+        assert "kb-whisper-large (cuda)" in message
+        assert "Loaded: kb-whisper-large" in message
+        assert "whisper-small" not in message
+
+    def test_without_models_endpoint_still_verifies_token(self, host) -> None:
+        ok, message = make_engine(host).test_connection()
+        assert ok
+        assert "Loaded:" not in message
+        assert host.requests[-1].url.path == "/v1/audio/transcriptions"
+
+    def test_wrong_token_fails_even_without_models_endpoint(self, host) -> None:
+        ok, message = make_engine(host, token="wrong").test_connection()
+        assert not ok
+        assert "token" in message.lower()
+
+    def test_wrong_token_with_models_endpoint(self, host) -> None:
+        host.models = httpx.Response(200, json={"data": []})
+        ok, message = make_engine(host, token="wrong").test_connection()
+        assert not ok
+        assert "token" in message.lower()
+
+    def test_unreachable(self) -> None:
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectTimeout("slow", request=request)
+
+        ok, message = RemoteHostEngine(
+            URL, "secret", transport=httpx.MockTransport(refuse)
+        ).test_connection()
+        assert not ok
+        assert "unreachable" in message
+
+
+class TestUrlAndSettings:
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("https://gpu.ts.net", "https://gpu.ts.net"),
+            ("https://gpu.ts.net/", "https://gpu.ts.net"),
+            ("  https://gpu.ts.net:8443/v1/x?y=1 ", "https://gpu.ts.net:8443"),
+            ("wss://gpu.ts.net/v1/dictate", "https://gpu.ts.net"),
+            ("gpu.ts.net", "https://gpu.ts.net"),
+            ("gpu.ts.net:8765", "https://gpu.ts.net:8765"),
+            ("http://100.64.0.5:8765", "http://100.64.0.5:8765"),
+            ("ws://100.64.0.5:8765", "http://100.64.0.5:8765"),
+            ("https://user:pw@gpu.ts.net", "https://gpu.ts.net"),
+            ("ftp://gpu.ts.net", ""),
+            ("https://", ""),
+            ("https://host:notaport", ""),
+            ("", ""),
+        ],
+    )
+    def test_normalisation(self, raw: str, expected: str) -> None:
+        assert normalize_remote_host_url(raw) == expected
+
+    def test_defaults(self) -> None:
+        defaults = Settings()
+        assert defaults.schema_version == 15
+        assert defaults.remote_host_url == ""
+        assert defaults.remote_host_fallback_local is True
+        assert defaults.remote_host_proofread is False
+
+    def test_validation_of_untrusted_json(self) -> None:
+        settings = _coerced(
+            {
+                "remote_host_url": "wss://gpu.ts.net/x",
+                "remote_host_fallback_local": "yes",
+                "remote_host_proofread": 1,
+            }
+        )
+        assert settings.remote_host_url == "https://gpu.ts.net"
+        assert settings.remote_host_fallback_local is True
+        assert settings.remote_host_proofread is False
+        assert _coerced({"remote_host_url": 5}).remote_host_url == ""
+        assert _coerced({"remote_host_url": "ftp://x"}).remote_host_url == ""
+
+    def test_service_normalises_persists_and_emits(self, qapp, tmp_path) -> None:
+        path = tmp_path / "config.json"
+        service = SettingsService(path)
+        emitted: list[str] = []
+        service.remoteHostUrlChanged.connect(emitted.append)
+        service.remoteHostUrl = "wss://gpu.ts.net/"
+        service.remoteHostUrl = "https://gpu.ts.net"  # same after normalising
+        service.remoteHostFallbackLocal = False
+        assert emitted == ["https://gpu.ts.net"]
+        data = json.loads(path.read_text())
+        assert data["remote_host_url"] == "https://gpu.ts.net"
+        assert data["remote_host_fallback_local"] is False
+        assert "token" not in path.read_text().lower()
+        assert SettingsService(path).remote_host_url_value() == "https://gpu.ts.net"
+
+
+@pytest.fixture
+def fake_keyring(monkeypatch):
+    import keyring.errors as real_errors
+
+    fake = FakeKeyring()
+    fake.errors = real_errors
+    monkeypatch.setattr(secrets_mod, "keyring", fake, raising=False)
+    return fake
+
+
+class TestTokenAndController:
+    def test_token_round_trip_uses_dedicated_account(self, fake_keyring) -> None:
+        assert secrets_mod.get_remote_host_token() is None
+        assert secrets_mod.set_remote_host_token("tok")
+        assert fake_keyring.store == {(secrets_mod.SERVICE, "viska-remote-host"): "tok"}
+        assert secrets_mod.get_remote_host_token() == "tok"
+        assert secrets_mod.delete_remote_host_token()
+        assert secrets_mod.get_remote_host_token() is None
+
+    def test_controller_never_exposes_the_token(self, qapp, tmp_path, fake_keyring) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        controller = RemoteHostController(settings)
+        changed: list[bool] = []
+        controller.hasTokenChanged.connect(lambda: changed.append(True))
+        assert not controller.hasToken
+        assert not controller.setToken("   ")
+        assert controller.setToken(" tok ")
+        assert controller.hasToken
+        assert secrets_mod.get_remote_host_token() == "tok"
+        controller.url = "wss://gpu.ts.net"
+        assert controller.url == "https://gpu.ts.net"
+        assert settings.remote_host_url_value() == "https://gpu.ts.net"
+        controller.clearToken()
+        assert not controller.hasToken
+        assert len(changed) == 2
+
+    def test_controller_test_connection(self, qapp, tmp_path, fake_keyring, host, qtbot) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        controller = RemoteHostController(
+            settings,
+            engine_factory=lambda url, token: RemoteHostEngine(
+                url, token, transport=httpx.MockTransport(host)
+            ),
+        )
+        with qtbot.waitSignal(controller.testResult, timeout=2000) as blocker:
+            controller.testConnection()
+        assert blocker.args[0] is False  # no address yet
+        settings.remoteHostUrl = URL
+        with qtbot.waitSignal(controller.testResult, timeout=2000) as blocker:
+            controller.testConnection()
+        assert blocker.args[0] is False  # no token yet
+        controller.setToken("secret")
+        with qtbot.waitSignal(controller.testResult, timeout=5000) as blocker:
+            controller.testConnection()
+        assert blocker.args[0] is True
+        assert "kb-whisper-large" in blocker.args[1]
+
+
+@pytest.fixture
+def remote_service(qapp, tmp_path, monkeypatch, fake_keyring, host):
+    import viska.core.engines.whispercpp as wcpp
+
+    FakeEngine.instances = []
+    FakeEngine.fail_with = None
+    monkeypatch.setattr(wcpp, "WhisperCppEngine", FakeEngine)
+    monkeypatch.setattr(dictation_mod, "select_model", lambda *a, **kw: FAKE_MODEL)
+    secrets_mod.set_remote_host_token("secret")
+
+    original_init = remote_mod.RemoteHostEngine.__init__
+
+    def patched_init(self, url, token, proofread=False, transport=None):
+        original_init(self, url, token, proofread, transport=httpx.MockTransport(host))
+
+    monkeypatch.setattr(remote_mod.RemoteHostEngine, "__init__", patched_init)
+
+    class Tracker:
+        def __init__(self) -> None:
+            self.calls: list[tuple] = []
+
+        def record(self, *args, **kwargs) -> None:
+            self.calls.append(args)
+
+    settings = SettingsService(tmp_path / "config.json")
+    settings.vadEnabled = False
+    settings.engine = "remote-host"
+    settings.remoteHostUrl = URL
+    settings.usageTrackingEnabled = True
+    tracker = Tracker()
+    controller = AppController()
+    svc = DictationService(controller, settings, tracker=tracker)
+    svc._recorder = FakeRecorder()
+    svc._recorder.levelChanged.connect(svc._set_level)
+    svc._recorder.errorOccurred.connect(svc._on_recorder_error)
+    yield svc, controller, settings, tracker
+    svc.shutdown()
+
+
+def dictate(svc, qtbot) -> str:
+    svc.startListening()
+    with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+        svc.stopListening()
+    return blocker.args[0]
+
+
+class TestDictationIntegration:
+    def test_remote_host_is_not_cloud_and_records_no_usage(self, remote_service, qtbot) -> None:
+        svc, controller, settings, tracker = remote_service
+        assert svc.isRemoteHost
+        assert not svc.isCloud
+        assert "gpu.tailnet.ts.net" in svc.modelName
+        assert dictate(svc, qtbot) == "hej från värden"
+        assert tracker.calls == []
+        assert FakeEngine.instances == []  # the local model was never loaded
+
+    def test_local_engine_is_not_remote(self, remote_service) -> None:
+        svc, _, settings, _ = remote_service
+        settings.engine = "local"
+        assert not svc.isRemoteHost
+        assert not svc.isCloud
+
+    def test_unreachable_host_falls_back_to_local_with_notice(
+        self, remote_service, host, qtbot
+    ) -> None:
+        svc, controller, settings, tracker = remote_service
+        host.down = True
+        notices: list[tuple[str, str]] = []
+        svc.noticeOccurred.connect(lambda message, detail: notices.append((message, detail)))
+        errors: list[str] = []
+        svc.errorOccurred.connect(lambda message, hint: errors.append(message))
+        assert dictate(svc, qtbot) == "Hej världen"  # the local FakeEngine transcript
+        assert errors == []
+        assert controller.app_state is AppState.IDLE
+        assert len(notices) == 1
+        assert "using the local model" in notices[0][0]
+        assert "Tailscale" in notices[0][1]
+        assert tracker.calls[-1][0] == "local"  # local use is recorded as local
+
+    def test_mid_request_failure_falls_back_and_backs_off(
+        self, remote_service, host, qtbot
+    ) -> None:
+        svc, _, _, _ = remote_service
+        host.transcribe_status = 503
+        notices: list[str] = []
+        svc.noticeOccurred.connect(lambda message, detail: notices.append(message))
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert len(notices) == 1
+        assert svc._remote_host_backed_off()
+        # Within the backoff window the host is not contacted at all.
+        host.transcribe_status = 200
+        requests_before = len(host.requests)
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert len(host.requests) == requests_before
+        # After the backoff the host is tried again and serves the request.
+        svc._remote_host_down_until = time.monotonic() - 1
+        assert dictate(svc, qtbot) == "hej från värden"
+
+    def test_no_fallback_surfaces_the_error_and_never_loads_local(
+        self, remote_service, host, qtbot
+    ) -> None:
+        svc, controller, settings, _ = remote_service
+        settings.remoteHostFallbackLocal = False
+        host.transcribe_status = 503
+        svc.startListening()
+        with qtbot.waitSignal(svc.errorOccurred, timeout=5000) as blocker:
+            svc.stopListening()
+        assert "not ready" in blocker.args[0]
+        assert "loading" in blocker.args[1]
+        assert FakeEngine.instances == []
+        assert controller.app_state is AppState.ERROR
+
+    def test_missing_token_falls_back(self, remote_service, qtbot) -> None:
+        svc, _, _, _ = remote_service
+        secrets_mod.delete_remote_host_token()
+        notices: list[str] = []
+        svc.noticeOccurred.connect(lambda message, detail: notices.append(detail))
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert "token" in notices[0].lower()
+
+    def test_long_recording_uses_local_without_backoff(self, remote_service, qtbot) -> None:
+        svc, _, _, _ = remote_service
+        svc._recorder.utterance = np.zeros(601 * 16_000, dtype=np.float32)
+        notices: list[str] = []
+        svc.noticeOccurred.connect(lambda message, detail: notices.append(message))
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert "too long" in notices[0]
+        assert not svc._remote_host_backed_off()
+
+    def test_url_change_resets_backoff(self, remote_service) -> None:
+        svc, _, settings, _ = remote_service
+        svc._remote_host_down_until = time.monotonic() + 60
+        settings.remoteHostUrl = "https://other.ts.net"
+        assert not svc._remote_host_backed_off()

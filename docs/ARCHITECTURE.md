@@ -18,6 +18,7 @@
 | D12 | License GPL-3.0 | Linux desktop norm; allows porting VocaLinux (GPL-3.0) snippets if ever needed. |
 | D13 | Shared Qt-free `EngineManager` | One loaded engine per key, leased by consumers (GUI now, host-mode server later). Per-engine inference lock served by priority (local before remote), idle unload (`engine_idle_unload_minutes`), and per-priority interest so one consumer's settings change never evicts an engine another still wants. |
 | D14 | Network host security model | Host mode serves the local engines to the user's other devices (docs/HOST_PROTOCOL.md). **Opt-in** (`host_enabled`, default off). The server binds **127.0.0.1 only**; TLS and reachability come from `tailscale serve` on the tailnet, so Viska never opens a port to the LAN. Every endpoint but `/health` needs a **bearer token** (`secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`) kept in the **keyring** under account `viska-host`, never in the settings JSON; `?token=` is accepted for WebSockets only and masked in every log line. **`VISKA_HOST_TOKEN`** overrides the keyring for headless and service use, because a systemd user service may not reach the Secret Service; the override is read, never written. Requests lease the shared engines with `Priority.REMOTE`, so local dictation always goes first. **No content logging**: only durations, byte counts and status; proofreading uses the host's own provider settings and keyring key. |
+| D15 | Remote GPU client is its own engine kind | `engine = "remote-host"` (`core/engines/remote.py`) talks to the user's own Viska host over a private network (Tailscale), not to a provider: no cloud badge (`isCloud` false, `isRemoteHost` true), no usage or cost recording, no cloud-consent flow. Address in settings (`remote_host_url`, normalised to https), token only in the keyring (account `viska-remote-host`). The client always sends the language; the host picks its model. If the host is unreachable or errors, dictation falls back to the local model for the language (`remote_host_fallback_local`, default on) with a non-fatal notice, and the host is not retried for 60 s, so dictated text is never lost. |
 
 ## Module map
 
@@ -40,11 +41,13 @@ src/viska/
     sounds.py       start/stop/error cues via QtMultimedia (optional, degrades silent)
     onboarding.py   first-run wizard: RAM+language → model recommendation → download
     sysinfo.py      system probes (RAM) for recommendations
-    secrets.py      keyring wrapper (get/set/delete per provider)
+    secrets.py      keyring wrapper (get/set/delete per provider; host token D14, remote-host token D15)
+    remotehost.py  QML-facing remote GPU settings: URL, token, connection test (D15)
     engines/
       base.py       STTEngine ABC: load(), transcribe(audio, lang) → segments, unload()
       manager.py    Qt-free EngineManager: engine cache, leases, priority inference lock, idle unload
       whispercpp.py pywhispercpp engine (default)
+      remote.py     RemoteHostEngine: client for a Viska host (D15), never served by the host itself
       fasterwhisper.py  optional [ct2] engine
       cloud/
         compat.py   OpenAI-compatible base (OpenAI, Groq, OpenRouter via base_url)

@@ -139,21 +139,19 @@ Status: `[ ]` pending · `[x]` done
 
 ## M7 — Host mode
 
-- [x] B1 Qt-free multi-model `EngineManager` (leases, priority inference lock, idle unload,
-      per-priority interest); the GUI dictation service now uses it.
-- [x] B2 Network server on top of the manager (`src/viska/host/`, protocol in
-      docs/HOST_PROTOCOL.md, security model D14): Starlette + uvicorn on loopback, bearer
-      token in the keyring, language-to-model mapping (`host_models`, `withdraw(REMOTE)`
-      when it changes), `GET /v1/models`, host-side proofreading.
-- [x] B2b Hardware-aware model suggestions per language (`host/models.py`, VRAM probe in
-      `core/gpu.py`); the first-run guide that offers the download is B5.
-- [x] B3 Running the host: in-app `HostController` following `host_enabled`, headless
-      `viska --host [--port N]`, systemd `--user` unit and launchd agent with
-      `host/service.py` (install, uninstall, status).
-- [ ] B4 Client mode: use a remote host as the speech engine; discovery, pairing and
-      authentication.
-- [ ] B5 Host-mode UI and settings.
-- [ ] B6 Field pass across machines.
+- [x] B1 Shared multi-model EngineManager (leases, priority inference lock, idle unload,
+      per-priority interest); the GUI dictation service uses it.
+- [x] B2 Host server (WS /v1/dictate, OpenAI-compatible POST, /health, /v1/models);
+      `src/viska/host/`, protocol in docs/HOST_PROTOCOL.md, security model D14.
+- [x] B2b Per-language host models with GPU-based suggestions (`host/models.py`, VRAM probe
+      in `core/gpu.py`).
+- [x] B3 Run the host in-app, headless (`viska --host`) and as a user service (systemd unit,
+      launchd agent, `host/service.py`).
+- [x] B4 Remote GPU client mode ("remote-host" engine with local fallback; D15).
+- [ ] B5 Host and client UI (host settings page, first-run model picker, token/QR pairing,
+      Tailscale publish)
+- [ ] B6 Viska Voice pairing deep link and language follow
+- [ ] B7 Retire the standalone viska-remote server
 
 ## Parked (post-1.0)
 
