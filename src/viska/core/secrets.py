@@ -47,3 +47,19 @@ def delete_key(provider: str) -> bool:
         return False
     except Exception:
         return False
+
+
+# The Viska host token (remote GPU client mode) is one more keyring entry.
+REMOTE_HOST_ACCOUNT = "viska-remote-host"
+
+
+def get_remote_host_token() -> str | None:
+    return get_key(REMOTE_HOST_ACCOUNT)
+
+
+def set_remote_host_token(token: str) -> bool:
+    return set_key(REMOTE_HOST_ACCOUNT, token)
+
+
+def delete_remote_host_token() -> bool:
+    return delete_key(REMOTE_HOST_ACCOUNT)

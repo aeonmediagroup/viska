@@ -13,6 +13,7 @@ import json
 import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import platformdirs
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -43,7 +44,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 13
+    schema_version: int = 14
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -82,7 +83,7 @@ class Settings:
     # the same keylogging-equivalent capability as Linux evdev (CLAUDE.md).
     windows_double_tap_enabled: bool = False
     output_mode: str = "type"  # one of OUTPUT_MODES
-    engine: str = "local"  # "local" or a cloud provider id (explicit opt-in)
+    engine: str = "local"  # "local", "remote-host" or a cloud provider id (explicit opt-in)
     usage_tracking_enabled: bool = False  # opt-in, local SQLite only
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
     proofread_cloud_provider: str = "ollama-cloud"  # the cloud quick-button target
@@ -102,10 +103,38 @@ class Settings:
     recording_save_mode: str = "ask"  # ask | folder
     recording_format: str = "ogg"  # ogg | wav
     recording_save_dir: str = ""  # "" = XDG Downloads/Home fallback
+    # -- remote GPU client mode (host mode B4) -----------------------------
+    remote_host_url: str = ""  # https://host[:port]; the token lives in the keyring
+    remote_host_fallback_local: bool = True  # use the local model when the host fails
+    remote_host_proofread: bool = False  # ask the host to proofread (client pipeline exists)
     models_window_width: int = 900
     models_window_height: int = 700
     settings_window_width: int = 820
     settings_window_height: int = 680
+
+
+def normalize_remote_host_url(value: str) -> str:
+    """Reduce a host address to ``scheme://host[:port]``; "" when unusable.
+
+    wss:// (and a missing scheme) become https://, ws:// becomes http://.
+    Paths, queries and credentials are dropped.
+    """
+    text = value.strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        text = "https://" + text
+    try:
+        parts = urlsplit(text)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return ""
+    scheme = {"https": "https", "wss": "https", "http": "http", "ws": "http"}.get(parts.scheme)
+    if scheme is None or not host:
+        return ""
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    return f"{scheme}://{host}" + (f":{port}" if port else "")
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -159,6 +188,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "metal", "vulkan", "cuda"):
         settings.stt_device = defaults.stt_device
+    settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
     if not 0 <= settings.engine_idle_unload_minutes <= 1440:
         settings.engine_idle_unload_minutes = defaults.engine_idle_unload_minutes
     # -- proofreading level: the new field wins; else map the legacy name ---
@@ -267,6 +297,9 @@ class SettingsService(QObject):
     evdevEnabledChanged = Signal(bool)
     outputModeChanged = Signal(str)
     engineChanged = Signal(str)
+    remoteHostUrlChanged = Signal(str)
+    remoteHostFallbackLocalChanged = Signal(bool)
+    remoteHostProofreadChanged = Signal(bool)
     usageTrackingChanged = Signal(bool)
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
@@ -373,6 +406,15 @@ class SettingsService(QObject):
 
     def engine_value(self) -> str:
         return self._settings.engine
+
+    def remote_host_url_value(self) -> str:
+        return self._settings.remote_host_url
+
+    def remote_host_fallback_local_value(self) -> bool:
+        return self._settings.remote_host_fallback_local
+
+    def remote_host_proofread_value(self) -> bool:
+        return self._settings.remote_host_proofread
 
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
@@ -657,6 +699,24 @@ class SettingsService(QObject):
         self.outputModeChanged.emit(value)
 
     _get_engine, _set_engine = _make_str("engine", "engineChanged")
+
+    _get_remote_host_fallback, _set_remote_host_fallback = _make_bool(
+        "remote_host_fallback_local", "remoteHostFallbackLocalChanged"
+    )
+    _get_remote_host_proofread, _set_remote_host_proofread = _make_bool(
+        "remote_host_proofread", "remoteHostProofreadChanged"
+    )
+
+    def _get_remote_host_url(self) -> str:
+        return self._settings.remote_host_url
+
+    def set_remote_host_url(self, value: str) -> None:
+        normalized = normalize_remote_host_url(value)
+        if normalized == self._settings.remote_host_url:
+            return
+        self._settings.remote_host_url = normalized
+        self.save()
+        self.remoteHostUrlChanged.emit(normalized)
     _get_proofread_cloud, _set_proofread_cloud = _make_str(
         "proofread_cloud_provider", "proofreadProviderChanged"
     )
@@ -954,6 +1014,17 @@ class SettingsService(QObject):
     )
     outputMode = Property(str, _get_output_mode, _set_output_mode, notify=outputModeChanged)
     engine = Property(str, _get_engine, _set_engine, notify=engineChanged)
+    remoteHostUrl = Property(
+        str, _get_remote_host_url, set_remote_host_url, notify=remoteHostUrlChanged
+    )
+    remoteHostFallbackLocal = Property(
+        bool, _get_remote_host_fallback, _set_remote_host_fallback,
+        notify=remoteHostFallbackLocalChanged,
+    )
+    remoteHostProofread = Property(
+        bool, _get_remote_host_proofread, _set_remote_host_proofread,
+        notify=remoteHostProofreadChanged,
+    )
     usageTrackingEnabled = Property(
         bool, _get_usage_tracking, _set_usage_tracking, notify=usageTrackingChanged
     )

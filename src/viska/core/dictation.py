@@ -27,6 +27,7 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from viska.core.audio import TARGET_RATE
 from viska.core.engines.base import (
+    EngineUnavailable,
     Segment,
     SegmentCallback,
     TranscribeResult,
@@ -42,6 +43,7 @@ from viska.core.engines.manager import (
     Priority,
     local_engine_key,
 )
+from viska.core.engines.remote import REMOTE_HOST_ENGINE_ID, RemoteHostError
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, models_dir, select_model
@@ -61,6 +63,9 @@ LONG_FORM_CUT_WINDOW_MS = 300
 LONG_FORM_CUT_HOP_MS = 20
 LONG_FORM_MIN_TAIL_SECONDS = 10
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
+# After the remote host failed, use the local model for this long before
+# trying the host again (never one failed request per dictation).
+REMOTE_HOST_BACKOFF_SECONDS = 60.0
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
 FFMPEG_DECODE_TIMEOUT_SECONDS = 300
 
@@ -124,6 +129,7 @@ class DictationService(QObject):
     # recording and file-import results differently.
     finalTextForDelivery = Signal(str, bool)  # text, came_from_live_recording
     deliveryAborted = Signal(bool)  # came_from_live_recording
+    noticeOccurred = Signal(str, str)  # non-fatal: message, detail (e.g. host fallback)
     levelChanged = Signal(float)
     errorOccurred = Signal(str, str)  # message, fix hint
     modelStatusChanged = Signal()
@@ -151,6 +157,7 @@ class DictationService(QObject):
         self._engines = engines if engines is not None else EngineManager()
         self._engines.set_idle_unload_seconds(settings.engine_idle_unload_minutes_value() * 60)
         self._gui_key: EngineKey | None = None
+        self._remote_host_down_until = 0.0  # time.monotonic() deadline of the host backoff
         self._recording_prewarm: LoadHandle | None = None
         self._vad: Any = None
         self._frames: Any = None
@@ -173,6 +180,8 @@ class DictationService(QObject):
         settings.activeLanguageChanged.connect(self._on_local_engine_setting_changed)
         settings.languageModelsChanged.connect(self._on_local_engine_setting_changed)
         settings.sttDeviceChanged.connect(self._on_local_engine_setting_changed)
+        settings.remoteHostUrlChanged.connect(self._on_remote_host_setting_changed)
+        settings.remoteHostProofreadChanged.connect(self._on_remote_host_setting_changed)
         settings.engineIdleUnloadMinutesChanged.connect(
             lambda minutes: self._engines.set_idle_unload_seconds(minutes * 60)
         )
@@ -183,6 +192,16 @@ class DictationService(QObject):
 
     def _on_local_engine_setting_changed(self, *_args: object) -> None:
         """Discard a loaded/prewarming model when its local configuration changes."""
+        self._invalidate_engine()
+        self.modelStatusChanged.emit()
+
+    def _on_remote_host_setting_changed(self, *_args: object) -> None:
+        """A new host address/option: drop the old client and forget the backoff."""
+        self._remote_host_down_until = 0.0
+        self.remote_host_changed()
+
+    def remote_host_changed(self) -> None:
+        """Also called when the host token changes (it lives in the keyring)."""
         self._invalidate_engine()
         self.modelStatusChanged.emit()
 
@@ -234,6 +253,8 @@ class DictationService(QObject):
 
     def _get_model_name(self) -> str:
         engine_id = self._settings.engine_value()
+        if engine_id == REMOTE_HOST_ENGINE_ID:
+            return self._remote_host_label()
         if engine_id != "local":
             from viska.core.engines.cloud import CLOUD_ENGINES
 
@@ -242,11 +263,22 @@ class DictationService(QObject):
         model = self.current_model()
         return model.name if model is not None else ""
 
+    def _remote_host_label(self) -> str:
+        from urllib.parse import urlsplit
+
+        host = urlsplit(self._settings.remote_host_url_value()).hostname or ""
+        label = self.tr("Remote GPU (Viska host)")
+        return f"{label} — {host}" if host else label
+
     def _get_is_cloud(self) -> bool:
-        return self._settings.engine_value() != "local"
+        return self._settings.engine_value() not in ("local", REMOTE_HOST_ENGINE_ID)
+
+    def _get_is_remote_host(self) -> bool:
+        return self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
 
     modelName = Property(str, _get_model_name, notify=modelStatusChanged)
     isCloud = Property(bool, _get_is_cloud, notify=modelStatusChanged)
+    isRemoteHost = Property(bool, _get_is_remote_host, notify=modelStatusChanged)
 
     def diagnostics_status(self) -> tuple[str, str]:
         """Return an allowlisted engine identity/status without error details."""
@@ -321,6 +353,15 @@ class DictationService(QObject):
             )
             self._active_job = job
             return job
+
+    def _job_model(self, engine_id: str) -> CatalogModel | None:
+        """The local model a job needs: the engine itself, or the host's fallback."""
+        if engine_id == "local" or (
+            engine_id == REMOTE_HOST_ENGINE_ID
+            and self._settings.remote_host_fallback_local_value()
+        ):
+            return self.current_model()
+        return None
 
     def _has_active_job(self) -> bool:
         with self._job_lock:
@@ -456,7 +497,7 @@ class DictationService(QObject):
         self._last_recording = utterance.copy()
         self.latestRecordingChanged.emit()
         engine_id = self._settings.engine_value()
-        model = self.current_model() if engine_id == "local" else None
+        model = self._job_model(engine_id)
         prewarm = self._recording_prewarm
         self._recording_prewarm = None
         if engine_id == "local" and model is None:
@@ -492,7 +533,7 @@ class DictationService(QObject):
             )
             return False
         engine_id = self._settings.engine_value()
-        model = self.current_model() if engine_id == "local" else None
+        model = self._job_model(engine_id)
         if engine_id == "local" and model is None:
             self._controller.fail()
             self.errorOccurred.emit(
@@ -816,6 +857,83 @@ class DictationService(QObject):
             cancelled=cancelled,
         )
 
+    def _new_remote_host_engine(self) -> Any:
+        from viska.core import secrets
+
+        url = self._settings.remote_host_url_value()
+        if not url:
+            raise RemoteHostError(
+                "no Viska host address set",
+                hint=self.tr("Enter the host address under Remote GPU settings."),
+                kind="config",
+            )
+        token = secrets.get_remote_host_token()
+        if not token:
+            raise RemoteHostError(
+                "no Viska host token stored",
+                hint=self.tr("Add the host token under Remote GPU settings."),
+                kind="config",
+            )
+        from viska.core.engines.remote import RemoteHostEngine
+
+        engine = RemoteHostEngine(
+            url, token, proofread=self._settings.remote_host_proofread_value()
+        )
+        engine.load()
+        return engine
+
+    def _acquire_remote_host_engine(self, cancelled: Callable[[], bool]) -> EngineLease:
+        key: EngineKey = (
+            REMOTE_HOST_ENGINE_ID,
+            self._settings.remote_host_url_value(),
+            str(self._settings.remote_host_proofread_value()),
+        )
+        self._engines.withdraw(Priority.LOCAL, keep={key})
+        self._gui_key = key
+        return self._engines.acquire_engine(
+            key,
+            self._new_remote_host_engine,
+            priority=Priority.LOCAL,
+            cancelled=cancelled,
+        )
+
+    def _remote_host_backed_off(self) -> bool:
+        return time.monotonic() < self._remote_host_down_until
+
+    def _fallback_to_local(
+        self,
+        job: _TranscriptionJob,
+        prewarm: LoadHandle | None,
+        cancelled: Callable[[], bool],
+        error: EngineUnavailable,
+    ) -> EngineLease:
+        """Serve this job from the local model after the host failed.
+
+        Dictated text must never be lost, so the local model takes over
+        (when the user allows it) and the user gets a non-fatal notice.
+        Re-raises ``error`` when no fallback is possible.
+        """
+        if job.model is None:
+            raise error
+        kind = getattr(error, "kind", "error")
+        if kind != "too_long":
+            self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
+        log.info("remote_host_fallback kind=%s", kind)
+        if self._is_active_job(job):
+            if kind == "too_long":
+                message = self.tr("Recording too long for the host — using the local model")
+            else:
+                message = self.tr("Host unreachable — using the local model")
+            self.noticeOccurred.emit(message, getattr(error, "hint", ""))
+        return self._acquire_local_engine(
+            job.model,
+            prewarm,
+            threads=job.threads,
+            device=job.device,
+            directory=job.model_directory,
+            cancelled=cancelled,
+        )
+
     def _transcribe(
         self,
         audio: Any,
@@ -874,10 +992,26 @@ class DictationService(QObject):
                     directory=job.model_directory,
                     cancelled=cancelled,
                 )
+            elif job.engine_id == REMOTE_HOST_ENGINE_ID:
+                if not self._is_active_job(job):
+                    raise _JobCancelled
+                remote_error: EngineUnavailable | None = None
+                if self._remote_host_backed_off():
+                    remote_error = RemoteHostError(
+                        "the Viska host failed recently", kind="unreachable"
+                    )
+                else:
+                    try:
+                        lease = self._acquire_remote_host_engine(cancelled)
+                    except EngineUnavailable as exc:
+                        remote_error = exc
+                if remote_error is not None:
+                    lease = self._fallback_to_local(job, prewarm, cancelled, remote_error)
             else:
                 if not self._is_active_job(job):
                     raise _JobCancelled
                 lease = self._acquire_cloud_engine(job.engine_id, cancelled)
+            assert lease is not None
             engine = lease.engine
             model_load_seconds = lease.load_seconds
             engine_wait_seconds = lease.wait_seconds
@@ -908,14 +1042,31 @@ class DictationService(QObject):
                 original_audio.size / TARGET_RATE,
             )
             inference_started = time.perf_counter()
-            result, chunk_count = _transcribe_with_long_form_chunks(
-                engine,
-                audio,
-                language,
-                on_segment if preview else None,
-                emit_preview if preview else None,
-                inference=lambda: lease.inference(cancelled=cancelled),
-            )
+            try:
+                result, chunk_count = _transcribe_with_long_form_chunks(
+                    engine,
+                    audio,
+                    language,
+                    on_segment if preview else None,
+                    emit_preview if preview else None,
+                    inference=lambda: cast(EngineLease, lease).inference(cancelled=cancelled),
+                )
+            except EngineUnavailable as exc:
+                if getattr(engine, "id", "") != REMOTE_HOST_ENGINE_ID:
+                    raise
+                # The host failed mid-request: redo it with the local model.
+                lease.release()
+                lease = None
+                lease = self._fallback_to_local(job, prewarm, cancelled, exc)
+                engine = lease.engine
+                result, chunk_count = _transcribe_with_long_form_chunks(
+                    engine,
+                    audio,
+                    language,
+                    on_segment if preview else None,
+                    emit_preview if preview else None,
+                    inference=lambda: lease.inference(cancelled=cancelled),
+                )
             if job.filter_subtitle_phrases:
                 kept = drop_edge_hallucinations(result.segments)
                 if len(kept) != len(result.segments):
@@ -974,6 +1125,8 @@ class DictationService(QObject):
     def _record_usage(self, engine: Any, model: CatalogModel | None, audio: Any) -> None:
         if self._tracker is None or not self._settings.usage_tracking_enabled_value():
             return
+        if getattr(engine, "id", "") == REMOTE_HOST_ENGINE_ID:
+            return  # the user's own host: no cloud usage or cost to record
         try:
             usage = getattr(engine, "last_usage", None)
             if usage is not None:  # cloud: provider-reported numbers

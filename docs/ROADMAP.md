@@ -143,7 +143,8 @@ Status: `[ ]` pending · `[x]` done
       per-priority interest); the GUI dictation service now uses it.
 - [ ] B2 Network server on top of the manager (language-to-model mapping, `withdraw(REMOTE)`
       when the mapping changes).
-- [ ] B3 Client mode: use a remote host as the speech engine.
+- [x] B3 Client mode: use a remote host as the speech engine (`RemoteHostEngine`, fallback to
+      the local model, controller for URL/token/test; UI polish is B5).
 - [ ] B4 Discovery, pairing and authentication.
 - [ ] B5 Host-mode UI and settings.
 - [ ] B6 Field pass across machines.

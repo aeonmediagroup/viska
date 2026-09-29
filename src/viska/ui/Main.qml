@@ -39,6 +39,7 @@ ApplicationWindow {
 
     property string partial: ""
     property string lastError: ""
+    property string notice: ""  // non-fatal, e.g. the remote host fell back to the local model
 
     // All header controls share a precise, 23 px line-icon canvas. Keeping
     // the geometry in one component gives every glyph the same visual weight.
@@ -1017,6 +1018,9 @@ ApplicationWindow {
     Connections {
         target: root.dictation
         function onPartialText(text) { root.partial = text }
+        function onNoticeOccurred(message, detail) {
+            root.notice = detail.length > 0 ? message + " — " + detail : message
+        }
         function onErrorOccurred(message, hint) {
             root.lastError = hint.length > 0 ? message + " — " + hint : message
         }
@@ -1046,7 +1050,7 @@ ApplicationWindow {
     Connections {
         target: appController
         function onStateChanged(state) {
-            if (state === "listening") { root.lastError = ""; root.partial = "" }
+            if (state === "listening") { root.lastError = ""; root.notice = ""; root.partial = "" }
         }
     }
 
@@ -1297,6 +1301,14 @@ ApplicationWindow {
             text: root.lastError
         }
 
+        Label {
+            Layout.fillWidth: true
+            visible: root.notice.length > 0
+            wrapMode: Text.WordWrap
+            color: pal.textMuted
+            text: root.notice
+        }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -1448,6 +1460,8 @@ ApplicationWindow {
                         label: qsTr("Local — private, on this computer"),
                         value: "local"
                     }]
+                    items.push({ label: qsTr("Remote GPU (Viska host)"),
+                                 value: "remote-host" })
                     var cp = (typeof cloudProviders !== "undefined" && cloudProviders)
                              ? cloudProviders.providers : []
                     for (var i = 0; i < cp.length; i++) {
@@ -1464,6 +1478,12 @@ ApplicationWindow {
                 Component.onCompleted: sync()
                 onModelChanged: sync()
                 onActivated: if (settingsService) settingsService.engine = currentValue
+            }
+
+            Button {
+                visible: settingsService && settingsService.engine === "remote-host"
+                text: qsTr("Host settings…")
+                onClicked: remoteHostDialog.open()
             }
         }
 
@@ -4076,6 +4096,108 @@ ApplicationWindow {
                         visible: cloudDialog.testResults[modelData.id] !== undefined
                         text: cloudDialog.testResults[modelData.id] || ""
                     }
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: remoteHostDialog
+        width: Math.min(parent.width - 48, 560)
+        title: qsTr("Remote GPU (Viska host)")
+        standardButtons: Dialog.Close
+
+        readonly property var rc:
+            (typeof remoteHostController !== "undefined" && remoteHostController)
+            ? remoteHostController : null
+        property string testMessage: ""
+
+        Connections {
+            target: remoteHostDialog.rc
+            function onTestResult(ok, message) {
+                remoteHostDialog.testMessage = (ok ? "✓ " : "✗ ") + message
+            }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.textMuted
+                text: qsTr("Send your speech to your own Viska host over a private network such as Tailscale. The token is stored in the system keyring, never in config files.")
+            }
+
+            Label {
+                color: pal.text
+                text: qsTr("Host address")
+            }
+            TextField {
+                id: hostUrlField
+                Layout.fillWidth: true
+                placeholderText: "https://my-gpu.tailnet.ts.net"
+                text: remoteHostDialog.rc ? remoteHostDialog.rc.url : ""
+                onEditingFinished: if (remoteHostDialog.rc) remoteHostDialog.rc.url = text
+            }
+
+            Label {
+                color: pal.text
+                text: qsTr("Token")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextField {
+                    id: hostTokenField
+                    Layout.fillWidth: true
+                    echoMode: TextInput.Password
+                    placeholderText: remoteHostDialog.rc && remoteHostDialog.rc.hasToken
+                        ? qsTr("Token stored — enter a new one to replace")
+                        : qsTr("Token")
+                }
+                Button {
+                    text: qsTr("Save")
+                    enabled: hostTokenField.text.length > 0
+                    onClicked: {
+                        remoteHostDialog.rc.setToken(hostTokenField.text)
+                        hostTokenField.clear()
+                    }
+                }
+                Button {
+                    text: qsTr("Remove")
+                    enabled: remoteHostDialog.rc && remoteHostDialog.rc.hasToken
+                    onClicked: remoteHostDialog.rc.clearToken()
+                }
+            }
+
+            CheckBox {
+                text: qsTr("Use the local model when the host cannot be reached")
+                checked: settingsService ? settingsService.remoteHostFallbackLocal : true
+                onToggled: if (settingsService) settingsService.remoteHostFallbackLocal = checked
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Button {
+                    text: qsTr("Test connection")
+                    onClicked: {
+                        if (remoteHostDialog.rc) {
+                            remoteHostDialog.rc.url = hostUrlField.text
+                            remoteHostDialog.testMessage = ""
+                            remoteHostDialog.rc.testConnection()
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: remoteHostDialog.testMessage
                 }
             }
         }

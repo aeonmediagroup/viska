@@ -34,6 +34,7 @@ from viska.core.models.registry import models_dir
 from viska.core.onboarding import OnboardingController
 from viska.core.proofread.controller import ProofreadController
 from viska.core.recent_segments import RecentSegmentsController
+from viska.core.remotehost import RemoteHostController
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
 from viska.core.theme import ThemeController
@@ -178,6 +179,10 @@ class ViskaShell:
         context.setContextProperty("diagnosticsController", self.diagnostics)
         self.cloud = CloudProvidersController(parent=app)
         context.setContextProperty("cloudProviders", self.cloud)
+        self.remoteHost = RemoteHostController(self.settings, parent=app)
+        self.remoteHost.hasTokenChanged.connect(self.dictation.remote_host_changed)
+        self.dictation.noticeOccurred.connect(self._notify)
+        context.setContextProperty("remoteHostController", self.remoteHost)
         self.usage = UsageController(self.settings, self.usage_tracker, parent=app)
         context.setContextProperty("usageController", self.usage)
         self.proofread = ProofreadController(

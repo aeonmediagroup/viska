@@ -17,6 +17,7 @@
 | D11 | i18n: Qt Linguist, en source, sv complete | Auto-select from locale (Plasma Swedish → Swedish UI), manual override. |
 | D12 | License GPL-3.0 | Linux desktop norm; allows porting VocaLinux (GPL-3.0) snippets if ever needed. |
 | D13 | Shared Qt-free `EngineManager` | One loaded engine per key, leased by consumers (GUI now, host-mode server later). Per-engine inference lock served by priority (local before remote), idle unload (`engine_idle_unload_minutes`), and per-priority interest so one consumer's settings change never evicts an engine another still wants. |
+| D15 | Remote GPU client is its own engine kind | `engine = "remote-host"` (`core/engines/remote.py`) talks to the user's own Viska host over a private network (Tailscale), not to a provider: no cloud badge (`isCloud` false, `isRemoteHost` true), no usage or cost recording, no cloud-consent flow. Address in settings (`remote_host_url`, normalised to https), token only in the keyring (account `viska-remote-host`). The client always sends the language; the host picks its model. If the host is unreachable or errors, dictation falls back to the local model for the language (`remote_host_fallback_local`, default on) with a non-fatal notice, and the host is not retried for 60 s, so dictated text is never lost. |
 
 ## Module map
 
