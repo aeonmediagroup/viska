@@ -43,7 +43,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 12
+    schema_version: int = 13
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -58,6 +58,7 @@ class Settings:
     language_hint: str = "auto"  # transcription language, "auto" = detect
     stt_threads: int = 0  # whisper.cpp threads; 0 = cpu_count - 1
     stt_device: str = "auto"  # auto | cpu | metal | vulkan | cuda
+    engine_idle_unload_minutes: int = 20  # unload idle loaded models; 0 = never
     auto_copy: bool = True  # copy the transcript to the clipboard automatically
     auto_paste: bool = False  # macOS only; paste into a captured external target
     sound_cues: bool = True  # start/stop/error beeps
@@ -158,6 +159,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.recording_format = defaults.recording_format
     if settings.stt_device not in ("auto", "cpu", "metal", "vulkan", "cuda"):
         settings.stt_device = defaults.stt_device
+    if not 0 <= settings.engine_idle_unload_minutes <= 1440:
+        settings.engine_idle_unload_minutes = defaults.engine_idle_unload_minutes
     # -- proofreading level: the new field wins; else map the legacy name ---
     # (settings.proofread_level's default happens to be a valid LEVELS member,
     # so the presence check must be against raw, not the coerced value.)
@@ -289,6 +292,7 @@ class SettingsService(QObject):
     hotkeyLanguageChanged = Signal(str)
     macosLanguageHotkeyChanged = Signal(str)
     sttDeviceChanged = Signal(str)
+    engineIdleUnloadMinutesChanged = Signal(int)
     hotkeysEnabledChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
     hotkeyToggleAltChanged = Signal(str)
@@ -321,6 +325,9 @@ class SettingsService(QObject):
 
     def stt_device_value(self) -> str:
         return self._settings.stt_device
+
+    def engine_idle_unload_minutes_value(self) -> int:
+        return self._settings.engine_idle_unload_minutes
 
     def transcription_mode_value(self) -> str:
         return self._settings.transcription_mode
@@ -859,6 +866,17 @@ class SettingsService(QObject):
         self.save()
         self.sttDeviceChanged.emit(value)
 
+    def _get_engine_idle_unload_minutes(self) -> int:
+        return self._settings.engine_idle_unload_minutes
+
+    def _set_engine_idle_unload_minutes(self, value: int) -> None:
+        clamped = max(0, min(1440, int(value)))
+        if clamped == self._settings.engine_idle_unload_minutes:
+            return
+        self._settings.engine_idle_unload_minutes = clamped
+        self.save()
+        self.engineIdleUnloadMinutesChanged.emit(clamped)
+
     language = Property(str, _get_language, _set_language, notify=languageChanged)
     theme = Property(str, _get_theme, _set_theme, notify=themeChanged)
     audioDevice = Property(str, _get_audio_device, _set_audio_device, notify=audioDeviceChanged)
@@ -1035,6 +1053,12 @@ class SettingsService(QObject):
         "QVariantList", language_favorites_value, notify=languageFavoritesChanged  # type: ignore[arg-type]
     )
     sttDevice = Property(str, _get_stt_device, _set_stt_device, notify=sttDeviceChanged)
+    engineIdleUnloadMinutes = Property(
+        int,
+        _get_engine_idle_unload_minutes,
+        _set_engine_idle_unload_minutes,
+        notify=engineIdleUnloadMinutesChanged,
+    )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
     )

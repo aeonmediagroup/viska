@@ -137,6 +137,17 @@ Status: `[ ]` pending · `[x]` done
 - [ ] S6-6 Field pass: macOS done by the owner on 2026-09-25 (0.6.0 in daily use); the
       Kubuntu VM and a physical Windows 11 machine are still pending.
 
+## M7 — Host mode
+
+- [x] B1 Qt-free multi-model `EngineManager` (leases, priority inference lock, idle unload,
+      per-priority interest); the GUI dictation service now uses it.
+- [ ] B2 Network server on top of the manager (language-to-model mapping, `withdraw(REMOTE)`
+      when the mapping changes).
+- [ ] B3 Client mode: use a remote host as the speech engine.
+- [ ] B4 Discovery, pairing and authentication.
+- [ ] B5 Host-mode UI and settings.
+- [ ] B6 Field pass across machines.
+
 ## Parked (post-1.0)
 
 - XDG RemoteDesktop portal + libei injection backend (the sanctioned path; Plasma ≥ 6.1).

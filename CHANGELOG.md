@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Loaded speech models are now unloaded after 20 idle minutes to free memory
+  (`engine_idle_unload_minutes` in the settings file; 0 keeps them loaded).
+  The next dictation reloads the model.
+- The loaded-engine cache was extracted from the dictation service into a
+  shared, Qt-free `EngineManager`, in preparation for host mode. Engines can
+  now be held for several models at once, and long recordings share the
+  engine between chunks.
+
 ## [0.6.0] - 2026-09-25
 
 ### Fixed

@@ -16,6 +16,7 @@
 | D10 | App ID `se.idealvision.viska` | D-Bus name, desktop file, Flatpak id. |
 | D11 | i18n: Qt Linguist, en source, sv complete | Auto-select from locale (Plasma Swedish → Swedish UI), manual override. |
 | D12 | License GPL-3.0 | Linux desktop norm; allows porting VocaLinux (GPL-3.0) snippets if ever needed. |
+| D13 | Shared Qt-free `EngineManager` | One loaded engine per key, leased by consumers (GUI now, host-mode server later). Per-engine inference lock served by priority (local before remote), idle unload (`engine_idle_unload_minutes`), and per-priority interest so one consumer's settings change never evicts an engine another still wants. |
 
 ## Module map
 
@@ -34,13 +35,14 @@ src/viska/
     mictest.py      QML-facing mic-test controller (lazy [stt] import, status surfacing)
     vad.py          Silero ONNX VAD + amplitude fallback, frame buffer, silence auto-stop
     settings.py     dataclass schema ↔ JSON, change signals
-    dictation.py    pipeline orchestration: recorder → VAD → engine → text signals
+    dictation.py    pipeline orchestration: recorder → VAD → engine lease → text signals
     sounds.py       start/stop/error cues via QtMultimedia (optional, degrades silent)
     onboarding.py   first-run wizard: RAM+language → model recommendation → download
     sysinfo.py      system probes (RAM) for recommendations
     secrets.py      keyring wrapper (get/set/delete per provider)
     engines/
       base.py       STTEngine ABC: load(), transcribe(audio, lang) → segments, unload()
+      manager.py    Qt-free EngineManager: engine cache, leases, priority inference lock, idle unload
       whispercpp.py pywhispercpp engine (default)
       fasterwhisper.py  optional [ct2] engine
       cloud/

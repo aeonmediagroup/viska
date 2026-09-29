@@ -19,6 +19,7 @@ from viska.core.cloudproviders import CloudProvidersController
 from viska.core.delivery import FinalizationPipeline
 from viska.core.diagnostics import DiagnosticsController
 from viska.core.dictation import DictationService
+from viska.core.engines.manager import EngineManager
 from viska.core.history import HistoryController, HistoryStore
 from viska.core.hotkeys.manager import HotkeyManager
 from viska.core.i18n import TranslationManager
@@ -93,8 +94,13 @@ class ViskaShell:
         self.micTester = MicTester(parent=app)
         usage_path = data_dir / "usage.db" if data_dir is not None else None
         self.usage_tracker = UsageTracker(usage_path)
+        self.engines = EngineManager()
         self.dictation = DictationService(
-            self.controller, self.settings, tracker=self.usage_tracker, parent=app
+            self.controller,
+            self.settings,
+            tracker=self.usage_tracker,
+            parent=app,
+            engines=self.engines,
         )
         self.dictation.notifier = self._notify
         self.downloads = DownloadManager(
@@ -362,6 +368,7 @@ class ViskaShell:
         self.finalization.shutdown()
         self.proofread.shutdown()
         self.dictation.shutdown()
+        self.engines.shutdown()
         self.micTester.stop()
         self.downloads.shutdown()
         self._delivery_contexts.clear()
