@@ -50,6 +50,10 @@ class FakeService:
         self.calls: list[str] = []
         self.result = ServiceResult(True, "ok")
 
+    def restart_service(self):
+        self.calls.append("restart")
+        return self.result
+
     def install_service(self):
         self.calls.append("install")
         if self.result.ok:
@@ -181,9 +185,11 @@ class TestModelPicker:
 
 
 class TestTailscale:
-    def ts(self, publish_ok=True, stderr=""):
+    def ts(self, publish_ok=True, stderr="", serve=None):
         def run(argv, timeout):
             rest = argv[1:]
+            if serve is not None and rest[:2] == ["serve", "status"]:
+                return CommandOutput(0, json.dumps(serve))
             if rest[:2] == ["serve", "--bg"]:
                 return CommandOutput(0 if publish_ok else 1, "", stderr)
             if rest == ["status", "--json"]:
@@ -191,7 +197,7 @@ class TestTailscale:
                     {"BackendState": "Running", "Self": {"DNSName": NAME + "."}}))
             if rest[:2] == ["serve", "status"]:
                 return CommandOutput(0, json.dumps({"Web": {
-                    f"{NAME}:8765": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}}}}))
+                    f"{NAME}:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}}}}))
             return CommandOutput(0)
 
         return Tailscale(run=run, locate=lambda: "/usr/bin/tailscale")
@@ -199,14 +205,26 @@ class TestTailscale:
     def test_publish_shows_the_public_url(self, qapp, tmp_path) -> None:
         _, c = make(qapp, tmp_path, tailscale=self.ts())
         c.publish()
-        assert c.publicUrl == f"https://{NAME}:8765"
+        assert c.publicUrl == f"https://{NAME}:8443"
         assert c.tailscaleMessage == "" and not c.tailscaleBusy
 
-    def test_the_url_follows_the_port_setting(self, qapp, tmp_path) -> None:
+    def test_the_url_follows_the_public_port_setting(self, qapp, tmp_path) -> None:
         settings, c = make(qapp, tmp_path, tailscale=self.ts())
-        settings.hostPort = 443
+        settings.hostPublicPort = 443
         c.publish()
         assert c.publicUrl == f"https://{NAME}"
+        settings.hostPublicPort = 12345  # only 443, 8443 and 10000 are accepted
+        assert settings.host_public_port_value() == 443
+
+    def test_an_occupied_public_port_warns_and_needs_a_confirm(self, qapp, tmp_path) -> None:
+        busy = {"Web": {f"{NAME}:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9000"}}}}}
+        _, c = make(qapp, tmp_path, tailscale=self.ts(serve=busy))
+        c.publish()
+        assert c.publicUrl == "" and c.tailscaleCode == "port_in_use"
+        assert "8443" in c.tailscaleMessage and "http://127.0.0.1:9000" in c.tailscaleMessage
+        assert c.tailscaleDetail == "http://127.0.0.1:9000"
+        c.publishOverwrite()
+        assert c.publicUrl == f"https://{NAME}:8443" and c.tailscaleCode == ""
 
     def test_unpublish_clears_it(self, qapp, tmp_path) -> None:
         _, c = make(qapp, tmp_path, tailscale=self.ts())
@@ -217,7 +235,7 @@ class TestTailscale:
     def test_status_is_read_on_open(self, qapp, tmp_path) -> None:
         _, c = make(qapp, tmp_path, tailscale=self.ts())
         c.refreshTailscale()
-        assert c.publicUrl == f"https://{NAME}:8765" and c.tailscaleInstalled
+        assert c.publicUrl == f"https://{NAME}:8443" and c.tailscaleInstalled
 
     def test_missing_tailscale_is_said_plainly(self, qapp, tmp_path) -> None:
         _, c = make(qapp, tmp_path, tailscale=Tailscale(run=None, locate=lambda: None))
@@ -299,6 +317,21 @@ class TestService:
         assert c.serviceMessage and "raw tool output" not in c.serviceMessage
         assert c.serviceStatus == "not_installed"
 
+    def test_restart_uses_the_service_module_and_refreshes(self, qapp, tmp_path) -> None:
+        service = FakeService()
+        service.status = ServiceStatus(True, installed=True, enabled=True, active=True)
+        _, c = make(qapp, tmp_path, service=service)
+        c.restartService()
+        assert service.calls == ["restart"]
+        assert c.serviceStatus == "running" and c.serviceMessage == "" and not c.serviceBusy
+
+    def test_failed_restart_is_a_translated_message(self, qapp, tmp_path) -> None:
+        service = FakeService()
+        service.result = ServiceResult(False, "command_failed", "raw output")
+        _, c = make(qapp, tmp_path, service=service)
+        c.restartService()
+        assert c.serviceMessage and "raw output" not in c.serviceMessage
+
     def test_status_values(self, qapp, tmp_path) -> None:
         service = FakeService()
         _, c = make(qapp, tmp_path, service=service)
@@ -325,13 +358,18 @@ class TestProofreadSummary:
         monkeypatch.setattr(secrets, "get_key", lambda account: None)
         settings, c = make(qapp, tmp_path)
         assert "local Ollama" in c.proofreadSummary
+        assert c.proofreadSummary == "Automatic → local Ollama (no Ollama Cloud key stored)."
         settings.hostProofreadProvider = "ollama_cloud"
         assert "Ollama Cloud (deepseek-v4.1-flash)" in c.proofreadSummary
         assert "No Ollama Cloud key" in c.proofreadSummary
         monkeypatch.setattr(secrets, "get_key", lambda account: "k")
         assert "No Ollama Cloud key" not in c.proofreadSummary
         settings.hostProofreadProvider = "auto"
-        assert "Ollama Cloud" in c.proofreadSummary
+        assert c.proofreadSummary == (
+            "Automatic → Ollama Cloud (deepseek-v4.1-flash) (Ollama Cloud key found)."
+        )
+        settings.hostProofreadProvider = "local"
+        assert c.proofreadSummary == "Proofreading uses local Ollama."
 
     def test_change_signal_follows_the_setting(self, qapp, tmp_path) -> None:
         settings, c = make(qapp, tmp_path)

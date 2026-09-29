@@ -115,6 +115,7 @@ class HostSetupController(QObject):
         self._ts_message = ""
         self._ts_installed = True
         self._ts_help_url = ""
+        self._ts_detail = ""
         self._svc_status = "unknown"  # unknown | unsupported | not_installed | stopped | running
         self._svc_busy = False
         self._svc_message = ""
@@ -124,6 +125,7 @@ class HostSetupController(QObject):
             models.progressChanged.connect(self._on_progress)
         settings.hostModelsChanged.connect(self.refreshModels)
         settings.hostPortChanged.connect(lambda _port: self.refreshTailscale())
+        settings.hostPublicPortChanged.connect(lambda _port: self.refreshTailscale())
         for signal in (
             settings.hostProofreadProviderChanged,
             settings.proofreadProviderChanged,
@@ -258,6 +260,9 @@ class HostSetupController(QObject):
     def _get_ts_installed(self) -> bool:
         return self._ts_installed
 
+    def _get_ts_detail(self) -> str:
+        return self._ts_detail
+
     def _get_ts_help_url(self) -> str:
         return self._ts_help_url
 
@@ -266,6 +271,7 @@ class HostSetupController(QObject):
     tailscaleMessage = Property(str, _get_ts_message, notify=tailscaleChanged)
     tailscaleCode = Property(str, _get_ts_code, notify=tailscaleChanged)
     tailscaleInstalled = Property(bool, _get_ts_installed, notify=tailscaleChanged)
+    tailscaleDetail = Property(str, _get_ts_detail, notify=tailscaleChanged)
     tailscaleHelpUrl = Property(str, _get_ts_help_url, notify=tailscaleChanged)
     operatorCommand = Property(str, lambda self: OPERATOR_COMMAND, constant=True)
 
@@ -296,14 +302,24 @@ class HostSetupController(QObject):
 
     def _set_tailscale(
         self, *, url: str | None = None, code: str = "", help_url: str = "",
-        busy: bool | None = None,
+        busy: bool | None = None, detail: str = "",
     ) -> None:
         if url is not None:
             self._public_url = url
         if busy is not None:
             self._ts_busy = busy
         self._ts_code = code
+        self._ts_detail = detail if code == "port_in_use" else ""
         self._ts_message = self._tailscale_text(code) if code else ""
+        if code == "port_in_use":
+            self._ts_message = (
+                self.tr(
+                    "Public port %1 is already used by another Tailscale Serve entry (%2). "
+                    "Choose another port, or overwrite it."
+                )
+                .replace("%1", str(self._settings.host_public_port_value()))
+                .replace("%2", detail)
+            )
         self._ts_help_url = help_url
         self.tailscaleChanged.emit()
 
@@ -322,10 +338,11 @@ class HostSetupController(QObject):
     def refreshTailscale(self) -> None:
         """Is this host already published? (Survives an app restart.)"""
         port = self._settings.host_port_value()
+        public = self._settings.host_public_port_value()
 
         def work() -> None:
             installed = self._tailscale.available()
-            url = self._tailscale.published(port) if installed else None
+            url = self._tailscale.published(port, public) if installed else None
             self._ts_installed = installed
             self._set_tailscale(url=url or "", code="")
 
@@ -333,13 +350,22 @@ class HostSetupController(QObject):
 
     @Slot()
     def publish(self) -> None:
+        self._publish(force=False)
+
+    @Slot()
+    def publishOverwrite(self) -> None:
+        """Publish although the public port serves something else (explicit confirm)."""
+        self._publish(force=True)
+
+    def _publish(self, force: bool) -> None:
         if self._ts_busy:
             return
         port = self._settings.host_port_value()
+        public = self._settings.host_public_port_value()
         self._set_tailscale(busy=True)
 
         def work() -> None:
-            result = self._tailscale.publish(port)
+            result = self._tailscale.publish(port, public, force=force)
             log.info("tailscale_publish ok=%s code=%s", result.ok, result.code)
             self._ts_installed = result.code != "tool_missing"
             self._set_tailscale(
@@ -347,6 +373,7 @@ class HostSetupController(QObject):
                 code="" if result.ok else result.code,
                 help_url=self._help_url(result),
                 busy=False,
+                detail=result.detail,
             )
 
         self._spawn(work)
@@ -355,11 +382,11 @@ class HostSetupController(QObject):
     def unpublish(self) -> None:
         if self._ts_busy:
             return
-        port = self._settings.host_port_value()
+        public = self._settings.host_public_port_value()
         self._set_tailscale(busy=True)
 
         def work() -> None:
-            result = self._tailscale.unpublish(port)
+            result = self._tailscale.unpublish(public)
             log.info("tailscale_unpublish ok=%s code=%s", result.ok, result.code)
             self._set_tailscale(
                 url="" if result.ok else self._public_url,
@@ -392,6 +419,7 @@ class HostSetupController(QObject):
     def _service_text(self, code: str) -> str:
         texts = {
             "unsupported": self.tr("A background service is not supported on this system."),
+            "not_installed": self.tr("The background service is not installed."),
             "tool_missing": self.tr(
                 "The system's service manager (systemd or launchd) was not found."
             ),
@@ -448,6 +476,24 @@ class HostSetupController(QObject):
 
         self._spawn(work)
 
+    @Slot()
+    def restartService(self) -> None:
+        """Restart the background service (it reads the host token only at start)."""
+        if self._svc_busy:
+            return
+        self._set_service(message="", busy=True)
+
+        def work() -> None:
+            result = self._service.restart_service()
+            log.info("host_service_restart code=%s", result.code)
+            self._set_service(
+                status=self._read_service_status(),
+                message="" if result.ok else self._service_text(result.code),
+                busy=False,
+            )
+
+        self._spawn(work)
+
     def _start_host(self) -> None:
         if self._host is not None and self._settings.host_enabled_value():
             self._host.start()
@@ -480,9 +526,16 @@ class HostSetupController(QObject):
             from viska.core.proofread.ollama import OllamaCloudProofreader
 
             name = f"{name} ({OllamaCloudProofreader.default_model})"
-        key_missing = provider == OLLAMA_CLOUD_ID and not secrets.get_key(OLLAMA_CLOUD_ID)
+        has_key = bool(secrets.get_key(OLLAMA_CLOUD_ID))
+        if self._settings.host_proofread_provider_value() == "auto":
+            template = (
+                self.tr("Automatic → %1 (Ollama Cloud key found)")
+                if has_key
+                else self.tr("Automatic → %1 (no Ollama Cloud key stored)")
+            )
+            return template.replace("%1", name) + "."
         text = self.tr("Proofreading uses %1.").replace("%1", name)
-        if key_missing:
+        if provider == OLLAMA_CLOUD_ID and not has_key:
             text += " " + self.tr("No Ollama Cloud key is stored: add one under Cloud providers.")
         return text
 

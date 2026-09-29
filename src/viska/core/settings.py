@@ -36,6 +36,7 @@ RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 PROOFREAD_TARGETS = ("local", "cloud")
+HOST_PUBLIC_PORTS = (443, 8443, 10000)
 HOST_PROOFREAD_PROVIDERS = ("auto", "ollama_cloud", "local")
 WINDOW_DIMENSION_MIN = 320
 WINDOW_DIMENSION_MAX = 7680
@@ -108,6 +109,7 @@ class Settings:
     # other devices on the tailnet. Off by default; binds 127.0.0.1 only.
     host_enabled: bool = False
     host_port: int = 8765
+    host_public_port: int = 8443  # tailscale serve HTTPS port: 443 | 8443 | 10000
     host_allow_proofread: bool = True  # honour proofread requests from clients
     host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
     host_proofread_provider: str = "auto"  # auto | ollama_cloud | local (host proofreading)
@@ -199,6 +201,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.stt_device = defaults.stt_device
     if not 1 <= settings.host_port <= 65535:
         settings.host_port = defaults.host_port
+    if settings.host_public_port not in HOST_PUBLIC_PORTS:
+        settings.host_public_port = defaults.host_public_port
     if settings.host_proofread_provider not in HOST_PROOFREAD_PROVIDERS:
         settings.host_proofread_provider = defaults.host_proofread_provider
     settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
@@ -342,6 +346,7 @@ class SettingsService(QObject):
     hotkeysEnabledChanged = Signal(bool)
     hostEnabledChanged = Signal(bool)
     hostPortChanged = Signal(int)
+    hostPublicPortChanged = Signal(int)
     hostAllowProofreadChanged = Signal(bool)
     hostModelsChanged = Signal()
     hostProofreadProviderChanged = Signal(str)
@@ -392,6 +397,9 @@ class SettingsService(QObject):
 
     def host_port_value(self) -> int:
         return self._settings.host_port
+
+    def host_public_port_value(self) -> int:
+        return self._settings.host_public_port
 
     def host_allow_proofread_value(self) -> bool:
         return self._settings.host_allow_proofread
@@ -1000,6 +1008,16 @@ class SettingsService(QObject):
         self.save()
         self.hostProofreadProviderChanged.emit(value)
 
+    def _get_host_public_port(self) -> int:
+        return self._settings.host_public_port
+
+    def _set_host_public_port(self, value: int) -> None:
+        if value not in HOST_PUBLIC_PORTS or value == self._settings.host_public_port:
+            return
+        self._settings.host_public_port = value
+        self.save()
+        self.hostPublicPortChanged.emit(value)
+
     def _get_host_port(self) -> int:
         return self._settings.host_port
 
@@ -1211,6 +1229,9 @@ class SettingsService(QObject):
     )
     hostEnabled = Property(bool, _get_host_enabled, _set_host_enabled, notify=hostEnabledChanged)
     hostPort = Property(int, _get_host_port, _set_host_port, notify=hostPortChanged)
+    hostPublicPort = Property(
+        int, _get_host_public_port, _set_host_public_port, notify=hostPublicPortChanged
+    )
     hostAllowProofread = Property(
         bool,
         _get_host_allow_proofread,

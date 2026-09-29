@@ -43,8 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proofreading for clients". The access token is masked and only shown, copied or renewed on
   request (renewing asks first, since paired devices must be paired again).
 - Publish the host privately with one click: "Publish via Tailscale" runs `tailscale serve --bg
-  --https=<port> http://127.0.0.1:<port>` and shows the resulting ts.net address; "Stop
-  publishing" undoes it. A missing Tailscale, the one-time `sudo tailscale set --operator=$USER`
+  --https=<public port> http://127.0.0.1:<host port>` and shows the resulting ts.net address; "Stop
+  publishing" undoes it. The public HTTPS port is its own setting (`host_public_port`: 443, 8443
+  or 10000, the only ports Tailscale accepts; default 8443); Viska never overwrites a public port
+  that Tailscale already serves for something else without an explicit confirm. A missing Tailscale, the one-time `sudo tailscale set --operator=$USER`
   permission (with a copy button) and disabled HTTPS certificates are explained in place.
 - Pairing: "Show pairing code" draws a QR code for `viska-voice://pair?url=...&token=...` (only on
   request, with a warning that it contains the secret), and "Copy pairing link" gives the same
@@ -66,6 +68,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remote GPU client: choosing the "Remote GPU (Viska host)" engine opens its settings when the
   address or token is missing; the settings offer "Let the host proofread" and the connection
   test reports the round-trip time, the host's model per language and its loaded models.
+
+- After renewing the host token, "Restart the service" restarts the background service
+  (`systemctl --user restart` or `launchctl kickstart -k`), which reads the token only at start.
+  The proofreading note now names the provider that is actually in effect, for example
+  "Automatic → local Ollama (no Ollama Cloud key stored)".
+
+### Fixed
+
+- The QML "binding loop for pal" warning at shutdown (self-reference in the fallback palette).
+- A stray grey rectangle in the top-left corner of the host settings page (its scroll bar was
+  never positioned); the page now has a proper scroll bar.
 
 ### Changed
 

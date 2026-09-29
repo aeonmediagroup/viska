@@ -181,3 +181,37 @@ def test_packaged_launchd_plist_matches_the_rendered_one():
         service.render_launchd_plist(["/Applications/Viska.app/Contents/MacOS/Viska", "--host"])
     )
     assert packaged == rendered
+
+
+def test_restart_systemd_user_service(linux):
+    rec, unit = linux
+    assert service.restart_service() == service.ServiceResult(False, "not_installed")
+    unit.parent.mkdir(parents=True)
+    unit.write_text("x")
+    assert service.restart_service().ok
+    assert rec.calls == [["systemctl", "--user", "restart", service.SYSTEMD_UNIT]]
+
+
+def test_restart_launchd_agent(mac):
+    rec, plist = mac[0], mac[1]
+    assert service.restart_service().code == "not_installed"
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(b"x")
+    assert service.restart_service().ok
+    assert rec.calls[0][:3] == ["launchctl", "kickstart", "-k"]
+    assert rec.calls[0][3].endswith("/" + service.LAUNCHD_LABEL)
+
+
+def test_restart_reports_failures_and_missing_tools(linux):
+    rec, unit = linux
+    unit.parent.mkdir(parents=True)
+    unit.write_text("x")
+    rec.codes[("systemctl", "--user", "restart")] = (1, "", "Unit not found")
+    assert service.restart_service().code == "command_failed"
+    rec.missing = True
+    assert service.restart_service().code == "tool_missing"
+
+
+def test_restart_on_an_unsupported_platform(monkeypatch):
+    monkeypatch.setattr(service, "_manager", lambda: "")
+    assert service.restart_service().code == "unsupported"

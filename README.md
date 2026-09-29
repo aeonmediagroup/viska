@@ -95,8 +95,9 @@ your phone, or Viska on another computer. Everything stays on your own tailnet.
 1. Open **Settings > Host mode – share GPU** and switch on **Share this computer's GPU**.
 2. Pick the models for Swedish and English (the suggestion fits your GPU; download what is
    missing). **Change models…** reopens the picker later.
-3. Click **Publish via Tailscale**. Viska runs `tailscale serve` for you and shows the address,
-   for example `https://my-pc.tailnet.ts.net:8765`. If Tailscale asks for a one-time permission,
+3. Click **Publish via Tailscale** (public HTTPS port 8443 by default; Tailscale only allows 443,
+   8443 and 10000). Viska runs `tailscale serve` for you and shows the address,
+   for example `https://my-pc.tailnet.ts.net:8443`. If Tailscale asks for a one-time permission,
    run the shown `sudo tailscale set --operator=$USER` once.
 4. Pair a device: on the phone, open Viska Voice and scan the code from **Show pairing code**.
    On another computer, choose the engine **Remote GPU (Viska host)** and paste the link from
@@ -114,8 +115,9 @@ mobilen eller Viska på en annan dator. Allt stannar i ditt eget tailnet.
 1. Öppna **Inställningar > Värdläge – dela GPU** och slå på **Dela den här datorns grafikkort**.
 2. Välj modeller för svenska och engelska (förslaget passar ditt grafikkort; ladda ned det som
    saknas). **Ändra modeller…** öppnar valet igen senare.
-3. Klicka **Publicera via Tailscale**. Viska kör `tailscale serve` åt dig och visar adressen, till
-   exempel `https://min-dator.tailnet.ts.net:8765`. Om Tailscale ber om en engångsbehörighet,
+3. Klicka **Publicera via Tailscale** (publik HTTPS-port 8443 som standard; Tailscale tillåter
+   bara 443, 8443 och 10000). Viska kör `tailscale serve` åt dig och visar adressen, till
+   exempel `https://min-dator.tailnet.ts.net:8443`. Om Tailscale ber om en engångsbehörighet,
    kör det visade kommandot `sudo tailscale set --operator=$USER` en gång.
 4. Parkoppla en enhet: i mobilen öppnar du Viska Voice och skannar koden från **Visa
    parkopplingskod**. På en annan dator väljer du motorn **Fjärr-GPU (Viska-värd)** och klistrar

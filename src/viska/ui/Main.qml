@@ -33,7 +33,7 @@ ApplicationWindow {
         "window": "#f4f7f5", "surface": "#ffffff", "surfaceElevated": "#ffffff",
         "border": "#d5dcd8", "text": "#1a1f1c", "textMuted": "#5c655f",
         "accent": "#14a06e", "onAccent": "#ffffff", "danger": "#b00020",
-        "success": pal.success, "onSuccess": "#ffffff", "warning": "#a15c00",
+        "success": "#2e7d32", "onSuccess": "#ffffff", "warning": "#a15c00",
         "selectionText": "#06140f"
     })
 
@@ -4254,6 +4254,7 @@ ApplicationWindow {
         property string tokenShown: ""      // the secret is only held while it is shown
         property string qrSource: ""        // ditto: the pairing code contains the token
         property string copyNotice: ""
+        property bool tokenRenewed: false   // a running service still uses the old token
 
         function hideSecrets() {
             tokenShown = ""
@@ -4293,7 +4294,16 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
-            ScrollBar.vertical: ViskaScrollBar {}
+            rightPadding: 16
+            // A custom bar must be placed by hand; unplaced it sat as a stray
+            // 14x4 rectangle in the top-left corner of the content.
+            ScrollBar.vertical: ViskaScrollBar {
+                parent: hostScroll
+                x: hostScroll.width - width
+                y: hostScroll.topPadding
+                height: hostScroll.availableHeight
+            }
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
                 width: hostScroll.availableWidth
@@ -4564,7 +4574,34 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                     color: pal.textMuted
-                    text: qsTr("Publishing makes the host reachable over HTTPS from the devices on your tailnet only. It runs: tailscale serve --bg --https=%1 http://127.0.0.1:%1").arg(settingsService ? settingsService.hostPort : 8765)
+                    text: qsTr("Publishing makes the host reachable over HTTPS from the devices on your tailnet only. It runs: tailscale serve --bg --https=%1 http://127.0.0.1:%2")
+                          .arg(settingsService ? settingsService.hostPublicPort : 8443)
+                          .arg(settingsService ? settingsService.hostPort : 8765)
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label { color: pal.text; text: qsTr("Public HTTPS port") }
+                    ComboBox {
+                        objectName: "hostPublicPortBox"
+                        model: [443, 8443, 10000]
+                        currentIndex: {
+                            var i = model.indexOf(settingsService ? settingsService.hostPublicPort : 8443)
+                            return i >= 0 ? i : 1
+                        }
+                        enabled: hostDialog.hs && !hostDialog.hs.tailscaleBusy
+                        onActivated: if (settingsService) {
+                            hostDialog.qrSource = ""
+                            settingsService.hostPublicPort = model[currentIndex]
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("Tailscale only allows 443, 8443 and 10000.")
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -4625,6 +4662,12 @@ ApplicationWindow {
                         text: qsTr("Copy")
                         onClicked: hostDialog.hs.copyText(hostDialog.hs.operatorCommand)
                     }
+                }
+                Button {
+                    objectName: "hostOverwriteButton"
+                    visible: hostDialog.hs && hostDialog.hs.tailscaleCode === "port_in_use"
+                    text: qsTr("Overwrite and publish")
+                    onClicked: hostDialog.hs.publishOverwrite()
                 }
                 Button {
                     visible: hostDialog.hs && hostDialog.hs.tailscaleHelpUrl.length > 0
@@ -4739,6 +4782,27 @@ ApplicationWindow {
                         onClicked: hostDialog.hs.copyText(hostDialog.hs.lingerCommand)
                     }
                 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    visible: hostDialog.tokenRenewed && hostDialog.hs
+                             && hostDialog.hs.serviceStatus === "running"
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.warning
+                        text: qsTr("The service still uses the old token until it is restarted.")
+                    }
+                    Button {
+                        objectName: "hostRestartServiceButton"
+                        text: qsTr("Restart the service")
+                        enabled: hostDialog.hs && !hostDialog.hs.serviceBusy
+                        onClicked: {
+                            hostDialog.hs.restartService()
+                            hostDialog.tokenRenewed = false
+                        }
+                    }
+                }
                 CheckBox {
                     visible: hostDialog.hs && hostDialog.hs.serviceStatus === "running"
                     text: qsTr("Use the background service for dictation in this window too")
@@ -4763,7 +4827,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pal.text
-                text: qsTr("A new token is created and the old one stops working. Every paired device, such as your phone or another computer, must be paired again. If the host runs as a background service, restart it (switch it off and on) so that it uses the new token.")
+                text: qsTr("A new token is created and the old one stops working. Every paired device, such as your phone or another computer, must be paired again. If the host runs as a background service, restart it afterwards so that it uses the new token.")
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
@@ -4777,7 +4841,8 @@ ApplicationWindow {
                     text: qsTr("Renew token")
                     onClicked: {
                         hostDialog.hideSecrets()
-                        hostDialog.copyNotice = hostDialog.hc && hostDialog.hc.rotateToken()
+                        hostDialog.tokenRenewed = hostDialog.hc && hostDialog.hc.rotateToken()
+                        hostDialog.copyNotice = hostDialog.tokenRenewed
                             ? qsTr("A new token was created. Pair your devices again.")
                             : qsTr("The token could not be renewed.")
                         hostRenewDialog.close()

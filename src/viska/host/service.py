@@ -33,7 +33,7 @@ _TIMEOUT_S = 20
 @dataclass(frozen=True)
 class ServiceResult:
     ok: bool
-    code: str  # ok | unsupported | tool_missing | write_failed | command_failed
+    code: str  # ok | unsupported | not_installed | tool_missing | write_failed | command_failed
     detail: str = ""  # raw tool output, for the log or a "technical details" line
 
 
@@ -200,6 +200,24 @@ def uninstall_service() -> ServiceResult:
             return ServiceResult(False, "write_failed", exc.strerror or str(exc))
         return ServiceResult(True, "ok")
     return ServiceResult(False, "unsupported")
+
+
+def restart_service() -> ServiceResult:
+    """Restart the installed service, e.g. to make it read a renewed host token."""
+    manager = _manager()
+    if manager == "systemd":
+        if not _unit_path().exists():
+            return ServiceResult(False, "not_installed")
+        failed = _checked(["systemctl", "--user", "restart", SYSTEMD_UNIT])
+    elif manager == "launchd":
+        if not _plist_path().exists():
+            return ServiceResult(False, "not_installed")
+        failed = _checked(
+            ["launchctl", "kickstart", "-k", f"{_launchd_domain()}/{LAUNCHD_LABEL}"]
+        )
+    else:
+        return ServiceResult(False, "unsupported")
+    return failed or ServiceResult(True, "ok")
 
 
 def service_status() -> ServiceStatus:

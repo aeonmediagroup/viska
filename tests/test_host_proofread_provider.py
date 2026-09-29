@@ -41,6 +41,12 @@ class TestSetting:
         assert Settings().use_local_host_service is True
         assert HOST_PROOFREAD_PROVIDERS == ("auto", "ollama_cloud", "local")
 
+    def test_public_port_defaults_to_8443_and_only_allows_the_tailscale_ports(self) -> None:
+        assert Settings().host_public_port == 8443
+        assert _coerced({"host_public_port": 10000}).host_public_port == 10000
+        for bad in (8765, "443", None, 0):
+            assert _coerced({"host_public_port": bad}).host_public_port == 8443
+
     def test_unknown_values_fall_back_to_auto(self) -> None:
         assert _coerced({"host_proofread_provider": "gpt"}).host_proofread_provider == "auto"
         assert _coerced({"host_proofread_provider": 3}).host_proofread_provider == "auto"

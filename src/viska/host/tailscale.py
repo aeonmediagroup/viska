@@ -24,6 +24,8 @@ from viska.core.startup import no_console_subprocess_kwargs
 
 TIMEOUT_S = 15.0
 HTTPS_PORT = 443
+PUBLIC_PORTS = (443, 8443, 10000)  # the only ports `tailscale serve --https` accepts
+DEFAULT_PUBLIC_PORT = 8443
 OPERATOR_COMMAND = "sudo tailscale set --operator=$USER"
 DNS_ADMIN_URL = "https://login.tailscale.com/admin/dns"
 
@@ -45,12 +47,13 @@ Runner = Callable[[list[str], float], CommandOutput]
 @dataclass(frozen=True)
 class TailscaleResult:
     """``code``: ok | tool_missing | access_denied | https_disabled | serve_disabled |
-    not_connected | timeout | no_dns_name | command_failed."""
+    not_connected | timeout | no_dns_name | port_in_use | command_failed."""
 
     ok: bool
     code: str
     url: str = ""  # the public URL after a successful publish
-    detail: str = ""  # a link mentioned by tailscale (serve_disabled), else ""
+    detail: str = ""  # a link mentioned by tailscale (serve_disabled) or the target
+    # that already occupies the public port (port_in_use), else ""
 
 
 def find_tailscale() -> str | None:
@@ -91,25 +94,46 @@ def parse_dns_name(status_json: str) -> str | None:
     return name or None
 
 
-def parse_published_url(serve_json: str, port: int) -> str | None:
-    """The public URL if ``serve status --json`` proxies ``port`` to our loopback port."""
+def _serve_entries(serve_json: str) -> list[tuple[str, int, str]]:
+    """(dns name, public port, target) for every web entry of ``serve status --json``.
+    The target is the proxy URL, else a short description of the handler."""
     try:
         web = json.loads(serve_json).get("Web") or {}
     except (ValueError, AttributeError):
-        return None
-    if not isinstance(web, dict):
-        return None
-    target = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
-    for hostport, config in web.items():
+        return []
+    entries: list[tuple[str, int, str]] = []
+    for hostport, config in (web.items() if isinstance(web, dict) else []):
+        name, _, listen = str(hostport).rpartition(":")
         handlers = config.get("Handlers") if isinstance(config, dict) else None
-        if not isinstance(handlers, dict):
+        if not (name and listen.isdigit() and isinstance(handlers, dict)):
             continue
+        targets = []
         for handler in handlers.values():
-            proxy = handler.get("Proxy") if isinstance(handler, dict) else None
-            if isinstance(proxy, str) and proxy.rstrip("/") in target:
-                name, _, listen = str(hostport).rpartition(":")
-                if listen.isdigit() and name:
-                    return public_url(name, int(listen))
+            handler = handler if isinstance(handler, dict) else {}
+            targets.append(
+                str(handler.get("Proxy") or handler.get("Path") or handler.get("Text") or "?")
+            )
+        entries.append((name, int(listen), ", ".join(targets)))
+    return entries
+
+
+def _ours(target: str, host_port: int) -> bool:
+    return target.rstrip("/") in (f"http://127.0.0.1:{host_port}", f"http://localhost:{host_port}")
+
+
+def parse_published_url(serve_json: str, host_port: int, public_port: int) -> str | None:
+    """The public URL if ``public_port`` already proxies to our loopback port."""
+    for name, listen, target in _serve_entries(serve_json):
+        if listen == public_port and _ours(target, host_port):
+            return public_url(name, listen)
+    return None
+
+
+def parse_conflict(serve_json: str, host_port: int, public_port: int) -> str | None:
+    """What already occupies ``public_port`` if it is not our own host, else None."""
+    for _name, listen, target in _serve_entries(serve_json):
+        if listen == public_port and not _ours(target, host_port):
+            return target
     return None
 
 
@@ -195,10 +219,30 @@ class Tailscale:
             return TailscaleResult(False, "not_connected")
         return TailscaleResult(True, "ok", url=name)
 
-    def publish(self, port: int) -> TailscaleResult:
-        """``tailscale serve --bg --https=<port> http://127.0.0.1:<port>``."""
+    def _serve_status(self) -> str | None:
+        done = self._call(["serve", "status", "--json"])
+        if isinstance(done, TailscaleResult) or done.returncode != 0:
+            return None
+        return done.stdout
+
+    def conflict(self, host_port: int, public_port: int) -> str | None:
+        """The target that already occupies ``public_port`` (not our host), if any."""
+        status = self._serve_status()
+        return parse_conflict(status, host_port, public_port) if status else None
+
+    def publish(
+        self, host_port: int, public_port: int = DEFAULT_PUBLIC_PORT, force: bool = False
+    ) -> TailscaleResult:
+        """``tailscale serve --bg --https=<public_port> http://127.0.0.1:<host_port>``.
+
+        Refuses (``port_in_use``, the occupying target in ``detail``) when something else
+        is already served on the public port, unless ``force``."""
+        if not force:
+            other = self.conflict(host_port, public_port)
+            if other is not None:
+                return TailscaleResult(False, "port_in_use", detail=other)
         done = self._call(
-            ["serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}"]
+            ["serve", "--bg", f"--https={public_port}", f"http://127.0.0.1:{host_port}"]
         )
         if isinstance(done, TailscaleResult):
             return done
@@ -207,20 +251,18 @@ class Tailscale:
         name = self.dns_name()
         if not name.ok:
             return TailscaleResult(False, name.code)
-        return TailscaleResult(True, "ok", url=public_url(name.url, port))
+        return TailscaleResult(True, "ok", url=public_url(name.url, public_port))
 
-    def unpublish(self, port: int) -> TailscaleResult:
-        """``tailscale serve --https=<port> off``."""
-        done = self._call(["serve", f"--https={port}", "off"])
+    def unpublish(self, public_port: int = DEFAULT_PUBLIC_PORT) -> TailscaleResult:
+        """``tailscale serve --https=<public_port> off``."""
+        done = self._call(["serve", f"--https={public_port}", "off"])
         if isinstance(done, TailscaleResult):
             return done
         if done.returncode != 0:
             return self._failure(done)
         return TailscaleResult(True, "ok")
 
-    def published(self, port: int) -> str | None:
-        """The public URL if ``port`` is already published, else None."""
-        done = self._call(["serve", "status", "--json"])
-        if isinstance(done, TailscaleResult) or done.returncode != 0:
-            return None
-        return parse_published_url(done.stdout, port)
+    def published(self, host_port: int, public_port: int = DEFAULT_PUBLIC_PORT) -> str | None:
+        """The public URL if the host is already published on ``public_port``, else None."""
+        status = self._serve_status()
+        return parse_published_url(status, host_port, public_port) if status else None

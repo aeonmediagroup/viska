@@ -5,8 +5,9 @@ app Viska Voice (`voice/PROTOCOL.md`, the original of this document) and other V
 installs are clients. Everything below is additive to that original: a client written
 for it keeps working unchanged.
 
-Transport: HTTPS/WSS via `tailscale serve` → `http://127.0.0.1:8765` (the port is the
-`host_port` setting). The host itself listens on loopback only and speaks plain HTTP;
+Transport: HTTPS/WSS via `tailscale serve --bg --https=8443 http://127.0.0.1:8765` (the local
+port is the `host_port` setting; the public HTTPS port is `host_public_port`, one of 443, 8443
+and 10000, the only ports Tailscale accepts, default 8443). The host itself listens on loopback only and speaks plain HTTP;
 see docs/ARCHITECTURE.md D14.
 Auth: every request except `/health` needs `Authorization: Bearer <host token>`. Missing or
 wrong token → HTTP 401 (for WS: the upgrade is refused with HTTP 401). WebSocket clients
@@ -93,7 +94,7 @@ as a QR code (for the Android app) and as a copyable link (for another desktop):
 viska-voice://pair?url=<public url>&token=<token>
 ```
 Both values are percent-encoded (`urllib.parse.quote(value, safe="")`), for example
-`viska-voice://pair?url=https%3A%2F%2Fmy-pc.tail1234.ts.net%3A8765&token=...`.
+`viska-voice://pair?url=https%3A%2F%2Fmy-pc.tail1234.ts.net%3A8443&token=...`.
 - `url` is the address `tailscale serve` publishes (`https://<machine>.<tailnet>.ts.net`, with
   `:<port>` unless the port is 443). It must be `http` or `https`; clients keep only
   `scheme://host[:port]`.

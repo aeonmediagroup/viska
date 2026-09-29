@@ -152,6 +152,15 @@ class TestHostDialog:
         qapp.processEvents()
         assert dialog.property("tokenShown") == ""
 
+    def test_public_port_dropdown_and_restart_button_exist(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        window, dialog = open_host_dialog(shell, qapp)
+        box = window.findChild(QObject, "hostPublicPortBox")
+        assert box is not None and box.property("currentIndex") == 1  # 8443
+        assert box.property("count") == 3
+        assert window.findChild(QObject, "hostRestartServiceButton") is not None
+        assert dialog.property("tokenRenewed") is False
+
     def test_renewing_asks_first(self, qapp, tmp_path, monkeypatch) -> None:
         monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)
         shell = make_shell(qapp, tmp_path)
@@ -177,7 +186,7 @@ class TestHostDialog:
         assert dialog.property("qrSource") == ""
         click(window.findChild(QObject, "hostPublishButton"))
         qapp.processEvents()
-        assert shell.hostSetup.publicUrl == f"https://{NAME}:8765"
+        assert shell.hostSetup.publicUrl == f"https://{NAME}:8443"
         assert show.property("enabled") is True
         assert dialog.property("qrSource") == ""  # published, but the secret stays hidden
         click(show)
