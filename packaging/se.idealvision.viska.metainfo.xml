@@ -24,6 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.0" date="2026-09-30">
+      <description>
+        <p>Adds host mode: share this computer's GPU with your other devices over
+        Tailscale, with one Whisper model per language and automatic unloading when
+        idle. Adds a remote GPU client mode, a headless host (viska --host) and a
+        background service, and pairing with the Viska Voice Android keyboard by QR
+        code or link.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-09-25">
       <description>
         <p>Adds Grammar and Intuitive proofreading with an automatic switch and a

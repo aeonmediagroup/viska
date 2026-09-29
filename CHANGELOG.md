@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-09-30
+
+Host mode: share your GPU over Tailscale. Viska can now serve its Whisper models to your other
+devices, such as the Viska Voice Android keyboard, and can itself use another Viska host as its
+engine. Highlights:
+
+- **Host mode** (Settings > "Host mode – share GPU"): one model per language, unloaded when idle,
+  private publishing through Tailscale, and an optional proofreading service.
+- **Remote GPU client**: pick "Remote GPU (Viska host)" as the engine to dictate with the GPU of
+  another computer, with a local fallback if it is unreachable.
+- **Headless and background**: `viska --host` runs the host without a window, and a systemd or
+  launchd background service keeps it running.
+- **Viska Voice pairing**: a QR code or pairing link sets up a phone or another computer.
+
 ### Added
 
 - Host mode server (opt-in, off by default, optional `[host]` extra): a Starlette/uvicorn
