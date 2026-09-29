@@ -40,6 +40,7 @@ from viska.core.theme import ThemeController
 from viska.core.usage.controller import UsageController
 from viska.core.usage.tracker import UsageTracker
 from viska.core.window_geometry import WindowGeometry
+from viska.host.controller import HostController
 from viska.tray import TrayIcon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
@@ -103,6 +104,8 @@ class ViskaShell:
             engines=self.engines,
         )
         self.dictation.notifier = self._notify
+        # Host mode shares the engines above; it follows the host_enabled setting.
+        self.host = HostController(self.settings, self.engines, parent=app)
         self.downloads = DownloadManager(
             models_dir(self.settings.models_dir_value()), parent=app
         )
@@ -170,6 +173,7 @@ class ViskaShell:
         context.setContextProperty("hotkeyManager", self.hotkeys)
         context.setContextProperty("injectionLadder", self.injection)
         context.setContextProperty("outputRouter", self.router)
+        context.setContextProperty("hostController", self.host)
         self.windowGeometry = WindowGeometry(parent=app)
         context.setContextProperty("windowGeometry", self.windowGeometry)
         from viska.core.log import log_file_path
@@ -246,6 +250,7 @@ class ViskaShell:
                 print(
                     f"viska: D-Bus service unavailable: {self.dbus_status.detail}", file=sys.stderr
                 )
+        self.host.apply()  # starts the server when host_enabled; failures land in lastError
         app.aboutToQuit.connect(self.shutdown)
 
     def _onLanguageChanged(self) -> None:
@@ -368,6 +373,7 @@ class ViskaShell:
         self.finalization.shutdown()
         self.proofread.shutdown()
         self.dictation.shutdown()
+        self.host.shutdown()
         self.engines.shutdown()
         self.micTester.stop()
         self.downloads.shutdown()

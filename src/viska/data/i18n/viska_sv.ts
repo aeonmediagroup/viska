@@ -34,39 +34,39 @@ Teknisk information: %1</translation>
 <context>
     <name>DictationService</name>
     <message>
-        <location filename="../../core/dictation.py" line="377"/>
-        <location filename="../../core/dictation.py" line="496"/>
+        <location filename="../../core/dictation.py" line="381"/>
+        <location filename="../../core/dictation.py" line="500"/>
         <source>No speech model installed</source>
         <translation>Ingen taligenkänningsmodell installerad</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="378"/>
-        <location filename="../../core/dictation.py" line="497"/>
+        <location filename="../../core/dictation.py" line="382"/>
+        <location filename="../../core/dictation.py" line="501"/>
         <source>Run the setup guide or download a model first.</source>
         <translation>Kör installationsguiden eller ladda ner en modell först.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="392"/>
+        <location filename="../../core/dictation.py" line="396"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation>Installera ljudtillägget: pip install &quot;viska[stt]&quot;</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="532"/>
+        <location filename="../../core/dictation.py" line="536"/>
         <source>No recording available</source>
         <translation>Ingen inspelning tillgänglig</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="533"/>
+        <location filename="../../core/dictation.py" line="537"/>
         <source>Record something first, then save the latest recording.</source>
         <translation>Spela in något först och spara sedan den senaste inspelningen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="539"/>
+        <location filename="../../core/dictation.py" line="543"/>
         <source>Unsupported recording format</source>
         <translation>Inspelningsformatet stöds inte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="540"/>
+        <location filename="../../core/dictation.py" line="544"/>
         <source>Choose WAV or OGG.</source>
         <translation>Välj WAV eller OGG.</translation>
     </message>
@@ -75,88 +75,88 @@ Teknisk information: %1</translation>
         <translation type="vanished">WAV-export finns nu; komprimerade format kan läggas till senare.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="545"/>
+        <location filename="../../core/dictation.py" line="549"/>
         <source>Choose a file name for the recording.</source>
         <translation>Välj ett filnamn för inspelningen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="554"/>
+        <location filename="../../core/dictation.py" line="558"/>
         <source>Pick another location and try again.</source>
         <translation>Välj en annan plats och försök igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="557"/>
+        <location filename="../../core/dictation.py" line="561"/>
         <source>Recording saved</source>
         <translation>Inspelningen sparades</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="608"/>
+        <location filename="../../core/dictation.py" line="612"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation>FFmpeg krävs för OGG-export. Installera ffmpeg.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="644"/>
-        <location filename="../../core/dictation.py" line="647"/>
+        <location filename="../../core/dictation.py" line="648"/>
+        <location filename="../../core/dictation.py" line="651"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation>FFmpeg kunde inte exportera OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="480"/>
-        <location filename="../../core/dictation.py" line="503"/>
-        <location filename="../../core/dictation.py" line="521"/>
+        <location filename="../../core/dictation.py" line="484"/>
+        <location filename="../../core/dictation.py" line="507"/>
+        <location filename="../../core/dictation.py" line="525"/>
         <source>Viska is busy</source>
         <translation>Viska är upptaget</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="481"/>
-        <location filename="../../core/dictation.py" line="504"/>
-        <location filename="../../core/dictation.py" line="522"/>
+        <location filename="../../core/dictation.py" line="485"/>
+        <location filename="../../core/dictation.py" line="508"/>
+        <location filename="../../core/dictation.py" line="526"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation>Stoppa den aktuella inspelningen eller vänta tills transkriberingen är klar.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="487"/>
+        <location filename="../../core/dictation.py" line="491"/>
         <source>Audio file not found</source>
         <translation>Ljudfilen hittades inte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="488"/>
+        <location filename="../../core/dictation.py" line="492"/>
         <source>Choose an existing audio file.</source>
         <translation>Välj en befintlig ljudfil.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="656"/>
+        <location filename="../../core/dictation.py" line="660"/>
         <source>FFmpeg is required to import audio files.</source>
         <translation>FFmpeg krävs för att importera ljudfiler.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="685"/>
-        <location filename="../../core/dictation.py" line="688"/>
+        <location filename="../../core/dictation.py" line="689"/>
+        <location filename="../../core/dictation.py" line="692"/>
         <source>Could not decode the audio file.</source>
         <translation>Kunde inte avkoda ljudfilen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="693"/>
+        <location filename="../../core/dictation.py" line="697"/>
         <source>The audio file is too short to transcribe.</source>
         <translation>Ljudfilen är för kort för att transkriberas.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="707"/>
+        <location filename="../../core/dictation.py" line="711"/>
         <source>Choose another audio file.</source>
         <translation>Välj en annan ljudfil.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="959"/>
+        <location filename="../../core/dictation.py" line="795"/>
         <source>Pick an engine in the selector.</source>
         <translation>Välj en motor i väljaren.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="965"/>
+        <location filename="../../core/dictation.py" line="801"/>
         <source>Add one under Cloud providers.</source>
         <translation>Lägg till en under Molnleverantörer.</translation>
     </message>
     <message>
-        <location filename="../../app.py" line="275"/>
+        <location filename="../../app.py" line="286"/>
         <source>Transcription ready</source>
         <translation>Transkriptionen är klar</translation>
     </message>
@@ -172,6 +172,34 @@ Teknisk information: %1</translation>
         <location filename="../../core/delivery.py" line="113"/>
         <source>Automatic proofreading failed; delivered original text.</source>
         <translation>Automatisk korrekturläsning misslyckades; originaltexten levererades.</translation>
+    </message>
+</context>
+<context>
+    <name>HostController</name>
+    <message>
+        <location filename="../../host/controller.py" line="122"/>
+        <source>Host mode needs the optional network components. Install them with: pip install &quot;viska[host]&quot;</source>
+        <translation>Värdläget behöver de valfria nätverkskomponenterna. Installera dem med: pip install &quot;viska[host]&quot;</translation>
+    </message>
+    <message>
+        <location filename="../../host/controller.py" line="138"/>
+        <source>Port %1 is already in use. Choose another port for host mode.</source>
+        <translation>Port %1 används redan. Välj en annan port för värdläget.</translation>
+    </message>
+    <message>
+        <location filename="../../host/controller.py" line="145"/>
+        <source>No access token is available because the system keyring is not usable. Set the VISKA_HOST_TOKEN environment variable and restart Viska.</source>
+        <translation>Ingen åtkomstnyckel finns eftersom systemets nyckelring inte går att använda. Sätt miljövariabeln VISKA_HOST_TOKEN och starta om Viska.</translation>
+    </message>
+    <message>
+        <location filename="../../host/controller.py" line="152"/>
+        <source>The host server could not be started. See the log.</source>
+        <translation>Värdservern kunde inte startas. Se loggen.</translation>
+    </message>
+    <message>
+        <location filename="../../host/controller.py" line="185"/>
+        <source>The host server stopped unexpectedly. See the log.</source>
+        <translation>Värdservern stannade oväntat. Se loggen.</translation>
     </message>
 </context>
 <context>
@@ -220,7 +248,7 @@ Teknisk information: %1</translation>
     <name>Main</name>
     <message>
         <location filename="../../ui/Main.qml" line="15"/>
-        <location filename="../../ui/Main.qml" line="1866"/>
+        <location filename="../../ui/Main.qml" line="1889"/>
         <source>Viska</source>
         <translation>Viska</translation>
     </message>
@@ -231,7 +259,7 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1081"/>
-        <location filename="../../ui/Main.qml" line="1649"/>
+        <location filename="../../ui/Main.qml" line="1672"/>
         <source>Transcribing…</source>
         <translation>Transkriberar…</translation>
     </message>
@@ -246,7 +274,7 @@ Teknisk information: %1</translation>
         <translation>Redo</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1982"/>
+        <location filename="../../ui/Main.qml" line="2005"/>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
@@ -271,12 +299,12 @@ Teknisk information: %1</translation>
         <translation>Kopiera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3817"/>
+        <location filename="../../ui/Main.qml" line="3840"/>
         <source>Copy segment</source>
         <translation>Kopiera segment</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3824"/>
+        <location filename="../../ui/Main.qml" line="3847"/>
         <source>Insert into Viska</source>
         <translation>Infoga i Viska</translation>
     </message>
@@ -296,7 +324,7 @@ Teknisk information: %1</translation>
         <translation>Ångra</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2046"/>
+        <location filename="../../ui/Main.qml" line="2069"/>
         <source>Auto-copy</source>
         <translation>Kopiera automatiskt</translation>
     </message>
@@ -321,13 +349,13 @@ Teknisk information: %1</translation>
         <translation>Ingen taligenkänningsmodell installerad ännu — kör installationsguiden.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1989"/>
-        <location filename="../../ui/Main.qml" line="4512"/>
+        <location filename="../../ui/Main.qml" line="2012"/>
+        <location filename="../../ui/Main.qml" line="4535"/>
         <source>Follow system</source>
         <translation>Följ systemet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1990"/>
+        <location filename="../../ui/Main.qml" line="2013"/>
         <source>Light</source>
         <translation>Ljust</translation>
     </message>
@@ -355,22 +383,22 @@ Teknisk information: %1</translation>
         <translation>Dikteringsspråk — installera en till modell för att byta</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1991"/>
+        <location filename="../../ui/Main.qml" line="2014"/>
         <source>Dark</source>
         <translation>Mörkt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2002"/>
+        <location filename="../../ui/Main.qml" line="2025"/>
         <source>Language</source>
         <translation>Språk</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2009"/>
+        <location filename="../../ui/Main.qml" line="2032"/>
         <source>System default</source>
         <translation>Systemets standard</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2589"/>
+        <location filename="../../ui/Main.qml" line="2612"/>
         <source>Cloud model</source>
         <translation>Molnmodell</translation>
     </message>
@@ -379,27 +407,27 @@ Teknisk information: %1</translation>
         <translation type="vanished">Leverantörens standard — används av Moln-knappen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2088"/>
+        <location filename="../../ui/Main.qml" line="2111"/>
         <source>Transcription mode</source>
         <translation>Transkriberingsläge</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2094"/>
+        <location filename="../../ui/Main.qml" line="2117"/>
         <source>Preview while processing</source>
         <translation>Förhandsvisa under bearbetning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2095"/>
+        <location filename="../../ui/Main.qml" line="2118"/>
         <source>Batch result only</source>
         <translation>Endast slutresultat</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2114"/>
+        <location filename="../../ui/Main.qml" line="2137"/>
         <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
         <translation>Förhandsvisning visar deltext medan Viska bearbetar den färdiga inspelningen. Batch väntar och infogar bara den slutliga transkriptionen.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2872"/>
+        <location filename="../../ui/Main.qml" line="2895"/>
         <source>Speech models</source>
         <translation>Taligenkänningsmodeller</translation>
     </message>
@@ -416,7 +444,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">Flerspråkiga</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2912"/>
+        <location filename="../../ui/Main.qml" line="2935"/>
         <source>Automatic</source>
         <translation>Automatiskt</translation>
     </message>
@@ -433,12 +461,12 @@ Teknisk information: %1</translation>
         <translation type="vanished">Modell för flerspråkigt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3591"/>
+        <location filename="../../ui/Main.qml" line="3614"/>
         <source>Setup required</source>
         <translation>Installation krävs</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3643"/>
+        <location filename="../../ui/Main.qml" line="3666"/>
         <source>Model setup required</source>
         <translation>Modellinstallation krävs</translation>
     </message>
@@ -451,127 +479,127 @@ Teknisk information: %1</translation>
         <translation type="vanished">%1 MB</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3585"/>
-        <location filename="../../ui/Main.qml" line="4595"/>
+        <location filename="../../ui/Main.qml" line="3608"/>
+        <location filename="../../ui/Main.qml" line="4618"/>
         <source>✓ Installed</source>
         <translation>✓ Installerad</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3677"/>
+        <location filename="../../ui/Main.qml" line="3700"/>
         <source>Dictation history</source>
         <translation>Dikteringshistorik</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3692"/>
+        <location filename="../../ui/Main.qml" line="3715"/>
         <source>Keep history (stored only on this computer)</source>
         <translation>Spara historik (lagras bara på den här datorn)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3697"/>
+        <location filename="../../ui/Main.qml" line="3720"/>
         <source>Keep for</source>
         <translation>Spara i</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3704"/>
+        <location filename="../../ui/Main.qml" line="3727"/>
         <source>days</source>
         <translation>dagar</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3726"/>
+        <location filename="../../ui/Main.qml" line="3749"/>
         <source>Insert</source>
         <translation>Infoga</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3742"/>
+        <location filename="../../ui/Main.qml" line="3765"/>
         <source>Delete all history</source>
         <translation>Radera all historik</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2816"/>
-        <location filename="../../ui/Main.qml" line="3850"/>
+        <location filename="../../ui/Main.qml" line="2839"/>
+        <location filename="../../ui/Main.qml" line="3873"/>
         <source>Usage &amp; costs</source>
         <translation>Användning &amp; kostnader</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3865"/>
+        <location filename="../../ui/Main.qml" line="3888"/>
         <source>Track usage (local only)</source>
         <translation>Spåra användning (endast lokalt)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3870"/>
+        <location filename="../../ui/Main.qml" line="3893"/>
         <source>Currency</source>
         <translation>Valuta</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3905"/>
+        <location filename="../../ui/Main.qml" line="3928"/>
         <source>%1 min</source>
         <translation>%1 min</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3921"/>
+        <location filename="../../ui/Main.qml" line="3944"/>
         <source>Total: %1</source>
         <translation>Totalt: %1</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3923"/>
+        <location filename="../../ui/Main.qml" line="3946"/>
         <source>rate date: %1</source>
         <translation>kursdatum: %1</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3935"/>
+        <location filename="../../ui/Main.qml" line="3958"/>
         <source>Pricing snapshot: %1.</source>
         <translation>Prisögonblicksbild: %1.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3936"/>
+        <location filename="../../ui/Main.qml" line="3959"/>
         <source>Rates by frankfurter.dev (ECB) with open.er-api.com as fallback.</source>
         <translation>Kurser från frankfurter.dev (ECB) med open.er-api.com som reserv.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3942"/>
+        <location filename="../../ui/Main.qml" line="3965"/>
         <source>Delete all usage data</source>
         <translation>Radera all användningsdata</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2807"/>
-        <location filename="../../ui/Main.qml" line="3952"/>
+        <location filename="../../ui/Main.qml" line="2830"/>
+        <location filename="../../ui/Main.qml" line="3975"/>
         <source>Cloud providers</source>
         <translation>Molnleverantörer</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3977"/>
+        <location filename="../../ui/Main.qml" line="4000"/>
         <source>No system keyring available — API keys cannot be stored securely.</source>
         <translation>Ingen systemnyckelring tillgänglig — API-nycklar kan inte lagras säkert.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3985"/>
+        <location filename="../../ui/Main.qml" line="4008"/>
         <source>Keys are stored in the system keyring, never in config files. Cloud transcription only runs when you select a cloud engine.</source>
         <translation>Nycklar lagras i systemets nyckelring, aldrig i konfigurationsfiler. Molntranskribering körs bara när du väljer en molnmotor.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4025"/>
+        <location filename="../../ui/Main.qml" line="4048"/>
         <source>Key stored — enter a new one to replace</source>
         <translation>Nyckel sparad — ange en ny för att ersätta</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4026"/>
+        <location filename="../../ui/Main.qml" line="4049"/>
         <source>API key</source>
         <translation>API-nyckel</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="694"/>
-        <location filename="../../ui/Main.qml" line="4029"/>
+        <location filename="../../ui/Main.qml" line="4052"/>
         <source>Save</source>
         <translation>Spara</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4037"/>
+        <location filename="../../ui/Main.qml" line="4060"/>
         <source>Test</source>
         <translation>Testa</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3606"/>
-        <location filename="../../ui/Main.qml" line="4042"/>
+        <location filename="../../ui/Main.qml" line="3629"/>
+        <location filename="../../ui/Main.qml" line="4065"/>
         <source>Remove</source>
         <translation>Ta bort</translation>
     </message>
@@ -633,7 +661,7 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1589"/>
-        <location filename="../../ui/Main.qml" line="1716"/>
+        <location filename="../../ui/Main.qml" line="1739"/>
         <source>Help</source>
         <translation>Hjälp</translation>
     </message>
@@ -644,47 +672,47 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1584"/>
-        <location filename="../../ui/Main.qml" line="1912"/>
+        <location filename="../../ui/Main.qml" line="1935"/>
         <source>Settings</source>
         <translation>Inställningar</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1675"/>
+        <location filename="../../ui/Main.qml" line="1698"/>
         <source>Viska is ready. Record with the round button or your configured hotkey, then stop recording when you want the text transcribed.</source>
         <translation>Viska är redo. Spela in med den runda knappen eller din konfigurerade snabbtangent och stoppa sedan inspelningen när du vill att texten ska transkriberas.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1682"/>
+        <location filename="../../ui/Main.qml" line="1705"/>
         <source>Local models keep dictation private on this computer. Cloud engines are optional and only used when you select one.</source>
         <translation>Lokala modeller håller dikteringen privat på den här datorn. Molnmotorer är valfria och används bara när du väljer en.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1689"/>
+        <location filename="../../ui/Main.qml" line="1712"/>
         <source>Open Help any time for setup notes, proofreading tips and shortcuts.</source>
         <translation>Öppna Hjälp när som helst för installationsnoteringar, korrekturtips och snabbtangenter.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1696"/>
+        <location filename="../../ui/Main.qml" line="1719"/>
         <source>Open Help</source>
         <translation>Öppna hjälp</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1704"/>
+        <location filename="../../ui/Main.qml" line="1727"/>
         <source>Get started</source>
         <translation>Kom igång</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1734"/>
+        <location filename="../../ui/Main.qml" line="1757"/>
         <source>How dictation works</source>
         <translation>Så fungerar diktering</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1740"/>
+        <location filename="../../ui/Main.qml" line="1763"/>
         <source>Choose an engine and model, press the round record button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
         <translation>Välj en motor och modell, tryck på den runda inspelningsknappen, tala och stoppa sedan inspelningen. Som standard fortsätter Viska att lyssna tills du stoppar manuellt, så pauser startar inte transkribering om du inte aktiverar automatiskt stopp vid tystnad.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1747"/>
+        <location filename="../../ui/Main.qml" line="1770"/>
         <source>Output and hotkeys</source>
         <translation>Utmatning och snabbtangenter</translation>
     </message>
@@ -697,18 +725,18 @@ Teknisk information: %1</translation>
         <translation type="vanished">Windows använder den inbyggda globala genvägen Ctrl+Alt+D. Färdig text kan klistras in säkert i det externa fönster som var aktivt när inspelningen stoppades.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1791"/>
+        <location filename="../../ui/Main.qml" line="1814"/>
         <source>Local and cloud models</source>
         <translation>Lokala modeller och molnmodeller</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1797"/>
+        <location filename="../../ui/Main.qml" line="1820"/>
         <source>Local Whisper models run on this computer. Optional cloud providers such as Deepgram, OpenAI, OpenRouter, xAI, Gemini and Mistral can be configured from Cloud providers when you want their models inside the same desktop workflow.</source>
         <translation>Lokala Whisper-modeller körs på den här datorn. Valfria molnleverantörer som Deepgram, OpenAI, OpenRouter, xAI, Gemini och Mistral kan konfigureras från Molnleverantörer när du vill använda deras modeller i samma skrivbordsflöde.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1804"/>
-        <location filename="../../ui/Main.qml" line="2464"/>
+        <location filename="../../ui/Main.qml" line="1827"/>
+        <location filename="../../ui/Main.qml" line="2487"/>
         <source>Proofreading</source>
         <translation>Korrekturläsning</translation>
     </message>
@@ -717,32 +745,32 @@ Teknisk information: %1</translation>
         <translation type="vanished">Korrekturläs lokalt använder Ollama. Konfigurera den lokala Ollama-modellen i Inställningar under Korrekturläsning. Molnkorrektur använder den valda molnleverantören och bör bara användas för text du är bekväm med att skicka dit.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1817"/>
+        <location filename="../../ui/Main.qml" line="1840"/>
         <source>Tips</source>
         <translation>Tips</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1823"/>
+        <location filename="../../ui/Main.qml" line="1846"/>
         <source>Keep silence auto-stop off for longer dictation. Test your microphone before long sessions. If direct typing is blocked in a terminal or secure field, use clipboard output instead.</source>
         <translation>Ha automatiskt stopp vid tystnad avstängt för längre diktering. Testa mikrofonen före långa pass. Om direkt inskrivning blockeras i en terminal eller ett säkert fält, använd urklippsutmatning i stället.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1832"/>
+        <location filename="../../ui/Main.qml" line="1855"/>
         <source>Need support? Copy a privacy-safe diagnostics summary.</source>
         <translation>Behöver du hjälp? Kopiera en integritetssäker diagnostiksammanfattning.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1836"/>
+        <location filename="../../ui/Main.qml" line="1859"/>
         <source>Copy diagnostics</source>
         <translation>Kopiera diagnostik</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1851"/>
+        <location filename="../../ui/Main.qml" line="1874"/>
         <source>About Viska</source>
         <translation>Om Viska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1865"/>
+        <location filename="../../ui/Main.qml" line="1888"/>
         <source>Viska %1</source>
         <translation>Viska %1</translation>
     </message>
@@ -751,17 +779,17 @@ Teknisk information: %1</translation>
         <translation type="vanished">Tal-till-text för Linux först, med lokala Whisper-modeller och valfria molnmotorer.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1882"/>
+        <location filename="../../ui/Main.qml" line="1905"/>
         <source>Website: &lt;a href=&quot;https://getviska.app/&quot;&gt;getviska.app&lt;/a&gt;</source>
         <translation>Webbplats: &lt;a href=&quot;https://getviska.app/&quot;&gt;getviska.app&lt;/a&gt;</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1892"/>
+        <location filename="../../ui/Main.qml" line="1915"/>
         <source>Built by &lt;a href=&quot;https://aeonmedia.group/&quot;&gt;Aeon Media Group&lt;/a&gt;.</source>
         <translation>Byggd av &lt;a href=&quot;https://aeonmedia.group/&quot;&gt;Aeon Media Group&lt;/a&gt;.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1900"/>
+        <location filename="../../ui/Main.qml" line="1923"/>
         <source>Privacy note: local dictation and local proofreading stay on this computer. Cloud features are optional and require your own provider configuration.</source>
         <translation>Integritetsnotis: lokal diktering och lokal korrekturläsning stannar på den här datorn. Molnfunktioner är valfria och kräver din egen leverantörskonfiguration.</translation>
     </message>
@@ -775,40 +803,40 @@ Teknisk information: %1</translation>
         <translation type="vanished">Korrekturläs lokalt använder Ollama. Konfigurera den lokala Ollama-modellen i Inställningar under Korrekturläsning, till exempel gemma3, gemma4:e2b eller gemma4:e4b. Molnkorrektur använder den valda molnleverantören och bör bara användas för text du är bekväm med att skicka dit.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2396"/>
+        <location filename="../../ui/Main.qml" line="2419"/>
         <source>Double-tap the key to start, double-tap again to stop. If you just added your user to the input group, log out and back in before testing. Backend status and fix hints live under System-wide dictation below.</source>
         <translation>Dubbeltryck på tangenten för att starta och dubbeltryck igen för att stoppa. Om du precis lade till användaren i input-gruppen behöver du logga ut och in igen innan du testar. Backendstatus och åtgärdstips finns under Systembred diktering nedan.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2532"/>
+        <location filename="../../ui/Main.qml" line="2555"/>
         <source>gemma3, gemma4:e2b or gemma4:e4b</source>
         <translation>gemma3, gemma4:e2b eller gemma4:e4b</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2402"/>
+        <location filename="../../ui/Main.qml" line="2425"/>
         <source>Acceleration</source>
         <translation>Acceleration</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2411"/>
+        <location filename="../../ui/Main.qml" line="2434"/>
         <source>Transcription device</source>
         <translation>Transkriberingsenhet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2438"/>
+        <location filename="../../ui/Main.qml" line="2461"/>
         <source>Auto — use NVIDIA CUDA when available</source>
         <translation>Auto — använd NVIDIA CUDA när det finns</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2424"/>
-        <location filename="../../ui/Main.qml" line="2430"/>
-        <location filename="../../ui/Main.qml" line="2435"/>
-        <location filename="../../ui/Main.qml" line="2440"/>
+        <location filename="../../ui/Main.qml" line="2447"/>
+        <location filename="../../ui/Main.qml" line="2453"/>
+        <location filename="../../ui/Main.qml" line="2458"/>
+        <location filename="../../ui/Main.qml" line="2463"/>
         <source>CPU only</source>
         <translation>Endast CPU</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2439"/>
+        <location filename="../../ui/Main.qml" line="2462"/>
         <source>NVIDIA CUDA</source>
         <translation>NVIDIA CUDA</translation>
     </message>
@@ -833,7 +861,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">OpenRouter och andra API-nycklar för moln lagras under Molnleverantörer.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2691"/>
+        <location filename="../../ui/Main.qml" line="2714"/>
         <source>Configure API keys</source>
         <translation>Konfigurera API-nycklar</translation>
     </message>
@@ -846,82 +874,82 @@ Teknisk information: %1</translation>
         <translation type="vanished">Laddar ner %1%</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2951"/>
+        <location filename="../../ui/Main.qml" line="2974"/>
         <source>Downloading…</source>
         <translation>Laddar ner…</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2939"/>
+        <location filename="../../ui/Main.qml" line="2962"/>
         <source>Preparing download…</source>
         <translation>Förbereder nedladdning…</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2944"/>
+        <location filename="../../ui/Main.qml" line="2967"/>
         <source>Verifying download…</source>
         <translation>Verifierar nedladdning…</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4349"/>
+        <location filename="../../ui/Main.qml" line="4372"/>
         <source>It also requires your current login session to be in the &apos;input&apos; group. After adding the group, log out and back in before testing. You can also run the sg command below as a temporary test without a full logout.</source>
         <translation>Det kräver också att din aktuella inloggningssession är med i gruppen &apos;input&apos;. Efter att du lagt till gruppen ska du logga ut och in igen innan du testar. Du kan också köra sg-kommandot nedan som ett tillfälligt test utan full utloggning.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1973"/>
+        <location filename="../../ui/Main.qml" line="1996"/>
         <source>Appearance</source>
         <translation>Utseende</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2026"/>
+        <location filename="../../ui/Main.qml" line="2049"/>
         <source>Dictation</source>
         <translation>Diktering</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2037"/>
+        <location filename="../../ui/Main.qml" line="2060"/>
         <source>Beep on start and stop</source>
         <translation>Ljudsignal vid start och stopp</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2065"/>
+        <location filename="../../ui/Main.qml" line="2088"/>
         <source>Silence auto-stop</source>
         <translation>Autostopp vid tystnad</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2071"/>
+        <location filename="../../ui/Main.qml" line="2094"/>
         <source>Off — stop with button or hotkey</source>
         <translation>Av — stoppa med knapp eller snabbtangent</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2072"/>
+        <location filename="../../ui/Main.qml" line="2095"/>
         <source>1 second</source>
         <translation>1 sekund</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2073"/>
+        <location filename="../../ui/Main.qml" line="2096"/>
         <source>2 seconds</source>
         <translation>2 sekunder</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2074"/>
+        <location filename="../../ui/Main.qml" line="2097"/>
         <source>4 seconds</source>
         <translation>4 sekunder</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2197"/>
+        <location filename="../../ui/Main.qml" line="2220"/>
         <source>Hotkeys</source>
         <translation>Snabbtangenter</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2201"/>
+        <location filename="../../ui/Main.qml" line="2224"/>
         <source>Global hotkeys (work while other windows have focus)</source>
         <translation>Globala snabbtangenter (fungerar när andra fönster har fokus)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2270"/>
+        <location filename="../../ui/Main.qml" line="2293"/>
         <source>Toggle dictation</source>
         <translation>Växla diktering</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2299"/>
+        <location filename="../../ui/Main.qml" line="2322"/>
         <source>Push-to-talk</source>
         <translation>Tryck-och-tala</translation>
     </message>
@@ -930,17 +958,17 @@ Teknisk information: %1</translation>
         <translation type="vanished">Tryck-och-tala: håll kombinationen och tala — när du släpper transkriberas och levereras texten automatiskt.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2330"/>
+        <location filename="../../ui/Main.qml" line="2353"/>
         <source>Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.</source>
         <translation>Tryck-och-tala med nedhållen tangent fungerar via portal- eller X11-backenden. Evdev-backenden är endast dubbeltryck.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2354"/>
+        <location filename="../../ui/Main.qml" line="2377"/>
         <source>Double-tap to dictate (VocaLinux style)</source>
         <translation>Dubbeltryck för att diktera (VocaLinux-stil)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2367"/>
+        <location filename="../../ui/Main.qml" line="2390"/>
         <source>Key</source>
         <translation>Tangent</translation>
     </message>
@@ -949,7 +977,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">Dubbeltryck på tangenten för att starta, dubbeltryck igen för att stoppa. Backend-status och fix-tips finns under Systembred diktering nedan.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2529"/>
+        <location filename="../../ui/Main.qml" line="2552"/>
         <source>Local model (Ollama)</source>
         <translation>Lokal modell (Ollama)</translation>
     </message>
@@ -958,7 +986,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">gemma3 — används av Lokal-knappen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2545"/>
+        <location filename="../../ui/Main.qml" line="2568"/>
         <source>Cloud provider</source>
         <translation>Molnleverantör</translation>
     </message>
@@ -967,65 +995,65 @@ Teknisk information: %1</translation>
         <translation type="vanished">Prompt som skickas till modellen (nivåväljaren i huvudfönstret väljer bland de medföljande prompterna; skriver du här åsidosätts alla):</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2763"/>
+        <location filename="../../ui/Main.qml" line="2786"/>
         <source>Custom prompt active</source>
         <translation>Egen prompt aktiv</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2764"/>
+        <location filename="../../ui/Main.qml" line="2787"/>
         <source>Using the bundled prompt for the chosen level</source>
         <translation>Använder den medföljande prompten för vald nivå</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2768"/>
+        <location filename="../../ui/Main.qml" line="2791"/>
         <source>Reset to bundled prompt</source>
         <translation>Återställ till medföljande prompt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2779"/>
+        <location filename="../../ui/Main.qml" line="2802"/>
         <source>Setup &amp; statistics</source>
         <translation>Installation &amp; statistik</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2790"/>
+        <location filename="../../ui/Main.qml" line="2813"/>
         <source>Test microphone</source>
         <translation>Testa mikrofonen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2799"/>
-        <location filename="../../ui/Main.qml" line="4065"/>
+        <location filename="../../ui/Main.qml" line="2822"/>
+        <location filename="../../ui/Main.qml" line="4088"/>
         <source>System-wide dictation</source>
         <translation>Systembred diktering</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2832"/>
+        <location filename="../../ui/Main.qml" line="2855"/>
         <source>Log file: %1</source>
         <translation>Loggfil: %1</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3254"/>
-        <location filename="../../ui/Main.qml" line="3257"/>
-        <location filename="../../ui/Main.qml" line="3258"/>
+        <location filename="../../ui/Main.qml" line="3277"/>
+        <location filename="../../ui/Main.qml" line="3280"/>
+        <location filename="../../ui/Main.qml" line="3281"/>
         <source>Active models</source>
         <translation>Aktiva modeller</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3418"/>
+        <location filename="../../ui/Main.qml" line="3441"/>
         <source>Showing the full catalog. Scroll the list to browse all downloadable models.</source>
         <translation>Visar hela katalogen. Skrolla i listan för att bläddra bland alla modeller som kan laddas ned.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3419"/>
+        <location filename="../../ui/Main.qml" line="3442"/>
         <source>Showing recommended and installed models. Expand to browse the full catalog.</source>
         <translation>Visar rekommenderade och installerade modeller. Expandera för att bläddra i hela katalogen.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3424"/>
+        <location filename="../../ui/Main.qml" line="3447"/>
         <source>Show recommended</source>
         <translation>Visa rekommenderade</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3425"/>
+        <location filename="../../ui/Main.qml" line="3448"/>
         <source>Show all models</source>
         <translation>Visa alla modeller</translation>
     </message>
@@ -1082,12 +1110,12 @@ Teknisk information: %1</translation>
         <translation type="vanished">När runtime-miljön är installerad är nästa implementationsteg en riktig Viska-backend som kan läsa in modellen, transkribera strömmande eller i batchläge och visa den i den vanliga väljaren.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3519"/>
+        <location filename="../../ui/Main.qml" line="3542"/>
         <source>external</source>
         <translation>extern</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3630"/>
+        <location filename="../../ui/Main.qml" line="3653"/>
         <source>Optional runtime setup is required before this model can be used.</source>
         <translation>Valfri runtime-installation krävs innan modellen kan användas.</translation>
     </message>
@@ -1181,10 +1209,10 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="689"/>
-        <location filename="../../ui/Main.qml" line="3561"/>
-        <location filename="../../ui/Main.qml" line="4371"/>
-        <location filename="../../ui/Main.qml" line="4413"/>
-        <location filename="../../ui/Main.qml" line="4612"/>
+        <location filename="../../ui/Main.qml" line="3584"/>
+        <location filename="../../ui/Main.qml" line="4394"/>
+        <location filename="../../ui/Main.qml" line="4436"/>
+        <location filename="../../ui/Main.qml" line="4635"/>
         <source>Cancel</source>
         <translation>Avbryt</translation>
     </message>
@@ -1208,53 +1236,53 @@ Teknisk information: %1</translation>
         <translation>Spara senaste inspelningen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2120"/>
+        <location filename="../../ui/Main.qml" line="2143"/>
         <source>Recording export</source>
         <translation>Inspelningsexport</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2129"/>
+        <location filename="../../ui/Main.qml" line="2152"/>
         <source>Save button</source>
         <translation>Spara-knappen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2135"/>
+        <location filename="../../ui/Main.qml" line="2158"/>
         <source>Ask where to save each time</source>
         <translation>Fråga var filen ska sparas varje gång</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2136"/>
+        <location filename="../../ui/Main.qml" line="2159"/>
         <source>Save to the default folder</source>
         <translation>Spara i standardmappen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="657"/>
-        <location filename="../../ui/Main.qml" line="2148"/>
+        <location filename="../../ui/Main.qml" line="2171"/>
         <source>Format</source>
         <translation>Format</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2154"/>
+        <location filename="../../ui/Main.qml" line="2177"/>
         <source>OGG (compressed)</source>
         <translation>OGG (komprimerat)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2155"/>
+        <location filename="../../ui/Main.qml" line="2178"/>
         <source>WAV (uncompressed)</source>
         <translation>WAV (okomprimerat)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2166"/>
+        <location filename="../../ui/Main.qml" line="2189"/>
         <source>Default folder</source>
         <translation>Standardmapp</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2178"/>
+        <location filename="../../ui/Main.qml" line="2201"/>
         <source>Choose folder</source>
         <translation>Välj mapp</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2191"/>
+        <location filename="../../ui/Main.qml" line="2214"/>
         <source>OGG export uses FFmpeg for compact files. WAV export works without extra tools.</source>
         <translation>OGG-export använder FFmpeg för kompakta filer. WAV-export fungerar utan extra verktyg.</translation>
     </message>
@@ -1284,17 +1312,17 @@ Teknisk information: %1</translation>
         <translation>Dikteringsspråk — klicka för att växla (%1)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2055"/>
+        <location filename="../../ui/Main.qml" line="2078"/>
         <source>Remove stray subtitle lines</source>
         <translation>Ta bort lösryckta textningsrader</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2060"/>
+        <location filename="../../ui/Main.qml" line="2083"/>
         <source>Drops lines such as “Thanks for watching” when they appear alone at the very start or end. Turn off if you dictate such phrases on purpose.</source>
         <translation>Tar bort rader som ”Tack för att du tittade” när de står ensamma allra först eller sist. Stäng av om du dikterar sådana fraser med avsikt.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2224"/>
+        <location filename="../../ui/Main.qml" line="2247"/>
         <source>Global shortcut</source>
         <translation>Globalt snabbkommando</translation>
     </message>
@@ -1302,38 +1330,38 @@ Teknisk information: %1</translation>
         <location filename="../../ui/Main.qml" line="830"/>
         <location filename="../../ui/Main.qml" line="836"/>
         <location filename="../../ui/Main.qml" line="841"/>
-        <location filename="../../ui/Main.qml" line="2245"/>
-        <location filename="../../ui/Main.qml" line="2314"/>
+        <location filename="../../ui/Main.qml" line="2268"/>
+        <location filename="../../ui/Main.qml" line="2337"/>
         <source>Switch dictation language</source>
         <translation>Växla dikteringsspråk</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2422"/>
+        <location filename="../../ui/Main.qml" line="2445"/>
         <source>Auto — use Apple Metal when available</source>
         <translation>Auto — använd Apple Metal när det finns</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2423"/>
+        <location filename="../../ui/Main.qml" line="2446"/>
         <source>Apple Metal</source>
         <translation>Apple Metal</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2428"/>
+        <location filename="../../ui/Main.qml" line="2451"/>
         <source>Auto — use Vulkan when available</source>
         <translation>Auto — använd Vulkan när det finns</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2429"/>
+        <location filename="../../ui/Main.qml" line="2452"/>
         <source>Vulkan</source>
         <translation>Vulkan</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2434"/>
+        <location filename="../../ui/Main.qml" line="2457"/>
         <source>Auto — use CPU</source>
         <translation>Auto — använd CPU</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2458"/>
+        <location filename="../../ui/Main.qml" line="2481"/>
         <source>CPU works on all supported machines and is the safe fallback. Apple Silicon uses Metal with GGML models. AMD Radeon and compatible Ryzen graphics use Viska&apos;s Vulkan GGML runtime when it is verified. NVIDIA CUDA is used by faster-whisper CT2 models.</source>
         <translation>CPU fungerar på alla datorer som stöds och är den säkra fallbacken. Apple Silicon använder Metal med GGML-modeller. AMD Radeon och kompatibel Ryzen-grafik använder Viskas Vulkan-GGML-runtime när den har verifierats. NVIDIA CUDA används av faster-whisper CT2-modeller.</translation>
     </message>
@@ -1366,52 +1394,52 @@ Teknisk information: %1</translation>
         <translation type="vanished">Ingen automatisk efterbehandling. Originaltranskriptionen levereras oförändrad.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2937"/>
+        <location filename="../../ui/Main.qml" line="2960"/>
         <source>Queued…</source>
         <translation>I kö…</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2956"/>
+        <location filename="../../ui/Main.qml" line="2979"/>
         <source>Downloading %1% — %2 / %3 MB</source>
         <translation>Laddar ner %1 % — %2 / %3 MB</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2961"/>
+        <location filename="../../ui/Main.qml" line="2984"/>
         <source>Downloading — %1 / %2 MB</source>
         <translation>Laddar ner — %1 / %2 MB</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3146"/>
+        <location filename="../../ui/Main.qml" line="3169"/>
         <source>NVIDIA acceleration</source>
         <translation>NVIDIA-acceleration</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3146"/>
+        <location filename="../../ui/Main.qml" line="3169"/>
         <source>Vulkan acceleration</source>
         <translation>Vulkan-acceleration</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3151"/>
+        <location filename="../../ui/Main.qml" line="3174"/>
         <source>Acceleration details</source>
         <translation>Accelerationsdetaljer</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3153"/>
+        <location filename="../../ui/Main.qml" line="3176"/>
         <source>Hide acceleration details</source>
         <translation>Dölj accelerationsdetaljer</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3154"/>
+        <location filename="../../ui/Main.qml" line="3177"/>
         <source>Show acceleration details</source>
         <translation>Visa accelerationsdetaljer</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3217"/>
+        <location filename="../../ui/Main.qml" line="3240"/>
         <source>Copied</source>
         <translation>Kopierat</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3217"/>
+        <location filename="../../ui/Main.qml" line="3240"/>
         <source>Copy setup command</source>
         <translation>Kopiera installationskommando</translation>
     </message>
@@ -1424,42 +1452,42 @@ Teknisk information: %1</translation>
         <translation type="vanished">NVIDIA kontrollerat</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4089"/>
+        <location filename="../../ui/Main.qml" line="4112"/>
         <source>Output mode</source>
         <translation>Utmatningsläge</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4102"/>
+        <location filename="../../ui/Main.qml" line="4125"/>
         <source>Type into the focused window</source>
         <translation>Skriv i fokuserat fönster</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4101"/>
+        <location filename="../../ui/Main.qml" line="4124"/>
         <source>Clipboard + optional auto-paste</source>
         <translation>Urklipp + valfri automatisk inklistring</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4105"/>
+        <location filename="../../ui/Main.qml" line="4128"/>
         <source>Clipboard only</source>
         <translation>Endast urklipp</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4106"/>
+        <location filename="../../ui/Main.qml" line="4129"/>
         <source>Type and copy</source>
         <translation>Skriv och kopiera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4107"/>
+        <location filename="../../ui/Main.qml" line="4130"/>
         <source>In-app only</source>
         <translation>Endast i appen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4128"/>
+        <location filename="../../ui/Main.qml" line="4151"/>
         <source>Note: terminals usually paste with Ctrl+Shift+V.</source>
         <translation>Obs: terminaler klistrar oftast in med Ctrl+Skift+V.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4127"/>
+        <location filename="../../ui/Main.qml" line="4150"/>
         <source>Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.</source>
         <translation>Windows kopierar transkriptionen och skickar sedan Ctrl+V bara om samma externa fönster fortfarande är i förgrunden. Ingen Windows-behörighet för hjälpmedel krävs.</translation>
     </message>
@@ -1484,8 +1512,8 @@ Teknisk information: %1</translation>
         <location filename="../../ui/Main.qml" line="829"/>
         <location filename="../../ui/Main.qml" line="835"/>
         <location filename="../../ui/Main.qml" line="840"/>
-        <location filename="../../ui/Main.qml" line="2236"/>
-        <location filename="../../ui/Main.qml" line="2284"/>
+        <location filename="../../ui/Main.qml" line="2259"/>
+        <location filename="../../ui/Main.qml" line="2307"/>
         <source>Record with the other proofreading choice</source>
         <translation>Spela in med det andra korrekturvalet</translation>
     </message>
@@ -1542,364 +1570,364 @@ Teknisk information: %1</translation>
         <translation>Visa introduktionen igen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1754"/>
+        <location filename="../../ui/Main.qml" line="1777"/>
         <source>On macOS, finished text is copied to the clipboard for Command+V. The double-press gestures and shortcuts require Input Monitoring; Viska explains the permission under System-wide dictation.</source>
         <translation>På macOS kopieras färdig text till urklipp för Command+V. Dubbeltrycken och kortkommandona kräver Övervakning av inmatning; Viska förklarar behörigheten under Systembred diktering.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1756"/>
+        <location filename="../../ui/Main.qml" line="1779"/>
         <source>Windows uses global key combinations; double-press Ctrl can be enabled in Settings. Finished text can be pasted safely into the external window that was active when recording stopped.</source>
         <translation>Windows använder globala tangentkombinationer; dubbeltryck på Ctrl kan slås på i Inställningar. Färdig text kan klistras in säkert i det externa fönster som var aktivt när inspelningen stoppades.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1757"/>
+        <location filename="../../ui/Main.qml" line="1780"/>
         <source>Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On Wayland, system-wide shortcuts may require the portal setup shown under System-wide dictation.</source>
         <translation>Välj i Inställningar om texten ska skrivas in i det aktiva fönstret, kopieras till urklipp, båda eller stanna i appen. På Wayland kan kortkommandon i hela systemet kräva portalinställningen under Systembred diktering.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1810"/>
+        <location filename="../../ui/Main.qml" line="1833"/>
         <source>Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, DeepSeek V4.1 Flash on Ollama Cloud, does not log or train on your text.</source>
         <translation>Två lägen: Grammatik rättar stavning, interpunktion och grammatik med minsta möjliga ändringar; Intuitiv tar dessutom bort utfyllnadsord, felstarter och avhuggna meningar. Slå på automatisk korrekturläsning i Inställningar, eller använd det andra inspelningskortkommandot för att korrekturläsa en enstaka inspelning. Lokal korrekturläsning körs via Ollama på den här datorn; det rekommenderade molnalternativet, DeepSeek V4.1 Flash på Ollama Cloud, varken loggar eller tränar på din text.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2259"/>
+        <location filename="../../ui/Main.qml" line="2282"/>
         <source>Double-press left Command to record; hold Shift while doing it for the other proofreading choice; double-press right Command to switch language. The shortcuts above remain available as fallbacks. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
         <translation>Dubbeltryck vänster Command för att spela in; håll Shift samtidigt för det andra korrekturvalet; dubbeltryck höger Command för att byta språk. Kortkommandona ovan finns kvar som reserv. Övervakning av inmatning krävs för att lyssna på tangentbordet i alla appar. Som alternativ utan lyssnare kan du koppla en macOS-genväg till ”viska --toggle”.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2336"/>
+        <location filename="../../ui/Main.qml" line="2359"/>
         <source>Double-press Ctrl to dictate</source>
         <translation>Dubbeltryck Ctrl för att diktera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2470"/>
-        <location filename="../../ui/Main.qml" line="4715"/>
+        <location filename="../../ui/Main.qml" line="2493"/>
+        <location filename="../../ui/Main.qml" line="4738"/>
         <source>Proofread automatically after each recording</source>
         <translation>Korrekturläs automatiskt efter varje inspelning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2481"/>
+        <location filename="../../ui/Main.qml" line="2504"/>
         <source>Mode</source>
         <translation>Läge</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2510"/>
+        <location filename="../../ui/Main.qml" line="2533"/>
         <source>Where</source>
         <translation>Var</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2517"/>
-        <location filename="../../ui/Main.qml" line="4739"/>
+        <location filename="../../ui/Main.qml" line="2540"/>
+        <location filename="../../ui/Main.qml" line="4762"/>
         <source>On this computer (Ollama)</source>
         <translation>På den här datorn (Ollama)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2518"/>
+        <location filename="../../ui/Main.qml" line="2541"/>
         <source>In the cloud (provider below)</source>
         <translation>I molnet (leverantören nedan)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2559"/>
+        <location filename="../../ui/Main.qml" line="2582"/>
         <source>%1 — recommended, no data retention</source>
         <translation>%1 – rekommenderas, ingen datalagring</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2596"/>
+        <location filename="../../ui/Main.qml" line="2619"/>
         <source>%1 (default)</source>
         <translation>%1 (standard)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2611"/>
+        <location filename="../../ui/Main.qml" line="2634"/>
         <source>Choose…</source>
         <translation>Välj …</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2658"/>
+        <location filename="../../ui/Main.qml" line="2681"/>
         <source>Could not fetch the model list: %1</source>
         <translation>Kunde inte hämta modellistan: %1</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2664"/>
+        <location filename="../../ui/Main.qml" line="2687"/>
         <source>locally with Ollama (%1)</source>
         <translation>lokalt med Ollama (%1)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2668"/>
+        <location filename="../../ui/Main.qml" line="2691"/>
         <source>by %1 (%2)</source>
         <translation>hos %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2671"/>
+        <location filename="../../ui/Main.qml" line="2694"/>
         <source>Ollama does not log or train on your text.</source>
         <translation>Ollama varken loggar eller tränar på din text.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2673"/>
+        <location filename="../../ui/Main.qml" line="2696"/>
         <source>The provider&apos;s data and cost terms apply.</source>
         <translation>Leverantörens villkor för data och kostnader gäller.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2675"/>
+        <location filename="../../ui/Main.qml" line="2698"/>
         <source>Off: recordings are delivered as transcribed. The second recording hotkey proofreads %1.</source>
         <translation>Av: inspelningar levereras som de transkriberades. Det andra inspelningskortkommandot korrekturläser %1.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2676"/>
+        <location filename="../../ui/Main.qml" line="2699"/>
         <source>Each recording is proofread %1 before it is inserted. The second recording hotkey skips proofreading.</source>
         <translation>Varje inspelning korrekturläses %1 innan den infogas. Det andra inspelningskortkommandot hoppar över korrekturläsningen.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2688"/>
+        <location filename="../../ui/Main.qml" line="2711"/>
         <source>API keys for Ollama Cloud and other providers are stored in your system keychain under Cloud providers.</source>
         <translation>API-nycklar för Ollama Cloud och andra leverantörer sparas i systemets nyckelring under Molnleverantörer.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2906"/>
+        <location filename="../../ui/Main.qml" line="2929"/>
         <source>Swedish specialists</source>
         <translation>Svenska specialister</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2907"/>
+        <location filename="../../ui/Main.qml" line="2930"/>
         <source>English specialists</source>
         <translation>Engelska specialister</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2908"/>
+        <location filename="../../ui/Main.qml" line="2931"/>
         <source>Multilingual models</source>
         <translation>Flerspråkiga modeller</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3229"/>
+        <location filename="../../ui/Main.qml" line="3252"/>
         <source>Acceleration checked</source>
         <translation>Acceleration kontrollerad</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3229"/>
+        <location filename="../../ui/Main.qml" line="3252"/>
         <source>Re-check acceleration</source>
         <translation>Kontrollera acceleration igen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3287"/>
+        <location filename="../../ui/Main.qml" line="3310"/>
         <source>In language rotation</source>
         <translation>Ingår i språkväxlingen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3299"/>
+        <location filename="../../ui/Main.qml" line="3322"/>
         <source>Move language earlier</source>
         <translation>Flytta språket uppåt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3309"/>
+        <location filename="../../ui/Main.qml" line="3332"/>
         <source>Move language later</source>
         <translation>Flytta språket nedåt</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3321"/>
+        <location filename="../../ui/Main.qml" line="3344"/>
         <source>Preferred model</source>
         <translation>Föredragen modell</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3357"/>
+        <location filename="../../ui/Main.qml" line="3380"/>
         <source>The selected model is missing or does not support this language. Viska will use a compatible installed model if available.</source>
         <translation>Den valda modellen saknas eller stöder inte språket. Viska använder en kompatibel installerad modell om det finns någon.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3363"/>
+        <location filename="../../ui/Main.qml" line="3386"/>
         <source>Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.</source>
         <translation>Automatiskt använder en installerad kompatibel modell. En flerspråkig modell kan användas för flera språk utan separat tilldelning.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3372"/>
+        <location filename="../../ui/Main.qml" line="3395"/>
         <source>Search models</source>
         <translation>Sök modeller</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3380"/>
+        <location filename="../../ui/Main.qml" line="3403"/>
         <source>All languages</source>
         <translation>Alla språk</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3395"/>
+        <location filename="../../ui/Main.qml" line="3418"/>
         <source>All engines</source>
         <translation>Alla motorer</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3396"/>
+        <location filename="../../ui/Main.qml" line="3419"/>
         <source>GGML (all systems)</source>
         <translation>GGML (alla system)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3397"/>
+        <location filename="../../ui/Main.qml" line="3420"/>
         <source>CT2 (NVIDIA)</source>
         <translation>CT2 (NVIDIA)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3403"/>
+        <location filename="../../ui/Main.qml" line="3426"/>
         <source>Installed</source>
         <translation>Installerade</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4149"/>
+        <location filename="../../ui/Main.qml" line="4172"/>
         <source>Automatic paste requires Viska to be enabled separately under macOS Privacy &amp; Security → Accessibility. Input Monitoring only enables the global shortcut.</source>
         <translation>Automatisk inklistring kräver att Viska aktiveras separat under macOS Integritet och säkerhet → Hjälpmedel. Övervakning av inmatning aktiverar endast det globala snabbkommandot.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4155"/>
+        <location filename="../../ui/Main.qml" line="4178"/>
         <source>Global hotkeys</source>
         <translation>Globala snabbtangenter</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4173"/>
+        <location filename="../../ui/Main.qml" line="4196"/>
         <source>active</source>
         <translation>aktiv</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4194"/>
+        <location filename="../../ui/Main.qml" line="4217"/>
         <source>Double-tap modifier hotkey (advanced)</source>
         <translation>Dubbeltryck på modifierartangent (avancerat)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4211"/>
+        <location filename="../../ui/Main.qml" line="4234"/>
         <source>1. Input Monitoring — global shortcut</source>
         <translation>1. Övervakning av inmatning — globalt snabbkommando</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4219"/>
+        <location filename="../../ui/Main.qml" line="4242"/>
         <source>Open Input Monitoring Settings</source>
         <translation>Öppna inställningar för Övervakning av inmatning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4230"/>
+        <location filename="../../ui/Main.qml" line="4253"/>
         <source>2. Accessibility — automatic paste</source>
         <translation>2. Hjälpmedel — automatisk inklistring</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4245"/>
+        <location filename="../../ui/Main.qml" line="4268"/>
         <source>Re-check</source>
         <translation>Kontrollera igen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4256"/>
+        <location filename="../../ui/Main.qml" line="4279"/>
         <source>Text injection</source>
         <translation>Textinmatning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4287"/>
+        <location filename="../../ui/Main.qml" line="4310"/>
         <source>Try it here — injected text should appear in this field</source>
         <translation>Prova här — inskriven text ska dyka upp i det här fältet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4290"/>
+        <location filename="../../ui/Main.qml" line="4313"/>
         <source>Inject test text</source>
         <translation>Skriv in testtext</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4319"/>
+        <location filename="../../ui/Main.qml" line="4342"/>
         <source>Delivered via %1 (%2)</source>
         <translation>Levererad via %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4320"/>
+        <location filename="../../ui/Main.qml" line="4343"/>
         <source>Delivered via %1</source>
         <translation>Levererad via %1</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4332"/>
+        <location filename="../../ui/Main.qml" line="4355"/>
         <source>Read keyboard input directly?</source>
         <translation>Läsa tangentbordet direkt?</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4342"/>
+        <location filename="../../ui/Main.qml" line="4365"/>
         <source>The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.</source>
         <translation>Dubbeltryckssnabbtangenten läser råa tangentbordshändelser från /dev/input — tekniskt sett samma förmåga som en keylogger. Viska reagerar bara på den valda modifierartangenten och slänger allt annat, men att aktivera detta innebär att du litar på det påståendet; källkoden är öppen för granskning.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4559"/>
+        <location filename="../../ui/Main.qml" line="4582"/>
         <source>Speech model</source>
         <translation>Talmodell</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4562"/>
+        <location filename="../../ui/Main.qml" line="4585"/>
         <source>Recommended for your languages and this computer (%1 GB RAM). It runs locally; nothing leaves the machine.</source>
         <translation>Rekommenderas för dina språk och den här datorn (%1 GB RAM). Den körs lokalt; inget lämnar datorn.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4617"/>
+        <location filename="../../ui/Main.qml" line="4640"/>
         <source>Choose another model…</source>
         <translation>Välj en annan modell …</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4624"/>
+        <location filename="../../ui/Main.qml" line="4647"/>
         <source>Skip for now</source>
         <translation>Hoppa över tills vidare</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4633"/>
+        <location filename="../../ui/Main.qml" line="4656"/>
         <source>Dictate in any app</source>
         <translation>Diktera i vilken app som helst</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4634"/>
+        <location filename="../../ui/Main.qml" line="4657"/>
         <source>Place the cursor where the text should go and use a hotkey — Viska can stay in the background.</source>
         <translation>Placera markören där texten ska hamna och använd ett kortkommando – Viska kan ligga kvar i bakgrunden.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4666"/>
+        <location filename="../../ui/Main.qml" line="4689"/>
         <source>Use double-press Ctrl instead…</source>
         <translation>Använd dubbeltryck på Ctrl i stället …</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4697"/>
+        <location filename="../../ui/Main.qml" line="4720"/>
         <source>You can test and fix this later in Settings under “System-wide dictation”.</source>
         <translation>Du kan testa och justera detta senare i Inställningar under ”Systembred diktering”.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4710"/>
+        <location filename="../../ui/Main.qml" line="4733"/>
         <source>Proofreading (optional)</source>
         <translation>Korrekturläsning (valfritt)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4711"/>
+        <location filename="../../ui/Main.qml" line="4734"/>
         <source>Viska can proofread each recording before it is inserted. You can change this at any time in Settings.</source>
         <translation>Viska kan korrekturläsa varje inspelning innan den infogas. Du kan ändra detta när som helst i Inställningar.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4744"/>
+        <location filename="../../ui/Main.qml" line="4767"/>
         <source>Ollama Cloud (DeepSeek)</source>
         <translation>Ollama Cloud (DeepSeek)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4757"/>
+        <location filename="../../ui/Main.qml" line="4780"/>
         <source>Ollama Cloud runs DeepSeek V4.1 Flash and does not log or train on your text. It needs an API key from ollama.com.</source>
         <translation>Ollama Cloud kör DeepSeek V4.1 Flash och varken loggar eller tränar på din text. Det kräver en API-nyckel från ollama.com.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4758"/>
+        <location filename="../../ui/Main.qml" line="4781"/>
         <source>Local proofreading needs Ollama installed with a model such as gemma3. Nothing leaves the computer.</source>
         <translation>Lokal korrekturläsning kräver att Ollama är installerat med en modell som gemma3. Inget lämnar datorn.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4762"/>
+        <location filename="../../ui/Main.qml" line="4785"/>
         <source>Add API key…</source>
         <translation>Lägg till API-nyckel …</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4779"/>
+        <location filename="../../ui/Main.qml" line="4802"/>
         <source>All set</source>
         <translation>Klart</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4780"/>
+        <location filename="../../ui/Main.qml" line="4803"/>
         <source>Press the round button or your hotkey and speak; stop the same way. The text appears here and, when you dictate into another app, at your cursor.</source>
         <translation>Tryck på den runda knappen eller ditt kortkommando och tala; stoppa på samma sätt. Texten visas här och, när du dikterar i en annan app, vid markören.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4781"/>
+        <location filename="../../ui/Main.qml" line="4804"/>
         <source>Help in the menu has setup notes, proofreading tips and every shortcut.</source>
         <translation>Hjälp i menyn har installationsanvisningar, tips om korrekturläsning och alla kortkommandon.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4802"/>
+        <location filename="../../ui/Main.qml" line="4825"/>
         <source>Step %1 of %2</source>
         <translation>Steg %1 av %2</translation>
     </message>
@@ -1908,14 +1936,14 @@ Teknisk information: %1</translation>
         <translation type="vanished">Det kräver också att din användare är med i gruppen &apos;input&apos;:</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4364"/>
-        <location filename="../../ui/Main.qml" line="4406"/>
+        <location filename="../../ui/Main.qml" line="4387"/>
+        <location filename="../../ui/Main.qml" line="4429"/>
         <source>I understand — enable</source>
         <translation>Jag förstår — aktivera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1659"/>
-        <location filename="../../ui/Main.qml" line="4479"/>
+        <location filename="../../ui/Main.qml" line="1682"/>
+        <location filename="../../ui/Main.qml" line="4502"/>
         <source>Welcome to Viska</source>
         <translation>Välkommen till Viska</translation>
     </message>
@@ -1928,87 +1956,87 @@ Teknisk information: %1</translation>
         <translation type="vanished">Rekommenderas för din dator (%1 GB RAM):</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4572"/>
+        <location filename="../../ui/Main.qml" line="4595"/>
         <source>%1 — %2 MB download</source>
         <translation>%1 — %2 MB nedladdning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3592"/>
-        <location filename="../../ui/Main.qml" line="4606"/>
+        <location filename="../../ui/Main.qml" line="3615"/>
+        <location filename="../../ui/Main.qml" line="4629"/>
         <source>Try again</source>
         <translation>Försök igen</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3592"/>
-        <location filename="../../ui/Main.qml" line="4606"/>
+        <location filename="../../ui/Main.qml" line="3615"/>
+        <location filename="../../ui/Main.qml" line="4629"/>
         <source>Download</source>
         <translation>Ladda ner</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4382"/>
+        <location filename="../../ui/Main.qml" line="4405"/>
         <source>Let Viska watch the Ctrl keys?</source>
         <translation>Låta Viska bevaka Ctrl-tangenterna?</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4392"/>
+        <location filename="../../ui/Main.qml" line="4415"/>
         <source>Double-press gestures need a Windows keyboard hook that sees every key you press, in every app — technically the same capability as a keylogger. Viska only looks at when Ctrl and Shift go up and down, ignores its own paste keystrokes, and never stores or sends any keys. The source code is open for inspection.</source>
         <translation>Dubbeltryck kräver en tangentbordskrok i Windows som ser varje tangent du trycker på, i alla appar – tekniskt samma förmåga som en keylogger. Viska tittar bara på när Ctrl och Shift trycks ned och släpps, ignorerar sina egna inklistringstryck och sparar eller skickar aldrig några tangenter. Källkoden är öppen för granskning.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4399"/>
+        <location filename="../../ui/Main.qml" line="4422"/>
         <source>Double-press left Ctrl to record, hold Shift while doing it for the other proofreading choice, and double-press right Ctrl to switch language. The key combinations keep working either way.</source>
         <translation>Dubbeltryck vänster Ctrl för att spela in, håll Shift samtidigt för det andra korrekturvalet och dubbeltryck höger Ctrl för att byta språk. Tangentkombinationerna fungerar oavsett.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4504"/>
+        <location filename="../../ui/Main.qml" line="4527"/>
         <source>Languages</source>
         <translation>Språk</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4505"/>
+        <location filename="../../ui/Main.qml" line="4528"/>
         <source>Which language should Viska&apos;s menus use?</source>
         <translation>Vilket språk ska Viskas menyer använda?</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4523"/>
+        <location filename="../../ui/Main.qml" line="4546"/>
         <source>Which languages do you dictate in? The first one is used from the start; the language hotkey switches between them.</source>
         <translation>Vilka språk dikterar du på? Det första används från start; språkkortkommandot växlar mellan dem.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4529"/>
+        <location filename="../../ui/Main.qml" line="4552"/>
         <source>Swedish</source>
         <translation>Svenska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4530"/>
+        <location filename="../../ui/Main.qml" line="4553"/>
         <source>English</source>
         <translation>Engelska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4531"/>
+        <location filename="../../ui/Main.qml" line="4554"/>
         <source>German</source>
         <translation>Tyska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4532"/>
+        <location filename="../../ui/Main.qml" line="4555"/>
         <source>French</source>
         <translation>Franska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4533"/>
+        <location filename="../../ui/Main.qml" line="4556"/>
         <source>Spanish</source>
         <translation>Spanska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4534"/>
+        <location filename="../../ui/Main.qml" line="4557"/>
         <source>Other (detect automatically)</source>
         <translation>Annat (identifiera automatiskt)</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4546"/>
-        <location filename="../../ui/Main.qml" line="4624"/>
-        <location filename="../../ui/Main.qml" line="4702"/>
-        <location filename="../../ui/Main.qml" line="4771"/>
+        <location filename="../../ui/Main.qml" line="4569"/>
+        <location filename="../../ui/Main.qml" line="4647"/>
+        <location filename="../../ui/Main.qml" line="4725"/>
+        <location filename="../../ui/Main.qml" line="4794"/>
         <source>Next</source>
         <translation>Nästa</translation>
     </message>
@@ -2017,22 +2045,22 @@ Teknisk information: %1</translation>
         <translation type="vanished">Systembred diktering kräver en global snabbtangent och ett sätt att skriva i andra fönster. Nuvarande status:</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4678"/>
+        <location filename="../../ui/Main.qml" line="4701"/>
         <source>Hotkeys: %1 is active</source>
         <translation>Snabbtangenter: %1 är aktiv</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4679"/>
+        <location filename="../../ui/Main.qml" line="4702"/>
         <source>Hotkeys: none available — bind a system shortcut to `viska --toggle` instead</source>
         <translation>Snabbtangenter: ingen tillgänglig — bind en systemgenväg till `viska --toggle` i stället</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4691"/>
+        <location filename="../../ui/Main.qml" line="4714"/>
         <source>Typing into windows: via %1</source>
         <translation>Skriva i fönster: via %1</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4692"/>
+        <location filename="../../ui/Main.qml" line="4715"/>
         <source>Typing into windows: unavailable</source>
         <translation>Skriva i fönster: otillgängligt</translation>
     </message>
@@ -2045,12 +2073,12 @@ Teknisk information: %1</translation>
         <translation type="vanished">Allt klart! Tryck på den runda knappen och tala — tryck igen för att stoppa. Dina ord visas i editorn.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4785"/>
+        <location filename="../../ui/Main.qml" line="4808"/>
         <source>Start dictating</source>
         <translation>Börja diktera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4797"/>
+        <location filename="../../ui/Main.qml" line="4820"/>
         <source>Back</source>
         <translation>Tillbaka</translation>
     </message>
@@ -2059,17 +2087,17 @@ Teknisk information: %1</translation>
         <translation type="vanished">Förhandsvisning av korrektur</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4814"/>
+        <location filename="../../ui/Main.qml" line="4837"/>
         <source>Proofreading result</source>
         <translation>Korrekturresultat</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4864"/>
+        <location filename="../../ui/Main.qml" line="4887"/>
         <source>Proofreading…</source>
         <translation>Korrekturläser…</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4865"/>
+        <location filename="../../ui/Main.qml" line="4888"/>
         <source>Review changes</source>
         <translation>Granska ändringar</translation>
     </message>
@@ -2082,37 +2110,37 @@ Teknisk information: %1</translation>
         <translation type="vanished">Av</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4927"/>
+        <location filename="../../ui/Main.qml" line="4950"/>
         <source>Accept</source>
         <translation>Acceptera</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4936"/>
+        <location filename="../../ui/Main.qml" line="4959"/>
         <source>Reject</source>
         <translation>Avvisa</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4949"/>
+        <location filename="../../ui/Main.qml" line="4972"/>
         <source>Test your microphone</source>
         <translation>Testa din mikrofon</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4967"/>
+        <location filename="../../ui/Main.qml" line="4990"/>
         <source>Speak — the bar should move.</source>
         <translation>Tala — mätaren ska röra sig.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="5001"/>
+        <location filename="../../ui/Main.qml" line="5024"/>
         <source>Stop test</source>
         <translation>Stoppa testet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="5001"/>
+        <location filename="../../ui/Main.qml" line="5024"/>
         <source>Start test</source>
         <translation>Starta testet</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1648"/>
+        <location filename="../../ui/Main.qml" line="1671"/>
         <source>Recording — double-tap Command to stop</source>
         <translation>Spelar in — dubbeltryck vänster Kommando för att stoppa</translation>
     </message>
@@ -2121,12 +2149,12 @@ Teknisk information: %1</translation>
         <translation type="vanished">På macOS kopieras den färdiga texten till urklipp för Kommando+V. Dubbel-Kommando och reservgenvägen kräver Övervakning av inmatning; Viska förklarar behörigheten under Systembred diktering.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="1873"/>
+        <location filename="../../ui/Main.qml" line="1896"/>
         <source>Local-first speech-to-text for Linux and macOS, with local Whisper models and optional cloud engines.</source>
         <translation>Lokal tal-till-text för Linux och macOS, med lokala Whisper-modeller och valfria molnmotorer.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2213"/>
+        <location filename="../../ui/Main.qml" line="2236"/>
         <source>Enable double-tap left Command to start or stop dictation</source>
         <translation>Aktivera dubbeltryck på vänster Kommando för att starta eller stoppa diktering</translation>
     </message>
@@ -2139,7 +2167,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">Dubbeltryck på vänster Kommando är aktiverat som standard. Kommando+Skift+D finns kvar som reserv. Övervakning av inmatning krävs för att lyssna på tangentbordet i hela systemet. Som reserv utan tangentbordslyssning kan du koppla en macOS-genväg till ”viska --toggle”.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4099"/>
+        <location filename="../../ui/Main.qml" line="4122"/>
         <source>Clipboard (macOS default)</source>
         <translation>Urklipp (standard på macOS)</translation>
     </message>
@@ -2148,7 +2176,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">macOS kopierar för närvarande färdig text till urklipp. Klistra in med Kommando+V; automatisk infogning väntar avsiktligt tills CGEvent-inmatning med Hjälpmedelsbehörighet har implementerats och granskats.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4214"/>
+        <location filename="../../ui/Main.qml" line="4237"/>
         <source>Request Input Monitoring</source>
         <translation>Begär Övervakning av inmatning</translation>
     </message>
@@ -2157,7 +2185,7 @@ Teknisk information: %1</translation>
         <translation type="vanished">Öppna integritetsinställningar</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4256"/>
+        <location filename="../../ui/Main.qml" line="4279"/>
         <source>Text output</source>
         <translation>Textutmatning</translation>
     </message>
@@ -2170,58 +2198,58 @@ Teknisk information: %1</translation>
         <translation type="vanished">Nivå för automatisk korrekturläsning</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4125"/>
+        <location filename="../../ui/Main.qml" line="4148"/>
         <source>macOS copies finished text to the clipboard by default. Enable auto-paste only when dictating into another app; Viska never pastes while its own window is active.</source>
         <translation>macOS kopierar färdig text till urklipp som standard. Aktivera automatisk inklistring endast när du dikterar i en annan app; Viska klistrar aldrig in när dess eget fönster är aktivt.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4134"/>
+        <location filename="../../ui/Main.qml" line="4157"/>
         <source>Auto-paste after background dictation</source>
         <translation>Klistra in automatiskt efter bakgrundsdiktering</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4233"/>
+        <location filename="../../ui/Main.qml" line="4256"/>
         <source>Request Accessibility</source>
         <translation>Begär Hjälpmedel</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="4238"/>
+        <location filename="../../ui/Main.qml" line="4261"/>
         <source>Open Accessibility Settings</source>
         <translation>Öppna inställningar för Hjälpmedel</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="2704"/>
+        <location filename="../../ui/Main.qml" line="2727"/>
         <source>Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:</source>
         <translation>Prompt som skickas till modellen. Om du redigerar den skapas en egen prompt som ersätter de medföljande prompterna för alla nivåer:</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1563"/>
-        <location filename="../../ui/Main.qml" line="3753"/>
+        <location filename="../../ui/Main.qml" line="3776"/>
         <source>Recent segments</source>
         <translation>Senaste segment</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3768"/>
+        <location filename="../../ui/Main.qml" line="3791"/>
         <source>Saved only for this session. Recent segments are not stored in History or on disk.</source>
         <translation>Sparas bara under den här sessionen. Senaste segment lagras inte i Historik eller på disk.</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3775"/>
+        <location filename="../../ui/Main.qml" line="3798"/>
         <source>Keep recent segments</source>
         <translation>Spara senaste segment</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3781"/>
+        <location filename="../../ui/Main.qml" line="3804"/>
         <source>Keep</source>
         <translation>Spara</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3789"/>
+        <location filename="../../ui/Main.qml" line="3812"/>
         <source>segments</source>
         <translation>segment</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3840"/>
+        <location filename="../../ui/Main.qml" line="3863"/>
         <source>Clear recent segments</source>
         <translation>Rensa senaste segment</translation>
     </message>
@@ -2418,7 +2446,7 @@ Teknisk information: %1</translation>
 <context>
     <name>Shell</name>
     <message>
-        <location filename="../../app.py" line="268"/>
+        <location filename="../../app.py" line="279"/>
         <source>Dictation language</source>
         <translation>Dikteringsspråk</translation>
     </message>

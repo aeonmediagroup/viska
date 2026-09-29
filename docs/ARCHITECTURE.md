@@ -105,6 +105,27 @@ hotkey/tray/button → AudioRecorder start → level meter + VAD
   → UsageTracker.record (if enabled)  → notification + sound
 ```
 
+## Host mode
+
+Three ways to run the host, all on the same `HostServer` (loopback only, D14):
+
+- **In the app**: `ViskaShell` owns a `HostController` (context property `hostController`:
+  `running`, `url`, `lastError`, `loadedModels`, `requests`, `errors`). It starts and stops the
+  server when `host_enabled` changes and sits on the GUI's own `EngineManager`, so dictation and
+  remote requests share the loaded models.
+- **Headless**: `viska --host [--port N]` builds only a `QCoreApplication`, the settings, an
+  `EngineManager` and the server (no window, no display, no cue player). It ignores
+  `host_enabled` (never persisted), exits 1 if the port already answers `/health`, and shuts
+  down cleanly on SIGINT/SIGTERM.
+- **As a service**: `host/service.py` installs `packaging/linux/viska-host.service`
+  (`systemd --user`; `loginctl enable-linger` keeps it running without a login) or
+  `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) around `viska --host`.
+  Set `VISKA_HOST_TOKEN` (for example through `EnvironmentFile=`) when the service cannot
+  reach the keyring.
+
+Expose the port on the tailnet with `tailscale serve --bg 8765`; the protocol is in
+docs/HOST_PROTOCOL.md.
+
 ## Platform matrix
 
 Three gestures exist everywhere: **toggle** (start/stop, follows the

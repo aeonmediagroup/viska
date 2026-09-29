@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `host_port`, `host_allow_proofread`, `host_models`. Protocol: docs/HOST_PROTOCOL.md;
   security model: docs/ARCHITECTURE.md D14. No audio or text is ever logged.
 - `core/gpu.py` can read NVIDIA VRAM (`nvidia-smi`), used for the model suggestions.
+- Running the host: the app starts and stops the server when `host_enabled` changes
+  (a busy port or a missing token shows up as a status message, not a crash); `viska --host
+  [--port N]` runs it headless without a window or display and exits cleanly on
+  SIGINT/SIGTERM; `packaging/linux/viska-host.service` (systemd user unit) and
+  `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) keep it running in the
+  background, and `host/service.py` installs and removes them.
 
 ### Changed
 

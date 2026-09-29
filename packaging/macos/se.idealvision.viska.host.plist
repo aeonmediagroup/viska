@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Viska host mode as a launchd user agent (docs/HOST_PROTOCOL.md, ARCHITECTURE.md D14).
+  Install:  cp se.idealvision.viska.host.plist ~/Library/LaunchAgents/ &&
+            launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/se.idealvision.viska.host.plist
+  (or let Viska do it through host/service.py install_service).
+  The server listens on 127.0.0.1 only; expose it with: tailscale serve, background mode, port 8765.
+  The bearer token comes from the login keychain.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>se.idealvision.viska.host</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/Viska.app/Contents/MacOS/Viska</string>
+        <string>--host</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+</dict>
+</plist>

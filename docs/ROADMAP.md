@@ -147,8 +147,11 @@ Status: `[ ]` pending · `[x]` done
       when it changes), `GET /v1/models`, host-side proofreading.
 - [x] B2b Hardware-aware model suggestions per language (`host/models.py`, VRAM probe in
       `core/gpu.py`); the first-run guide that offers the download is B5.
-- [ ] B3 Client mode: use a remote host as the speech engine.
-- [ ] B4 Discovery, pairing and authentication.
+- [x] B3 Running the host: in-app `HostController` following `host_enabled`, headless
+      `viska --host [--port N]`, systemd `--user` unit and launchd agent with
+      `host/service.py` (install, uninstall, status).
+- [ ] B4 Client mode: use a remote host as the speech engine; discovery, pairing and
+      authentication.
 - [ ] B5 Host-mode UI and settings.
 - [ ] B6 Field pass across machines.
 
