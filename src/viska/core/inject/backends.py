@@ -366,6 +366,15 @@ class WtypeBackend(InjectorBackend):
         )
 
     def inject(self, text: str) -> bool:
+        # Typed "\n" is a Return key press, which sends chat messages. Multi-line
+        # text goes through the clipboard instead.
+        if "\n" in text and not prepare_clipboard_for_paste(text):
+            return False
+        return self.inject_prepared(text)
+
+    def inject_prepared(self, text: str) -> bool:
+        if "\n" in text:
+            return _run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"])
         return _run(["wtype", "--", text])
 
 
@@ -386,6 +395,15 @@ class XdotoolBackend(InjectorBackend):
         return BackendStatus("ready", "X11 session")
 
     def inject(self, text: str) -> bool:
+        # Typed "\n" is a Return key press, which sends chat messages. Multi-line
+        # text goes through the clipboard instead.
+        if "\n" in text and not prepare_clipboard_for_paste(text):
+            return False
+        return self.inject_prepared(text)
+
+    def inject_prepared(self, text: str) -> bool:
+        if "\n" in text:
+            return _run(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
         return _run(["xdotool", "type", "--clearmodifiers", "--", text])
 
 
