@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-10-03
+
+Better intuitive proofreading and safer multi-line pasting on Linux.
+
+- Intuitive proofreading writes for the reader: it ignores the pauses Whisper marks with
+  periods, joins fragments into natural sentences, keeps short messages on one line and uses
+  paragraphs only for longer messages.
+- Multi-line text is pasted instead of typed on X11 (xdotool) and wlroots (wtype), so line
+  breaks never press Enter.
+
 ### Changed
 
 - The bundled "intuitive" proofreading prompt (Swedish and English) is rewritten. It no longer

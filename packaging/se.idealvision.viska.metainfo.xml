@@ -24,6 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.1" date="2026-10-03">
+      <description>
+        <p>Intuitive proofreading now writes for the reader: it ignores the pauses
+        Whisper marks with periods, joins fragments into natural sentences, keeps short
+        messages on one line and uses paragraphs only for longer messages. Multi-line
+        text is pasted instead of typed on X11 and wlroots, so line breaks never press
+        Enter.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-09-30">
       <description>
         <p>Adds host mode: share this computer's GPU with your other devices over
