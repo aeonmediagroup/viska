@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The bundled "intuitive" proofreading prompt (Swedish and English) is rewritten. It no longer
+  trusts the punctuation of the recognised text, merges pause-split fragments into whole
+  sentences, keeps only the clearest variant when the speaker rephrases, and keeps the
+  speaker's own words and tone. It now allows paragraph breaks in longer messages and puts a
+  greeting or closing on its own line, so the result can contain newlines.
+
 ## [0.7.0] - 2026-09-30
 
 Host mode: share your GPU over Tailscale. Viska can now serve its Whisper models to your other
