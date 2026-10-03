@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The bundled "intuitive" proofreading prompt (Swedish and English) is rewritten. It no longer
+  trusts the punctuation of the recognised text, merges pause-split fragments into whole
+  sentences, keeps only the clearest variant when the speaker rephrases, and keeps the
+  speaker's own words and tone. Short messages stay on one line with the greeting inline; only
+  longer multi-paragraph messages get blank-line paragraph breaks and a greeting and closing on
+  their own lines, so the result can contain newlines.
+- xdotool and wtype now paste multi-line text through the clipboard (Ctrl+V) instead of typing it,
+  because a typed newline is an Enter key press that sends chat messages. Single-line text is
+  still typed.
+
 ## [0.7.0] - 2026-09-30
 
 Host mode: share your GPU over Tailscale. Viska can now serve its Whisper models to your other

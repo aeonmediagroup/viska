@@ -764,3 +764,42 @@ class TestMacOSPasteBackend:
         assert backend.inject("final text")
         assert events[0] == "clipboard"
         assert backend._target is None
+
+
+class TestMultilineTyping:
+    """A typed newline is Enter; multi-line text must be pasted, never typed."""
+
+    @pytest.mark.parametrize(
+        ("backend_cls", "typed", "paste"),
+        [
+            (XdotoolBackend, "type", ["xdotool", "key", "--clearmodifiers", "ctrl+v"]),
+            (WtypeBackend, "--", ["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"]),
+        ],
+    )
+    def test_multiline_pastes_and_single_line_types(
+        self, qapp, monkeypatch, backend_cls, typed, paste
+    ) -> None:
+        commands: list[list[str]] = []
+        prepared: list[str] = []
+        monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
+        monkeypatch.setattr(
+            backends_mod, "prepare_clipboard_for_paste", lambda t: prepared.append(t) or True
+        )
+        assert backend_cls().inject("Hej Anna\n\nVi ses")
+        assert commands == [paste]
+        assert prepared == ["Hej Anna\n\nVi ses"]
+        commands.clear()
+        assert backend_cls().inject("en rad")
+        assert commands[0][0] == paste[0] and typed in commands[0]
+        assert commands[0][-1] == "en rad"
+        assert prepared == ["Hej Anna\n\nVi ses"]
+
+    @pytest.mark.parametrize("backend_cls", [XdotoolBackend, WtypeBackend])
+    def test_failed_clipboard_falls_through_without_typing(
+        self, qapp, monkeypatch, backend_cls
+    ) -> None:
+        commands: list[list[str]] = []
+        monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
+        monkeypatch.setattr(backends_mod, "prepare_clipboard_for_paste", lambda _t: False)
+        assert not backend_cls().inject("a\nb")
+        assert commands == []
