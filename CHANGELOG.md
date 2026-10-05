@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: Viska no longer crashes on start. A Qt 6.11.2 bug in native tray menus caused a stack
+  overflow when the tray menu had submenus; Viska now uses regular Qt menus on Windows. A
+  `QT_QPA_PLATFORM` value you set yourself is respected.
+- A fresh install with no speech model downloaded yet no longer fails while building the tray
+  menu. The language switch and language submenu are simply hidden until at least two languages
+  are available.
+
 ## [0.7.1] - 2026-10-03
 
 Better intuitive proofreading and safer multi-line pasting on Linux.

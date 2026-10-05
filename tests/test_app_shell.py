@@ -597,3 +597,27 @@ class TestHostMode:
             assert "used by another program" in shell.host.lastError
         finally:
             blocker.close()
+
+
+class TestWindowsQpaPlatform:
+    @pytest.mark.parametrize(("current", "expected"), [
+        (None, "windows:menus=none"),
+        ("", "windows:menus=none"),
+        ("windows", "windows:menus=none"),
+        ("windows:darkmode=2", "windows:darkmode=2,menus=none"),
+        ("windows:menus=native", None),
+        ("windows:darkmode=2,menus=none", None),
+        ("offscreen", None),
+        ("minimal", None),
+    ])
+    def test_win32(self, current, expected) -> None:
+        from viska.app import windows_qpa_platform
+
+        assert windows_qpa_platform(current, "win32") == expected
+
+    @pytest.mark.parametrize("platform", ["linux", "darwin"])
+    def test_other_platforms_untouched(self, platform) -> None:
+        from viska.app import windows_qpa_platform
+
+        assert windows_qpa_platform(None, platform) is None
+        assert windows_qpa_platform("windows", platform) is None

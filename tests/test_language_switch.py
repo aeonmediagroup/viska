@@ -195,3 +195,41 @@ class TestTrayProofreading:
         assert tray._language_menu_action.isVisible()
         tray._language_menu.actions()[2].trigger()
         assert source.selected == "auto"
+
+
+class TestTrayNoAvailableLanguages:
+    def _tray(self, tmp_path, codes):
+        from PySide6.QtCore import QObject, Signal
+
+        class Source(QObject):
+            availableChanged = Signal()
+
+            def available_codes(self) -> list[str]:
+                return codes
+
+            def select(self, code: str) -> None:
+                pass
+
+            def cycle(self) -> None:
+                pass
+
+        settings = SettingsService(tmp_path / "config.json")
+        return TrayIcon(AppController(), settings=settings, languages=Source()), settings
+
+    def test_empty_available_list_does_not_raise(self, qapp, tmp_path) -> None:
+        tray, settings = self._tray(tmp_path, [])
+        assert settings.active_language_value()
+        assert tray._next_language() == settings.active_language_value()
+        assert not tray._language_action.isVisible()
+        assert not tray._language_menu_action.isVisible()
+        assert tray._language_menu.actions() == []
+
+    def test_single_language_hides_switch(self, qapp, tmp_path) -> None:
+        tray, _ = self._tray(tmp_path, ["sv"])
+        assert not tray._language_action.isVisible()
+        assert not tray._language_menu_action.isVisible()
+
+    def test_no_active_language_and_nothing_available(self, qapp, tmp_path) -> None:
+        tray, settings = self._tray(tmp_path, [])
+        tray._settings = None
+        assert tray._next_language() == ""

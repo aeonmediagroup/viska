@@ -420,6 +420,24 @@ class ViskaShell:
         self._app.processEvents()
 
 
+def windows_qpa_platform(current: str | None, platform: str = sys.platform) -> str | None:
+    """Return the QT_QPA_PLATFORM value that disables native menus on Windows.
+
+    Qt 6.11.2's native Windows tray-menu conversion can alias a submenu with the
+    root menu, so the recursive item lookup overflows the stack (c00000fd in
+    qwindows.dll) as soon as the tray menu with submenus is populated. Widget
+    menus avoid it. Returns None when the value should be left untouched.
+    """
+    if platform != "win32":
+        return None
+    if not current:
+        return "windows:menus=none"
+    name, sep, options = current.partition(":")
+    if name != "windows" or "menus=" in options:
+        return None
+    return f"{current},menus=none" if sep and options else f"{name}:menus=none"
+
+
 def main(argv: list[str] | None = None) -> int:
     import os
 
@@ -434,6 +452,10 @@ def main(argv: list[str] | None = None) -> int:
         from PySide6.QtQuickControls2 import QQuickStyle
 
         QQuickStyle.setStyle("Fusion")
+
+    qpa = windows_qpa_platform(os.environ.get("QT_QPA_PLATFORM"))
+    if qpa is not None:
+        os.environ["QT_QPA_PLATFORM"] = qpa
 
     args = sys.argv if argv is None else [sys.argv[0], *argv]
     app = QApplication(args)

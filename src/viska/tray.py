@@ -187,8 +187,10 @@ class TrayIcon(QSystemTrayIcon):
 
     def _next_language(self) -> str:
         available = self._available_languages()
-        current = self._active_language() or available[0]
-        if current not in available or len(available) == 1:
+        current = self._active_language()
+        if not available:
+            return current
+        if not current or current not in available or len(available) == 1:
             return available[0]
         idx = available.index(current)
         return available[(idx + 1) % len(available)]
@@ -286,9 +288,10 @@ class TrayIcon(QSystemTrayIcon):
             tooltip += f" · {language_name}"
             next_code = self._next_language()
             next_name = self._language_name(next_code)
-            self._sync_language_menu(code, self._available_languages())
-            # Hide the switch action when only one language is available.
-            show_switch = next_code != code and len(self._available_languages()) > 1
+            available = self._available_languages()
+            self._sync_language_menu(code, available)
+            # Hide the switch action when fewer than two languages are available.
+            show_switch = next_code != code and len(available) > 1
             self._language_action.setVisible(show_switch)
             if show_switch:
                 self._language_action.setText(
@@ -298,6 +301,7 @@ class TrayIcon(QSystemTrayIcon):
                 )
         else:
             self._language_action.setVisible(False)
+            self._language_menu_action.setVisible(False)
         self.setToolTip(tooltip)
         self._state_action.setText(label)
         if state is AppState.LISTENING:
