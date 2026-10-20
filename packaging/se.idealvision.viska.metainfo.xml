@@ -24,6 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.2" date="2026-10-21">
+      <description>
+        <p>The GPU host keeps answering when the login keyring is locked and never asks for
+        its password; it restarts itself if it stops responding. The live transcript stays
+        inside the text box. Proofreading uses DeepSeek V4.1 Flash 1017 on Ollama Cloud and
+        understands dictated punctuation, numbers and addresses. New options let a host accept
+        custom proofreading prompts and transcribe while you speak.</p>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-10-03">
       <description>
         <p>Intuitive proofreading now writes for the reader: it ignores the pauses

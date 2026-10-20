@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-10-21
+
+A GPU host that stays up for weeks, a tidier live transcript, and DeepSeek V4.1 Flash 1017.
+
 ### Added
 
 - The optional "Transcribe while I speak" setting (off by default) transcribes during
