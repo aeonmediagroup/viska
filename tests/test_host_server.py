@@ -175,7 +175,7 @@ def test_health_no_token_needed(client):
     assert r.status_code == 200
     body = r.json()
     assert set(body) == {"status", "app", "model", "device", "compute_type", "ready",
-                         "proofread", "version"}
+                         "proofread", "version", "features"}
     assert body["app"] == "viska"
     assert body["status"] == "ok" and body["ready"] is True and body["proofread"] is True
     assert body["model"] == "kb-whisper-large-ct2"
@@ -255,7 +255,7 @@ def test_ws_happy_path(client, auth, backend):
         for i in range(0, len(audio), 3200):
             ws.send_bytes(audio[i:i + 3200])
         ws.send_text('{"type":"end"}')
-        assert json.loads(ws.receive_text()) == {"type": "ready"}
+        assert json.loads(ws.receive_text()) == {"type": "ready", "progressive": False}
         r = json.loads(ws.receive_text())
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_text()
@@ -425,7 +425,8 @@ def test_post_proofread_and_text_format(client, auth, backend):
     files = {"file": ("a.wav", wav_bytes(1.0), "audio/wav")}
     r = client.post("/v1/audio/transcriptions", headers=auth, files=files,
                     data={"proofread": "intuitive"})
-    assert r.json() == {"text": "Hej världen, det här är ett test.", "raw": backend.text}
+    assert r.json() == {"text": "Hej världen, det här är ett test.", "raw": backend.text,
+                        "prompt_source": "default"}
     r = client.post("/v1/audio/transcriptions", headers=auth, files=files,
                     data={"response_format": "text"})
     assert r.text == backend.text
@@ -802,3 +803,126 @@ def test_host_server_ws_denial_is_http_401(host_env):
         assert b" 401 " in status_line
     finally:
         server.stop()
+
+# -- v0.7.2 extensions ----------------------------------------------------
+def test_prompt_start_and_end_priority(client, auth, proof):
+    async def override(text, language, timeout, system_override=""):
+        assert system_override == "last"
+        return "checked"
+    proof.proofread = override
+    with client.websocket_connect("/v1/dictate", headers=auth) as ws:
+        start(ws, proofread="intuitive", prompt="first")
+        ws.send_bytes(pcm(1))
+        ws.send_text(json.dumps({"type": "end", "prompt": "last"}))
+        result = recv_result(ws)
+    assert result["prompt_source"] == "client"
+    assert result["proofread_applied"]
+
+
+@pytest.mark.parametrize("position", ["start", "end"])
+def test_prompt_limit(client, auth, position):
+    with client.websocket_connect("/v1/dictate", headers=auth) as ws:
+        if position == "start":
+            start(ws, prompt="x" * 4001)
+        else:
+            start(ws)
+            assert json.loads(ws.receive_text())["type"] == "ready"
+            ws.send_text(json.dumps({"type": "end", "prompt": "x" * 4001}))
+        assert json.loads(ws.receive_text())["code"] == "bad_request"
+
+
+def test_disallowed_prompt_is_ignored(backend, cfg, token, proof, auth, caplog):
+    with (TestClient(make_app(backend, replace(cfg, allow_client_prompt=False),
+                              token, proof)) as c, caplog.at_level(logging.INFO)):
+        result = dictate(c, auth, pcm(1), proofread="intuitive", prompt="ignored")
+    assert result["prompt_source"] == "default"
+    assert "client_prompt_ignored" in caplog.text
+    assert "ignored" not in caplog.text.replace("client_prompt_ignored", "")
+
+
+def test_prompt_multipart(client, auth, proof):
+    async def override(text, language, timeout, system_override=""):
+        assert system_override == "custom"
+        return "checked"
+    proof.proofread = override
+    r = client.post("/v1/audio/transcriptions", headers=auth,
+                    files={"file": ("audio.wav", wav_bytes(1), "audio/wav")},
+                    data={"proofread": "intuitive", "prompt": "custom"})
+    assert r.status_code == 200 and r.json()["prompt_source"] == "client"
+
+
+def test_progressive_grant_and_partial_order(backend, cfg, token, proof, auth, monkeypatch):
+    import viska.host.server as host_server
+    from viska.core.progressive import ProgressiveSegmenter
+    from viska.core.vad import AmplitudeVad
+
+    monkeypatch.setattr(host_server, "ProgressiveSegmenter",
+                        lambda: ProgressiveSegmenter(AmplitudeVad()))
+    with TestClient(make_app(backend, replace(cfg, progressive=True), token, proof)) as c:
+        assert "progressive" in c.get("/health").json()["features"]
+        with c.websocket_connect("/v1/dictate", headers=auth) as ws:
+            start(ws, progressive=True)
+            assert json.loads(ws.receive_text())["progressive"] is True
+            ws.send_bytes(pcm(16))
+            ws.send_bytes(bytes(2 * 16000 * 2))
+            ws.send_text('{"type":"end"}')
+            seen = [json.loads(ws.receive_text()), json.loads(ws.receive_text())]
+            assert [item["type"] for item in seen] == ["partial", "result"]
+            assert seen[0]["seq"] == 1
+            assert len(backend.calls) == 2  # first cut, then tail
+
+
+def test_progressive_denied(backend, cfg, token, proof, auth):
+    with TestClient(make_app(backend, cfg, token, proof)) as c:
+        assert c.get("/health").json()["features"] == ["client_prompt"]
+        with c.websocket_connect("/v1/dictate", headers=auth) as ws:
+            start(ws, progressive=True)
+            assert json.loads(ws.receive_text())["progressive"] is False
+            ws.send_bytes(pcm(16))
+            ws.send_text('{"type":"end"}')
+            assert json.loads(ws.receive_text())["type"] == "result"
+            assert len(backend.calls) == 1
+
+
+def test_progressive_lang_change_falls_back_to_whole(backend, cfg, token, proof, auth,
+                                                       monkeypatch):
+    import viska.host.server as host_server
+    from viska.core.progressive import ProgressiveSegmenter
+    from viska.core.vad import AmplitudeVad
+
+    monkeypatch.setattr(host_server, "ProgressiveSegmenter",
+                        lambda: ProgressiveSegmenter(AmplitudeVad()))
+    with TestClient(make_app(backend, replace(cfg, progressive=True), token, proof)) as c:
+        with c.websocket_connect("/v1/dictate", headers=auth) as ws:
+            start(ws, progressive=True)
+            ws.send_bytes(pcm(16))
+            ws.send_bytes(bytes(2 * 16000 * 2))
+            ws.send_text('{"type":"end","lang":"en"}')
+            messages = []
+            while True:
+                msg = json.loads(ws.receive_text())
+                messages.append(msg)
+                if msg["type"] == "result":
+                    break
+        assert backend.calls[-1] == (18 * 16000, "en", "whisper-large-v3-turbo-ct2")
+        assert messages[-1]["type"] == "result"
+
+
+def test_progressive_cancel_drops_segment_job(backend, cfg, token, proof, auth, monkeypatch):
+    import viska.host.server as host_server
+    from viska.core.progressive import ProgressiveSegmenter
+    from viska.core.vad import AmplitudeVad
+
+    monkeypatch.setattr(host_server, "ProgressiveSegmenter",
+                        lambda: ProgressiveSegmenter(AmplitudeVad()))
+    with TestClient(make_app(backend, replace(cfg, progressive=True), token, proof)) as c, (
+        c.websocket_connect("/v1/dictate", headers=auth)
+    ) as ws:
+        start(ws, progressive=True)
+        ws.send_bytes(pcm(16))
+        ws.send_bytes(bytes(2 * 16000 * 2))
+        ws.send_text('{"type":"cancel"}')
+        assert json.loads(ws.receive_text())["type"] == "ready"
+        with pytest.raises(WebSocketDisconnect):
+            while True:
+                assert json.loads(ws.receive_text())["type"] != "result"

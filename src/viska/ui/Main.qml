@@ -1344,6 +1344,7 @@ ApplicationWindow {
                     if (contentHeight > height)
                         contentY = contentHeight - height
                 }
+                onContentHeightChanged: if (livePreview.visible) followPreview()
 
                 Column {
                     id: editorColumn
@@ -1357,7 +1358,7 @@ ApplicationWindow {
                         // Fill the box while there is no preview, so a click anywhere
                         // places the cursor; shrink to the text while one streams in.
                         height: livePreview.visible
-                                ? contentHeight
+                                ? (text.length > 0 ? contentHeight : 0)
                                 : Math.max(editorFlick.height, contentHeight)
                         wrapMode: TextEdit.Wrap
                         font.pixelSize: 15
@@ -2191,6 +2192,22 @@ ApplicationWindow {
                     font.pixelSize: 12
                     color: pal.textMuted
                     text: qsTr("Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.")
+                }
+
+                Switch {
+                    Layout.fillWidth: true
+                    text: qsTr("Transcribe while I speak")
+                    checked: settingsService ? settingsService.progressiveTranscription : false
+                    onToggled: if (settingsService)
+                        settingsService.progressiveTranscription = checked
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Viska transcribes in your pauses while you talk, so long dictations are ready a few seconds after you stop. Works with local Whisper models and with a Viska host that allows it. Each part is transcribed with a little less context, and the computer works while you speak.")
                 }
 
                 Label {
@@ -4558,6 +4575,25 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: (hostDialog.hs ? hostDialog.hs.proofreadSummary + " " : "")
                           + qsTr("Automatic uses Ollama Cloud when its key is stored under Cloud providers, otherwise your own proofreading settings.")
+                }
+                Switch {
+                    enabled: settingsService ? settingsService.hostAllowProofread : true
+                    text: qsTr("Let clients send their own proofreading prompt")
+                    checked: settingsService ? settingsService.hostAllowClientPrompt : true
+                    onToggled: if (settingsService)
+                        settingsService.hostAllowClientPrompt = checked
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("A phone or another computer may replace this host's proofreading instructions for its own dictations. Without one, the host's prompt is used.")
+                }
+                Switch {
+                    text: qsTr("Let clients transcribe while they speak")
+                    checked: settingsService ? settingsService.hostProgressive : false
+                    onToggled: if (settingsService)
+                        settingsService.hostProgressive = checked
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Clients that ask for it get their speech transcribed in pauses during the recording, so results arrive sooner. The GPU then works while they talk.")
                 }
 
                 // -- token ---------------------------------------------------------------

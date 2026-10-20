@@ -136,6 +136,7 @@ class FasterWhisperEngine(STTEngine):
         if self._model is None:
             raise EngineNotLoaded("call load() first")
         lang = None if language in (None, "", "auto") else language
+        prompt = getattr(self, "initial_prompt", "")
         raw_segments, info = self._model.transcribe(
             audio.astype(np.float32, copy=False),
             language=lang,
@@ -143,6 +144,8 @@ class FasterWhisperEngine(STTEngine):
             # Conditioning on earlier text lets one misheard phrase repeat or
             # spill into silence; each dictation should stand on its own.
             condition_on_previous_text=False,
+            **({"initial_prompt": prompt}
+               if prompt else {}),
         )
         segments: list[Segment] = []
         for raw in raw_segments:  # generator: segments arrive as they decode

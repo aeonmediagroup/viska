@@ -46,7 +46,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 16
+    schema_version: int = 17
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -55,6 +55,7 @@ class Settings:
     # ("Tack för att du tittade", "Textning: …") which Whisper invents from noise.
     filter_subtitle_phrases: bool = True
     silence_autostop_seconds: float = 0.0  # 0 = stop only when the user stops recording
+    progressive_transcription: bool = False  # segment audio while recording
     transcription_mode: str = "streaming"  # streaming preview after stop | batch result only
     model_id: str = ""  # selected catalog model; "" = best installed/recommended
     models_dir: str = ""  # storage override; "" = XDG data dir
@@ -110,6 +111,8 @@ class Settings:
     host_enabled: bool = False
     host_port: int = 8765
     host_public_port: int = 8443  # tailscale serve HTTPS port: 443 | 8443 | 10000
+    host_allow_client_prompt: bool = True
+    host_progressive: bool = False
     host_allow_proofread: bool = True  # honour proofread requests from clients
     host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
     host_proofread_provider: str = "auto"  # auto | ollama_cloud | local (host proofreading)
@@ -319,6 +322,7 @@ class SettingsService(QObject):
     filterSubtitlePhrasesChanged = Signal(bool)
     silenceAutostopChanged = Signal(float)
     transcriptionModeChanged = Signal(str)
+    progressiveTranscriptionChanged = Signal(bool)
     evdevEnabledChanged = Signal(bool)
     outputModeChanged = Signal(str)
     engineChanged = Signal(str)
@@ -356,6 +360,8 @@ class SettingsService(QObject):
     hostPortChanged = Signal(int)
     hostPublicPortChanged = Signal(int)
     hostAllowProofreadChanged = Signal(bool)
+    hostAllowClientPromptChanged = Signal(bool)
+    hostProgressiveChanged = Signal(bool)
     hostModelsChanged = Signal()
     hostProofreadProviderChanged = Signal(str)
     useLocalHostServiceChanged = Signal(bool)
@@ -408,6 +414,15 @@ class SettingsService(QObject):
 
     def host_public_port_value(self) -> int:
         return self._settings.host_public_port
+
+    def host_allow_client_prompt_value(self) -> bool:
+        return self._settings.host_allow_client_prompt
+
+    def host_progressive_value(self) -> bool:
+        return self._settings.host_progressive
+
+    def progressive_transcription_value(self) -> bool:
+        return self._settings.progressive_transcription
 
     def host_allow_proofread_value(self) -> bool:
         return self._settings.host_allow_proofread
@@ -623,6 +638,13 @@ class SettingsService(QObject):
             self.hostModelsChanged.emit()
         if previous.stt_device != self._settings.stt_device:
             self.sttDeviceChanged.emit(self._settings.stt_device)
+        for setting_name, signal in (
+            ("host_allow_client_prompt", self.hostAllowClientPromptChanged),
+            ("host_progressive", self.hostProgressiveChanged),
+            ("progressive_transcription", self.progressiveTranscriptionChanged),
+        ):
+            if getattr(previous, setting_name) != getattr(self._settings, setting_name):
+                signal.emit(getattr(self._settings, setting_name))
         if previous.host_allow_proofread != self._settings.host_allow_proofread:
             self.hostAllowProofreadChanged.emit(self._settings.host_allow_proofread)
         if previous.host_proofread_provider != self._settings.host_proofread_provider:
@@ -752,6 +774,15 @@ class SettingsService(QObject):
         "windows_double_tap_enabled", "windowsDoubleTapEnabledChanged"
     )
     _get_host_enabled, _set_host_enabled = _make_bool("host_enabled", "hostEnabledChanged")
+    _get_host_allow_client_prompt, _set_host_allow_client_prompt = _make_bool(
+        "host_allow_client_prompt", "hostAllowClientPromptChanged"
+    )
+    _get_host_progressive, _set_host_progressive = _make_bool(
+        "host_progressive", "hostProgressiveChanged"
+    )
+    _get_progressive_transcription, _set_progressive_transcription = _make_bool(
+        "progressive_transcription", "progressiveTranscriptionChanged"
+    )
     _get_host_allow_proofread, _set_host_allow_proofread = _make_bool(
         "host_allow_proofread", "hostAllowProofreadChanged"
     )
@@ -1253,6 +1284,13 @@ class SettingsService(QObject):
     hostPublicPort = Property(
         int, _get_host_public_port, _set_host_public_port, notify=hostPublicPortChanged
     )
+    hostAllowClientPrompt = Property(
+        bool, _get_host_allow_client_prompt, _set_host_allow_client_prompt,
+        notify=hostAllowClientPromptChanged,
+    )
+    hostProgressive = Property(
+        bool, _get_host_progressive, _set_host_progressive, notify=hostProgressiveChanged,
+    )
     hostAllowProofread = Property(
         bool,
         _get_host_allow_proofread,
@@ -1283,6 +1321,10 @@ class SettingsService(QObject):
     )
     silenceAutostopSeconds = Property(
         float, _get_silence_autostop, _set_silence_autostop, notify=silenceAutostopChanged
+    )
+    progressiveTranscription = Property(
+        bool, _get_progressive_transcription, _set_progressive_transcription,
+        notify=progressiveTranscriptionChanged,
     )
     transcriptionMode = Property(
         str,

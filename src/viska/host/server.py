@@ -33,6 +33,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from viska import __version__
 from viska.core import secrets
 from viska.core.engines.manager import EngineManager, Priority
+from viska.core.progressive import ProgressiveSegmenter, initial_prompt
 from viska.core.settings import SettingsService
 from viska.host.audio import SAMPLE_RATE, FfmpegMissing, decode_audio, pcm16_to_float32
 from viska.host.backend import (
@@ -76,6 +77,8 @@ class HostSettings:
     """A snapshot of the settings the HTTP layer needs, read per request."""
 
     allow_proofread: bool = True
+    allow_client_prompt: bool = True
+    progressive: bool = False
     proofread_timeout: float = 4.0
     max_audio_seconds: float = 600.0
     idle_timeout: float = 30.0
@@ -136,6 +139,10 @@ def _language(value: Any) -> tuple[bool, str | None]:
     return True, value.split("-")[0].lower()
 
 
+def _valid_prompt(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= 4000
+
+
 def _bearer(header: str | None) -> str | None:
     if header and header[:7].lower() == "bearer ":
         return header[7:].strip()
@@ -176,7 +183,8 @@ def create_app(
         return bool(await run(IO, lambda: proofreader.available))
 
     async def run_pipeline(
-        audio: np.ndarray, lang: str | None, mode: str, model: str | None
+        audio: np.ndarray, lang: str | None, mode: str, model: str | None,
+        prompt: str = "", raw_override: str | None = None,
     ) -> dict[str, Any]:
         """Resolve the model, transcribe, then optionally proofread."""
         cfg = settings_snapshot()
@@ -191,7 +199,8 @@ def create_app(
                 raise _PipelineError("model_not_installed", "model is not installed") from exc
             t1 = time.monotonic()
             try:
-                raw = await backend.transcribe(audio, lang, model_id)
+                raw = (await backend.transcribe(audio, lang, model_id)
+                       if raw_override is None else raw_override)
             except HostUnavailable as exc:
                 raise _PipelineError("not_ready", str(exc)) from exc
             except ModelNotInstalled as exc:
@@ -204,9 +213,22 @@ def create_app(
                 else:
                     t2 = time.monotonic()
                     try:
-                        text = await proofreader.proofread(
-                            raw, prompt_language(lang), cfg.proofread_timeout
-                        )
+                        host_prompt = getattr(proofreader, "_settings", None)
+                        server_prompt = (host_prompt.proofread_custom_prompt_value()
+                                         if host_prompt is not None else "")
+                        selected = (prompt if cfg.allow_client_prompt and prompt.strip()
+                                    else server_prompt)
+                        if selected:
+                            text = await proofreader.proofread(
+                                raw, prompt_language(lang), cfg.proofread_timeout, selected
+                            )
+                        else:
+                            text = await proofreader.proofread(
+                                raw, prompt_language(lang), cfg.proofread_timeout
+                            )
+                        prompt_source = ("client" if selected == prompt and prompt.strip()
+                                         and cfg.allow_client_prompt else
+                                         "server" if selected else "default")
                         applied = True
                     except ProofreadTimeout:
                         warning = "proofread_timeout"
@@ -217,12 +239,15 @@ def create_app(
                     proof_ms = int((time.monotonic() - t2) * 1000)
                     if not applied:
                         text = raw
-        return {
+        result = {
             "raw": raw, "text": text, "proofread_applied": applied, "warning": warning,
             "audio_ms": audio_ms,
             "timings": {"asr_ms": asr_ms, "proof_ms": proof_ms,
                         "total_ms": int((time.monotonic() - t0) * 1000)},
         }
+        if applied:
+            result["prompt_source"] = prompt_source
+        return result
 
     # -- GET /health (no auth: it leaks nothing but the model name) -----------
     async def health(_request: Request) -> Response:
@@ -239,6 +264,7 @@ def create_app(
             "ready": bool(info.get("ready", False)),
             "proofread": bool(cfg.allow_proofread and available),
             "version": __version__,
+            "features": ["client_prompt"] + (["progressive"] if cfg.progressive else []),
         }
         if not cfg.allow_proofread:
             result["proofread_reason"] = "disabled"
@@ -269,10 +295,45 @@ def create_app(
             await ws.close(code=1000)
 
         buf = bytearray()
+        active = True
         started = False
         lang: str | None = None
         mode = "off"
         model: str | None = None
+        model_id = ""
+        prompt = ""
+        start_lang: str | None = None
+        progressive = False
+        segmenter: ProgressiveSegmenter | None = None
+        pending: asyncio.Task[str] | None = None
+        parts: list[str] = []
+        seq = 0
+        pending_cuts: list[tuple[np.ndarray, bool]] = []
+        prompt_reset = False
+        next_reset = False
+
+        async def segment_transcribe(audio: np.ndarray) -> str:
+            segment_method = getattr(backend, "transcribe_segment", None)
+            if segment_method is not None:
+                return await segment_method(audio, start_lang, model_id,
+                                            initial_prompt(" ".join(parts), prompt_reset))
+            return await backend.transcribe(audio, start_lang, model_id)
+
+        async def flush() -> None:
+            nonlocal pending, seq, prompt_reset, next_reset
+            if pending is None:
+                return
+            text = await pending
+            if not active:
+                return
+            pending = None
+            parts.append(text.strip())
+            prompt_reset = next_reset
+            seq += 1
+            await ws.send_text(json.dumps({"type": "partial", "seq": seq,
+                                           "text": " ".join(p for p in parts if p)},
+                                          ensure_ascii=False))
+
         try:
             while True:
                 cfg = settings_snapshot()
@@ -284,11 +345,29 @@ def create_app(
                     log_request("dictate", "idle", 0, len(buf))
                     return
                 if msg["type"] == "websocket.disconnect":
+                    active = False
+                    pending_cuts.clear()
+                    if pending is not None:
+                        pending.cancel()
                     log_request("dictate", "disconnected", 0, len(buf))
                     return
                 if msg.get("bytes") is not None:
                     buf += msg["bytes"]
+                    if progressive and segmenter is not None:
+                        pending_cuts.extend(
+                            (cut.audio, cut.reset_prompt)
+                            for cut in segmenter.feed(pcm16_to_float32(msg["bytes"]))
+                        )
+                        if pending is not None and pending.done():
+                            await flush()
+                        if pending is None and pending_cuts:
+                            cut_audio, next_reset = pending_cuts.pop(0)
+                            pending = asyncio.create_task(segment_transcribe(cut_audio))
                     if len(buf) > max_bytes:
+                        active = False
+                        pending_cuts.clear()
+                        if pending is not None:
+                            pending.cancel()
                         await send_error("too_long", "audio too long")
                         log_request("dictate", "too_long", 0, len(buf))
                         return
@@ -306,7 +385,10 @@ def create_app(
                     ok, lang = _language(data.get("lang"))
                     mode = data.get("proofread") or "off"
                     model = data.get("model")
-                    if (not ok or mode not in _MODES
+                    prompt = data.get("prompt", "")
+                    requested = data.get("progressive", False)
+                    if (not _valid_prompt(prompt) or type(requested) is not bool
+                            or not ok or mode not in _MODES
                             or data.get("sample_rate", SAMPLE_RATE) != SAMPLE_RATE
                             or not (model is None
                                     or (isinstance(model, str) and _MODEL_ID.match(model)))):
@@ -319,9 +401,16 @@ def create_app(
                         log_request("dictate", "model_not_installed", 0, len(buf))
                         return
                     started = True
-                    await ws.send_text('{"type":"ready"}')
+                    start_lang = lang
+                    progressive = bool(requested and cfg.progressive)
+                    segmenter = ProgressiveSegmenter() if progressive else None
+                    await ws.send_text(json.dumps({"type": "ready", "progressive": progressive}))
                     await backend.prewarm(model_id)  # load while the user speaks
                 elif kind == "cancel":
+                    active = False
+                    pending_cuts.clear()
+                    if pending is not None:
+                        pending.cancel()
                     log_request("dictate", "cancelled", 0, len(buf))
                     await ws.close(code=1000)
                     return
@@ -329,6 +418,11 @@ def create_app(
                     if not started:
                         await send_error("bad_request", "end before start")
                         return
+                    if "prompt" in data:
+                        if not _valid_prompt(data["prompt"]):
+                            await send_error("bad_request", "invalid prompt")
+                            return
+                        prompt = data["prompt"]
                     override = data.get("proofread")
                     if override is not None:  # `end` may override the mode from `start`
                         if override not in _MODES:
@@ -345,7 +439,40 @@ def create_app(
                     audio = pcm16_to_float32(buf)  # odd trailing byte dropped
                     del buf[:]
                     try:
-                        result = await run_pipeline(audio, lang, mode, model)
+                        if prompt.strip() and not cfg.allow_client_prompt:
+                            log.info("client_prompt_ignored")
+                        joined = None
+                        if (progressive and segmenter is not None
+                                and lang == start_lang and len(audio) >= cfg.min_audio_ms
+                                * SAMPLE_RATE / 1000):
+                            while pending is not None or pending_cuts:
+                                await flush()
+                                if pending_cuts:
+                                    cut_audio, next_reset = pending_cuts.pop(0)
+                                    pending = asyncio.create_task(segment_transcribe(cut_audio))
+                            tail = segmenter.tail()
+                            if len(tail):
+                                tail_model = await backend.resolve(lang, model)
+                                segment_method = getattr(backend, "transcribe_segment", None)
+                                if segment_method is not None:
+                                    tail_text = await segment_method(
+                                        tail, lang, tail_model,
+                                        initial_prompt(" ".join(parts), prompt_reset),
+                                    )
+                                else:
+                                    tail_text = await backend.transcribe(tail, lang, tail_model)
+                                parts.append(tail_text.strip())
+                            joined = " ".join(p for p in parts if p)
+                        elif pending is not None:
+                            pending_cuts.clear()
+                            pending.cancel()
+                        result = await run_pipeline(audio, lang, mode, model, prompt, joined)
+                    except (HostUnavailable, ModelNotInstalled) as exc:
+                        code = ("model_not_installed" if isinstance(exc, ModelNotInstalled)
+                                else "not_ready")
+                        await send_error(code, "model is not installed" if code ==
+                                         "model_not_installed" else "not ready")
+                        return
                     except _PipelineError as exc:
                         await send_error(exc.code, str(exc))
                         log_request("dictate", exc.code, 0, nbytes)
@@ -361,8 +488,16 @@ def create_app(
                     await send_error("bad_request", "unknown message type")
                     return
         except WebSocketDisconnect:
+            active = False
+            pending_cuts.clear()
+            if pending is not None:
+                pending.cancel()
             log_request("dictate", "disconnected", 0, len(buf))
         except Exception as exc:
+            active = False
+            pending_cuts.clear()
+            if pending is not None:
+                pending.cancel()
             log.error("dictate failed: %s", type(exc).__name__)
             with contextlib.suppress(Exception):
                 await send_error("internal", "internal error")
@@ -401,8 +536,12 @@ def create_app(
         language = str(form.get("language") or "sv")
         response_format = str(form.get("response_format") or "json")
         mode = str(form.get("proofread") or "off")
+        prompt = form.get("prompt", "")
+        if not isinstance(prompt, str):
+            return JSONResponse({"error": "bad_request"}, status_code=400)
         ok, lang = _language(language)
-        if not ok or mode not in _MODES or response_format not in ("json", "text"):
+        if (not ok or mode not in _MODES or not _valid_prompt(prompt)
+                or response_format not in ("json", "text")):
             return JSONResponse({"error": "bad_request"}, status_code=400)
         data = await upload.read()
         try:
@@ -416,7 +555,9 @@ def create_app(
         if len(audio) > settings_snapshot().max_audio_seconds * SAMPLE_RATE:
             return JSONResponse({"error": "too_long"}, status_code=413)
         try:
-            result = await run_pipeline(audio, lang, mode, None)
+            if prompt.strip() and not settings_snapshot().allow_client_prompt:
+                log.info("client_prompt_ignored")
+            result = await run_pipeline(audio, lang, mode, None, prompt)
         except _PipelineError as exc:
             log_request("transcribe", exc.code, 0, len(data))
             return JSONResponse({"error": exc.code, "message": str(exc)},
@@ -429,6 +570,7 @@ def create_app(
         body: dict[str, Any] = {"text": result["text"]}
         if result["proofread_applied"]:
             body["raw"] = result["raw"]
+            body["prompt_source"] = result["prompt_source"]
         return JSONResponse(body)
 
     def _unauthorized() -> Response:
@@ -492,7 +634,11 @@ class HostServer:
         return self._bound_port or self._requested_port or self._settings.host_port_value()
 
     def snapshot(self) -> HostSettings:
-        return HostSettings(allow_proofread=self._settings.host_allow_proofread_value())
+        return HostSettings(
+            allow_proofread=self._settings.host_allow_proofread_value(),
+            allow_client_prompt=self._settings.host_allow_client_prompt_value(),
+            progressive=self._settings.host_progressive_value(),
+        )
 
     def rotate_token(self) -> str | None:
         """Replace the stored token; running clients must be re-paired (B4/B5)."""

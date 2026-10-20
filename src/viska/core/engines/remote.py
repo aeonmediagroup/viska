@@ -13,6 +13,7 @@ caller (read from the keyring); it is never logged. Neither is audio or text.
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from typing import Any
@@ -62,11 +63,15 @@ class RemoteHostEngine(STTEngine):
         token: str,
         proofread: bool = False,
         transport: httpx.BaseTransport | None = None,
+        prompt: str = "",
+        progressive: bool = False,
     ) -> None:
         self._url = url.rstrip("/")
         self._token = token
         self._proofread = proofread
         self._transport = transport
+        self._prompt = prompt
+        self._progressive = progressive
         self._client: httpx.Client | None = None
         self.health: dict[str, Any] = {}
 
@@ -193,6 +198,8 @@ class RemoteHostEngine(STTEngine):
         data = {"language": lang, "response_format": "json"}
         if self._proofread:
             data["proofread"] = "intuitive"
+            if "client_prompt" in self.health.get("features", ()) and self._prompt.strip():
+                data["prompt"] = self._prompt
         response = self._send(
             self._client,
             "POST",
@@ -210,6 +217,31 @@ class RemoteHostEngine(STTEngine):
             on_segment(segment)
         return TranscribeResult(segments=[segment], language=None if lang == "auto" else lang)
 
+    def open_stream(self, on_partial: Any = None, language: str = "auto") -> Any:
+        """Open an opted-in progressive session; caller owns its lifecycle.
+
+        ``language`` must be the language of the recording: the host throws its
+        progressive results away when ``end`` names another language than ``start``.
+        """
+        if not self._progressive or "progressive" not in self.health.get("features", ()):
+            return None
+        import websocket
+
+        address = self._url.replace("https://", "wss://", 1).replace(
+            "http://", "ws://", 1) + "/v1/dictate"
+        socket = websocket.create_connection(
+            address, header=[f"Authorization: Bearer {self._token}"], timeout=120,
+        )
+        start: dict[str, Any] = {"type": "start", "lang": language or "auto",
+                                 "sample_rate": _RATE,
+                                 "proofread": "intuitive" if self._proofread else "off",
+                                 "progressive": True}
+        if (self._proofread and self._prompt.strip()
+                and "client_prompt" in self.health.get("features", ())):
+            start["prompt"] = self._prompt
+        socket.send(json.dumps(start))
+        return RemoteStream(socket, on_partial)
+
     # -- connection test --------------------------------------------------
 
     def test_connection(self) -> tuple[bool, str]:
@@ -224,6 +256,8 @@ class RemoteHostEngine(STTEngine):
                 health = response.json()
             except ValueError:
                 health = None
+            if isinstance(health, dict):
+                self.health = health
             if not isinstance(health, dict):
                 raise RemoteHostError(
                     "the address does not answer like a Viska host",
@@ -313,3 +347,62 @@ def _effective_models(response: httpx.Response) -> dict[str, str]:
         for lang, name in effective.items()
         if lang != "auto" and isinstance(name, str) and name
     }
+
+
+class RemoteStream:
+    """Single-owner websocket stream; receive on the worker only."""
+
+    def __init__(self, socket: Any, on_partial: Any) -> None:
+        self.socket = socket
+        self.on_partial = on_partial
+
+    def feed(self, audio: np.ndarray) -> None:
+        import websocket
+
+        pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        self.socket.send(pcm, opcode=websocket.ABNF.OPCODE_BINARY)
+
+    def finish(self, language: str) -> str:
+        self.socket.settimeout(120)
+        self.socket.send(json.dumps({"type": "end", "lang": language or "auto"}))
+        try:
+            while True:
+                message = self._receive()
+                if message.get("type") == "partial":
+                    if self.on_partial is not None:
+                        self.on_partial(str(message.get("text", "")))
+                elif message.get("type") == "result":
+                    return str(message.get("text", ""))
+                elif message.get("type") == "error":
+                    raise RemoteHostError("the host could not transcribe", kind="error")
+        finally:
+            self.socket.close()
+
+    def poll(self, timeout: float = .01) -> None:
+        self.socket.settimeout(timeout)
+        try:
+            message = self._receive()
+        except TimeoutError:
+            return
+        if message.get("type") == "partial" and self.on_partial is not None:
+            self.on_partial(str(message.get("text", "")))
+        elif message.get("type") == "error":
+            raise RemoteHostError("the host could not transcribe", kind="error")
+
+    def _receive(self) -> dict[str, Any]:
+        import websocket
+
+        try:
+            raw = self.socket.recv()
+        except websocket.WebSocketTimeoutException as exc:
+            raise TimeoutError from exc
+        if not raw:
+            raise RemoteHostError("the host disconnected", kind="unreachable")
+        message = json.loads(raw)
+        return message if isinstance(message, dict) else {}
+
+    def cancel(self) -> None:
+        try:
+            self.socket.send('{"type":"cancel"}')
+        finally:
+            self.socket.close()

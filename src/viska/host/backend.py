@@ -281,7 +281,13 @@ class EngineManagerBackend:
     async def transcribe(self, audio: np.ndarray, language: str | None, model_id: str) -> str:
         return await run(GPU, self.transcribe_blocking, audio, language, model_id)
 
-    def transcribe_blocking(self, audio: np.ndarray, language: str | None, model_id: str) -> str:
+    async def transcribe_segment(
+        self, audio: np.ndarray, language: str | None, model_id: str, prompt: str,
+    ) -> str:
+        return await run(GPU, self.transcribe_blocking, audio, language, model_id, prompt)
+
+    def transcribe_blocking(self, audio: np.ndarray, language: str | None, model_id: str,
+                            prompt: str = "") -> str:
         cancelled = self._stop.is_set
         started = time.perf_counter()
         lease = None
@@ -299,11 +305,20 @@ class EngineManagerBackend:
                 priority=Priority.REMOTE,
                 cancelled=cancelled,
             )
+
+            @contextlib.contextmanager
+            def inference():
+                with lease.inference(cancelled=cancelled):
+                    if lease.engine.id == "fasterwhisper":
+                        lease.engine.initial_prompt = prompt
+                    try:
+                        yield
+                    finally:
+                        if lease.engine.id == "fasterwhisper":
+                            lease.engine.initial_prompt = ""
+
             result, chunks = _transcribe_with_long_form_chunks(
-                lease.engine,
-                trimmed,
-                language or "auto",
-                inference=lambda: lease.inference(cancelled=cancelled),
+                lease.engine, trimmed, language or "auto", inference=inference,
             )
             if self._settings.filter_subtitle_phrases_value():
                 kept = drop_edge_hallucinations(result.segments)

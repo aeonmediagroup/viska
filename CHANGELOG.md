@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The optional "Transcribe while I speak" setting (off by default) transcribes during
+  pauses while you talk, so text is ready a few seconds after you stop, including through
+  a host. Shorter segments may have slightly less context across pauses.
+- Custom intuitive proofreading prompts are sent to a host when it supports them.
+- Host settings let you allow client prompts and allow transcribe-while-speaking requests.
+
 ### Changed
 
 - The live transcript stays inside the text box while Viska works, in italics after the text

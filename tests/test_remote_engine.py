@@ -259,7 +259,7 @@ class TestUrlAndSettings:
 
     def test_defaults(self) -> None:
         defaults = Settings()
-        assert defaults.schema_version == 16
+        assert defaults.schema_version == 17
         assert defaults.remote_host_url == ""
         assert defaults.remote_host_fallback_local is True
         assert defaults.remote_host_proofread is False
@@ -512,3 +512,27 @@ class TestDictationIntegration:
         svc._remote_host_down_until = time.monotonic() + 60
         settings.remoteHostUrl = "https://other.ts.net"
         assert not svc._remote_host_backed_off()
+
+
+def test_remote_extensions_require_feature_negotiation(host):
+    engine = make_engine(host, proofread=True, prompt="private custom", progressive=True)
+    engine.load()
+    engine.transcribe(AUDIO)
+    assert "prompt" not in host.forms[-1]
+    assert engine.open_stream() is None
+    engine.unload()
+    host.health["features"] = ["client_prompt"]
+    engine.load()
+    engine.transcribe(AUDIO)
+    assert 'name="prompt"' in host.requests[-1].content.decode("latin-1")
+    assert engine.open_stream() is None
+    engine.unload()
+
+
+def test_remote_prompt_disabled_without_proofread(host):
+    host.health["features"] = ["client_prompt", "progressive"]
+    engine = make_engine(host, proofread=False, prompt="not sent")
+    engine.load()
+    engine.transcribe(AUDIO)
+    assert 'name="prompt"' not in host.requests[-1].content.decode("latin-1")
+    engine.unload()

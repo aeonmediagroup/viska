@@ -228,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 16
+    assert Settings().schema_version == 17
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:

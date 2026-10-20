@@ -49,7 +49,8 @@ class Proofreader(Protocol):
     @property
     def available(self) -> bool: ...
 
-    async def proofread(self, text: str, language: str, timeout: float) -> str: ...
+    async def proofread(self, text: str, language: str, timeout: float,
+                        system_override: str = "") -> str: ...
 
 
 def prompt_language(lang: str | None) -> str:
@@ -194,15 +195,19 @@ class ProviderProofreader:
                 self._cache_id = identity
             return self._cached
 
-    def _run(self, text: str, language: str, timeout: float) -> str:
+    def _run(self, text: str, language: str, timeout: float, system_override: str) -> str:
         # httpx.Client is thread-safe: concurrent proofreads share one provider.
         provider = self._provider(timeout)
+        if system_override:
+            return str(provider.proofread(text, PROOFREAD_LEVEL, language,
+                                          system_override=system_override).text)
         return str(provider.proofread(text, PROOFREAD_LEVEL, language).text)
 
-    async def proofread(self, text: str, language: str, timeout: float) -> str:
+    async def proofread(self, text: str, language: str, timeout: float,
+                        system_override: str = "") -> str:
         try:
             result = (await asyncio.wait_for(
-                run(IO, self._run, text, language, timeout), timeout
+                run(IO, self._run, text, language, timeout, system_override), timeout
             )).strip()
         except (TimeoutError, httpx.TimeoutException) as exc:
             raise ProofreadTimeout from exc
