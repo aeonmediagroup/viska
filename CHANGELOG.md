@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Intuitive proofreading understands dictated punctuation and formatting ("new line",
   "question mark"), writes numbers, dates, amounts and email addresses the way they are
   written ("twenty-five percent" becomes "25%"), keeps foreign words the speaker mixes in,
-  and fixes typical recognition errors such as Swedish compound words split in two.
+  fixes typical recognition errors such as Swedish compound words split in two, and keeps
+  hedges such as "probably" and "maybe" that set the speaker's tone.
 
 ### Fixed
 
