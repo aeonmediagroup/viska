@@ -1297,6 +1297,8 @@ ApplicationWindow {
             Layout.fillWidth: true
             visible: root.lastError.length > 0
             wrapMode: Text.WordWrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
             color: pal.danger
             text: root.lastError
         }
@@ -1305,14 +1307,21 @@ ApplicationWindow {
             Layout.fillWidth: true
             visible: root.notice.length > 0
             wrapMode: Text.WordWrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
             color: pal.textMuted
             text: root.notice
         }
 
+        // The editor box keeps its place in the layout whatever arrives: the live
+        // preview scrolls inside it instead of growing below it and squeezing it.
         Rectangle {
+            id: editorBox
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 140
             radius: 8
+            clip: true
             color: pal.surface
             border.color: pal.border
             border.width: 1
@@ -1325,46 +1334,65 @@ ApplicationWindow {
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
                 contentWidth: width
-                contentHeight: Math.max(height, editor.contentHeight)
+                contentHeight: Math.max(height, editorColumn.implicitHeight)
                 ScrollBar.vertical: ViskaScrollBar {
                     policy: editorFlick.contentHeight > editorFlick.height + 1
                             ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                 }
 
-                TextEdit {
-                    id: editor
-                    objectName: "editor"
+                function followPreview() {
+                    if (contentHeight > height)
+                        contentY = contentHeight - height
+                }
+
+                Column {
+                    id: editorColumn
                     width: Math.max(0, editorFlick.width - 20)
-                    height: Math.max(editorFlick.height, contentHeight)
-                    wrapMode: TextEdit.Wrap
-                    font.pixelSize: 15
-                    color: pal.text
-                    selectedTextColor: pal.selectionText
-                    selectionColor: pal.accent
-                    cursorVisible: false
-                    selectByMouse: true
-                    persistentSelection: true
-                    textFormat: TextEdit.PlainText
+                    spacing: editor.text.length > 0 ? 6 : 0
+
+                    TextEdit {
+                        id: editor
+                        objectName: "editor"
+                        width: parent.width
+                        // Fill the box while there is no preview, so a click anywhere
+                        // places the cursor; shrink to the text while one streams in.
+                        height: livePreview.visible
+                                ? contentHeight
+                                : Math.max(editorFlick.height, contentHeight)
+                        wrapMode: TextEdit.Wrap
+                        font.pixelSize: 15
+                        color: pal.text
+                        selectedTextColor: pal.selectionText
+                        selectionColor: pal.accent
+                        cursorVisible: false
+                        selectByMouse: true
+                        persistentSelection: true
+                        textFormat: TextEdit.PlainText
+                    }
+
+                    Label {
+                        id: livePreview
+                        objectName: "livePreview"
+                        width: parent.width
+                        visible: root.partial.length > 0
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 15
+                        font.italic: true
+                        color: pal.textMuted
+                        text: root.partial
+                        onTextChanged: Qt.callLater(editorFlick.followPreview)
+                    }
                 }
             }
 
             Label {
                 anchors.fill: parent
                 anchors.margins: 14
-                visible: editor.text.length === 0
+                visible: editor.text.length === 0 && root.partial.length === 0
                 text: qsTr("Dictated text appears here…")
                 color: pal.textMuted
                 font.pixelSize: 15
             }
-        }
-
-        Label {
-            Layout.fillWidth: true
-            visible: root.partial.length > 0
-            wrapMode: Text.WordWrap
-            font.italic: true
-            color: pal.textMuted
-            text: root.partial
         }
 
         GridLayout {

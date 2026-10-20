@@ -441,6 +441,9 @@ class HostSetupController(QObject):
         self.serviceChanged.emit()
 
     def _read_service_status(self) -> str:
+        upgrade = getattr(self._service, "upgrade_service_unit", None)
+        if upgrade is not None:
+            upgrade()
         status = self._service.service_status()
         if not status.supported:
             return "unsupported"

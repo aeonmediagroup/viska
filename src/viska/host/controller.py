@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from collections.abc import Callable
 from importlib.util import find_spec
 from typing import Any
@@ -344,6 +345,14 @@ class HostController(QObject):
         token = rotate() if self._running and rotate is not None else secrets.rotate_host_token()
         if token is None:
             return False
+        if sys.platform.startswith("linux"):
+            # The systemd unit reads the token from host.env, not from the keyring.
+            from viska.host.service import write_host_env
+
+            try:
+                write_host_env(token)
+            except OSError:
+                log.warning("host_token_file_write_failed")
         log.info("host_token_rotated")
         self.tokenChanged.emit()
         return True

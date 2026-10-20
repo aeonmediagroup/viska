@@ -107,7 +107,9 @@ class TestResolution:
                                      provider_factory=factory)
         import asyncio
 
-        with pytest.raises(RuntimeError, match="stop"):
+        from viska.host.proofread import ProofreadFailed
+
+        with pytest.raises(ProofreadFailed, match="RuntimeError"):
             asyncio.run(reader.proofread("x", "sv", 1.0))
         assert built == [("ollama-cloud", "k", None)]
 

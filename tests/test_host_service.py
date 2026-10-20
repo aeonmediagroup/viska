@@ -35,6 +35,9 @@ class Recorder:
 def linux(tmp_path, monkeypatch):
     rec = Recorder()
     monkeypatch.setattr(service, "_manager", lambda: "systemd")
+    monkeypatch.setattr(service.secrets, "get_key", lambda _account: "fake-host-token")
+    monkeypatch.setattr(service.platformdirs, "user_config_dir",
+                        lambda _name: str(tmp_path / "viska"))
     monkeypatch.setattr(service, "_unit_path", lambda: tmp_path / "systemd" / "user" / "u.service")
     monkeypatch.setattr(service.subprocess, "run", rec)
     return rec, tmp_path / "systemd" / "user" / "u.service"
@@ -60,7 +63,7 @@ def test_install_writes_the_unit_and_enables_it(linux):
     assert result == service.ServiceResult(True, "ok")
     text = path.read_text()
     assert "ExecStart=/usr/bin/viska --host\n" in text
-    assert "Restart=on-failure" in text and "WantedBy=default.target" in text
+    assert "Restart=always" in text and "WantedBy=default.target" in text
     assert rec.calls == [
         ["systemctl", "--user", "daemon-reload"],
         ["systemctl", "--user", "enable", "--now", "viska-host.service"],

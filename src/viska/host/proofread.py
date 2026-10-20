@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import threading
 import time
@@ -21,9 +22,11 @@ from typing import Any, Protocol
 import httpx
 
 from viska.core import secrets
+from viska.core.keyring_guard import last_failure_reason
 from viska.core.proofread import PROOFREAD_PROVIDERS
 from viska.core.proofread.ollama import DEFAULT_BASE_URL as LOCAL_OLLAMA_URL
 from viska.core.settings import SettingsService
+from viska.host.executors import IO, run
 
 log = logging.getLogger("viska.host")
 
@@ -118,7 +121,7 @@ class ProviderProofreader:
     def __init__(
         self,
         settings: SettingsService,
-        key_getter: Callable[[str], str | None] = secrets.get_key,
+        key_getter: Callable[[str], str | None] = secrets.get_key_guarded,
         provider_factory: Callable[[str, str, str | None], Any] | None = None,
         local_reachable: Callable[[], bool] | None = None,
     ) -> None:
@@ -126,48 +129,81 @@ class ProviderProofreader:
         self._key_getter = key_getter
         self._factory = provider_factory
         self._local_reachable = local_reachable or CachedProbe(ollama_reachable)
+        self._lock = threading.RLock()
+        self._cached: Any = None
+        self._cache_id: tuple[str, str | None, str, float] | None = None
+        self._retry_at = 0.0
+
+    def _key(self, account: str) -> str | None:
+        if account == OLLAMA_CLOUD_ID and time.monotonic() < self._retry_at:
+            return None
+        value = self._key_getter(account)
+        if account == OLLAMA_CLOUD_ID:
+            self._retry_at = 0.0 if value else time.monotonic() + 300
+        return value
 
     def _target(self) -> tuple[str, str | None]:
-        return resolve_target(self._settings, self._key_getter)
+        return resolve_target(self._settings, self._key)
 
     @property
-    def available(self) -> bool:
-        """Usable right now: a key for cloud providers, a reachable local Ollama.
-
-        May block for up to 1 s on the (cached) Ollama check: call it off the event loop.
-        """
+    def availability(self) -> tuple[bool, str | None]:
         provider_id, _model = self._target()
         cls = PROOFREAD_PROVIDERS.get(provider_id)
         if cls is None:
-            return False
-        if cls.requires_key:
-            return bool(self._key_getter(provider_id))
-        if provider_id == LOCAL_OLLAMA_ID:
-            return self._local_reachable()
-        return True
+            return False, "disabled"
+        if cls.requires_key and not self._key(provider_id):
+            reason = (last_failure_reason(provider_id)
+                      if self._key_getter is secrets.get_key_guarded else None)
+            return False, reason or "no_api_key"
+        if provider_id == LOCAL_OLLAMA_ID and not self._local_reachable():
+            return False, "ollama_unreachable"
+        return True, None
+
+    @property
+    def available(self) -> bool:
+        return self.availability[0]
 
     def _build(self) -> Any:
         provider_id, model = self._target()
         cls = PROOFREAD_PROVIDERS.get(provider_id)
         if cls is None:
             raise ProofreadFailed("unknown provider")
-        key = (self._key_getter(provider_id) or "") if cls.requires_key else ""
+        key = (self._key(provider_id) or "") if cls.requires_key else ""
         if cls.requires_key and not key:
             raise ProofreadFailed("no api key")
         if self._factory is not None:
             return self._factory(provider_id, key, model)
         return cls(api_key=key, model=model)
 
+    def _provider(self, timeout: float) -> Any:
+        """The cached provider; rebuilt when the target, key or timeout change."""
+        with self._lock:
+            provider_id, model = self._target()
+            cls = PROOFREAD_PROVIDERS.get(provider_id)
+            key = self._key(provider_id) if cls is not None and cls.requires_key else ""
+            fingerprint = hashlib.sha256((key or "").encode()).hexdigest()
+            identity = (provider_id, model, fingerprint, timeout)
+            if self._cached is None or identity != self._cache_id:
+                _close_quietly(self._cached)
+                self._cached = None
+                provider = self._build()
+                # Providers stream without a per-call timeout, so the client's own
+                # bounded timeout is what lets a worker thread finish after a timeout.
+                provider.client.timeout = httpx.Timeout(timeout, connect=min(timeout, 3.0))
+                self._cached = provider
+                self._cache_id = identity
+            return self._cached
+
+    def _run(self, text: str, language: str, timeout: float) -> str:
+        # httpx.Client is thread-safe: concurrent proofreads share one provider.
+        provider = self._provider(timeout)
+        return str(provider.proofread(text, PROOFREAD_LEVEL, language).text)
+
     async def proofread(self, text: str, language: str, timeout: float) -> str:
-        """Proofread ``text``; raises ProofreadTimeout / ProofreadFailed."""
-        provider = self._build()
-        provider.client.timeout = httpx.Timeout(timeout, connect=min(timeout, 3.0))
-
-        def run() -> str:
-            return str(provider.proofread(text, PROOFREAD_LEVEL, language).text)
-
         try:
-            result = (await asyncio.wait_for(asyncio.to_thread(run), timeout)).strip()
+            result = (await asyncio.wait_for(
+                run(IO, self._run, text, language, timeout), timeout
+            )).strip()
         except (TimeoutError, httpx.TimeoutException) as exc:
             raise ProofreadTimeout from exc
         except Exception as exc:
@@ -175,14 +211,18 @@ class ProviderProofreader:
                 raise ProofreadTimeout from exc
             log.info("proofread_failed error=%s", type(exc).__name__)
             raise ProofreadFailed(type(exc).__name__) from exc
-        finally:
-            # Closing also aborts a request that is still running after a timeout.
-            threading.Thread(target=_close_quietly, args=(provider,), daemon=True).start()
         if not result:
             raise ProofreadFailed("empty response")
         return result
 
+    def close(self) -> None:
+        with self._lock:
+            _close_quietly(self._cached)
+            self._cached = None
+            self._cache_id = None
+
 
 def _close_quietly(provider: Any) -> None:
-    with contextlib.suppress(Exception):
-        provider.close()
+    if provider is not None:
+        with contextlib.suppress(Exception):
+            provider.close()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import gc
 import logging
 import sys
 from pathlib import Path
@@ -90,7 +91,19 @@ class ViskaShell:
     ) -> None:
         self._app = app
         self._shutdown_started = False
-        self.settings = settings or SettingsService(parent=app)
+        self.tray: TrayIcon | None = None
+        try:
+            self._initialize(settings, with_tray, start_hotkeys, data_dir)
+        except Exception:
+            self._teardown_partial()
+            raise
+
+    def _initialize(
+        self, settings: SettingsService | None, with_tray: bool,
+        start_hotkeys: bool, data_dir: Path | None,
+    ) -> None:
+        self.settings = settings or SettingsService(parent=self._app)
+        app = self._app
         # Install the translator before any QML loads or tray strings render.
         self.translations = TranslationManager(self.settings, app, parent=app)
         self.controller = AppController(parent=app)
@@ -236,7 +249,6 @@ class ViskaShell:
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")
 
-        self.tray: TrayIcon | None = None
         if with_tray and QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = TrayIcon(
                 self.controller, actions=self.dictation, settings=self.settings,
@@ -377,6 +389,57 @@ class ViskaShell:
         elif verb == "stop":
             self.dictation.stopListening()
 
+    def _teardown_partial(self) -> None:
+        """Stop only resources created before a failed shell construction."""
+        self._shutdown_started = True
+        for name, method in (
+            ("hotkeys", "stop"),
+            ("finalization", "shutdown"),
+            ("proofread", "shutdown"),
+            ("dictation", "shutdown"),
+            ("host", "shutdown"),
+            ("engines", "shutdown"),
+            ("micTester", "stop"),
+            ("downloads", "shutdown"),
+        ):
+            resource = getattr(self, name, None)
+            if resource is not None:
+                try:
+                    getattr(resource, method)()
+                except Exception:
+                    logging.getLogger("viska").warning("partial teardown failed for %s", name)
+        if hasattr(self, "_delivery_contexts"):
+            self._delivery_contexts.clear()
+        if hasattr(self, "router"):
+            try:
+                self.router.clearDeliveryContext()
+            except Exception:
+                logging.getLogger("viska").warning("partial teardown failed for router")
+        if hasattr(self, "engine"):
+            try:
+                self._destroy_qml()
+            except Exception:
+                logging.getLogger("viska").warning("partial teardown failed for QML")
+        if self.tray is not None:
+            try:
+                self.tray.hide()
+                self.tray.deleteLater()
+            except Exception:
+                logging.getLogger("viska").warning("partial teardown failed for tray")
+            self.tray = None
+        for name, method in (("history", "close"), ("usage_tracker", "close")):
+            resource = getattr(self, name, None)
+            if resource is not None:
+                try:
+                    getattr(resource, method)()
+                except Exception:
+                    logging.getLogger("viska").warning("partial teardown failed for %s", name)
+        try:
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self._app.processEvents()
+        except Exception:
+            logging.getLogger("viska").warning("partial teardown failed for deferred deletes")
+
     def shutdown(self) -> None:
         """Release QML and backend resources before QApplication destruction.
 
@@ -438,12 +501,13 @@ def windows_qpa_platform(current: str | None, platform: str = sys.platform) -> s
     return f"{current},menus=none" if sep and options else f"{name}:menus=none"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, log_path: Path | None = None) -> int:
     import os
 
     from viska.core.startup import initialize_logging, show_startup_error
 
-    log_path = initialize_logging()
+    if log_path is None:
+        log_path = initialize_logging()
 
     # Fusion ships with Qt, looks far better than Basic and respects our
     # palette. (org.kde.desktop cannot load into the PyPI PySide6 build —
@@ -498,6 +562,8 @@ def main(argv: list[str] | None = None) -> int:
     if not guard.acquire():
         # Another instance is running: ask it to come to the front instead.
         guard.send("focus")
+        del guard, app
+        gc.collect()
         return 0
 
     try:
@@ -505,6 +571,11 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         logging.getLogger("viska").exception("startup failed")
         show_startup_error(log_path)
+        guard.release()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        del guard, app
+        gc.collect()
         return 1
     guard.verbReceived.connect(shell.handleVerb)
     app.aboutToQuit.connect(guard.release)
@@ -514,8 +585,6 @@ def main(argv: list[str] | None = None) -> int:
     # Tear the application down NOW, while Python is fully alive. Leaving
     # it to the interpreter-exit cleanup crashed in QtMultimedia/PipeWire
     # on Kubuntu (segfault inside the QApplication destructor).
-    import gc
-
     del shell, guard, app
     gc.collect()
     return code

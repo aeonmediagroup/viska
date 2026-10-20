@@ -131,6 +131,11 @@ Three ways to run the host, all on the same `HostServer` (loopback only, D14):
   `packaging/macos/se.idealvision.viska.host.plist` (launchd agent) around `viska --host`.
   Set `VISKA_HOST_TOKEN` (for example through `EnvironmentFile=`) when the service cannot
   reach the keyring.
+  Linux systemd uses a private token-only `~/.config/viska/host.env` (written from the GUI);
+  API keys remain exclusively in the keyring. Launchd does not consume that file. Host
+  keyring reads are guarded by a single daemon worker and never unlock a collection; GPU
+  and IO work use separate bounded executors. systemd receives a heartbeat from the
+  responsive host loop and restarts a stalled server via its watchdog.
 
 The settings page ("Host mode – share GPU", `hostDialog` in Main.qml, B5) is driven by
 `hostController` and `hostSetup`. When the background service already answers `/health` with this

@@ -10,15 +10,29 @@ SIGTERM, then shuts the server and the engines down cleanly.
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import sys
+import threading
 from typing import Any
 
 import httpx
 
+from viska.core import secrets
+from viska.core.keyring_guard import last_failure_reason
+
 log = logging.getLogger("viska.host")
 
 SIGNAL_POLL_MS = 200
+EX_CONFIG = 78
+
+
+def token_available() -> bool:
+    token = secrets.get_host_token()
+    if token is None:
+        log.error("host_token_unavailable reason=%s",
+                  last_failure_reason(secrets.HOST_TOKEN_ACCOUNT) or "no_api_key")
+    return token is not None
 
 
 def port_answers_health(port: int) -> bool:
@@ -55,6 +69,8 @@ def run_headless(port: int | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    if not token_available():
+        return EX_CONFIG
     engines = EngineManager(
         idle_unload_seconds=settings.engine_idle_unload_minutes_value() * 60
     )
@@ -74,6 +90,10 @@ def run_headless(port: int | None = None) -> int:
             file=sys.stderr,
         )
         engines.shutdown()
+        return EX_CONFIG
+    except RuntimeError:
+        log.error("host_bind_failed")
+        engines.shutdown()
         return 1
 
     def stop(_signum: int, _frame: object) -> None:
@@ -87,13 +107,32 @@ def run_headless(port: int | None = None) -> int:
     wake.setInterval(SIGNAL_POLL_MS)
     wake.timeout.connect(lambda: None)
     wake.start()
+    last_mtime = [settings.path.stat().st_mtime_ns if settings.path.exists() else None]
+
+    def reload_settings() -> None:
+        mtime = settings.path.stat().st_mtime_ns if settings.path.exists() else None
+        if mtime != last_mtime[0]:
+            last_mtime[0] = mtime
+            settings.reload_from_disk()
+            engines.set_idle_unload_seconds(settings.engine_idle_unload_minutes_value() * 60)
+            server.refresh_proofread()
+
+    poll = QTimer(app)
+    poll.setInterval(10_000)
+    poll.timeout.connect(reload_settings)
+    poll.start()
     print(f"Viska host listening on http://127.0.0.1:{server.port}", flush=True)
     log.info("host_headless_ready port=%d", server.port)
     try:
         code = int(app.exec())
     finally:
         wake.stop()
+        poll.stop()
+        killer = threading.Timer(10, lambda: os._exit(1))
+        killer.daemon = True
+        killer.start()
         server.stop()
         engines.shutdown()
+        killer.cancel()
     print("Viska host stopped", flush=True)
     return code

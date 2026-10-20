@@ -21,6 +21,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import platformdirs
+
+from viska.core import secrets
 from viska.core.startup import no_console_subprocess_kwargs
 
 log = logging.getLogger("viska.host")
@@ -87,10 +90,14 @@ def render_systemd_unit(command: list[str]) -> str:
         "Documentation=https://github.com/aeonmediagroup/viska\n"
         "\n"
         "[Service]\n"
-        "Type=simple\n"
+        "Type=notify\n"
+        "NotifyAccess=main\n"
+        "EnvironmentFile=-%h/.config/viska/host.env\n"
         f"ExecStart={' '.join(_systemd_quote(part) for part in command)}\n"
-        "Restart=on-failure\n"
+        "Restart=always\n"
         "RestartSec=5\n"
+        "WatchdogSec=60\n"
+        "TimeoutStopSec=15\n"
         "\n"
         "[Install]\n"
         "WantedBy=default.target\n"
@@ -150,6 +157,22 @@ def _write(path: Path, data: str | bytes) -> ServiceResult | None:
     return None
 
 
+def write_host_env(token: str) -> Path:
+    """Write only the host token, atomically, with private permissions."""
+    path = Path(platformdirs.user_config_dir("viska")) / "host.env"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".env.tmp")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(f"{secrets.HOST_TOKEN_ENV}={token}\n")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
 def _launchd_domain() -> str:
     return f"gui/{os.getuid()}"
 
@@ -158,6 +181,16 @@ def install_service(command: list[str] | None = None) -> ServiceResult:
     """Write the service definition, then enable and start it."""
     command = command or viska_command()
     manager = _manager()
+    if manager == "systemd":
+        token = secrets.get_key(secrets.HOST_TOKEN_ACCOUNT)
+        if token is None:
+            token = secrets.rotate_host_token()
+        if token is None:
+            return ServiceResult(False, "write_failed", "host token unavailable")
+        try:
+            write_host_env(token)
+        except OSError:
+            return ServiceResult(False, "write_failed", "host token file unavailable")
     if manager == "systemd":
         failed = _write(_unit_path(), render_systemd_unit(command))
         if failed is None:
@@ -218,6 +251,39 @@ def restart_service() -> ServiceResult:
     else:
         return ServiceResult(False, "unsupported")
     return failed or ServiceResult(True, "ok")
+
+
+def upgrade_service_unit() -> bool:
+    """Refresh an existing user unit without enabling one the user disabled.
+
+    Units from 0.7.1 and earlier read the token from the keyring at start, which
+    hangs while the login keyring is locked. The GUI can read the keyring, so it
+    hands the token over through host.env, and a running host is restarted so the
+    new unit and the newly installed code take effect.
+    """
+    path = _unit_path()
+    if _manager() != "systemd" or not path.exists():
+        return False
+    desired = render_systemd_unit(viska_command())
+    try:
+        if path.read_text(encoding="utf-8") == desired:
+            return False
+    except OSError:
+        pass
+    host_env = Path(platformdirs.user_config_dir("viska")) / "host.env"
+    if not host_env.exists():
+        token = secrets.get_key(secrets.HOST_TOKEN_ACCOUNT)
+        if token:
+            try:
+                write_host_env(token)
+            except OSError:
+                log.warning("host_token_file_write_failed")
+    if _write(path, desired) is not None:
+        return False
+    _checked(["systemctl", "--user", "daemon-reload"])
+    _checked(["systemctl", "--user", "try-restart", SYSTEMD_UNIT])
+    log.info("host_service_unit_upgraded")
+    return True
 
 
 def service_status() -> ServiceStatus:

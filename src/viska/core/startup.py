@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 _STDIO_FALLBACKS: list[TextIOWrapper] = []
+_logging_initialized = False
+_log_path: Path | None = None
 _MAX_STARTUP_STACK_FRAMES = 5
 _SAFE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SAFE_MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
@@ -36,8 +38,13 @@ def initialize_logging(path: Path | None = None) -> Path | None:
     from viska import __version__
     from viska.core.log import setup_logging
 
+    global _logging_initialized, _log_path
+    if _logging_initialized:
+        return _log_path
     configured = setup_logging() if path is None else setup_logging(path=path)
     logging.getLogger("viska").info("Viska %s starting (log: %s)", __version__, configured)
+    _log_path = configured
+    _logging_initialized = True
     return configured
 
 

@@ -15,12 +15,13 @@ degrades cleanly.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 from typing import Any
 
 from PySide6.QtCore import SLOT as QT_SLOT
-from PySide6.QtCore import QMetaType, QObject, Slot
+from PySide6.QtCore import QEventLoop, QMetaType, QObject, QTimer, Slot
 from PySide6.QtDBus import (
     QDBusArgument,
     QDBusConnection,
@@ -65,7 +66,9 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._toggle_alt_trigger = toggle_alt_trigger
         self._session_handle: str | None = None
         self._bus: QDBusConnection | None = None
-        self._connected_slots: dict[str, bytes] = {}
+        self._connected_slots: dict[str, tuple[str, bytes]] = {}
+        self._request_loop: QEventLoop | None = None
+        self._response_session_handle: str | None = None
 
     def probe(self) -> BackendStatus:
         try:
@@ -95,7 +98,7 @@ class PortalHotkeyBackend(HotkeyBackend):
         try:
             return self._start()
         except Exception as exc:
-            log.warning("portal backend failed to start: %s", exc)
+            log.warning("portal backend failed to start: %s", type(exc).__name__)
             self._set_status(
                 BackendStatus("unavailable", f"portal error: {exc}", CLI_HINT)
             )
@@ -126,20 +129,19 @@ class PortalHotkeyBackend(HotkeyBackend):
                 )
             )
             return False
+        self._resolve_session_handle(bus, reply)
 
         # Receiver+slot form. Field log (PySide6 6.11, KDE Wayland): the
         # "1"-prefixed C++ SLOT macro form is REJECTED ("wrong argument
         # values") — the binding wants the bare method signature. Try
         # bare first, prefixed as fallback for older builds.
-        connected = self._connect_signal(
-            bus, "Activated", "onActivated(QDBusMessage)"
-        ) and self._connect_signal(
-            bus, "Deactivated", "onDeactivated(QDBusMessage)"
-        )
-        if not connected:
+        activated = self._connect_signal(bus, "Activated", "onActivated(QDBusMessage)")
+        deactivated = self._connect_signal(bus, "Deactivated", "onDeactivated(QDBusMessage)")
+        if not (activated and deactivated):
             self._set_status(
                 BackendStatus("unavailable", "could not connect portal signals", CLI_HINT)
             )
+            self.stop()
             return False
 
         if not self._bind_shortcuts(iface):
@@ -155,16 +157,77 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._set_status(BackendStatus("ready", "portal session active"))
         return True
 
+    def _resolve_session_handle(self, bus: QDBusConnection, reply: QDBusMessage) -> None:
+        """Prefer the portal's Response handle; never block startup indefinitely."""
+        arguments = reply.arguments()
+        if arguments:
+            path = str(arguments[0])
+            if path.startswith("/org/freedesktop/portal/desktop/request/"):
+                self._response_session_handle = None
+                self._request_loop = QEventLoop(self)
+                slot = b"onCreateSessionResponse(QDBusMessage)"
+                connected = bus.connect(
+                    PORTAL_SERVICE, path, "org.freedesktop.portal.Request",
+                    "Response", "ua{sv}", self, slot,
+                )
+                if connected:
+                    try:
+                        QTimer.singleShot(1500, self._request_loop.quit)
+                        self._request_loop.exec()
+                    finally:
+                        bus.disconnect(
+                            PORTAL_SERVICE, path, "org.freedesktop.portal.Request",
+                            "Response", "ua{sv}", self, slot,
+                        )
+                self._request_loop = None
+                if self._response_session_handle:
+                    self._session_handle = self._response_session_handle
+                    log.info("CreateSession handle source=response path=%s", self._session_handle)
+                    return
+        log.info("CreateSession handle source=computed path=%s", self._session_handle)
+
+    @Slot(QDBusMessage)
+    def onCreateSessionResponse(self, message: QDBusMessage) -> None:
+        args = message.arguments()
+        if len(args) >= 2 and args[0] == 0:
+            results = args[1]
+            if isinstance(results, QDBusArgument):
+                results = results.asVariant()
+            if isinstance(results, dict):
+                handle = results.get("session_handle")
+                if handle is not None and callable(getattr(handle, "value", None)):
+                    handle = handle.value()
+                if handle is not None:
+                    path = str(handle)
+                    if path.startswith("/org/freedesktop/portal/desktop/session/"):
+                        self._response_session_handle = path
+        if self._request_loop is not None:
+            self._request_loop.quit()
+
     def _connect_signal(self, bus: QDBusConnection, name: str, signature: str) -> bool:
-        for slot in (signature.encode(), QT_SLOT(signature).encode()):
-            try:
-                if bus.connect(
-                    PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name, self, slot
-                ):
-                    self._connected_slots[name] = slot
-                    return True
-            except Exception as exc:
-                log.debug("connect %s with %r failed: %s", name, slot, exc)
+        for signal_signature in ("osta{sv}", ""):
+            for slot in (signature.encode(), QT_SLOT(signature).encode()):
+                try:
+                    result = bus.connect(
+                        PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name,
+                        signal_signature, self, slot,
+                    )
+                    if result:
+                        self._connected_slots[name] = (signal_signature, slot)
+                        return True
+                    error = bus.lastError()
+                    log.info(
+                        "portal connect %s signature=%r slot=%r result=%s error=%s: %s",
+                        name, signal_signature, slot, result,
+                        error.name(), error.message(),
+                    )
+                except Exception as exc:
+                    error = bus.lastError()
+                    log.info(
+                        "portal connect %s signature=%r slot=%r result=exception error=%s: %s (%s)",
+                        name, signal_signature, slot, error.name(), error.message(),
+                        type(exc).__name__,
+                    )
         return False
 
     def _bind_shortcuts(self, iface: QDBusInterface) -> bool:
@@ -218,23 +281,12 @@ class PortalHotkeyBackend(HotkeyBackend):
 
     def stop(self) -> None:
         if self._bus is not None:
-            try:
-                activated = self._connected_slots.get(
-                    "Activated", QT_SLOT("onActivated(QDBusMessage)").encode()
-                )
-                deactivated = self._connected_slots.get(
-                    "Deactivated", QT_SLOT("onDeactivated(QDBusMessage)").encode()
-                )
-                self._bus.disconnect(
-                    PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Activated",
-                    self, activated,
-                )
-                self._bus.disconnect(
-                    PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, "Deactivated",
-                    self, deactivated,
-                )
-            except Exception:
-                pass
+            for name, (signature, slot) in self._connected_slots.items():
+                with contextlib.suppress(Exception):
+                    self._bus.disconnect(
+                        PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name,
+                        signature, self, slot,
+                    )
             self._bus = None
         self._connected_slots.clear()
         self._session_handle = None

@@ -20,6 +20,7 @@ from viska.core.diagnostics import DiagnosticsController
 
 def test_initialize_logging_delegates_to_standard_log_setup(monkeypatch, caplog, tmp_path) -> None:
     log_path = tmp_path / "viska.log"
+    monkeypatch.setattr(startup_mod, "_logging_initialized", False)
     calls: list[object] = []
 
     def setup_logging() -> Path:

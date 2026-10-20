@@ -20,7 +20,6 @@ Language to model (``host_models`` setting, ``{}`` = suggest):
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import logging
 import threading
@@ -42,6 +41,7 @@ from viska.core.engines.manager import (
 from viska.core.models.catalog import Catalog, CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, models_dir
 from viska.core.settings import SettingsService
+from viska.host.executors import GPU, IO, run
 from viska.host.models import (
     WHISPER_ENGINES,
     HostGpuInfo,
@@ -105,6 +105,9 @@ class EngineManagerBackend:
         settings.hostModelsChanged.connect(self._on_mapping_changed)
         settings.sttDeviceChanged.connect(self._on_mapping_changed)
         self._connected = True
+        self._vad_lock = threading.Lock()
+        self._vad: Any = None
+        self._vad_created = False
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -188,7 +191,7 @@ class EngineManagerBackend:
     # -- protocol surface ----------------------------------------------------------
 
     async def ready(self) -> bool:
-        return await asyncio.to_thread(self._ready)
+        return await run(IO, self._ready)
 
     def _ready(self) -> bool:
         catalog = self._catalog_loader()
@@ -198,7 +201,7 @@ class EngineManagerBackend:
         )
 
     async def health_info(self) -> dict[str, Any]:
-        return await asyncio.to_thread(self._health_info)
+        return await run(IO, self._health_info)
 
     def _health_info(self) -> dict[str, Any]:
         catalog = self._catalog_loader()
@@ -218,7 +221,7 @@ class EngineManagerBackend:
         }
 
     async def models_info(self) -> dict[str, Any]:
-        return await asyncio.to_thread(self._models_info)
+        return await run(IO, self._models_info)
 
     def _models_info(self) -> dict[str, Any]:
         catalog = self._catalog_loader()
@@ -252,11 +255,15 @@ class EngineManagerBackend:
         }
 
     async def resolve(self, language: str | None, model: str | None) -> str:
-        return await asyncio.to_thread(self._resolve, language, model)
+        return await run(IO, self._resolve, language, model)
 
     async def prewarm(self, model_id: str) -> None:
-        """Start loading in the background so the model is warm when audio ends."""
-        await asyncio.to_thread(self._prewarm, model_id)
+        """Start loading in the background so the model is warm when audio ends.
+
+        Only transcription runs on the GPU pool: resolving and starting a load are
+        quick, and must not queue behind a transcription waiting for its engine.
+        """
+        await run(IO, self._prewarm, model_id)
 
     def _prewarm(self, model_id: str) -> None:
         try:
@@ -272,7 +279,7 @@ class EngineManagerBackend:
             pass
 
     async def transcribe(self, audio: np.ndarray, language: str | None, model_id: str) -> str:
-        return await asyncio.to_thread(self.transcribe_blocking, audio, language, model_id)
+        return await run(GPU, self.transcribe_blocking, audio, language, model_id)
 
     def transcribe_blocking(self, audio: np.ndarray, language: str | None, model_id: str) -> str:
         cancelled = self._stop.is_set
@@ -330,7 +337,11 @@ class EngineManagerBackend:
             return audio
         from viska.core.vad import create_silero_vad, trim_silence_edges
 
-        trimmed, _detector = trim_silence_edges(audio, create_silero_vad(), cancelled=cancelled)
+        with self._vad_lock:
+            if not self._vad_created:
+                self._vad = create_silero_vad()
+                self._vad_created = True
+            trimmed, _detector = trim_silence_edges(audio, self._vad, cancelled=cancelled)
         if cancelled():
             raise EngineCancelled
         return trimmed

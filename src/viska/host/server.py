@@ -41,6 +41,9 @@ from viska.host.backend import (
     HostUnavailable,
     ModelNotInstalled,
 )
+from viska.host.executors import IO, run
+from viska.host.executors import shutdown as shutdown_executors
+from viska.host.notify import sd_notify
 from viska.host.proofread import (
     Proofreader,
     ProofreadFailed,
@@ -151,6 +154,7 @@ def create_app(
     token_provider: Callable[[], str | None],
     proofreader: Proofreader,
     stats: HostStats | None = None,
+    proofread_cache: Callable[[], tuple[bool, str | None]] | None = None,
 ) -> Starlette:
     counters = stats or HostStats()
 
@@ -167,8 +171,9 @@ def create_app(
                  kind, status, audio_ms, asr_ms, proof_ms, nbytes)
 
     async def _proofread_usable() -> bool:
-        # ``available`` may probe a local Ollama (1 s, cached): keep it off the loop.
-        return bool(await asyncio.to_thread(lambda: proofreader.available))
+        if proofread_cache is not None:
+            return proofread_cache()[0]
+        return bool(await run(IO, lambda: proofreader.available))
 
     async def run_pipeline(
         audio: np.ndarray, lang: str | None, mode: str, model: str | None
@@ -223,16 +228,23 @@ def create_app(
     async def health(_request: Request) -> Response:
         info = await backend.health_info()
         cfg = settings_snapshot()
-        return JSONResponse({
+        available, reason = (proofread_cache() if proofread_cache is not None else
+                             (await _proofread_usable(), None))
+        result = {
             "status": "ok",
             "app": "viska",
             "model": info.get("model", ""),
             "device": info.get("device", ""),
             "compute_type": info.get("compute_type", ""),
             "ready": bool(info.get("ready", False)),
-            "proofread": bool(cfg.allow_proofread and await _proofread_usable()),
+            "proofread": bool(cfg.allow_proofread and available),
             "version": __version__,
-        })
+        }
+        if not cfg.allow_proofread:
+            result["proofread_reason"] = "disabled"
+        elif not available and reason:
+            result["proofread_reason"] = reason
+        return JSONResponse(result)
 
     # -- GET /v1/models ---------------------------------------------------------
     async def models(request: Request) -> Response:
@@ -365,8 +377,22 @@ def create_app(
             declared = 0
         if declared > MAX_UPLOAD_BYTES:
             return JSONResponse({"error": "too_long"}, status_code=413)
+        received = 0
+        chunks = []
         try:
-            form = await request.form(max_files=1, max_fields=10)
+            async for chunk in request.stream():
+                received += len(chunk)
+                if received > MAX_UPLOAD_BYTES:
+                    return JSONResponse({"error": "too_long"}, status_code=413)
+                chunks.append(chunk)
+            from starlette.formparsers import MultiPartParser
+
+            async def body_stream():
+                for chunk in chunks:
+                    yield chunk
+
+            form = await MultiPartParser(request.headers, body_stream(),
+                                         max_files=1, max_fields=10).parse()
         except Exception:
             return JSONResponse({"error": "bad_request"}, status_code=400)
         upload = form.get("file")
@@ -380,7 +406,7 @@ def create_app(
             return JSONResponse({"error": "bad_request"}, status_code=400)
         data = await upload.read()
         try:
-            audio = await asyncio.to_thread(decode_audio, data)
+            audio = await run(IO, decode_audio, data)
         except ValueError:
             return JSONResponse({"error": "bad_request", "message": "undecodable audio"},
                                 status_code=400)
@@ -451,6 +477,11 @@ class HostServer:
         self._token: str | None = None
         self._bound_port = 0
         self.stats = HostStats()
+        self._availability: tuple[bool, str | None] = (False, None)
+        self._refresh_task: asyncio.Task[None] | None = None
+        self._refresh_event: asyncio.Event | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._active_proofreader: Proofreader | None = None
 
     @property
     def is_running(self) -> bool:
@@ -496,22 +527,25 @@ class HostServer:
         self._bound_port = sock.getsockname()[1]
         backend = EngineManagerBackend(self._engines, self._settings)
         self._backend = backend
+        self._active_proofreader = self._proofreader or ProviderProofreader(self._settings)
         app = create_app(
             backend,
             self.snapshot,
             lambda: self._token,
-            self._proofreader or ProviderProofreader(self._settings),
+            self._active_proofreader,
             self.stats,
+            lambda: self._availability,
         )
         install_log_redaction()
         config = uvicorn.Config(
             app, log_config=None, access_log=False, ws="wsproto", lifespan="off",
             server_header=False, date_header=False, timeout_graceful_shutdown=2,
+            limit_concurrency=64, timeout_keep_alive=5,
         )
         server = uvicorn.Server(config)
         self._server = server
         self._thread = threading.Thread(
-            target=lambda: asyncio.run(server.serve(sockets=[sock])),
+            target=lambda: asyncio.run(self._serve(server, sock)),
             name="viska-host",
             daemon=True,
         )
@@ -520,9 +554,63 @@ class HostServer:
         while not server.started and self._thread.is_alive() and time.monotonic() < deadline:
             time.sleep(0.01)
         if not server.started:
+            log.error("host_bind_failed")
             self.stop()
             raise RuntimeError("host server failed to start")
+        sd_notify("READY=1")
         log.info("host_started port=%d", self._bound_port)
+
+    async def _serve(self, server: Any, sock: socket.socket) -> None:
+        self._loop = asyncio.get_running_loop()
+        async def heartbeat() -> None:
+            while True:
+                try:
+                    reader, writer = await asyncio.wait_for(
+                        asyncio.open_connection(BIND_HOST, self.port), 2)
+                    writer.write(
+                        b"GET /health HTTP/1.1\r\nHost: localhost\r\n"
+                        b"Connection: close\r\n\r\n"
+                    )
+                    await writer.drain()
+                    response = await asyncio.wait_for(reader.read(64), 2)
+                    writer.close()
+                    await writer.wait_closed()
+                    if b" 200 " in response:
+                        sd_notify("WATCHDOG=1")
+                except (OSError, TimeoutError):
+                    pass
+                await asyncio.sleep(20)
+
+        refresh_event = asyncio.Event()
+        self._refresh_event = refresh_event
+
+        async def refresh() -> None:
+            while True:
+                reader = self._active_proofreader
+                if reader is not None:
+                    try:
+                        self._availability = await run(IO, lambda reader=reader: (
+                            reader.availability if hasattr(reader, "availability") else
+                            (reader.available, None)))
+                    except Exception:
+                        self._availability = (False, "disabled")
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(refresh_event.wait(), 30)
+                refresh_event.clear()
+
+        self._refresh_task = asyncio.create_task(refresh())
+        beat = asyncio.create_task(heartbeat())
+        try:
+            await server.serve(sockets=[sock])
+        finally:
+            beat.cancel()
+            self._refresh_task.cancel()
+            await asyncio.gather(beat, self._refresh_task, return_exceptions=True)
+            self._loop = None
+
+    def refresh_proofread(self) -> None:
+        if self._loop is not None and self._refresh_event is not None:
+            self._loop.call_soon_threadsafe(self._refresh_event.set)
 
     def stop(self) -> None:
         server, thread, sock, backend = self._server, self._thread, self._sock, self._backend
@@ -538,6 +626,11 @@ class HostServer:
                 thread.join(timeout=2)
         if sock is not None:
             sock.close()
+        if self._active_proofreader is not None:
+            closer = getattr(self._active_proofreader, "close", None)
+            if closer is not None:
+                threading.Thread(target=closer, daemon=True).start()
+        shutdown_executors()
         self._engines.withdraw(Priority.REMOTE)
         if thread is not None:
             log.info("host_stopped")

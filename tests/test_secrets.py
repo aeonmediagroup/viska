@@ -33,6 +33,9 @@ def fake_keyring(monkeypatch):
     fake = FakeKeyring()
     fake.errors = real_errors  # secrets.py references keyring.errors
     monkeypatch.setattr(secrets_mod, "keyring", fake, raising=False)
+    import viska.core.keyring_guard as guard
+
+    monkeypatch.setattr(guard, "keyring", fake)
     return fake
 
 

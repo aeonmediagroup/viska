@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             show_startup_error(log_path)
             return 1
 
-        return run_app()
+        return run_app(log_path=log_path)
     # QtDBus and QLocalSocket want an application object around.
     from PySide6.QtCore import QCoreApplication
 

@@ -638,7 +638,7 @@ class TestCloudProviders:
         assert rows[0]["id"] == "ollama-cloud"
         assert rows[0]["recommended"] is True
         assert rows[0]["zeroRetention"] is True
-        assert rows[0]["defaultModel"] == "deepseek-v4.1-flash"
+        assert rows[0]["defaultModel"] == "deepseek-v4.1-flash:1017"
         assert {row["id"] for row in rows} == {
             "ollama-cloud", "openrouter", "openai", "anthropic",
         }

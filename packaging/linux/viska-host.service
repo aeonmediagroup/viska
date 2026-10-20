@@ -9,22 +9,23 @@
 #
 # The server listens on 127.0.0.1 only; expose it on your tailnet with
 #   tailscale serve --bg 8765
-# The bearer token comes from the keyring. A systemd user service may not reach the
-# Secret Service; if it fails with "no host token", provide the token instead:
-#   systemctl --user edit viska-host   ->   [Service]
-#                                           EnvironmentFile=%h/.config/viska/host.env
-# with a private file (chmod 600) containing VISKA_HOST_TOKEN=<token>.
-# Use a drop-in for a different port:  ExecStart=  then  ExecStart=viska --host --port N
+# The GUI installer writes a token-only ~/.config/viska/host.env with mode 0600.
+# Set up a token in the GUI before installing this unit manually.
+# Use a drop-in for a different port: ExecStart= then ExecStart=viska --host --port N
 
 [Unit]
 Description=Viska host (speech-to-text server for your tailnet)
 Documentation=https://github.com/aeonmediagroup/viska
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+EnvironmentFile=-%h/.config/viska/host.env
 ExecStart=viska --host
-Restart=on-failure
+Restart=always
 RestartSec=5
+WatchdogSec=60
+TimeoutStopSec=15
 
 [Install]
 WantedBy=default.target

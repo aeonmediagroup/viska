@@ -2,12 +2,31 @@
 
 from __future__ import annotations
 
+import logging
+
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.models.catalog import load_catalog
 from viska.core.models.registry import installed_models, models_dir
 from viska.core.settings import ACTIVE_LANGUAGES, SettingsService
 from viska.core.state import AppController, AppState
+
+
+def _safe_catalog_problem(problem: str) -> str:
+    """Do not include raw rejected catalog entries (which may contain credentials)."""
+    if ": " not in problem:
+        return "invalid catalog entry [details redacted]"
+    source, detail = problem.split(": ", 1)
+    if detail.startswith(("entry is not an object:", "entry without a valid id:")):
+        return f"{source}: invalid entry [details redacted]"
+    if detail.startswith("unreadable ("):
+        return f"{source}: unreadable (details redacted)"
+    if ": " in detail:
+        _model_id, reason = detail.split(": ", 1)
+        if reason.startswith("missing required field "):
+            return f"{source}: missing required field [details redacted]"
+    return problem
+
 
 LANGUAGE_NAMES = {
     "sv": "Svenska", "en": "English", "fr": "Français", "de": "Deutsch",
@@ -29,6 +48,27 @@ class LanguageController(QObject):
         settings.languageFavoritesChanged.connect(self.availableChanged)
         settings.languageModelsChanged.connect(self.availableChanged)
         state.stateChanged.connect(self._on_state_changed)
+        self._log_startup_models()
+
+    def _log_startup_models(self) -> None:
+        catalog = load_catalog()
+        problems = [_safe_catalog_problem(problem) for problem in catalog.problems[:3]]
+        if catalog.problems:
+            logging.getLogger("viska.languages").warning(
+                "model catalog problems count=%d first_three=%s",
+                len(catalog.problems), problems,
+            )
+        directory = models_dir(self._settings.models_dir_value())
+        installed = installed_models(catalog, directory)
+        favorites = self._settings.language_favorites_value()
+        if not any(model.supports_language(code) for code in favorites for model in installed):
+            logging.getLogger("viska.languages").info(
+                "no available languages models_dir=%s installed_catalog_models=%d "
+                "favorites=%s installed_languages=%s catalog_problems=%d first_three=%s",
+                directory, len(installed), favorites,
+                sorted({code for model in installed for code in model.languages}),
+                len(catalog.problems), problems,
+            )
 
     def available_codes(self) -> list[str]:
         catalog = load_catalog()

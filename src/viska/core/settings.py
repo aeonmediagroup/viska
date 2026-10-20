@@ -46,7 +46,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 15
+    schema_version: int = 16
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -284,6 +284,14 @@ def _coerced(raw: dict[str, object]) -> Settings:
         and raw.get("silence_autostop_seconds") in (None, 2, 2.0)
     ):
         settings.silence_autostop_seconds = defaults.silence_autostop_seconds
+    if (
+        isinstance(raw_schema, int)
+        and raw_schema < 16
+        and settings.proofread_cloud_provider == "ollama-cloud"
+        and settings.proofread_model == "deepseek-v4.1-flash"
+    ):
+        # The untagged name is the September build; 0.7.2 recommends the 1017 build.
+        settings.proofread_model = "deepseek-v4.1-flash:1017"
     settings.schema_version = defaults.schema_version
     return settings
 
@@ -606,6 +614,19 @@ class SettingsService(QObject):
         backup = self._path.with_suffix(".json.bak")
         with contextlib.suppress(OSError):
             os.replace(self._path, backup)
+
+    def reload_from_disk(self) -> None:
+        """Reapply on-disk settings using the same coercion path as startup."""
+        previous = self._settings
+        self._settings = self._load()
+        if previous.host_models != self._settings.host_models:
+            self.hostModelsChanged.emit()
+        if previous.stt_device != self._settings.stt_device:
+            self.sttDeviceChanged.emit(self._settings.stt_device)
+        if previous.host_allow_proofread != self._settings.host_allow_proofread:
+            self.hostAllowProofreadChanged.emit(self._settings.host_allow_proofread)
+        if previous.host_proofread_provider != self._settings.host_proofread_provider:
+            self.hostProofreadProviderChanged.emit(self._settings.host_proofread_provider)
 
     def save(self) -> None:
         """Atomic write: never leave a half-written config behind."""

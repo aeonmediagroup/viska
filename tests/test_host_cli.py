@@ -155,7 +155,7 @@ def test_headless_host_without_token_exits_with_a_hint(tmp_path) -> None:
         [sys.executable, "-m", "viska.cli", "--host", "--port", str(free_port())],
         env=env, capture_output=True, text=True, timeout=60, check=False,
     )
-    assert proc.returncode == 1 and "VISKA_HOST_TOKEN" in proc.stderr
+    assert proc.returncode == 78 and "host_token_unavailable reason=" in proc.stderr
 
 
 def test_headless_process_needs_no_display_and_no_gui_modules(tmp_path) -> None:

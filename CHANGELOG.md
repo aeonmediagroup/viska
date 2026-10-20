@@ -7,8 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The live transcript stays inside the text box while Viska works, in italics after the text
+  that is already there, and scrolls with it. A long dictation no longer pushes the text box
+  and the buttons out of the window. Long error and status messages are cut to three lines.
+- Ollama Cloud proofreading uses DeepSeek V4.1 Flash 1017 (`deepseek-v4.1-flash:1017`), the
+  2026-10-17 build, at the same price. Settings that named the untagged
+  `deepseek-v4.1-flash` move to the new build; any other model you chose is kept.
+- Intuitive proofreading understands dictated punctuation and formatting ("new line",
+  "question mark"), writes numbers, dates, amounts and email addresses the way they are
+  written ("twenty-five percent" becomes "25%"), keeps foreign words the speaker mixes in,
+  and fixes typical recognition errors such as Swedish compound words split in two.
+
 ### Fixed
 
+- The GPU host keeps answering when the login keyring is locked, and never asks for the
+  keyring password. Its token now reaches the service through a private file, keyring reads
+  have a short deadline, and a stuck read can no longer use up the threads that transcription
+  needs. The service restarts automatically if it stops responding, and host settings changes
+  apply without restarting it. An existing host service is updated and restarted the next
+  time Viska opens.
+- Linux: Viska no longer crashes on start when no language has an installed model, and logs
+  why no language is available. A failed start exits without Qt warnings, and the start line
+  is logged once.
+- KDE Plasma (Wayland): the global shortcuts portal is connected with the signal signature
+  Plasma expects, and the log names the reason when the portal still refuses.
 - Windows: Viska no longer crashes on start. A Qt 6.11.2 bug in native tray menus caused a stack
   overflow when the tray menu had submenus; Viska now uses regular Qt menus on Windows. A
   `QT_QPA_PLATFORM` value you set yourself is respected.

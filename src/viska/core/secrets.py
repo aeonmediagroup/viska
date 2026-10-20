@@ -37,6 +37,9 @@ def get_key(provider: str) -> str | None:
 def set_key(provider: str, key: str) -> bool:
     try:
         keyring.set_password(SERVICE, provider, key)
+        from viska.core.keyring_guard import invalidate
+
+        invalidate(provider)
         return True
     except Exception:
         return False
@@ -45,11 +48,20 @@ def set_key(provider: str, key: str) -> bool:
 def delete_key(provider: str) -> bool:
     try:
         keyring.delete_password(SERVICE, provider)
+        from viska.core.keyring_guard import invalidate
+
+        invalidate(provider)
         return True
     except keyring.errors.PasswordDeleteError:
         return False
     except Exception:
         return False
+
+
+def get_key_guarded(provider: str) -> str | None:
+    from viska.core.keyring_guard import guarded_get_key
+
+    return guarded_get_key(provider)
 
 
 # -- host-mode bearer token (docs/ARCHITECTURE.md D14) -----------------------
@@ -67,7 +79,7 @@ def get_host_token() -> str | None:
     override = os.environ.get(HOST_TOKEN_ENV, "").strip()
     if override:
         return override
-    return get_key(HOST_TOKEN_ACCOUNT) or None
+    return get_key_guarded(HOST_TOKEN_ACCOUNT) or None
 
 
 def rotate_host_token() -> str | None:
@@ -84,7 +96,14 @@ def rotate_host_token() -> str | None:
 
 def ensure_host_token() -> str | None:
     """The existing host token, or a newly generated one. None without any keyring."""
-    return get_host_token() or rotate_host_token()
+    token = get_host_token()
+    if token is not None:
+        return token
+    from viska.core.keyring_guard import last_failure_reason
+
+    if last_failure_reason(HOST_TOKEN_ACCOUNT) in ("keyring_locked", "keyring_timeout"):
+        return None
+    return rotate_host_token()
 # The Viska host token (remote GPU client mode) is one more keyring entry.
 REMOTE_HOST_ACCOUNT = "viska-remote-host"
 

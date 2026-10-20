@@ -115,7 +115,7 @@ class OllamaCloudProofreader(OllamaProofreader):
 
     id = "ollama-cloud"
     name = "Ollama Cloud"
-    default_model = "deepseek-v4.1-flash"
+    default_model = "deepseek-v4.1-flash:1017"
     requires_key = True
 
     def __init__(self, api_key: str = "", model: str | None = None, transport=None,

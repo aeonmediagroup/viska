@@ -24,7 +24,9 @@ demand, so `ready` does not mean "loaded"). `model` is the model used for `lang=
 `compute_type` is the catalog format of that model. `proofread=false` when the host has
 `host_allow_proofread` off or the chosen proofreading provider is not usable right now (no
 Ollama Cloud key, or no local Ollama answering on localhost:11434; the local check is cached
-for 30 s). `/health` is the only
+for 30 s). A false `proofread` may include `proofread_reason` (`disabled`, `no_api_key`,
+`keyring_locked`, `keyring_timeout`, or `ollama_unreachable`). Availability is refreshed
+in the background; the health handler never contacts the keyring or Ollama. `/health` is the only
 endpoint that requires no token (it leaks no data), so the app can measure RTT before
 sending audio.
 

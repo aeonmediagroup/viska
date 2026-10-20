@@ -360,13 +360,13 @@ class TestProofreadSummary:
         assert "local Ollama" in c.proofreadSummary
         assert c.proofreadSummary == "Automatic → local Ollama (no Ollama Cloud key stored)."
         settings.hostProofreadProvider = "ollama_cloud"
-        assert "Ollama Cloud (deepseek-v4.1-flash)" in c.proofreadSummary
+        assert "Ollama Cloud (deepseek-v4.1-flash:1017)" in c.proofreadSummary
         assert "No Ollama Cloud key" in c.proofreadSummary
         monkeypatch.setattr(secrets, "get_key", lambda account: "k")
         assert "No Ollama Cloud key" not in c.proofreadSummary
         settings.hostProofreadProvider = "auto"
         assert c.proofreadSummary == (
-            "Automatic → Ollama Cloud (deepseek-v4.1-flash) (Ollama Cloud key found)."
+            "Automatic → Ollama Cloud (deepseek-v4.1-flash:1017) (Ollama Cloud key found)."
         )
         settings.hostProofreadProvider = "local"
         assert c.proofreadSummary == "Proofreading uses local Ollama."

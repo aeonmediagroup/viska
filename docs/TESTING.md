@@ -86,6 +86,13 @@ physical Windows machine before their roadmap box is ticked:
   rule, portal consents) can be rolled back to a clean state.
 - Test both session types: Wayland (default) and X11 (select at SDDM login).
 
+### Kubuntu verification for 0.7.2
+
+- [ ] Start with no models: no crash; inspect the single `no available languages` diagnostic.
+- [ ] Start with installed catalog models in a custom `models_dir`: no crash; check detected model/language diagnostics if no favourite is available.
+- [ ] On Plasma 6 Wayland, activate portal hotkeys; check `CreateSession handle source` and any `portal connect` log lines, then exercise toggle and push-to-talk.
+- [ ] Simulate a failed startup (for example, tray construction): exit code 1 and no Qt shutdown warnings.
+
 ## Debian and Arch packaging containers
 
 - Release CI installs the finished `.deb` in clean Debian 12 and Ubuntu 24.04

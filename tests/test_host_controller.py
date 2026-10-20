@@ -260,6 +260,7 @@ def keyring_token(monkeypatch):
     store: dict[str, str] = {}
     monkeypatch.delenv(SECRET_ENV, raising=False)
     monkeypatch.setattr(secrets, "get_key", lambda account: store.get(account))
+    monkeypatch.setattr(secrets, "get_key_guarded", lambda account: store.get(account))
     monkeypatch.setattr(
         secrets, "set_key", lambda account, value: store.__setitem__(account, value) or True
     )
