@@ -323,25 +323,19 @@ class TestBackendProbes:
 
 
 class TestPortalToggleAlt:
-    """The portal backend dispatches its Activated signal by shortcut id;
-    onActivated can be driven directly with a duck-typed message."""
-
-    class _FakeMessage:
-        def __init__(self, args: list) -> None:
-            self._args = args
-
-        def arguments(self) -> list:
-            return self._args
+    """The portal backend dispatches jeepney activations by shortcut id."""
 
     def test_toggle_alt_shortcut_emits_toggle_alt_requested(self, qapp, qtbot) -> None:
         backend = PortalHotkeyBackend()
+        backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
         with qtbot.waitSignal(backend.toggleAltRequested):
-            backend.onActivated(self._FakeMessage(["session", TOGGLE_ALT_ID, 0, {}]))
+            backend._deliver((backend._generation, "Activated", TOGGLE_ALT_ID))
 
     def test_toggle_shortcut_still_emits_toggle_requested(self, qapp, qtbot) -> None:
         backend = PortalHotkeyBackend()
+        backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
         with qtbot.waitSignal(backend.toggleRequested):
-            backend.onActivated(self._FakeMessage(["session", TOGGLE_ID, 0, {}]))
+            backend._deliver((backend._generation, "Activated", TOGGLE_ID))
 
 
 class TestX11ToggleAlt:

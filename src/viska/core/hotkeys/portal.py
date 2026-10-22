@@ -1,34 +1,16 @@
-"""XDG GlobalShortcuts portal backend (the sanctioned Wayland path).
-
-Mature on Plasma 6: the user gets a bind dialog once, the shortcuts then
-show up in System Settings. Activated/Deactivated pairs give us real
-push-to-talk. GNOME supports it from 48 and is known flaky — the CLI
-fallback (`viska --toggle` on a system shortcut) always remains.
-
-Field-tested on KDE Wayland (first Kubuntu run): everything here is
-defensive. start() never raises — any portal trouble becomes an
-unavailable status with the CLI fallback hint, and the app keeps
-starting. PySide6's D-Bus marshalling of the a(sa{sv}) shortcuts list
-is the fragile part; it is attempted via QDBusArgument and failure
-degrades cleanly.
-"""
+"""XDG GlobalShortcuts portal backend with typed D-Bus messages and Qt signal delivery."""
 
 from __future__ import annotations
 
 import contextlib
 import logging
 import os
+import threading
+import time
+from collections import deque
 from typing import Any
 
-from PySide6.QtCore import SLOT as QT_SLOT
-from PySide6.QtCore import QEventLoop, QMetaType, QObject, QTimer, Slot
-from PySide6.QtDBus import (
-    QDBusArgument,
-    QDBusConnection,
-    QDBusInterface,
-    QDBusMessage,
-    QDBusObjectPath,
-)
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from viska.core.hotkeys.base import BackendStatus, Capability, HotkeyBackend, session_type
 
@@ -37,6 +19,7 @@ log = logging.getLogger("viska.hotkeys.portal")
 PORTAL_SERVICE = "org.freedesktop.portal.Desktop"
 PORTAL_PATH = "/org/freedesktop/portal/desktop"
 PORTAL_IFACE = "org.freedesktop.portal.GlobalShortcuts"
+REQUEST_IFACE = "org.freedesktop.portal.Request"
 
 TOGGLE_ID = "toggle-dictation"
 PTT_ID = "push-to-talk"
@@ -46,10 +29,19 @@ TOGGLE_ALT_ID = "toggle-dictation-alt"
 CLI_HINT = "Bind a system shortcut to `viska --toggle` as a fallback."
 
 
+def _dbus() -> tuple[Any, Any, Any, Any]:
+    # jeepney is a Linux-only dependency; other platforms must still import the backend.
+    from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call
+    from jeepney.io.blocking import open_dbus_connection, unwrap_msg
+
+    return DBusAddress, HeaderFields, MatchRule, (new_method_call, open_dbus_connection, unwrap_msg)
+
+
 class PortalHotkeyBackend(HotkeyBackend):
     id = "portal"
     name = "XDG GlobalShortcuts portal"
     capabilities = Capability.TOGGLE | Capability.PUSH_TO_TALK
+    _event = Signal(object)
 
     def __init__(
         self,
@@ -65,252 +57,203 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._language_trigger = language_trigger
         self._toggle_alt_trigger = toggle_alt_trigger
         self._session_handle: str | None = None
-        self._bus: QDBusConnection | None = None
-        self._connected_slots: dict[str, tuple[str, bytes]] = {}
-        self._request_loop: QEventLoop | None = None
-        self._response_session_handle: str | None = None
+        self._bus: Any = None
+        self._listener: Any = None
+        self._listener_thread: threading.Thread | None = None
+        self._stop_listener = threading.Event()
+        self._generation = 0
+        self._event.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
 
     def probe(self) -> BackendStatus:
         try:
-            bus = QDBusConnection.sessionBus()
-            if not bus.isConnected():
-                status = BackendStatus(
-                    "unavailable", "no D-Bus session bus", "Run inside a desktop session."
+            address, _, _, helpers = _dbus()
+            new_call, open_connection, unwrap = helpers
+            bus = self._bus or open_connection()
+            try:
+                msg = new_call(
+                    address(PORTAL_PATH, PORTAL_SERVICE, "org.freedesktop.DBus.Properties"),
+                    "Get", "ss", (PORTAL_IFACE, "version"),
                 )
-            else:
-                iface = QDBusInterface(PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, bus)
-                version = iface.property("version") if iface.isValid() else None
-                if version:
-                    status = BackendStatus("ready", f"portal v{version}")
-                else:
-                    status = BackendStatus(
-                        "unavailable",
-                        "GlobalShortcuts portal not provided",
-                        "Plasma 6 or GNOME 48+ provide it; otherwise " + CLI_HINT,
-                    )
-        except Exception as exc:
-            status = BackendStatus("unavailable", f"portal probe failed: {exc}", CLI_HINT)
+                (signature, version), = unwrap(bus.send_and_get_reply(msg, timeout=1.5))
+                if signature != "u" or not version:
+                    raise ValueError("invalid portal version")
+                status = BackendStatus("ready", f"portal v{version}")
+            finally:
+                if bus is not self._bus:
+                    bus.close()
+        except Exception:
+            status = BackendStatus(
+                "unavailable", "GlobalShortcuts portal not provided",
+                "Plasma 6 or GNOME 48+ provide it; otherwise " + CLI_HINT,
+            )
         self._set_status(status)
         return status
 
     def start(self) -> bool:
-        """Never raises: portal trouble degrades to a status + CLI hint."""
+        """Never raise: failure leaves the system-shortcut fallback available."""
+        self.stop()
         try:
-            return self._start()
-        except Exception as exc:
-            log.warning("portal backend failed to start: %s", type(exc).__name__)
-            self._set_status(
-                BackendStatus("unavailable", f"portal error: {exc}", CLI_HINT)
-            )
-            self.stop()
-            return False
-
-    def _start(self) -> bool:
-        if not self.probe().usable:
-            return False
-        bus = QDBusConnection.sessionBus()
-        self._bus = bus
-        sender = bus.baseService().removeprefix(":").replace(".", "_")
-        token = "viska_hotkeys"
-        self._session_handle = (
-            f"/org/freedesktop/portal/desktop/session/{sender}/{token}"
-        )
-        iface = QDBusInterface(PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, bus)
-        reply = iface.call(
-            "CreateSession",
-            {"handle_token": "viska_req", "session_handle_token": token},
-        )
-        if reply.type() == QDBusMessage.MessageType.ErrorMessage:
-            self._set_status(
-                BackendStatus(
-                    "unavailable",
-                    f"CreateSession failed: {reply.errorMessage()}",
-                    CLI_HINT,
-                )
-            )
-            return False
-        self._resolve_session_handle(bus, reply)
-
-        # Receiver+slot form. Field log (PySide6 6.11, KDE Wayland): the
-        # "1"-prefixed C++ SLOT macro form is REJECTED ("wrong argument
-        # values") — the binding wants the bare method signature. Try
-        # bare first, prefixed as fallback for older builds.
-        activated = self._connect_signal(bus, "Activated", "onActivated(QDBusMessage)")
-        deactivated = self._connect_signal(bus, "Deactivated", "onDeactivated(QDBusMessage)")
-        if not (activated and deactivated):
-            self._set_status(
-                BackendStatus("unavailable", "could not connect portal signals", CLI_HINT)
-            )
-            self.stop()
-            return False
-
-        if not self._bind_shortcuts(iface):
-            self._set_status(
-                BackendStatus(
-                    "unavailable",
-                    "BindShortcuts failed (PySide6 D-Bus marshalling)",
-                    CLI_HINT,
-                )
-            )
-            self.stop()
-            return False
-        self._set_status(BackendStatus("ready", "portal session active"))
-        return True
-
-    def _resolve_session_handle(self, bus: QDBusConnection, reply: QDBusMessage) -> None:
-        """Prefer the portal's Response handle; never block startup indefinitely."""
-        arguments = reply.arguments()
-        if arguments:
-            path = str(arguments[0])
-            if path.startswith("/org/freedesktop/portal/desktop/request/"):
-                self._response_session_handle = None
-                self._request_loop = QEventLoop(self)
-                slot = b"onCreateSessionResponse(QDBusMessage)"
-                connected = bus.connect(
-                    PORTAL_SERVICE, path, "org.freedesktop.portal.Request",
-                    "Response", "ua{sv}", self, slot,
-                )
-                if connected:
-                    try:
-                        QTimer.singleShot(1500, self._request_loop.quit)
-                        self._request_loop.exec()
-                    finally:
-                        bus.disconnect(
-                            PORTAL_SERVICE, path, "org.freedesktop.portal.Request",
-                            "Response", "ua{sv}", self, slot,
-                        )
-                self._request_loop = None
-                if self._response_session_handle:
-                    self._session_handle = self._response_session_handle
-                    log.info("CreateSession handle source=response path=%s", self._session_handle)
-                    return
-        log.info("CreateSession handle source=computed path=%s", self._session_handle)
-
-    @Slot(QDBusMessage)
-    def onCreateSessionResponse(self, message: QDBusMessage) -> None:
-        args = message.arguments()
-        if len(args) >= 2 and args[0] == 0:
-            results = args[1]
-            if isinstance(results, QDBusArgument):
-                results = results.asVariant()
-            if isinstance(results, dict):
-                handle = results.get("session_handle")
-                if handle is not None and callable(getattr(handle, "value", None)):
-                    handle = handle.value()
-                if handle is not None:
-                    path = str(handle)
-                    if path.startswith("/org/freedesktop/portal/desktop/session/"):
-                        self._response_session_handle = path
-        if self._request_loop is not None:
-            self._request_loop.quit()
-
-    def _connect_signal(self, bus: QDBusConnection, name: str, signature: str) -> bool:
-        for signal_signature in ("osta{sv}", ""):
-            for slot in (signature.encode(), QT_SLOT(signature).encode()):
-                try:
-                    result = bus.connect(
-                        PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name,
-                        signal_signature, self, slot,
-                    )
-                    if result:
-                        self._connected_slots[name] = (signal_signature, slot)
-                        return True
-                    error = bus.lastError()
-                    log.info(
-                        "portal connect %s signature=%r slot=%r result=%s error=%s: %s",
-                        name, signal_signature, slot, result,
-                        error.name(), error.message(),
-                    )
-                except Exception as exc:
-                    error = bus.lastError()
-                    log.info(
-                        "portal connect %s signature=%r slot=%r result=exception error=%s: %s (%s)",
-                        name, signal_signature, slot, error.name(), error.message(),
-                        type(exc).__name__,
-                    )
-        return False
-
-    def _bind_shortcuts(self, iface: QDBusInterface) -> bool:
-        """Build the a(sa{sv}) shortcuts argument; False on any trouble."""
-        try:
-            entries = [
-                (TOGGLE_ID, self.tr("Toggle dictation"), self._toggle_trigger),
-                (PTT_ID, self.tr("Push to talk"), self._ptt_trigger),
-                (LANGUAGE_ID, self.tr("Switch dictation language"), self._language_trigger),
-                (
-                    TOGGLE_ALT_ID,
-                    self.tr("Record with the other proofreading choice"),
-                    self._toggle_alt_trigger,
-                ),
-            ]
-            shortcuts = QDBusArgument()
-            shortcuts.beginArray(QMetaType.Type.UnknownType.value)
-            for shortcut_id, description, trigger in entries:
-                shortcuts.beginStructure()
-                shortcuts.add(shortcut_id)  # type: ignore[attr-defined]
-                shortcuts.beginMap(
-                    QMetaType.Type.QString.value, QMetaType.Type.QVariant.value
-                )
-                for key, value in (
-                    ("description", description),
-                    ("preferred_trigger", trigger),
-                ):
-                    shortcuts.beginMapEntry()
-                    shortcuts.add(key)  # type: ignore[attr-defined]
-                    shortcuts.add(value)  # type: ignore[attr-defined]
-                    shortcuts.endMapEntry()
-                shortcuts.endMap()
-                shortcuts.endStructure()
-            shortcuts.endArray()
-
-            assert self._session_handle is not None  # set in _start()
-            reply = iface.call(
-                "BindShortcuts",
-                QDBusObjectPath(self._session_handle),
-                shortcuts,
-                "",  # parent window
-                {"handle_token": "viska_bind"},
-            )
-            if reply.type() == QDBusMessage.MessageType.ErrorMessage:
-                log.warning("BindShortcuts error: %s", reply.errorMessage())
+            if not self.probe().usable:
                 return False
+            self._start()
+            self._set_status(BackendStatus("ready", "portal session active"))
             return True
         except Exception as exc:
-            log.warning("BindShortcuts marshalling failed: %s", exc)
+            log.warning("portal backend failed to start: %s", type(exc).__name__)
+            self.stop()
+            self._set_status(BackendStatus("unavailable", f"portal error: {exc}", CLI_HINT))
             return False
 
-    def stop(self) -> None:
-        if self._bus is not None:
-            for name, (signature, slot) in self._connected_slots.items():
-                with contextlib.suppress(Exception):
-                    self._bus.disconnect(
-                        PORTAL_SERVICE, PORTAL_PATH, PORTAL_IFACE, name,
-                        signature, self, slot,
+    def _call(self, method: str, signature: str, body: tuple[Any, ...]) -> tuple[Any, ...]:
+        address, _, _, helpers = _dbus()
+        new_call, _, unwrap = helpers
+        message = new_call(address(PORTAL_PATH, PORTAL_SERVICE, PORTAL_IFACE), method,
+                           signature, body)
+        return unwrap(self._bus.send_and_get_reply(message, timeout=15))
+
+    def _request(
+        self, method: str, signature: str, args: tuple[Any, ...], token: str
+    ) -> dict[str, Any]:
+        _, fields, match_rule, _ = _dbus()
+        expected = (
+            f"{PORTAL_PATH}/request/"
+            f"{self._bus.unique_name.removeprefix(':').replace('.', '_')}/{token}"
+        )
+        rule = match_rule(type="signal", interface=REQUEST_IFACE,
+                          member="Response", path_namespace=f"{PORTAL_PATH}/request")
+        queue: deque[Any] = deque()
+        handle = self._bus.filter(rule, queue=queue)
+        try:
+            self._bus.bus_proxy.AddMatch(rule)
+            options = dict(args[-1])
+            options["handle_token"] = ("s", token)
+            (returned,) = self._call(method, signature, (*args[:-1], options))
+            if not isinstance(returned, str) or not returned.startswith(f"{PORTAL_PATH}/request/"):
+                raise ValueError("invalid portal request path")
+            deadline = time.monotonic() + 15
+            while True:
+                try:
+                    response = self._bus.recv_until_filtered(
+                        queue, timeout=min(0.2, max(0, deadline - time.monotonic()))
                     )
-            self._bus = None
-        self._connected_slots.clear()
-        self._session_handle = None
+                except TimeoutError:
+                    response = None
+                if response is not None and response.header.fields.get(fields.path) in (
+                    expected, returned
+                ):
+                    code, results = response.body
+                    if code:
+                        raise ValueError(f"{method} permission was denied")
+                    return results
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"{method} portal response timed out")
+        finally:
+            handle.close()
+            with contextlib.suppress(Exception):
+                self._bus.bus_proxy.RemoveMatch(rule)
 
-    # Portal signal payload: (session_handle o, shortcut_id s, timestamp t, options a{sv})
-    @Slot(QDBusMessage)
-    def onActivated(self, message: QDBusMessage) -> None:
-        args: list[Any] = message.arguments()
-        shortcut_id = str(args[1]) if len(args) > 1 else ""
-        if shortcut_id == TOGGLE_ID:
-            self.toggleRequested.emit()
-        elif shortcut_id == PTT_ID:
-            self.pttPressed.emit()
-        elif shortcut_id == LANGUAGE_ID:
-            self.languageRequested.emit()
-        elif shortcut_id == TOGGLE_ALT_ID:
-            self.toggleAltRequested.emit()
+    def _start(self) -> None:
+        _, _, match_rule, helpers = _dbus()
+        _, open_connection, _ = helpers
+        self._bus = open_connection()
+        token = f"viska_hotkeys_{self._generation}"
+        result = self._request("CreateSession", "a{sv}",
+                               ({"session_handle_token": ("s", token)},),
+                               f"viska_req_{self._generation}")
+        session = result.get("session_handle")
+        if isinstance(session, tuple):
+            session = session[1]
+        if not isinstance(session, str) or not session.startswith(f"{PORTAL_PATH}/session/"):
+            raise ValueError("invalid GlobalShortcuts session handle")
+        self._session_handle = session
 
-    @Slot(QDBusMessage)
-    def onDeactivated(self, message: QDBusMessage) -> None:
-        args: list[Any] = message.arguments()
-        shortcut_id = str(args[1]) if len(args) > 1 else ""
-        if shortcut_id == PTT_ID:
+        # A separate connection owns the signal socket so the blocking request calls
+        # cannot consume activation signals or block the listener thread.
+        listener = open_connection()
+        self._listener = listener
+        rules = [match_rule(type="signal", path=PORTAL_PATH, interface=PORTAL_IFACE,
+                            member=member) for member in ("Activated", "Deactivated")]
+        for rule in rules:
+            listener.bus_proxy.AddMatch(rule)
+        stop_event = threading.Event()
+        self._stop_listener = stop_event
+        generation = self._generation
+        self._listener_thread = threading.Thread(
+            target=self._listen, args=(listener, generation, stop_event), daemon=True,
+            name="viska-global-shortcuts",
+        )
+        self._listener_thread.start()
+
+        shortcuts = [
+            (TOGGLE_ID, self.tr("Toggle dictation"), self._toggle_trigger),
+            (PTT_ID, self.tr("Push to talk"), self._ptt_trigger),
+            (LANGUAGE_ID, self.tr("Switch dictation language"), self._language_trigger),
+            (TOGGLE_ALT_ID, self.tr("Record with the other proofreading choice"),
+             self._toggle_alt_trigger),
+        ]
+        entries = [(identifier, {"description": ("s", description),
+                                 "preferred_trigger": ("s", trigger)})
+                   for identifier, description, trigger in shortcuts]
+        self._request("BindShortcuts", "oa(sa{sv})sa{sv}",
+                      (session, entries, "", {}), f"viska_bind_{generation}")
+
+    def _listen(self, bus: Any, generation: int, stop_event: threading.Event) -> None:
+        try:
+            _, fields, match_rule, _ = _dbus()
+            rule = match_rule(type="signal", path=PORTAL_PATH, interface=PORTAL_IFACE)
+            with bus.filter(rule, queue=deque()) as queue:
+                while not stop_event.is_set():
+                    try:
+                        message = bus.recv_until_filtered(queue, timeout=0.2)
+                    except TimeoutError:
+                        continue
+                    member = message.header.fields.get(fields.member)
+                    if (
+                        member in ("Activated", "Deactivated")
+                        and len(message.body) >= 2
+                        and message.body[0] == self._session_handle
+                    ):
+                        self._event.emit((generation, member, message.body[1]))
+        except Exception as exc:
+            if not stop_event.is_set():
+                log.warning("GlobalShortcuts listener stopped: %s: %s", type(exc).__name__, exc)
+                self._event.emit((generation, "Failed", ""))
+        finally:
+            bus.close()
+
+    @Slot(object)
+    def _deliver(self, event: tuple[int, str, str]) -> None:
+        generation, member, shortcut_id = event
+        if generation != self._generation or not self._session_handle:
+            return
+        if member == "Failed":
+            self.stop()
+            self._set_status(
+                BackendStatus("unavailable", "portal signal listener stopped", CLI_HINT)
+            )
+        elif member == "Activated":
+            if shortcut_id == TOGGLE_ID:
+                self.toggleRequested.emit()
+            elif shortcut_id == PTT_ID:
+                self.pttPressed.emit()
+            elif shortcut_id == LANGUAGE_ID:
+                self.languageRequested.emit()
+            elif shortcut_id == TOGGLE_ALT_ID:
+                self.toggleAltRequested.emit()
+        elif member == "Deactivated" and shortcut_id == PTT_ID:
             self.pttReleased.emit()
+
+    def stop(self) -> None:
+        self._generation += 1
+        self._stop_listener.set()
+        if self._listener_thread is not None:
+            self._listener_thread.join(timeout=0.5)
+            self._listener_thread = None
+        self._listener = None
+        if self._bus is not None:
+            self._bus.close()
+            self._bus = None
+        self._session_handle = None
 
 
 def prefers_portal() -> bool:

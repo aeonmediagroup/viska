@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import logging
 from types import SimpleNamespace
-from unittest.mock import MagicMock
-
-import pytest
 
 from viska import app, cli
 from viska.core import languages, startup
@@ -102,40 +99,24 @@ def test_catalog_problem_does_not_log_rejected_entry(qapp, monkeypatch, caplog, 
     assert secret not in caplog.text
 
 
-@pytest.mark.parametrize("results,expected", [
-    ([False, False, True], ""), ([False, False, False, False], None),
-    ([True], "osta{sv}"),
-])
-def test_portal_signal_fallback_and_errors(qapp, caplog, results, expected) -> None:
+def test_portal_stale_activation_ignored_after_stop(qapp) -> None:
     backend = PortalHotkeyBackend()
-    bus = MagicMock()
-    bus.connect.side_effect = results
-    bus.lastError.return_value.name.return_value = "org.test.Error"
-    bus.lastError.return_value.message.return_value = "unavailable"
-    with caplog.at_level(logging.INFO, logger="viska.hotkeys.portal"):
-        connected = backend._connect_signal(bus, "Activated", "onActivated(QDBusMessage)")
-    assert connected == (expected is not None)
-    signatures = [call.args[4] for call in bus.connect.call_args_list]
-    assert signatures == (["osta{sv}"] if expected == "osta{sv}" else
-                          ["osta{sv}", "osta{sv}", ""] if expected == "" else
-                          ["osta{sv}", "osta{sv}", "", ""])
-    failures = [r for r in caplog.records if "portal connect" in r.message]
-    assert len(failures) == len(signatures) - int(expected is not None)
-    assert all("org.test.Error" in record.message for record in failures)
-    if expected is not None:
-        backend._bus = bus
-        backend.stop()
-        assert bus.disconnect.call_args.args[4] == expected
+    backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
+    generation = backend._generation
+    events = []
+    backend.toggleRequested.connect(lambda: events.append("toggle"))
+    backend.stop()
+    backend._deliver((generation, "Activated", "toggle-dictation"))
+    assert events == []
 
 
-def test_portal_response_handle_preferred(qapp) -> None:
+def test_portal_activation_and_ptt_release(qapp) -> None:
     backend = PortalHotkeyBackend()
-    backend._session_handle = "/org/freedesktop/portal/desktop/session/computed"
-    backend._request_loop = SimpleNamespace(quit=lambda: None)
-    response = SimpleNamespace(arguments=lambda: [0, {
-        "session_handle": "/org/freedesktop/portal/desktop/session/from_response",
-    }])
-    backend.onCreateSessionResponse(response)
-    assert backend._response_session_handle == (
-        "/org/freedesktop/portal/desktop/session/from_response"
-    )
+    backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
+    events = []
+    backend.pttPressed.connect(lambda: events.append("pressed"))
+    backend.pttReleased.connect(lambda: events.append("released"))
+    generation = backend._generation
+    backend._deliver((generation, "Activated", "push-to-talk"))
+    backend._deliver((generation, "Deactivated", "push-to-talk"))
+    assert events == ["pressed", "released"]

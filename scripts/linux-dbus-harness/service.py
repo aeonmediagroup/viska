@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from dbus_next import BusType, DBusError, Variant
+from dbus_next import BusType, DBusError, PropertyAccess, Variant
 from dbus_next.aio import MessageBus
 from dbus_next.service import ServiceInterface, dbus_property, method, signal
 
@@ -66,11 +66,11 @@ class RemoteDesktop(ServiceInterface):
         self.started = 0
         self.restores = []
 
-    @dbus_property()
+    @dbus_property(access=PropertyAccess.READ)
     def version(self) -> "u":
         return 2
 
-    @dbus_property()
+    @dbus_property(access=PropertyAccess.READ)
     def AvailableDeviceTypes(self) -> "u":
         return 7
 
@@ -133,7 +133,7 @@ class GlobalShortcuts(ServiceInterface):
         super().__init__("org.freedesktop.portal.GlobalShortcuts")
         self.bus = bus
 
-    @dbus_property()
+    @dbus_property(access=PropertyAccess.READ)
     def version(self) -> "u":
         return 1
 
@@ -151,11 +151,20 @@ class GlobalShortcuts(ServiceInterface):
     def BindShortcuts(
         self, session: "o", shortcuts: "a(sa{sv})", parent: "s", options: "a{sv}"
     ) -> "o":
-        if session != SESSION or len(shortcuts) != 4:
+        if session != SESSION or parent or len(shortcuts) != 4:
             raise DBusError("org.freedesktop.portal.Error.InvalidArgument", "invalid shortcuts")
+        validate_options(options, {"handle_token": "s"})
+        for shortcut_id, shortcut_options in shortcuts:
+            if not shortcut_id or set(shortcut_options) != {"description", "preferred_trigger"}:
+                raise DBusError("org.freedesktop.portal.Error.InvalidArgument", "invalid shortcut")
+            if any(value.signature != "s" for value in shortcut_options.values()):
+                raise DBusError(
+                    "org.freedesktop.portal.Error.InvalidArgument", "invalid shortcut type"
+                )
         record(
             "BindShortcuts",
             signatures=[{k: v.signature for k, v in entry[1].items()} for entry in shortcuts],
+            options={k: v.signature for k, v in options.items()},
         )
         path = f"{PATH}/request/bind"
         request = Request(self.bus, path, {})
@@ -168,12 +177,13 @@ class GlobalShortcuts(ServiceInterface):
         return f"{PATH}/request/list"
 
     @signal()
-    def Activated(self) -> "osta{sv}":
-        return [SESSION, "toggle-dictation", 1, {}]
+    def Activated(self, shortcut_id="toggle-dictation") -> "osta{sv}":
+        return [SESSION, shortcut_id, 1, {}]
 
     @signal()
     def Deactivated(self) -> "osta{sv}":
         return [SESSION, "push-to-talk", 2, {}]
+
 
 
 async def main():
@@ -198,6 +208,12 @@ async def main():
                 elif command == "activate":
                     hotkeys.Activated()
                     record("Activated")
+                elif command == "ptt":
+                    hotkeys.Activated("push-to-talk")
+                    record("PttActivated")
+                elif command == "release":
+                    hotkeys.Deactivated()
+                    record("Deactivated")
             handled = len(lines)
 
 

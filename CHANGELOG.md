@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Linux Wayland: send correctly typed Remote Desktop portal messages through jeepney
   instead of QtDBus, whose unsigned and variant-map arguments were malformed.
+- Linux Wayland: bind GlobalShortcuts through typed jeepney calls and listen for activation
+  and push-to-talk release on a dedicated D-Bus connection; QtDBus signal registration
+  previously failed before shortcuts could be bound.
 
 ### Added
 

@@ -55,7 +55,7 @@ def main():
     try:
         check(
             "fake portal on session bus",
-            wait(lambda: LOG.exists() and bool(events("service-ready")), app),
+            wait(lambda: LOG.exists() and bool(events("service-ready")), app, timeout=60),
         )
         settings = SettingsService(Path("/var/tmp/viska-harness-config.json"))
         settings.path.unlink(missing_ok=True)
@@ -100,6 +100,8 @@ def main():
         hotkeys = PortalHotkeyBackend()
         triggered = []
         hotkeys.toggleRequested.connect(lambda: triggered.append("toggle"))
+        hotkeys.pttPressed.connect(lambda: triggered.append("press"))
+        hotkeys.pttReleased.connect(lambda: triggered.append("release"))
         hotkey_started = hotkeys.start()
         print(
             f"HOTKEY start={hotkey_started} state={hotkeys.status.state} "
@@ -107,9 +109,25 @@ def main():
             flush=True,
         )
         if hotkey_started:
+            check(
+                "GlobalShortcuts typed binding accepted",
+                bool(events("BindShortcuts"))
+                and events("BindShortcuts")[-1]["options"] == {"handle_token": "s"}
+                and all(
+                    entry == {"description": "s", "preferred_trigger": "s"}
+                    for entry in events("BindShortcuts")[-1]["signatures"]
+                ),
+            )
             with COMMANDS.open("a") as output:
                 output.write("activate\n")
-            check("GlobalShortcuts activation reaches callback", wait(lambda: bool(triggered), app))
+            check(
+                "GlobalShortcuts activation reaches callback",
+                wait(lambda: triggered == ["toggle"], app),
+            )
+            with COMMANDS.open("a") as output:
+                output.write("ptt\nrelease\n")
+            check("GlobalShortcuts push-to-talk press and release reach callbacks",
+                  wait(lambda: triggered == ["toggle", "press", "release"], app))
             hotkeys.stop()
         elif hotkeys.status.detail == "could not connect portal signals":
             check("GlobalShortcuts signal connection reproduced", True)
