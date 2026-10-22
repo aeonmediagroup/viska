@@ -20,7 +20,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXTRAS = "stt,vad"  # required; [linux] remains best-effort in postinst
-DEPS_MARKER = "stt-vad-linux-host-v7-websocket-client"
+DEPS_MARKER = "stt-vad-linux-host-v8-jeepney"
 VULKAN_WHEEL_RE = re.compile(
     r"^pywhispercpp-[0-9][A-Za-z0-9_.+]*-"
     r"(?P<python>cp\d+)-(?P<abi>cp\d+)-(?P<platform>linux_x86_64)\.whl$"

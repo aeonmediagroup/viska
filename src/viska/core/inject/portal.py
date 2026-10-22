@@ -1,21 +1,16 @@
-"""XDG RemoteDesktop keyboard portal: explicit consent, then keysym paste."""
+"""XDG RemoteDesktop keyboard portal with an explicitly typed jeepney transport."""
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
+import threading
+import time
+from collections import deque
 from typing import Any
 
-from PySide6.QtCore import QMetaType, QObject, QTimer, Signal, Slot
-from PySide6.QtDBus import (
-    QDBus,
-    QDBusArgument,
-    QDBusConnection,
-    QDBusInterface,
-    QDBusMessage,
-    QDBusObjectPath,
-    QDBusVariant,
-)
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from viska.core.hotkeys.base import session_type
 from viska.core.inject.backends import prepare_clipboard_for_paste
@@ -32,38 +27,39 @@ HINT = "Click “Allow automatic paste” and approve the request."
 log = logging.getLogger("viska.inject.portal")
 
 
-def _unwrap(value: Any) -> Any:
-    if isinstance(value, QDBusArgument):
-        value = value.asVariant()
-    if isinstance(value, QDBusVariant):
-        value = value.variant()
-    return value
+def _dbus() -> tuple[Any, Any, Any, Any]:
+    # Import lazily: macOS and Windows never install the Linux-only dependency.
+    from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call
+    from jeepney.io.blocking import open_dbus_connection, unwrap_msg
+
+    return (
+        DBusAddress,
+        MatchRule,
+        new_method_call,
+        (open_dbus_connection, unwrap_msg, HeaderFields.path),
+    )
 
 
 class PortalRemoteDesktopBackend(QObject, InjectorBackend):
     id = "portal-remote-desktop"
     name = "Remote Desktop portal"
     statusChanged = Signal()
+    _finished = Signal(object)
 
     def __init__(self, settings: SettingsService | None = None) -> None:
         QObject.__init__(self)
         InjectorBackend.__init__(self)
         self._settings = settings
-        self._bus: QDBusConnection | None = None
+        self._bus: Any = None
+        self._lock = threading.RLock()
+        self._closed_queue: deque[Any] = deque()
+        self._closed_filter: Any = None
         self._session: str | None = None
         self._version = 0
-        self._step = ""
-        self._request_path = ""
-        self._request_signature = ""
-        self._step_handle = ""
-        self._closed_signature = ""
-        self._replied_in_call = False
         self._token_number = 0
         self._declined = False
         self._pending = False
-        self._timeout = QTimer(self)
-        self._timeout.setSingleShot(True)
-        self._timeout.timeout.connect(self._failed)
+        self._finished.connect(self._on_finished, Qt.ConnectionType.QueuedConnection)
 
     @property
     def portalState(self) -> str:
@@ -74,234 +70,217 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
             self.status = status
             self.statusChanged.emit()
 
+    def _call(
+        self,
+        interface: str,
+        method: str,
+        signature: str = "",
+        body: tuple[Any, ...] = (),
+        *,
+        timeout: float = 1.5,
+    ) -> tuple[Any, ...]:
+        address, _, new_call, helpers = _dbus()
+        _, unwrap, _ = helpers
+        message = new_call(address(PATH, SERVICE, interface), method, signature, body)
+        # The connection is shared by the Qt thread (probe/paste) and the worker.
+        with self._lock:
+            return unwrap(self._bus.send_and_get_reply(message, timeout=timeout))
+
+    def _drain_closed(self) -> None:
+        with self._lock:
+            if self._bus is None or self._closed_filter is None:
+                return
+            # receive(timeout=0) dispatches already-buffered bus signals to filters.
+            while True:
+                try:
+                    self._bus.recv_messages(timeout=0)
+                except TimeoutError:
+                    break
+            closed = bool(self._closed_queue)
+            self._closed_queue.clear()
+            if closed:
+                self._drop_session()
+                self._pending = False
+                self._set_status(BackendStatus("setup", "not allowed yet", HINT))
+
+    def _drop_session(self) -> None:
+        if self._closed_filter is not None:
+            self._closed_filter.close()
+            with contextlib.suppress(Exception):
+                self._bus.bus_proxy.RemoveMatch(self._closed_filter.rule)
+            self._closed_filter = None
+        self._closed_queue.clear()
+        self._session = None
+
     def probe(self) -> BackendStatus:
         if not sys.platform.startswith("linux") or session_type() != "wayland":
             return BackendStatus("unavailable", "not offered by this desktop")
         try:
-            bus = QDBusConnection.sessionBus()
-            iface = QDBusInterface(SERVICE, PATH, IFACE, bus)
-            if not bus.isConnected() or not iface.isValid():
-                return BackendStatus("unavailable", "not offered by this desktop")
-            devices = _unwrap(iface.property("AvailableDeviceTypes"))
-            if not isinstance(devices, int) or not devices & 1:
-                return BackendStatus("unavailable", "not offered by this desktop")
-            self._version = int(_unwrap(iface.property("version")) or 0)
-            self._bus = bus
+            if self._bus is None:
+                _, _, _, helpers = _dbus()
+                connection, _, _ = helpers
+                self._bus = connection()
+            self._drain_closed()
+            if self._session:
+                return BackendStatus("ready", "allowed")
+            address, _, new_call, helpers = _dbus()
+            _, unwrap, _ = helpers
+            for name in ("AvailableDeviceTypes", "version"):
+                message = new_call(
+                    address(PATH, SERVICE, "org.freedesktop.DBus.Properties"),
+                    "Get",
+                    "ss",
+                    (IFACE, name),
+                )
+                with self._lock:
+                    result = unwrap(self._bus.send_and_get_reply(message, timeout=1.5))
+                signature, value = result[0]
+                if signature != "u":
+                    raise ValueError("invalid portal property type")
+                if name == "AvailableDeviceTypes":
+                    if not value & 1:
+                        return BackendStatus("unavailable", "not offered by this desktop")
+                else:
+                    self._version = value
         except Exception:
             return BackendStatus("unavailable", "not offered by this desktop")
-        if self._session:
-            return BackendStatus("ready", "allowed")
         detail = "the request was declined" if self._declined else "not allowed yet"
         return BackendStatus("setup", detail, HINT)
 
     def refresh(self, now: float | None = None, cooldown: float = 10.0) -> None:
-        if self._pending:
-            return
-        super().refresh(now, cooldown)
+        if not self._pending:
+            super().refresh(now, cooldown)
 
     def start(self) -> bool:
-        """Begin the request without waiting for portal approval or stealing focus here."""
         if self._pending or self._session:
             return False
         self._set_status(self.probe())
-        if self.status.state == "unavailable" or self._bus is None:
+        if self.status.state == "unavailable":
             return False
         self._pending = True
         self.statusChanged.emit()
-        return self._call_step("CreateSession", {"session_handle_token": self._next_token()})
+        restore = self._settings.portal_restore_token_value() if self._settings else ""
+        threading.Thread(
+            target=self._run_flow, args=(restore,), daemon=True, name="viska-remote-desktop"
+        ).start()
+        return True
 
     def resume_if_saved(self) -> None:
         if self._settings is not None and self._settings.portal_restore_token_value():
             self.start()
 
-    def _next_token(self) -> str:
-        self._token_number += 1
-        return f"viska_remote_{self._token_number}"
-
-    @staticmethod
-    def _options(options: dict[str, Any]) -> QDBusArgument:
-        """Explicit a{sv}: the portal methods reject a plain a{ss} map."""
-        result = QDBusArgument()
-        result.beginMap(QMetaType.Type.QString.value, QMetaType.Type.QVariant.value)
-        for key, value in options.items():
-            result.beginMapEntry()
-            result << key
-            result << QDBusVariant(value)
-            result.endMapEntry()
-        result.endMap()
-        return result
-
-    def _call_step(self, method: str, options: dict[str, Any], session: str = "") -> bool:
-        bus = self._bus
-        if bus is None:
-            self._failed()
-            return False
-        token = self._next_token()
-        sender = bus.baseService().removeprefix(":").replace(".", "_")
-        path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
-        slot = b"onResponse(QDBusMessage)"
-        signature = ""
-        for candidate in ("ua{sv}", ""):
-            if bus.connect(SERVICE, path, REQUEST_IFACE, "Response", candidate, self, slot):
-                signature = candidate
-                break
-        else:
-            self._failed()
-            return False
-        self._request_path, self._request_signature, self._step = path, signature, method
-        self._step_handle = session
-        self._replied_in_call = False
-        options["handle_token"] = token
-        args: list[Any] = (
-            [self._options(options)]
-            if method == "CreateSession"
-            else [QDBusObjectPath(session), self._options(options)]
-        )
-        if method == "Start":
-            args.insert(1, "")
-        try:
-            message = QDBusMessage.createMethodCall(SERVICE, PATH, IFACE, method)
-            message.setArguments(args)
-            reply = bus.call(message, QDBus.CallMode.Block, 1500)
-            if reply.type() == QDBusMessage.MessageType.ErrorMessage:
-                self._failed()
-                return False
-            returned = str(reply.arguments()[0]) if reply.arguments() else ""
-            if returned != path and self._request_path:
-                # A portal may return another Request path (e.g. sender remapping).
-                # Subscribe to the actual path as well before awaiting consent.
-                bus.disconnect(SERVICE, path, REQUEST_IFACE, "Response", signature, self, slot)
-                if not returned.startswith(
-                    "/org/freedesktop/portal/desktop/request/"
-                ) or not bus.connect(
-                    SERVICE, returned, REQUEST_IFACE, "Response", signature, self, slot
-                ):
-                    self._failed()
-                    return False
-                self._request_path = returned
-            if self._request_path:
-                self._timeout.start(120_000 if method == "Start" else 15_000)
-            return self._replied_in_call or bool(self._request_path)
-        except Exception:
-            self._failed()
-            return False
-
-    def _disconnect_request(self) -> None:
-        self._timeout.stop()
-        if self._bus is not None and self._request_path:
-            self._bus.disconnect(
-                SERVICE,
-                self._request_path,
-                REQUEST_IFACE,
-                "Response",
-                self._request_signature,
-                self,
-                b"onResponse(QDBusMessage)",
+    def _request(
+        self, method: str, signature: str, args: tuple[Any, ...], timeout: float
+    ) -> dict[str, Any]:
+        address, rule_class, new_call, helpers = _dbus()
+        _, unwrap, _ = helpers
+        with self._lock:
+            self._token_number += 1
+            token = f"viska_remote_{self._token_number}"
+            sender = self._bus.unique_name.removeprefix(":").replace(".", "_")
+            expected = f"{PATH}/request/{sender}/{token}"
+            options = dict(args[-1])
+            options["handle_token"] = ("s", token)
+            args = (*args[:-1], options)
+            rule = rule_class(
+                type="signal",
+                interface=REQUEST_IFACE,
+                member="Response",
+                path_namespace=f"{PATH}/request",
             )
-        self._request_path = ""
-        self._step_handle = ""
+            handle = self._bus.filter(rule, queue=deque())
+            try:
+                self._bus.bus_proxy.AddMatch(rule)
+            except Exception:
+                handle.close()
+                raise
+        try:
+            msg = new_call(address(PATH, SERVICE, IFACE), method, signature, args)
+            with self._lock:
+                reply = unwrap(self._bus.send_and_get_reply(msg, timeout=15))
+            returned = reply[0]
+            if not isinstance(returned, str) or not returned.startswith(f"{PATH}/request/"):
+                raise ValueError("invalid portal request path")
+            deadline = time.monotonic() + timeout
+            while True:
+                with self._lock:
+                    # recv_until_filtered must hold the lock, since it reads the socket.
+                    # Its short timeout allows UI-side probe/paste to acquire the lock.
+                    try:
+                        response = self._bus.recv_until_filtered(
+                            handle.queue, timeout=min(0.2, max(0, deadline - time.monotonic()))
+                        )
+                    except TimeoutError:
+                        response = None
+                if response is not None and response.header.fields.get(
+                    __import__("jeepney").HeaderFields.path
+                ) in (expected, returned):
+                    code, results = response.body
+                    if code != 0:
+                        raise _RequestFailure(code == 1)
+                    return results
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("portal response timed out")
+        finally:
+            with self._lock:
+                handle.close()
+                self._bus.bus_proxy.RemoveMatch(rule)
 
-    @Slot(QDBusMessage)
-    def onResponse(self, message: QDBusMessage) -> None:
-        if not self._request_path:
-            return
-        step = self._step
-        self._replied_in_call = True
-        session = self._step_handle
-        self._disconnect_request()
-        args = message.arguments()
-        code = int(args[0]) if args else 2
-        results = _unwrap(args[1]) if len(args) > 1 else {}
-        if code != 0 or not isinstance(results, dict):
-            self._failed(declined=code == 1)
-            return
-        if step == "CreateSession":
-            handle = str(_unwrap(results.get("session_handle", "")))
-            if not handle.startswith("/org/freedesktop/portal/desktop/session/"):
-                self._failed()
-                return
-            self._session = handle
-            if self._bus is None:
-                self._failed()
-                return
-            self._closed_signature = ""
-            for candidate in ("a{sv}", ""):
-                if self._bus.connect(
-                    SERVICE,
-                    handle,
-                    SESSION_IFACE,
-                    "Closed",
-                    candidate,
-                    self,
-                    b"onClosed(QDBusMessage)",
-                ):
-                    self._closed_signature = candidate
-                    break
-            else:
-                self._failed()
-                return
-            options: dict[str, Any] = {"types": 1}
+    def _run_flow(self, restore: str) -> None:
+        try:
+            with self._lock:
+                self._token_number += 1
+                session_token = f"viska_remote_{self._token_number}"
+            created = self._request(
+                "CreateSession", "a{sv}", ({"session_handle_token": ("s", session_token)},), 15
+            )
+            session = created["session_handle"]
+            if not isinstance(session, str) or not session.startswith(f"{PATH}/session/"):
+                raise ValueError("invalid portal session")
+            options: dict[str, tuple[str, Any]] = {"types": ("u", 1)}
             if self._version >= 2:
-                options["persist_mode"] = 2
-                token = self._settings.portal_restore_token_value() if self._settings else ""
-                if token:
-                    options["restore_token"] = token
-            self._call_step("SelectDevices", options, handle)
-        elif step == "SelectDevices":
-            if self._session != session:
-                return
-            self._call_step("Start", {}, session)
-        elif step == "Start":
-            if self._session != session:
-                return
-            devices = _unwrap(results.get("devices", 0))
+                options["persist_mode"] = ("u", 2)
+                if restore:
+                    options["restore_token"] = ("s", restore)
+            self._request("SelectDevices", "oa{sv}", (session, options), 15)
+            started = self._request("Start", "osa{sv}", (session, "", {}), 120)
+            devices = started.get("devices", 0)
+            if isinstance(devices, tuple):
+                devices = devices[1]
             if not isinstance(devices, int) or not devices & 1:
-                self._failed()
-                return
-            token = _unwrap(results.get("restore_token", ""))
-            if self._settings is not None and isinstance(token, str) and self._version >= 2:
+                raise ValueError("no keyboard permission")
+            token = started.get("restore_token", "")
+            self._finished.emit((session, token if isinstance(token, str) else "", False))
+        except _RequestFailure as exc:
+            self._finished.emit((None, "", exc.declined))
+        except Exception as exc:
+            log.warning("RemoteDesktop portal request failed: %s", type(exc).__name__)
+            self._finished.emit((None, "", False))
+
+    @Slot(object)
+    def _on_finished(self, result: tuple[str | None, str, bool]) -> None:
+        session, token, declined = result
+        self._pending = False
+        self._declined = declined
+        if session:
+            _, rule_class, _, _ = _dbus()
+            rule = rule_class(type="signal", path=session, interface=SESSION_IFACE, member="Closed")
+            with self._lock:
+                self._closed_filter = self._bus.filter(rule, queue=self._closed_queue)
+                self._bus.bus_proxy.AddMatch(rule)
+                self._session = session
+            if self._settings is not None and self._version >= 2 and token:
                 try:
                     self._settings.set_portal_restore_token(token)
                 except OSError:
                     log.warning("Could not persist RemoteDesktop portal permission")
-            self._pending = False
-            self._declined = False
             self._set_status(BackendStatus("ready", "allowed"))
-            self.statusChanged.emit()
-
-    @Slot(QDBusMessage)
-    def onClosed(self, message: QDBusMessage) -> None:
-        if self._session and message.path() != self._session:
-            return
-        if self._session:
-            self._drop_session()
-            self._pending = False
-            self._set_status(BackendStatus("setup", "not allowed yet", HINT))
-            self.statusChanged.emit()
-
-    def _drop_session(self) -> None:
-        if self._bus is not None and self._session:
-            self._bus.disconnect(
-                SERVICE,
-                self._session,
-                SESSION_IFACE,
-                "Closed",
-                self._closed_signature,
-                self,
-                b"onClosed(QDBusMessage)",
+        else:
+            self._set_status(
+                BackendStatus(
+                    "setup", "the request was declined" if declined else "not allowed yet", HINT
+                )
             )
-        self._session = None
-
-    def _failed(self, declined: bool = False) -> None:
-        self._disconnect_request()
-        self._drop_session()
-        self._pending = False
-        self._declined = declined
-        self._set_status(
-            BackendStatus(
-                "setup", "the request was declined" if declined else "not allowed yet", HINT
-            )
-        )
         self.statusChanged.emit()
 
     def inject(self, text: str) -> bool:
@@ -309,19 +288,28 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
 
     def inject_prepared(self, text: str) -> bool:
         del text
-        if not self._session or not self._bus:
+        self._drain_closed()
+        if not self._session or self._bus is None:
             return False
         session = self._session
-        for keysym, state in ((0xFFE3, 1), (0x0076, 1), (0x0076, 0), (0xFFE3, 0)):
-            msg = QDBusMessage.createMethodCall(SERVICE, PATH, IFACE, "NotifyKeyboardKeysym")
-            msg.setArguments([QDBusObjectPath(session), self._options({}), keysym, state])
-            try:
-                reply = self._bus.call(msg, QDBus.CallMode.Block, 500)
-                if reply.type() == QDBusMessage.MessageType.ErrorMessage:
+        with self._lock:
+            for keysym, state in ((0xFFE3, 1), (0x0076, 1), (0x0076, 0), (0xFFE3, 0)):
+                try:
+                    self._call(
+                        IFACE,
+                        "NotifyKeyboardKeysym",
+                        "oa{sv}iu",
+                        (session, {}, keysym, state),
+                        timeout=0.5,
+                    )
+                except Exception:
                     return False
-            except Exception:
-                return False
         return True
 
     def should_demote_on_failure(self) -> bool:
         return False
+
+
+class _RequestFailure(Exception):
+    def __init__(self, declined: bool) -> None:
+        self.declined = declined

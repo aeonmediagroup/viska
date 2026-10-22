@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux Wayland: send correctly typed Remote Desktop portal messages through jeepney
+  instead of QtDBus, whose unsigned and variant-map arguments were malformed.
+
 ### Added
 
 - Linux Wayland: automatic paste through the XDG Remote Desktop portal with explicit

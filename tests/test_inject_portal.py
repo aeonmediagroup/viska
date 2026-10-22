@@ -6,7 +6,6 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtDBus import QDBusMessage
 
 import viska.core.inject.backends as backends
 import viska.core.inject.portal as portal
@@ -16,49 +15,80 @@ from viska.core.settings import SettingsService
 from viska.core.status import BackendStatus
 
 
-class FakeBus:
-    def __init__(self) -> None:
-        self.calls: list[QDBusMessage] = []
-        self.connections: list[tuple] = []
-        self.responses: list[str] = []
-        self.keyboard_error = False
+class FakeFilter:
+    def __init__(self, rule, queue):
+        self.rule = rule
+        self.queue = queue
 
-    def isConnected(self) -> bool:
-        return True
-
-    def baseService(self) -> str:
-        return ":1.70"
-
-    def connect(self, *args) -> bool:
-        self.connections.append(args)
-        return True
-
-    def disconnect(self, *args) -> bool:
-        return True
-
-    def call(self, msg, *args):
-        del args
-        self.calls.append(msg)
-        if msg.member() == "NotifyKeyboardKeysym" and self.keyboard_error:
-            raise RuntimeError("keyboard unavailable")
-        reply = QDBusMessage.createSignal("/unused", "x", "reply")
-        if msg.member() in ("CreateSession", "SelectDevices", "Start"):
-            reply.setArguments([self.responses.pop(0)])
-        return reply
-
-
-class FakeIface:
-    version = 2
-    devices = 1
-
-    def __init__(self, *_args) -> None:
+    def close(self):
         pass
 
-    def isValid(self) -> bool:
-        return True
 
-    def property(self, name):
-        return self.version if name == "version" else self.devices
+class FakeProxy:
+    def AddMatch(self, rule):
+        pass
+
+    def RemoveMatch(self, rule):
+        pass
+
+
+class FakeBus:
+    unique_name = ":1.70"
+
+    def __init__(self):
+        self.calls = []
+        self.signals = []
+        self.bus_proxy = FakeProxy()
+        self.pending = None
+        self.version = 2
+        self.devices = 7
+        self.declined = False
+
+    def filter(self, rule, *, queue):
+        self.pending = FakeFilter(rule, queue)
+        return self.pending
+
+    def recv_until_filtered(self, queue, *, timeout):
+        del timeout
+        if queue:
+            return queue.popleft()
+        raise TimeoutError
+
+    def recv_messages(self, *, timeout):
+        del timeout
+        if self.signals and self.pending:
+            self.pending.queue.append(self.signals.pop(0))
+            return
+        raise TimeoutError
+
+    def send_and_get_reply(self, msg, *, timeout):
+        del timeout
+        from jeepney import DBusAddress, new_method_return, new_signal
+
+        method = msg.header.fields.get(__import__("jeepney").HeaderFields.member)
+        self.calls.append((method, msg.header.fields, msg.body))
+        if method == "Get":
+            value = self.version if msg.body[1] == "version" else self.devices
+            return new_method_return(msg, "v", (("u", value),))
+        if method in ("CreateSession", "SelectDevices", "Start"):
+            token = msg.body[-1]["handle_token"][1]
+            path = f"{portal.PATH}/request/1_70/{token}"
+            data = (
+                {"session_handle": f"{portal.PATH}/session/1_70/s"}
+                if method == "CreateSession"
+                else ({"devices": 1, "restore_token": "second"} if method == "Start" else {})
+            )
+            code = 1 if self.declined else 0
+            self.pending.queue.append(
+                new_signal(
+                    DBusAddress(path, portal.SERVICE, portal.REQUEST_IFACE),
+                    "Response",
+                    "ua{sv}",
+                    (code, data),
+                )
+            )
+            return new_method_return(msg, "o", (path,))
+        return new_method_return(msg)
 
 
 @pytest.fixture
@@ -66,96 +96,89 @@ def portal_env(qapp, monkeypatch, tmp_path):
     bus = FakeBus()
     monkeypatch.setattr(portal.sys, "platform", "linux")
     monkeypatch.setattr(portal, "session_type", lambda: "wayland")
-    monkeypatch.setattr(portal.QDBusConnection, "sessionBus", lambda: bus)
-    monkeypatch.setattr(portal, "QDBusInterface", FakeIface)
-    settings = SettingsService(tmp_path / "config.json")
-    return bus, settings
+    monkeypatch.setattr(
+        portal,
+        "_dbus",
+        lambda: (
+            __import__("jeepney").DBusAddress,
+            __import__("jeepney").MatchRule,
+            __import__("jeepney").new_method_call,
+            (
+                lambda: bus,
+                __import__("jeepney.io.blocking", fromlist=["unwrap_msg"]).unwrap_msg,
+                __import__("jeepney").HeaderFields.path,
+            ),
+        ),
+    )
+    return bus, SettingsService(tmp_path / "config.json")
 
 
-def respond(backend, code, data):
-    reply = QDBusMessage.createSignal(backend._request_path, portal.REQUEST_IFACE, "Response")
-    reply.setArguments([code, data])
-    backend.onResponse(reply)
+def finish(qtbot, p):
+    qtbot.waitUntil(lambda: not p._pending, timeout=3000)
 
 
-def begin(backend, bus):
-    bus.responses.append("/org/freedesktop/portal/desktop/request/1_70/viska_remote_2")
-    assert backend.start()
-    assert backend.portalState == "pending"
-    respond(backend, 0, {"session_handle": "/org/freedesktop/portal/desktop/session/1_70/viska"})
-    bus.responses.append("/org/freedesktop/portal/desktop/request/1_70/viska_remote_3")
-
-
-def test_portal_states_and_persistence(portal_env):
+def test_portal_states_and_persistence(portal_env, qtbot):
     bus, settings = portal_env
     p = portal.PortalRemoteDesktopBackend(settings)
     assert p.probe().state == "setup"
-    assert not bus.calls  # no implicit approval dialog without a saved token
-    bus.responses.extend(
-        f"/org/freedesktop/portal/desktop/request/1_70/viska_remote_{n}" for n in (2, 3, 4)
-    )
-    assert p.start()
-    assert p.portalState == "pending"
-    respond(p, 0, {"session_handle": "/org/freedesktop/portal/desktop/session/1_70/viska"})
-    assert bus.calls[-1].member() == "SelectDevices"
-    assert bus.calls[-1].arguments()[1].__class__.__name__ == "QDBusArgument"
-    respond(p, 0, {})
-    assert bus.calls[-1].member() == "Start"
-    respond(p, 0, {"devices": 1, "restore_token": "first"})
+    assert [call[0] for call in bus.calls] == ["Get", "Get"]
+    assert p.start() and p.portalState == "pending"
+    finish(qtbot, p)
     assert p.status == BackendStatus("ready", "allowed")
-    assert settings.portal_restore_token_value() == "first"
-    assert json.loads(settings.path.read_text())["portal_restore_token"] == "first"
-    closed = QDBusMessage.createSignal(
-        "/org/freedesktop/portal/desktop/session/1_70/viska", portal.SESSION_IFACE, "Closed"
-    )
-    p.onClosed(closed)
-    assert p.status.state == "setup"
-    bus.responses.extend(
-        f"/org/freedesktop/portal/desktop/request/1_70/viska_remote_{n}" for n in (6, 7, 8)
-    )
-    assert p.start()
-    respond(p, 0, {"session_handle": "/org/freedesktop/portal/desktop/session/1_70/second"})
-    assert bus.calls[-1].arguments()[1].__class__.__name__ == "QDBusArgument"
-    respond(p, 0, {})
-    respond(p, 0, {"devices": 1, "restore_token": "second"})
     assert settings.portal_restore_token_value() == "second"
-    assert p.inject_prepared("private")
-    keys = [m.arguments()[2:] for m in bus.calls if m.member() == "NotifyKeyboardKeysym"]
-    assert keys == [[0xFFE3, 1], [0x76, 1], [0x76, 0], [0xFFE3, 0]]
-    p._timeout.stop()
+    assert json.loads(settings.path.read_text())["portal_restore_token"] == "second"
+    select = next(call for call in bus.calls if call[0] == "SelectDevices")
+    assert select[1][__import__("jeepney").HeaderFields.signature] == "oa{sv}"
+    assert select[2][1]["types"] == ("u", 1)
+    assert select[2][1]["persist_mode"] == ("u", 2)
+    closed = __import__("jeepney").new_signal(
+        __import__("jeepney").DBusAddress(p._session, portal.SERVICE, portal.SESSION_IFACE),
+        "Closed",
+        "a{sv}",
+        ({},),
+    )
+    bus.signals.append(closed)
+    assert p.probe().state == "setup"
+    assert p.start()
+    finish(qtbot, p)
+    second = [call for call in bus.calls if call[0] == "SelectDevices"][-1]
+    assert second[2][1]["restore_token"] == ("s", "second")
+    assert p.inject_prepared("secret")
+    chords = [call for call in bus.calls if call[0] == "NotifyKeyboardKeysym"]
+    assert [call[2][2:] for call in chords] == [(0xFFE3, 1), (0x76, 1), (0x76, 0), (0xFFE3, 0)]
+    assert all(
+        call[1][__import__("jeepney").HeaderFields.signature] == "oa{sv}iu" for call in chords
+    )
 
 
-def test_decline_and_version_one(portal_env, monkeypatch):
+def test_decline_version_and_unavailable(portal_env, qtbot):
     bus, settings = portal_env
-    FakeIface.version = 1
-    try:
-        p = portal.PortalRemoteDesktopBackend(settings)
-        bus.responses.append("/org/freedesktop/portal/desktop/request/1_70/viska_remote_2")
-        assert p.start()
-        respond(p, 1, {})
-        assert p.portalState == "setup" and p.status.detail == "the request was declined"
-        bus.responses.extend(
-            f"/org/freedesktop/portal/desktop/request/1_70/viska_remote_{n}" for n in (4, 5, 6)
-        )
-        assert p.start()
-        respond(p, 0, {"session_handle": "/org/freedesktop/portal/desktop/session/1_70/s"})
-        assert p._version == 1
-        assert bus.calls[-1].arguments()[1].__class__.__name__ == "QDBusArgument"
-        p._failed()
-        monkeypatch.setattr(FakeIface, "devices", 0)
-        assert p.probe().state == "unavailable"
-    finally:
-        FakeIface.version = 2
+    bus.version = 1
+    bus.declined = True
+    p = portal.PortalRemoteDesktopBackend(settings)
+    assert p.start()
+    finish(qtbot, p)
+    assert p.status.state == "setup" and p.status.detail == "the request was declined"
+    bus.declined = False
+    assert p.start()
+    finish(qtbot, p)
+    select = next(call for call in bus.calls if call[0] == "SelectDevices")
+    assert "persist_mode" not in select[2][1]
+    assert "restore_token" not in select[2][1]
+    p._drop_session()
+    bus.devices = 0
+    assert p.probe().state == "unavailable"
 
 
-def test_restored_session_starts_on_request(portal_env):
+def test_restored_session_starts_on_request(portal_env, qtbot):
     bus, settings = portal_env
     settings.set_portal_restore_token("saved")
     p = portal.PortalRemoteDesktopBackend(settings)
-    bus.responses.append("/org/freedesktop/portal/desktop/request/1_70/viska_remote_2")
     p.resume_if_saved()
     assert p.portalState == "pending"
-    p._failed()
+    finish(qtbot, p)
+    select = next(call for call in bus.calls if call[0] == "SelectDevices")
+    assert select[2][1]["restore_token"] == ("s", "saved")
 
 
 def test_ladder_statuses_and_order(portal_env, monkeypatch):
