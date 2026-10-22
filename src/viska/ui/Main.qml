@@ -2929,7 +2929,7 @@ ApplicationWindow {
                     Button {
                         Layout.fillWidth: true
                         objectName: "settingsModelsButton"
-                        text: qsTr("Speech models")
+                        text: qsTr("Models")
                         onClicked: {
                             if (typeof modelsController !== "undefined" && modelsController)
                                 modelsController.refresh()
