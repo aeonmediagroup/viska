@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Linux Wayland: automatic paste through the XDG Remote Desktop portal with explicit
+  approval and a saved restore token, plus distro-specific ydotool setup guidance.
+
 ## [0.7.2] - 2026-10-21
 
 A GPU host that stays up for weeks, a tidier live transcript, and DeepSeek V4.1 Flash 1017.

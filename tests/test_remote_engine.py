@@ -259,7 +259,7 @@ class TestUrlAndSettings:
 
     def test_defaults(self) -> None:
         defaults = Settings()
-        assert defaults.schema_version == 17
+        assert defaults.schema_version == 18
         assert defaults.remote_host_url == ""
         assert defaults.remote_host_fallback_local is True
         assert defaults.remote_host_proofread is False
@@ -290,7 +290,8 @@ class TestUrlAndSettings:
         data = json.loads(path.read_text())
         assert data["remote_host_url"] == "https://gpu.ts.net"
         assert data["remote_host_fallback_local"] is False
-        assert "token" not in path.read_text().lower()
+        assert "remote_host_token" not in data
+        assert data["portal_restore_token"] == ""
         assert SettingsService(path).remote_host_url_value() == "https://gpu.ts.net"
 
 

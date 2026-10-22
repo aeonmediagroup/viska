@@ -27,6 +27,7 @@ from PySide6.QtGui import QGuiApplication
 
 from viska.core.hotkeys.base import session_type
 from viska.core.inject.base import InjectorBackend, NotifyFn
+from viska.core.settings import SettingsService
 from viska.core.status import BackendStatus
 
 log = logging.getLogger("viska.inject")
@@ -283,6 +284,8 @@ class YdotoolBackend(InjectorBackend):
             return BackendStatus(
                 "unavailable", "ydotool is not installed", "Install the ydotool package."
             )
+        if shutil.which("ydotoold") is None:
+            return BackendStatus("unavailable", "this ydotool version is too old (no ydotoold)")
         if not self.socket_path().exists():
             return BackendStatus(
                 "unavailable",
@@ -467,7 +470,9 @@ class ClipboardBackend(InjectorBackend):
         )
 
 
-def default_ladder_backends(notify: NotifyFn | None = None) -> list[InjectorBackend]:
+def default_ladder_backends(
+    notify: NotifyFn | None = None, *, settings: SettingsService | None = None
+) -> list[InjectorBackend]:
     """Platform-matrix order; the clipboard rung is always last."""
     if sys.platform == "darwin":
         from viska.core.inject.macos import MacOSPasteBackend
@@ -480,6 +485,11 @@ def default_ladder_backends(notify: NotifyFn | None = None) -> list[InjectorBack
     if session_type() == "x11":
         ladder: list[InjectorBackend] = [XdotoolBackend()]
     else:
-        ladder = [YdotoolBackend(), IBusBackend(), WtypeBackend(), XdotoolBackend()]
+        ladder = [YdotoolBackend()]
+        if sys.platform.startswith("linux") and session_type() == "wayland":
+            from viska.core.inject.portal import PortalRemoteDesktopBackend
+
+            ladder.append(PortalRemoteDesktopBackend(settings))
+        ladder.extend([IBusBackend(), WtypeBackend(), XdotoolBackend()])
     ladder.append(ClipboardBackend(notify))
     return ladder

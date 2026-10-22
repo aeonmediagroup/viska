@@ -172,8 +172,11 @@ class ViskaShell:
             lambda on: self.hotkeys.restart() if on else self.hotkeys.stop()
         )
 
-        self.injection = InjectionLadder(default_ladder_backends(self._notify), parent=app)
+        self.injection = InjectionLadder(
+            default_ladder_backends(self._notify, settings=self.settings), parent=app
+        )
         self.injection.probe_all()
+        self.injection.resume_portal_if_saved()
         self.router = OutputRouter(self.settings, self.injection, self._notify, parent=app)
         self.router.own_window_active = self._windowIsActive
         self._delivery_contexts: list[DeliveryContext] = []

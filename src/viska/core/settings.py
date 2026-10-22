@@ -46,7 +46,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 17
+    schema_version: int = 18
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -69,6 +69,7 @@ class Settings:
     notifications_enabled: bool = True  # transcript-ready notification via the tray
     onboarding_done: bool = False  # first-run wizard completed
     welcome_seen: bool = False  # first-run welcome dialog acknowledged
+    portal_restore_token: str = ""  # RemoteDesktop portal grant (not a secret)
     hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
     hotkey_toggle: str = "ctrl+alt+d"
     hotkey_toggle_alt: str = "ctrl+alt+shift+d"  # record with the opposite proofread choice
@@ -295,6 +296,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
     ):
         # The untagged name is the September build; 0.7.2 recommends the 1017 build.
         settings.proofread_model = "deepseek-v4.1-flash:1017"
+    # Schema 18 adds portal_restore_token; the dataclass default handles older files.
     settings.schema_version = defaults.schema_version
     return settings
 
@@ -388,6 +390,14 @@ class SettingsService(QObject):
         return self._path
 
     # Typed accessors for fields without Qt properties (Python-side consumers).
+    def portal_restore_token_value(self) -> str:
+        return self._settings.portal_restore_token
+
+    def set_portal_restore_token(self, token: str) -> None:
+        if token != self._settings.portal_restore_token:
+            self._settings.portal_restore_token = token
+            self.save()
+
     def models_dir_value(self) -> str:
         return self._settings.models_dir
 
