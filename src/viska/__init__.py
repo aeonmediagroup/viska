@@ -1,5 +1,5 @@
 """Viska — system-wide speech-to-text for Linux, KDE Plasma-first."""
 
-__version__ = "0.7.2"
+__version__ = "0.7.3"
 
 APP_ID = "se.idealvision.viska"

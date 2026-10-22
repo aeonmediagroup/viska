@@ -7,30 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [0.7.3] - 2026-10-22
 
-- Linux Wayland: send correctly typed Remote Desktop portal messages through jeepney
-  instead of QtDBus, whose unsigned and variant-map arguments were malformed.
-- Linux Wayland: bind GlobalShortcuts through typed jeepney calls and listen for activation
-  and push-to-talk release on the same session-owned D-Bus connection. The portal sends
-  signals directly to its session owner, not to a second listener connection. Binding
-  approval runs in a worker so the Qt UI stays responsive; a failed approval falls back
-  to the next hotkey backend.
+Automatic paste and global shortcuts that work on KDE Plasma, and models you can see.
 
 ### Added
 
-- Linux Wayland: automatic paste through the XDG Remote Desktop portal with explicit
-  approval and a saved restore token, plus distro-specific ydotool setup guidance.
-- Settings has a Speech models shortcut.
+- Linux Wayland: "Allow automatic paste" lets the desktop's Remote Desktop permission
+  press Ctrl+V for Viska — no ydotool and no administrator password. The desktop asks
+  once and remembers the answer.
+- System-wide dictation shows the exact ydotool setup commands for your distribution,
+  with a copy button and a button that starts the ydotool service.
+- Settings has a Models shortcut.
 
 ### Changed
 
 - System-wide dictation on Linux leads with one plain answer — whether automatic paste
-  works — and the one action that fixes it; the per-backend rows moved under Technical
-  details and now show their full fix hints. The test field says in plain words what
+  works — and the one action that fixes it. The per-backend rows moved under Technical
+  details and show their full fix hints; the test field says in plain words what
   happened.
 - The Models window always shows which model dictates each language; the language and
   model controls fold out under Change.
+
+### Fixed
+
+- KDE Plasma Wayland: global shortcuts through the XDG GlobalShortcuts portal work
+  ("could not connect portal signals"). Viska now talks to the portal with typed D-Bus
+  messages and listens on the connection that owns the shortcut session; the first-time
+  approval no longer blocks the window, and a declined approval falls back to the next
+  hotkey method.
+- ydotool 0.1.x (Ubuntu 24.04 and 25.10) is reported as too old instead of "ydotoold is
+  not running".
 
 ## [0.7.2] - 2026-10-21
 

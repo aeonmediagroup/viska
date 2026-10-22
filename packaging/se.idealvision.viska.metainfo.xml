@@ -24,6 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.3" date="2026-10-22">
+      <description>
+        <p>On KDE Plasma and GNOME, Viska can paste dictation automatically through the
+        desktop's own Remote Desktop permission, without ydotool. Global shortcuts work
+        through the Plasma shortcut portal again. System-wide dictation explains in plain
+        words whether automatic paste works and how to fix it, and the Models window shows
+        which model each language uses.</p>
+      </description>
+    </release>
     <release version="0.7.2" date="2026-10-21">
       <description>
         <p>The GPU host keeps answering when the login keyring is locked and never asks for

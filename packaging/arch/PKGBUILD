@@ -1,7 +1,7 @@
 # Maintainer: Ideal Vision <info@aeonmedia.se>
 
 pkgname=viska
-pkgver=0.7.2
+pkgver=0.7.3
 pkgrel=1
 pkgdesc="System-wide speech-to-text dictation with local Whisper models"
 arch=('x86_64')
