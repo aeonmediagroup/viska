@@ -5447,16 +5447,26 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            Label {
+                            Rectangle {
                                 Layout.fillWidth: true
-                                objectName: "ydotoolCommands"
-                                visible: text.length > 0
-                                text: systemDialog.guideCommands.join("\n")
-                                font.family: "monospace"
-                                font.pixelSize: 12
-                                color: pal.text
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.PlainText
+                                visible: systemDialog.guideCommands.length > 0
+                                implicitHeight: ydotoolCommands.implicitHeight + 16
+                                radius: 6
+                                color: pal.window
+                                border.color: pal.border
+                                border.width: 1
+                                Label {
+                                    id: ydotoolCommands
+                                    objectName: "ydotoolCommands"
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    text: systemDialog.guideCommands.join("\n")
+                                    font.family: "monospace"
+                                    font.pixelSize: 12
+                                    color: pal.text
+                                    wrapMode: Text.WrapAnywhere
+                                    textFormat: Text.PlainText
+                                }
                             }
                             RowLayout {
                                 spacing: 8
