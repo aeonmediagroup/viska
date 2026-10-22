@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Linux Wayland: automatic paste through the XDG Remote Desktop portal with explicit
   approval and a saved restore token, plus distro-specific ydotool setup guidance.
+- Settings has a Speech models shortcut.
+
+### Changed
+
+- System-wide dictation on Linux leads with one plain answer — whether automatic paste
+  works — and the one action that fixes it; the per-backend rows moved under Technical
+  details and now show their full fix hints. The test field says in plain words what
+  happened.
+- The Models window always shows which model dictates each language; the language and
+  model controls fold out under Change.
 
 ## [0.7.2] - 2026-10-21
 

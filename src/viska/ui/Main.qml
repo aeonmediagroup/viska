@@ -2926,6 +2926,16 @@ ApplicationWindow {
                             usageDialog.open()
                         }
                     }
+                    Button {
+                        Layout.fillWidth: true
+                        objectName: "settingsModelsButton"
+                        text: qsTr("Speech models")
+                        onClicked: {
+                            if (typeof modelsController !== "undefined" && modelsController)
+                                modelsController.refresh()
+                            modelsDialog.open()
+                        }
+                    }
                 }
 
                 Label {
@@ -3353,119 +3363,175 @@ ApplicationWindow {
                 text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
             }
 
-            ToolButton {
+            // Active models: always-visible summary of which model dictates
+            // each rotation language; the per-language controls fold out.
+            Rectangle {
                 Layout.fillWidth: true
-                text: (modelsDialog.activeModelsExpanded ? "▾ " : "▸ ")
-                      + qsTr("Active models")
-                font.bold: true
-                font.pixelSize: 15
-                Accessible.name: qsTr("Active models")
-                Accessible.description: qsTr("Active models")
-                onClicked: modelsDialog.activeModelsExpanded
-                           = !modelsDialog.activeModelsExpanded
+                objectName: "activeModelsCard"
+                implicitHeight: activeModelsColumn.implicitHeight + 24
+                radius: 8
+                color: pal.surface
+                border.color: pal.border
+                border.width: 1
 
-                contentItem: Label {
-                    text: parent.text
-                    font: parent.font
-                    color: pal.accent
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
+                ColumnLayout {
+                    id: activeModelsColumn
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: modelsDialog.activeModelsExpanded
-                spacing: 6
-                RowLayout {
-                    Layout.fillWidth: true
-                    ComboBox {
-                        id: configLanguageBox
-                        Layout.preferredWidth: 190
-                        model: (typeof languageController !== "undefined" && languageController)
-                               ? languageController.options : []
-                        textRole: "name"
-                        valueRole: "code"
-                        Component.onCompleted: currentIndex = Math.max(0, indexOfValue("sv"))
-                        onActivated: modelsDialog.selectedConfigLanguage = currentValue
-                    }
-                    CheckBox {
-                        text: qsTr("In language rotation")
-                        checked: settingsService
-                                 ? settingsService.languageFavorites.indexOf(
-                                       modelsDialog.selectedConfigLanguage) >= 0 : false
-                        enabled: !checked || (settingsService
-                                 && settingsService.languageFavorites.length > 1)
-                        onClicked: if (settingsService)
-                            settingsService.setLanguageFavorite(
-                                modelsDialog.selectedConfigLanguage, checked)
-                    }
-                    Button {
-                        text: "↑"
-                        Accessible.name: qsTr("Move language earlier")
-                        onClicked: if (settingsService) {
-                            var favorites = settingsService.languageFavorites
-                            var index = favorites.indexOf(modelsDialog.selectedConfigLanguage)
-                            settingsService.moveLanguageFavorite(modelsDialog.selectedConfigLanguage,
-                                                                 index - 1)
-                        }
-                    }
-                    Button {
-                        text: "↓"
-                        Accessible.name: qsTr("Move language later")
-                        onClicked: if (settingsService) {
-                            var favorites = settingsService.languageFavorites
-                            var index = favorites.indexOf(modelsDialog.selectedConfigLanguage)
-                            settingsService.moveLanguageFavorite(modelsDialog.selectedConfigLanguage,
-                                                                 index + 1)
-                        }
-                    }
-                    Item { Layout.fillWidth: true }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { text: qsTr("Preferred model") }
-                    ComboBox {
-                        id: preferredLanguageModel
+                    RowLayout {
                         Layout.fillWidth: true
-                        textRole: "label"
-                        valueRole: "value"
-                        model: modelsDialog.installedFor(modelsDialog.selectedConfigLanguage)
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.languageModelFor(
-                                    modelsDialog.selectedConfigLanguage) : ""))
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Active models")
+                            font.bold: true
+                            font.pixelSize: 15
+                            color: pal.accent
                         }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        Connections {
-                            target: settingsService
-                            function onLanguageModelsChanged() { preferredLanguageModel.sync() }
+                        Button {
+                            text: modelsDialog.activeModelsExpanded ? qsTr("Done") : qsTr("Change")
+                            Accessible.description: qsTr("Choose languages and models")
+                            onClicked: modelsDialog.activeModelsExpanded
+                                       = !modelsDialog.activeModelsExpanded
                         }
-                        onActivated: if (settingsService)
-                            settingsService.setLanguageModel(
-                                modelsDialog.selectedConfigLanguage, currentValue)
                     }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: pal.danger
-                    visible: {
-                        var selected = settingsService
-                            ? settingsService.languageModelFor(modelsDialog.selectedConfigLanguage) : ""
-                        if (!selected) return false
-                        var compatible = modelsDialog.installedFor(modelsDialog.selectedConfigLanguage)
-                        for (var i = 0; i < compatible.length; i++)
-                            if (compatible[i].value === selected) return false
-                        return true
+
+                    Repeater {
+                        model: (typeof languageController !== "undefined" && languageController)
+                               ? languageController.assignments : []
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            Label {
+                                Layout.preferredWidth: 110
+                                text: modelData.name
+                                font.bold: true
+                                color: pal.text
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.model.length > 0 ? modelData.model
+                                                                 : qsTr("No installed model")
+                                color: modelData.model.length > 0 ? pal.text : pal.danger
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                visible: modelData.automatic && modelData.model.length > 0
+                                text: qsTr("chosen automatically")
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                            }
+                        }
                     }
-                    text: qsTr("The selected model is missing or does not support this language. Viska will use a compatible installed model if available.")
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: pal.textMuted
-                    text: qsTr("Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.")
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: !(typeof languageController !== "undefined" && languageController
+                                   && languageController.assignments.length > 0)
+                        wrapMode: Text.WordWrap
+                        color: pal.textMuted
+                        text: qsTr("No dictation language has an installed model yet. Download one from the list below.")
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: modelsDialog.activeModelsExpanded
+                        spacing: 6
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ComboBox {
+                                id: configLanguageBox
+                                Layout.preferredWidth: 190
+                                model: (typeof languageController !== "undefined" && languageController)
+                                       ? languageController.options : []
+                                textRole: "name"
+                                valueRole: "code"
+                                Component.onCompleted: currentIndex = Math.max(0, indexOfValue("sv"))
+                                onActivated: modelsDialog.selectedConfigLanguage = currentValue
+                            }
+                            CheckBox {
+                                text: qsTr("In language rotation")
+                                checked: settingsService
+                                         ? settingsService.languageFavorites.indexOf(
+                                               modelsDialog.selectedConfigLanguage) >= 0 : false
+                                enabled: !checked || (settingsService
+                                         && settingsService.languageFavorites.length > 1)
+                                onClicked: if (settingsService)
+                                    settingsService.setLanguageFavorite(
+                                        modelsDialog.selectedConfigLanguage, checked)
+                            }
+                            Button {
+                                text: "↑"
+                                Accessible.name: qsTr("Move language earlier")
+                                onClicked: if (settingsService) {
+                                    var favorites = settingsService.languageFavorites
+                                    var index = favorites.indexOf(modelsDialog.selectedConfigLanguage)
+                                    settingsService.moveLanguageFavorite(modelsDialog.selectedConfigLanguage,
+                                                                         index - 1)
+                                }
+                            }
+                            Button {
+                                text: "↓"
+                                Accessible.name: qsTr("Move language later")
+                                onClicked: if (settingsService) {
+                                    var favorites = settingsService.languageFavorites
+                                    var index = favorites.indexOf(modelsDialog.selectedConfigLanguage)
+                                    settingsService.moveLanguageFavorite(modelsDialog.selectedConfigLanguage,
+                                                                         index + 1)
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { text: qsTr("Preferred model") }
+                            ComboBox {
+                                id: preferredLanguageModel
+                                Layout.fillWidth: true
+                                textRole: "label"
+                                valueRole: "value"
+                                model: modelsDialog.installedFor(modelsDialog.selectedConfigLanguage)
+                                function sync() {
+                                    currentIndex = Math.max(0, indexOfValue(
+                                        settingsService ? settingsService.languageModelFor(
+                                            modelsDialog.selectedConfigLanguage) : ""))
+                                }
+                                Component.onCompleted: sync()
+                                onModelChanged: sync()
+                                Connections {
+                                    target: settingsService
+                                    function onLanguageModelsChanged() { preferredLanguageModel.sync() }
+                                }
+                                onActivated: if (settingsService)
+                                    settingsService.setLanguageModel(
+                                        modelsDialog.selectedConfigLanguage, currentValue)
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.danger
+                            visible: {
+                                var selected = settingsService
+                                    ? settingsService.languageModelFor(modelsDialog.selectedConfigLanguage) : ""
+                                if (!selected) return false
+                                var compatible = modelsDialog.installedFor(modelsDialog.selectedConfigLanguage)
+                                for (var i = 0; i < compatible.length; i++)
+                                    if (compatible[i].value === selected) return false
+                                return true
+                            }
+                            text: qsTr("The selected model is missing or does not support this language. Viska will use a compatible installed model if available.")
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.textMuted
+                            text: qsTr("Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.")
+                        }
+                    }
                 }
             }
 
@@ -5067,6 +5133,23 @@ ApplicationWindow {
             (typeof hotkeyManager !== "undefined" && hotkeyManager) ? hotkeyManager : null
         readonly property var inj:
             (typeof injectionLadder !== "undefined" && injectionLadder) ? injectionLadder : null
+        readonly property bool autoPasteReady: !!inj && inj.autoPasteReady === true
+        readonly property string portalState:
+            inj && inj.portalState !== undefined ? inj.portalState : "unavailable"
+        readonly property var guide: inj && inj.setupGuide ? inj.setupGuide : ({})
+        readonly property string guideState: guide.state || "unsupported"
+        readonly property var guideCommands: guide.commands || []
+        readonly property bool portalDeclined: {
+            if (!inj) return false
+            var rows = inj.statusList
+            for (var i = 0; i < rows.length; i++)
+                if (rows[i].id === "portal-remote-desktop")
+                    return rows[i].detail === "the request was declined"
+            return false
+        }
+        property bool ydotoolGuideExpanded: false
+        property bool injDetailsExpanded: false
+        property bool commandsCopied: false
 
         ScrollView {
             id: systemScroll
@@ -5254,23 +5337,197 @@ ApplicationWindow {
                     text: root.isMacOS ? qsTr("Text output") : qsTr("Text injection")
                 }
 
-                Repeater {
-                    model: systemDialog.inj ? systemDialog.inj.statusList : []
-                    delegate: RowLayout {
-                        Layout.fillWidth: true
+                // Linux: one plain answer first (does automatic paste work?),
+                // then the one action that fixes it, then the technical rungs.
+                Rectangle {
+                    Layout.fillWidth: true
+                    objectName: "autoPasteCard"
+                    visible: root.isLinux && systemDialog.inj !== null
+                    implicitHeight: autoPasteColumn.implicitHeight + 24
+                    radius: 8
+                    color: pal.surface
+                    border.color: systemDialog.autoPasteReady ? pal.success : pal.warning
+                    border.width: 1
+
+                    ColumnLayout {
+                        id: autoPasteColumn
+                        anchors.fill: parent
+                        anchors.margins: 12
                         spacing: 8
-                        Rectangle {
-                            width: 10; height: 10; radius: 5
-                            color: modelData.state === "ready" ? pal.success
-                                 : modelData.state === "degraded" ? pal.warning : pal.danger
+
+                        RowLayout {
+                            spacing: 8
+                            Rectangle {
+                                width: 10; height: 10; radius: 5
+                                color: systemDialog.autoPasteReady ? pal.success : pal.warning
+                            }
+                            Label {
+                                font.bold: true
+                                color: pal.text
+                                text: systemDialog.autoPasteReady
+                                      ? qsTr("Automatic paste works")
+                                      : qsTr("Automatic paste is not set up")
+                            }
                         }
-                        Label { color: pal.text; text: modelData.name }
                         Label {
                             Layout.fillWidth: true
-                            elide: Text.ElideRight
+                            wrapMode: Text.WordWrap
+                            color: pal.textMuted
+                            text: systemDialog.autoPasteReady
+                                  ? qsTr("Dictated text is pasted where your cursor is, via %1.")
+                                        .arg(systemDialog.inj ? systemDialog.inj.autoPasteBackend : "")
+                                  : qsTr("Dictated text is placed on the clipboard. Paste it yourself with Ctrl+V (Ctrl+Shift+V in terminals).")
+                        }
+
+                        // Route 1: the desktop's own Remote Desktop permission.
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            visible: !systemDialog.autoPasteReady
+                                     && systemDialog.portalState !== "unavailable"
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: pal.text
+                                text: qsTr("Your desktop can let Viska press Ctrl+V for you. It asks once for permission to control the keyboard (KDE calls it “remote control”). Viska uses it only to paste your dictation.")
+                            }
+                            RowLayout {
+                                spacing: 8
+                                Button {
+                                    objectName: "allowAutoPasteButton"
+                                    highlighted: true
+                                    enabled: systemDialog.portalState !== "pending"
+                                    text: systemDialog.portalState === "pending"
+                                          ? qsTr("Waiting for your answer…")
+                                          : qsTr("Allow automatic paste")
+                                    onClicked: if (systemDialog.inj)
+                                        systemDialog.inj.requestPortalPaste()
+                                }
+                                Label {
+                                    visible: systemDialog.portalDeclined
+                                    color: pal.danger
+                                    font.pixelSize: 12
+                                    text: qsTr("The request was declined.")
+                                }
+                            }
+                        }
+
+                        // Route 2: ydotool, with commands for this system.
+                        Button {
+                            visible: !systemDialog.autoPasteReady
+                                     && systemDialog.portalState !== "unavailable"
+                                     && systemDialog.guideState !== "ready"
+                            flat: true
+                            text: (systemDialog.ydotoolGuideExpanded ? "▾ " : "▸ ")
+                                  + qsTr("Or set up ydotool instead")
+                            onClicked: systemDialog.ydotoolGuideExpanded
+                                       = !systemDialog.ydotoolGuideExpanded
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            visible: !systemDialog.autoPasteReady
+                                     && systemDialog.guideState !== "ready"
+                                     && (systemDialog.portalState === "unavailable"
+                                         || systemDialog.ydotoolGuideExpanded)
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: pal.text
+                                text: {
+                                    switch (systemDialog.guideState) {
+                                    case "install":
+                                        return qsTr("Run these commands in a terminal, one at a time. If you were not already in the input group, restart the computer before the last command. Then click Re-check.")
+                                    case "enable-service":
+                                        return qsTr("ydotool is installed, but its background service is not running.")
+                                    case "too-old":
+                                        return qsTr("Your distribution's ydotool is too old for Viska: it lacks the ydotoold service.")
+                                    default:
+                                        return qsTr("Install ydotool 1.0 or later from your distribution, give your user access to /dev/uinput, then run: systemctl --user enable --now ydotool.service")
+                                    }
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                objectName: "ydotoolCommands"
+                                visible: text.length > 0
+                                text: systemDialog.guideCommands.join("\n")
+                                font.family: "monospace"
+                                font.pixelSize: 12
+                                color: pal.text
+                                wrapMode: Text.WrapAnywhere
+                                textFormat: Text.PlainText
+                            }
+                            RowLayout {
+                                spacing: 8
+                                Button {
+                                    visible: systemDialog.guideCommands.length > 0
+                                    text: systemDialog.commandsCopied ? qsTr("Copied")
+                                                                      : qsTr("Copy commands")
+                                    onClicked: if (systemDialog.inj
+                                            && systemDialog.inj.copyText(
+                                                systemDialog.guideCommands.join("\n"))) {
+                                        systemDialog.commandsCopied = true
+                                        commandsCopiedReset.restart()
+                                    }
+                                }
+                                Button {
+                                    visible: systemDialog.guide.canEnableService === true
+                                    text: qsTr("Start the ydotool service")
+                                    onClicked: if (systemDialog.inj)
+                                        systemDialog.inj.enableYdotoolService()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Timer {
+                    id: commandsCopiedReset
+                    interval: 1800
+                    onTriggered: systemDialog.commandsCopied = false
+                }
+
+                ToolButton {
+                    visible: root.isLinux
+                    text: (systemDialog.injDetailsExpanded ? "▾ " : "▸ ")
+                          + qsTr("Technical details")
+                    onClicked: systemDialog.injDetailsExpanded = !systemDialog.injDetailsExpanded
+                }
+
+                Repeater {
+                    model: (systemDialog.inj && (!root.isLinux || systemDialog.injDetailsExpanded))
+                           ? systemDialog.inj.statusList : []
+                    delegate: ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        opacity: modelData.applicable === false ? 0.6 : 1.0
+                        RowLayout {
+                            spacing: 8
+                            Rectangle {
+                                width: 10; height: 10; radius: 5
+                                color: modelData.applicable === false ? pal.textMuted
+                                     : modelData.state === "ready" ? pal.success
+                                     : modelData.state === "degraded"
+                                       || modelData.state === "setup" ? pal.warning : pal.danger
+                            }
+                            Label {
+                                color: pal.text
+                                text: modelData.name
+                                      + (modelData.applicable === false
+                                         ? " — " + qsTr("not used on this desktop") : "")
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 18
+                            wrapMode: Text.WordWrap
                             font.pixelSize: 12
                             color: pal.textMuted
                             text: modelData.detail
+                                  + (modelData.fixHint && modelData.applicable !== false
+                                     ? "\n" + modelData.fixHint : "")
+                            visible: text.length > 0
                         }
                     }
                 }
@@ -5313,9 +5570,14 @@ ApplicationWindow {
                         target: (typeof outputRouter !== "undefined" && outputRouter)
                                 ? outputRouter : null
                         function onDelivered(mode, backendId) {
-                            tryItResult.text = backendId.length > 0
-                                ? qsTr("Delivered via %1 (%2)").arg(mode).arg(backendId)
-                                : qsTr("Delivered via %1").arg(mode)
+                            if (mode === "type" && backendId.length > 0 && backendId !== "clipboard")
+                                tryItResult.text = qsTr("Pasted automatically via %1.").arg(backendId)
+                            else if (mode === "type" || mode === "clipboard-fallback")
+                                tryItResult.text = qsTr("Placed on the clipboard but not pasted automatically. Press Ctrl+V to paste it.")
+                            else if (mode === "clipboard")
+                                tryItResult.text = qsTr("Copied to the clipboard (output is set to clipboard only).")
+                            else if (mode === "in-app")
+                                tryItResult.text = qsTr("Delivered to Viska's own editor.")
                         }
                     }
                 }

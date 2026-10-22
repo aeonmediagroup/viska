@@ -233,3 +233,41 @@ class TestTrayNoAvailableLanguages:
         tray, settings = self._tray(tmp_path, [])
         tray._settings = None
         assert tray._next_language() == ""
+
+
+class TestActiveModelAssignments:
+    """The Models window summary: which model dictates each rotation language."""
+
+    def _controller(self, qapp, tmp_path, monkeypatch, installed):
+        import viska.core.languages as languages_mod
+        import viska.core.models.registry as registry_mod
+
+        catalog = FakeCatalog([SV_MODEL, EN_MODEL])
+        catalog.problems = []
+        monkeypatch.setattr(languages_mod, "load_catalog", lambda: catalog)
+        monkeypatch.setattr(languages_mod, "installed_models",
+                            lambda c, d: tuple(m for m in c.models if m.id in installed))
+        monkeypatch.setattr(languages_mod, "is_installed", lambda m, d: m.id in installed)
+        monkeypatch.setattr(registry_mod, "installed_models",
+                            lambda c, d: tuple(m for m in c.models if m.id in installed))
+        monkeypatch.setattr(registry_mod, "is_installed", lambda m, d: m.id in installed)
+        settings = SettingsService(tmp_path / "config.json")
+        return languages_mod.LanguageController(settings, AppController()), settings
+
+    def test_lists_each_available_language_with_its_model(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        langs, settings = self._controller(
+            qapp, tmp_path, monkeypatch, {"fake-model", "fake-en"})
+        settings.set_language_model("en", "fake-en")
+        rows = {row["code"]: row for row in langs.assignments}
+        assert rows["sv"]["model"] == "Fake Model"
+        assert rows["sv"]["automatic"] is True
+        assert rows["en"]["model"] == "Fake EN"
+        assert rows["en"]["automatic"] is False
+
+    def test_language_without_installed_model_is_left_out(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        langs, _ = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        assert [row["code"] for row in langs.assignments] == ["sv"]

@@ -7,7 +7,7 @@ import logging
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.models.catalog import load_catalog
-from viska.core.models.registry import installed_models, models_dir
+from viska.core.models.registry import installed_models, is_installed, models_dir, select_model
 from viska.core.settings import ACTIVE_LANGUAGES, SettingsService
 from viska.core.state import AppController, AppState
 
@@ -93,6 +93,40 @@ class LanguageController(QObject):
                 for code in ACTIVE_LANGUAGES]
 
     options = Property("QVariantList", _options, notify=availableChanged)  # type: ignore[arg-type]
+
+    def _assignments(self) -> list[dict[str, object]]:
+        """Which installed model dictates each rotation language.
+
+        Mirrors ``DictationService.current_model``: an installed explicit
+        assignment wins, otherwise the same automatic choice dictation makes.
+        """
+        from viska.core.models.controller import display_name
+
+        catalog = load_catalog()
+        directory = models_dir(self._settings.models_dir_value())
+        result: list[dict[str, object]] = []
+        for code in self.available_codes():
+            mapped_id = self._settings.language_model_for(code)
+            mapped = catalog.by_id(mapped_id) if mapped_id else None
+            if not (mapped is not None and mapped.supports_language(code)
+                    and is_installed(mapped, directory)):
+                mapped = None
+            model = mapped or select_model(
+                catalog, directory,
+                preferred_id=str(self._settings.modelId),
+                language_hint=code, require_language=True,
+            )
+            result.append({
+                "code": code,
+                "name": LANGUAGE_NAMES.get(code, code),
+                "model": display_name(model) if model is not None else "",
+                "automatic": mapped is None,
+            })
+        return result
+
+    assignments = Property(
+        "QVariantList", _assignments, notify=availableChanged  # type: ignore[arg-type]
+    )
 
     def next_code(self) -> str:
         available = self.available_codes()

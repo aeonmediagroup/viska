@@ -471,3 +471,35 @@ def test_macos_hotkey_settings_keep_linux_evdev_controls_isolated() -> None:
     system = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
     assert "requestMacOSInputMonitoring" in system
     assert "openMacOSInputMonitoringSettings" in system
+
+
+def test_active_models_summary_is_always_visible() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    models_block = text.split("id: modelsDialog", 1)[1].split("ViskaDialog {", 1)[0]
+    card = models_block.split('objectName: "activeModelsCard"', 1)[1].split(
+        "visible: modelsDialog.activeModelsExpanded", 1
+    )[0]
+    # The per-language summary is outside the fold-out controls.
+    assert "languageController.assignments" in card
+    assert 'qsTr("Change")' in card
+
+
+def test_settings_offers_a_models_shortcut() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings_block = text.split("id: settingsDialog", 1)[1].split("ViskaDialog {", 1)[0]
+    button = settings_block.split('objectName: "settingsModelsButton"', 1)[1][:400]
+    assert "modelsDialog.open()" in button
+
+
+def test_linux_text_injection_leads_with_one_plain_status() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    system_block = text.split("id: systemDialog", 1)[1].split("ViskaDialog {", 1)[0]
+    card = system_block.split('objectName: "autoPasteCard"', 1)[1]
+    assert "visible: root.isLinux" in card[:200]
+    assert "inj.requestPortalPaste()" in card
+    assert "inj.copyText(" in card
+    assert "inj.enableYdotoolService()" in card
+    # Fix hints for injection rows are shown, not elided away.
+    rows = system_block.split('qsTr("Technical details")', 1)[1]
+    assert "modelData.fixHint" in rows
+    assert "elide: Text.ElideRight" not in rows.split("// Live \"try it here\"", 1)[0]
