@@ -60,6 +60,7 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
         self._token_number = 0
         self._declined = False
         self._pending = False
+        self._keysym_rejected = False
         self._finished.connect(self._on_finished, Qt.ConnectionType.QueuedConnection)
 
     @property
@@ -301,17 +302,33 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
             return False
         session = self._session
         with self._lock:
-            for keysym, state in ((0xFFE3, 1), (0x0076, 1), (0x0076, 0), (0xFFE3, 0)):
-                try:
-                    self._call(
-                        IFACE,
-                        "NotifyKeyboardKeysym",
-                        "oa{sv}iu",
-                        (session, {}, keysym, state),
-                        timeout=0.5,
-                    )
-                except Exception:
-                    return False
+            if self._send_chord(session, "NotifyKeyboardKeysym", (0xFFE3, 0x0076)):
+                return True
+            # A portal that rejects keysyms before anything was pressed still
+            # accepts evdev keycodes (KEY_LEFTCTRL, KEY_V); V sits on the same
+            # key in the layouts Viska targets.
+            if self._keysym_rejected:
+                return self._send_chord(session, "NotifyKeyboardKeycode", (29, 47))
+        return False
+
+    def _send_chord(self, session: str, method: str, keys: tuple[int, int]) -> bool:
+        """Press and release Ctrl+V; release anything pressed if a step fails."""
+        ctrl, v = keys
+        pressed: list[int] = []
+        self._keysym_rejected = False
+        for key, state in ((ctrl, 1), (v, 1), (v, 0), (ctrl, 0)):
+            try:
+                self._call(IFACE, method, "oa{sv}iu", (session, {}, key, state), timeout=0.5)
+            except Exception:
+                self._keysym_rejected = method == "NotifyKeyboardKeysym" and not pressed
+                for held in reversed(pressed):
+                    with contextlib.suppress(Exception):
+                        self._call(IFACE, method, "oa{sv}iu", (session, {}, held, 0), timeout=0.5)
+                return False
+            if state == 1:
+                pressed.append(key)
+            else:
+                pressed.remove(key)
         return True
 
     def should_demote_on_failure(self) -> bool:

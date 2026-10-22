@@ -43,6 +43,7 @@ class FakeBus:
         self.version = 2
         self.devices = 7
         self.declined = False
+        self.reject: set[str] = set()
 
     def filter(self, rule, *, queue):
         self.pending = FakeFilter(rule, queue)
@@ -70,6 +71,18 @@ class FakeBus:
         if method == "Get":
             value = self.version if msg.body[1] == "version" else self.devices
             return new_method_return(msg, "v", (("u", value),))
+        if method in self.reject:
+            from jeepney.low_level import Header, Message, MessageType
+
+            error = Message(
+                Header(msg.header.endianness, MessageType.error, 0, 0, 0,
+                       {__import__("jeepney").HeaderFields.error_name:
+                        "org.freedesktop.DBus.Error.NotSupported"}),
+                (),
+            )
+            from jeepney.wrappers import DBusErrorResponse
+
+            raise DBusErrorResponse(error)
         if method in ("CreateSession", "SelectDevices", "Start"):
             token = msg.body[-1]["handle_token"][1]
             path = f"{portal.PATH}/request/1_70/{token}"
@@ -350,3 +363,16 @@ def test_service_and_too_old(qapp, monkeypatch):
     assert ladder.enableYdotoolService()
     assert calls[0][0] == ["systemctl", "--user", "enable", "--now", "ydotool.service"]
     assert calls[0][1]["timeout"] == 10 and calls[1] == "probe"
+
+
+def test_keycode_fallback_when_keysyms_are_rejected(portal_env, qtbot):
+    bus, settings = portal_env
+    p = portal.PortalRemoteDesktopBackend(settings)
+    assert p.start()
+    finish(qtbot, p)
+    bus.reject = {"NotifyKeyboardKeysym"}
+    assert p.inject_prepared("text")
+    codes = [call[2][2:] for call in bus.calls if call[0] == "NotifyKeyboardKeycode"]
+    assert codes == [(29, 1), (47, 1), (47, 0), (29, 0)]
+    bus.reject = {"NotifyKeyboardKeysym", "NotifyKeyboardKeycode"}
+    assert not p.inject_prepared("text")
