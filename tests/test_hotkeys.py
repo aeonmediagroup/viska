@@ -271,6 +271,17 @@ class TestManager:
         assert manager.active_backend is working
         assert not broken.started
 
+    def test_late_portal_failure_starts_next_backend(self, qapp, tmp_path) -> None:
+        portal = FakeBackend(True)
+        fallback = FakeBackend(True)
+        manager = HotkeyManager(self.make_settings(tmp_path), backends=[portal, fallback])
+        assert manager.start()
+        assert manager.active_backend is portal
+        portal._set_status(BackendStatus("unavailable", "permission denied"))
+        assert manager.active_backend is fallback
+        assert fallback.started
+        assert not portal.started
+
     def test_no_backend_usable_reports_statuses(self, qapp, tmp_path) -> None:
         manager = HotkeyManager(
             self.make_settings(tmp_path), backends=[FakeBackend(False), FakeBackend(False)]
@@ -328,12 +339,14 @@ class TestPortalToggleAlt:
     def test_toggle_alt_shortcut_emits_toggle_alt_requested(self, qapp, qtbot) -> None:
         backend = PortalHotkeyBackend()
         backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
+        backend._set_status(BackendStatus("ready", "portal session active"))
         with qtbot.waitSignal(backend.toggleAltRequested):
             backend._deliver((backend._generation, "Activated", TOGGLE_ALT_ID))
 
     def test_toggle_shortcut_still_emits_toggle_requested(self, qapp, qtbot) -> None:
         backend = PortalHotkeyBackend()
         backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
+        backend._set_status(BackendStatus("ready", "portal session active"))
         with qtbot.waitSignal(backend.toggleRequested):
             backend._deliver((backend._generation, "Activated", TOGGLE_ID))
 

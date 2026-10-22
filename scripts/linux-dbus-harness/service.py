@@ -6,9 +6,9 @@ import json
 import os
 from pathlib import Path
 
-from dbus_next import BusType, DBusError, PropertyAccess, Variant
+from dbus_next import BusType, DBusError, Message, MessageType, PropertyAccess, Variant
 from dbus_next.aio import MessageBus
-from dbus_next.service import ServiceInterface, dbus_property, method, signal
+from dbus_next.service import ServiceInterface, dbus_property, method
 
 PATH = "/org/freedesktop/portal/desktop"
 SESSION = f"{PATH}/session/test/viska"
@@ -33,36 +33,44 @@ def validate_options(options, expected):
             )
 
 
-class Request(ServiceInterface):
-    def __init__(self, bus, path, results, response=0):
-        super().__init__("org.freedesktop.portal.Request")
-        self.bus = bus
-        self.path = path
-        self.results = results
-        self.response = response
+def send_signal(bus, owner, path, interface, member, signature, body):
+    assert owner and owner.startswith(":"), "portal signals must be unicast"
+    bus.send(Message(message_type=MessageType.SIGNAL, destination=owner, path=path,
+                     interface=interface, member=member, signature=signature, body=body))
 
-    @signal()
-    def Response(self) -> "ua{sv}":
-        return [self.response, self.results]
+
+class Request(ServiceInterface):
+    def __init__(self, bus, path, owner, results, response=0, delay=0.1):
+        super().__init__("org.freedesktop.portal.Request")
+        self.bus, self.path, self.owner = bus, path, owner
+        self.results, self.response = results, response
+        self.delay = delay
 
     def emit_later(self):
-        asyncio.get_event_loop().call_later(0.1, self.Response)
+        asyncio.get_event_loop().call_later(
+            self.delay, send_signal, self.bus, self.owner, self.path,
+            "org.freedesktop.portal.Request", "Response", "ua{sv}",
+            [self.response, self.results],
+        )
 
 
 class Session(ServiceInterface):
-    def __init__(self):
+    def __init__(self, bus):
         super().__init__("org.freedesktop.portal.Session")
+        self.bus = bus
+        self.owner = None
 
-    @signal()
-    def Closed(self) -> "a{sv}":
-        return {}
+    def Closed(self):
+        send_signal(self.bus, self.owner, SESSION, "org.freedesktop.portal.Session",
+                    "Closed", "a{sv}", [{}])
 
 
 class RemoteDesktop(ServiceInterface):
-    def __init__(self, bus, session):
+    def __init__(self, bus, session, senders):
         super().__init__("org.freedesktop.portal.RemoteDesktop")
         self.bus = bus
         self.session = session
+        self.senders = senders
         self.started = 0
         self.restores = []
 
@@ -76,7 +84,8 @@ class RemoteDesktop(ServiceInterface):
 
     def request(self, options, results):
         path = f"{PATH}/request/{options['handle_token'].value}"
-        request = Request(self.bus, path, results)
+        owner = self.senders[("org.freedesktop.portal.RemoteDesktop", self.method)]
+        request = Request(self.bus, path, owner, results)
         self.bus.export(path, request)
         request.emit_later()
         return path
@@ -85,6 +94,8 @@ class RemoteDesktop(ServiceInterface):
     def CreateSession(self, options: "a{sv}") -> "o":
         validate_options(options, {"handle_token": "s", "session_handle_token": "s"})
         record("CreateSession", signatures={k: v.signature for k, v in options.items()})
+        self.method = "CreateSession"
+        self.session.owner = self.senders[("org.freedesktop.portal.RemoteDesktop", self.method)]
         return self.request(options, {"session_handle": Variant("o", SESSION)})
 
     @method()
@@ -103,6 +114,7 @@ class RemoteDesktop(ServiceInterface):
             signatures={k: v.signature for k, v in options.items()},
             restore=self.restores[-1],
         )
+        self.method = "SelectDevices"
         return self.request(options, {})
 
     @method()
@@ -112,6 +124,7 @@ class RemoteDesktop(ServiceInterface):
         validate_options(options, {"handle_token": "s"})
         self.started += 1
         record("Start", signatures={k: v.signature for k, v in options.items()})
+        self.method = "Start"
         return self.request(
             options,
             {"devices": Variant("u", 1), "restore_token": Variant("s", f"fresh-{self.started}")},
@@ -129,9 +142,11 @@ class RemoteDesktop(ServiceInterface):
 
 
 class GlobalShortcuts(ServiceInterface):
-    def __init__(self, bus):
+    def __init__(self, bus, senders):
         super().__init__("org.freedesktop.portal.GlobalShortcuts")
         self.bus = bus
+        self.senders = senders
+        self.owner = None
 
     @dbus_property(access=PropertyAccess.READ)
     def version(self) -> "u":
@@ -142,7 +157,8 @@ class GlobalShortcuts(ServiceInterface):
         validate_options(options, {"handle_token": "s", "session_handle_token": "s"})
         record("HotkeyCreateSession", signatures={k: v.signature for k, v in options.items()})
         path = f"{PATH}/request/hotkeys"
-        request = Request(self.bus, path, {"session_handle": Variant("o", SESSION)})
+        self.owner = self.senders[("org.freedesktop.portal.GlobalShortcuts", "CreateSession")]
+        request = Request(self.bus, path, self.owner, {"session_handle": Variant("o", SESSION)})
         self.bus.export(path, request)
         request.emit_later()
         return path
@@ -167,7 +183,7 @@ class GlobalShortcuts(ServiceInterface):
             options={k: v.signature for k, v in options.items()},
         )
         path = f"{PATH}/request/bind"
-        request = Request(self.bus, path, {})
+        request = Request(self.bus, path, self.owner, {}, delay=3.0)
         self.bus.export(path, request)
         request.emit_later()
         return path
@@ -176,21 +192,30 @@ class GlobalShortcuts(ServiceInterface):
     def ListShortcuts(self, session: "o", options: "a{sv}") -> "o":
         return f"{PATH}/request/list"
 
-    @signal()
-    def Activated(self, shortcut_id="toggle-dictation") -> "osta{sv}":
-        return [SESSION, shortcut_id, 1, {}]
+    def Activated(self, shortcut_id="toggle-dictation"):
+        send_signal(self.bus, self.owner, PATH, "org.freedesktop.portal.GlobalShortcuts",
+                    "Activated", "osta{sv}", [SESSION, shortcut_id, 1, {}])
 
-    @signal()
-    def Deactivated(self) -> "osta{sv}":
-        return [SESSION, "push-to-talk", 2, {}]
-
+    def Deactivated(self):
+        send_signal(self.bus, self.owner, PATH, "org.freedesktop.portal.GlobalShortcuts",
+                    "Deactivated", "osta{sv}", [SESSION, "push-to-talk", 2, {}])
 
 
 async def main():
     bus = await MessageBus(bus_type=BusType.SESSION).connect()
-    session = Session()
-    remote = RemoteDesktop(bus, session)
-    hotkeys = GlobalShortcuts(bus)
+    senders = {}
+
+    def capture_sender(message):
+        if message.message_type == MessageType.METHOD_CALL and message.interface in (
+            "org.freedesktop.portal.RemoteDesktop", "org.freedesktop.portal.GlobalShortcuts"
+        ):
+            senders[(message.interface, message.member)] = message.sender
+        return None
+
+    bus.add_message_handler(capture_sender)
+    session = Session(bus)
+    remote = RemoteDesktop(bus, session, senders)
+    hotkeys = GlobalShortcuts(bus, senders)
     bus.export(PATH, remote)
     bus.export(PATH, hotkeys)
     bus.export(SESSION, session)

@@ -102,13 +102,27 @@ def main():
         hotkeys.toggleRequested.connect(lambda: triggered.append("toggle"))
         hotkeys.pttPressed.connect(lambda: triggered.append("press"))
         hotkeys.pttReleased.connect(lambda: triggered.append("release"))
+        from PySide6.QtCore import QTimer
+
+        ticks = []
+        ticker = QTimer()
+        ticker.timeout.connect(lambda: ticks.append(time.monotonic()))
+        ticker.start(100)
+        begun = time.monotonic()
         hotkey_started = hotkeys.start()
+        elapsed = time.monotonic() - begun
         print(
             f"HOTKEY start={hotkey_started} state={hotkeys.status.state} "
             f"detail={hotkeys.status.detail}",
             flush=True,
         )
         if hotkey_started:
+            check("GlobalShortcuts start returns before dialog", elapsed < 2)
+            check("GlobalShortcuts waits for delayed approval",
+                  wait(lambda: bool(events("BindShortcuts")), app))
+            check("GlobalShortcuts ready after approval",
+                  wait(lambda: hotkeys.status.state == "ready", app, timeout=10))
+            check("Qt event loop runs during delayed approval", len(ticks) >= 10)
             check(
                 "GlobalShortcuts typed binding accepted",
                 bool(events("BindShortcuts"))

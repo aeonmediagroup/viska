@@ -89,6 +89,18 @@ class HotkeyManager(QObject):
             backend.pttPressed.connect(self.pttPressed)
             backend.pttReleased.connect(self.pttReleased)
             backend.statusChanged.connect(self.statusesChanged)
+            backend.statusChanged.connect(
+                lambda b=backend: self._on_backend_status_changed(b)
+            )
+
+    def _on_backend_status_changed(self, backend: HotkeyBackend) -> None:
+        """A portal approval can fail after start() returned; resume the ladder."""
+        if backend is not self._active or backend.status.state != "unavailable":
+            return
+        self._active = None
+        backend.stop()
+        self._start_candidates(self._backends[self._backends.index(backend) + 1:])
+        self.statusesChanged.emit()
 
     @property
     def backends(self) -> list[HotkeyBackend]:
@@ -105,9 +117,6 @@ class HotkeyManager(QObject):
         take the app down (learned on the first Kubuntu run) — every
         probe/start is fenced and failures just continue down the ladder.
         """
-        import logging
-
-        log = logging.getLogger("viska.hotkeys")
         self.stop()
         if not self._custom:
             for backend in self._backends:
@@ -115,7 +124,13 @@ class HotkeyManager(QObject):
                 backend.deleteLater()
             self._backends = self._build_defaults()
             self._connect_backends()
-        for backend in self._backends:
+        return self._start_candidates(self._backends)
+
+    def _start_candidates(self, candidates: list[HotkeyBackend]) -> bool:
+        import logging
+
+        log = logging.getLogger("viska.hotkeys")
+        for backend in candidates:
             if backend.id == "evdev" and not self._settings.evdev_enabled_value():
                 continue  # opt-in only, behind the consent screen
             try:

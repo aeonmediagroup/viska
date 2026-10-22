@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from types import SimpleNamespace
 
 from viska import app, cli
@@ -11,6 +12,7 @@ from viska.core.hotkeys.portal import PortalHotkeyBackend
 from viska.core.models.catalog import Catalog, CatalogModel, ModelLicense
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
+from viska.core.status import BackendStatus
 
 
 def test_cli_to_app_logs_one_banner(qapp, monkeypatch, caplog, tmp_path) -> None:
@@ -99,6 +101,70 @@ def test_catalog_problem_does_not_log_rejected_entry(qapp, monkeypatch, caplog, 
     assert secret not in caplog.text
 
 
+def test_portal_worker_owns_only_connection_and_stop_joins(qapp, monkeypatch) -> None:
+    from viska.core.hotkeys import portal as portal_module
+
+    opened = []
+    entered = threading.Event()
+
+    class Bus:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    def open_connection():
+        bus = Bus()
+        opened.append(bus)
+        return bus
+
+    def request(bus, method, signature, args, token, stop_event, timeout):
+        assert bus is opened[0]
+        assert threading.current_thread() is backend._listener_thread
+        if method == "CreateSession":
+            return {"session_handle": ("o", "/org/freedesktop/portal/desktop/session/test")}
+        entered.set()
+        stop_event.wait(2)
+        raise portal_module._Stopped
+
+    backend = PortalHotkeyBackend()
+    monkeypatch.setattr(backend, "_request", request)
+
+    class Filter:
+        def __enter__(self):
+            return None
+
+        def __exit__(self, *args):
+            return None
+
+    class MatchRule:
+        def __init__(self, **kwargs):
+            pass
+
+    class Proxy:
+        def AddMatch(self, rule):
+            pass
+
+    def filter_messages(self, rule, queue):
+        return Filter()
+
+    Bus.filter = filter_messages
+    Bus.bus_proxy = Proxy()
+    monkeypatch.setattr(portal_module, "_dbus", lambda: (
+        None, None, MatchRule, (None, open_connection, None),
+    ))
+    backend._listener_thread = threading.Thread(
+        target=backend._run, args=(backend._generation, backend._stop_listener, []),
+    )
+    backend._listener_thread.start()
+    assert entered.wait(2)
+    thread = backend._listener_thread
+    backend.stop()
+    assert thread is not None and not thread.is_alive()
+    assert len(opened) == 1 and opened[0].closed
+
+
 def test_portal_stale_activation_ignored_after_stop(qapp) -> None:
     backend = PortalHotkeyBackend()
     backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
@@ -113,6 +179,7 @@ def test_portal_stale_activation_ignored_after_stop(qapp) -> None:
 def test_portal_activation_and_ptt_release(qapp) -> None:
     backend = PortalHotkeyBackend()
     backend._session_handle = "/org/freedesktop/portal/desktop/session/test"
+    backend._set_status(BackendStatus("ready", "portal session active"))
     events = []
     backend.pttPressed.connect(lambda: events.append("pressed"))
     backend.pttReleased.connect(lambda: events.append("released"))
