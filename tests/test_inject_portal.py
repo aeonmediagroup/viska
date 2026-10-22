@@ -74,9 +74,13 @@ class FakeBus:
             token = msg.body[-1]["handle_token"][1]
             path = f"{portal.PATH}/request/1_70/{token}"
             data = (
-                {"session_handle": f"{portal.PATH}/session/1_70/s"}
+                {"session_handle": ("o", f"{portal.PATH}/session/1_70/s")}
                 if method == "CreateSession"
-                else ({"devices": 1, "restore_token": "second"} if method == "Start" else {})
+                else (
+                    {"devices": ("u", 1), "restore_token": ("s", "second")}
+                    if method == "Start"
+                    else {}
+                )
             )
             code = 1 if self.declined else 0
             self.pending.queue.append(
@@ -115,6 +119,33 @@ def portal_env(qapp, monkeypatch, tmp_path):
 
 def finish(qtbot, p):
     qtbot.waitUntil(lambda: not p._pending, timeout=3000)
+
+
+def test_jeepney_wire_signatures():
+    from jeepney import DBusAddress, HeaderFields, Message, new_method_call
+
+    address = DBusAddress(portal.PATH, portal.SERVICE, portal.IFACE)
+    options = {
+        "types": ("u", 1),
+        "persist_mode": ("u", 2),
+        "restore_token": ("s", "saved"),
+        "handle_token": ("s", "token"),
+    }
+    select = new_method_call(
+        address, "SelectDevices", "oa{sv}", (f"{portal.PATH}/session/test/viska", options)
+    )
+    parsed = Message.from_buffer(select.serialise(serial=7))
+    assert parsed.header.fields[HeaderFields.signature] == "oa{sv}"
+    assert parsed.body[1] == options
+    chord = new_method_call(
+        address,
+        "NotifyKeyboardKeysym",
+        "oa{sv}iu",
+        (f"{portal.PATH}/session/test/viska", {}, 0xFFE3, 1),
+    )
+    parsed = Message.from_buffer(chord.serialise(serial=8))
+    assert parsed.header.fields[HeaderFields.signature] == "oa{sv}iu"
+    assert parsed.body[2:] == (0xFFE3, 1)
 
 
 def test_portal_states_and_persistence(portal_env, qtbot):

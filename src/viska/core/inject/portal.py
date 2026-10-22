@@ -54,6 +54,7 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
         self._lock = threading.RLock()
         self._closed_queue: deque[Any] = deque()
         self._closed_filter: Any = None
+        self._closed_rule: Any = None
         self._session: str | None = None
         self._version = 0
         self._token_number = 0
@@ -107,8 +108,9 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
         if self._closed_filter is not None:
             self._closed_filter.close()
             with contextlib.suppress(Exception):
-                self._bus.bus_proxy.RemoveMatch(self._closed_filter.rule)
+                self._bus.bus_proxy.RemoveMatch(self._closed_rule)
             self._closed_filter = None
+            self._closed_rule = None
         self._closed_queue.clear()
         self._session = None
 
@@ -212,9 +214,9 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
                         )
                     except TimeoutError:
                         response = None
-                if response is not None and response.header.fields.get(
-                    __import__("jeepney").HeaderFields.path
-                ) in (expected, returned):
+                if response is not None and response.header.fields.get(helpers[2]) in (
+                    expected, returned
+                ):
                     code, results = response.body
                     if code != 0:
                         raise _RequestFailure(code == 1)
@@ -224,7 +226,8 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
         finally:
             with self._lock:
                 handle.close()
-                self._bus.bus_proxy.RemoveMatch(rule)
+                with contextlib.suppress(Exception):
+                    self._bus.bus_proxy.RemoveMatch(rule)
 
     def _run_flow(self, restore: str) -> None:
         try:
@@ -235,6 +238,8 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
                 "CreateSession", "a{sv}", ({"session_handle_token": ("s", session_token)},), 15
             )
             session = created["session_handle"]
+            if isinstance(session, tuple):
+                session = session[1]
             if not isinstance(session, str) or not session.startswith(f"{PATH}/session/"):
                 raise ValueError("invalid portal session")
             options: dict[str, tuple[str, Any]] = {"types": ("u", 1)}
@@ -250,6 +255,8 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
             if not isinstance(devices, int) or not devices & 1:
                 raise ValueError("no keyboard permission")
             token = started.get("restore_token", "")
+            if isinstance(token, tuple):
+                token = token[1]
             self._finished.emit((session, token if isinstance(token, str) else "", False))
         except _RequestFailure as exc:
             self._finished.emit((None, "", exc.declined))
@@ -267,6 +274,7 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
             rule = rule_class(type="signal", path=session, interface=SESSION_IFACE, member="Closed")
             with self._lock:
                 self._closed_filter = self._bus.filter(rule, queue=self._closed_queue)
+                self._closed_rule = rule
                 self._bus.bus_proxy.AddMatch(rule)
                 self._session = session
             if self._settings is not None and self._version >= 2 and token:
