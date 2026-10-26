@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-10-26
+
+Double-tap Ctrl works again on KDE Plasma.
+
+### Fixed
+
+- Linux: double-tap Ctrl (or the modifier you chose) starts dictation again when the
+  desktop's shortcut portal works. Since 0.7.3 the portal took over global shortcuts and
+  the opted-in evdev gestures were never started; they now run beside the portal or X11
+  shortcuts.
+- Debian/Ubuntu: the package installs the C compiler the evdev module needs, so the
+  double-tap hotkey is available on a fresh Kubuntu 26.04. Upgrading retries evdev when an
+  earlier install skipped it.
+
 ## [0.7.4] - 2026-10-26
 
 Every language your GPU host serves, from any computer.

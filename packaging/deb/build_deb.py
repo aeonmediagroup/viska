@@ -32,8 +32,8 @@ Version: {version}
 Architecture: amd64
 Maintainer: Ideal Vision <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
-Depends: python3 (>= 3.11), python3-venv, python3-dev, libportaudio2, libvulkan1, libgomp1,
- libegl1, libgl1, libopengl0, libxkbcommon0, libxkbcommon-x11-0,
+Depends: python3 (>= 3.11), python3-venv, python3-dev, gcc, libc6-dev, libportaudio2,
+ libvulkan1, libgomp1, libegl1, libgl1, libopengl0, libxkbcommon0, libxkbcommon-x11-0,
  libdbus-1-3, libfontconfig1, libglib2.0-0, libxcb-cursor0
 Recommends: xdg-desktop-portal, ydotool, ibus, wl-clipboard, pipewire,
  pipewire-bin | pulseaudio-utils | alsa-utils, ffmpeg, mesa-vulkan-drivers, vulkan-tools
@@ -98,6 +98,11 @@ PY
       "$venv_python" -m pip install --no-deps --upgrade "/opt/viska/{wheel_name}"
       select_matching_vulkan_wheel
       install_selected_vulkan_wheel
+      # An earlier install without a C compiler skipped evdev; retry it now.
+      if ! "$venv_python" -c "import evdev" >/dev/null 2>&1; then
+        "$venv_python" -m pip install "/opt/viska/{wheel_name}[linux]" \\
+          || echo "Viska: optional [linux] hotkey extra failed — the app works without it"
+      fi
     else
       echo "Viska: creating /opt/viska/venv and installing Python dependencies"
       echo "Viska: (PySide6 etc. — a few hundred MB from PyPI, this takes a while)"

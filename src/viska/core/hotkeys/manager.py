@@ -1,12 +1,15 @@
 """Hotkey manager: probe the ladder, run the best backend, surface status.
 
 Linux order: portal (Wayland-sanctioned) → X11 grab → evdev (only when
-the user opted in via the consent screen). macOS uses its isolated Quartz
-backend. All statuses stay visible for the settings UI.
+the user opted in via the consent screen). The opted-in evdev backend also
+runs beside a working portal or X11 backend, because double-tap gestures
+exist only there. macOS uses its isolated Quartz backend. All statuses stay
+visible for the settings UI.
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -37,6 +40,7 @@ class HotkeyManager(QObject):
             backends if backends is not None else self._build_defaults()
         )
         self._active: HotkeyBackend | None = None
+        self._gestures: HotkeyBackend | None = None  # evdev beside the active backend
         self._connect_backends()
 
     def _build_defaults(self) -> list[HotkeyBackend]:
@@ -95,6 +99,11 @@ class HotkeyManager(QObject):
 
     def _on_backend_status_changed(self, backend: HotkeyBackend) -> None:
         """A portal approval can fail after start() returned; resume the ladder."""
+        if backend is self._gestures and backend.status.state == "unavailable":
+            self._gestures = None
+            backend.stop()
+            self.statusesChanged.emit()
+            return
         if backend is not self._active or backend.status.state != "unavailable":
             return
         self._active = None
@@ -127,16 +136,23 @@ class HotkeyManager(QObject):
         return self._start_candidates(self._backends)
 
     def _start_candidates(self, candidates: list[HotkeyBackend]) -> bool:
-        import logging
-
         log = logging.getLogger("viska.hotkeys")
         for backend in candidates:
             if backend.id == "evdev" and not self._settings.evdev_enabled_value():
                 continue  # opt-in only, behind the consent screen
+            if backend is self._gestures:
+                # Already running beside the failed backend: promote it.
+                self._gestures = None
+                self._active = backend
+                log.info("hotkeys active via %s", backend.id)
+                self.statusesChanged.emit()
+                return True
             try:
                 if backend.probe().usable and backend.start():
                     self._active = backend
                     log.info("hotkeys active via %s", backend.id)
+                    if backend.id != "evdev":
+                        self._start_gestures(log)
                     self.statusesChanged.emit()
                     return True
                 log.info("hotkey backend %s: %s", backend.id, backend.status.detail)
@@ -150,7 +166,31 @@ class HotkeyManager(QObject):
         self.statusesChanged.emit()
         return False
 
+    def _start_gestures(self, log: logging.Logger) -> None:
+        """Run the opted-in evdev backend for double-tap gestures as well."""
+        if self._gestures is not None or not self._settings.evdev_enabled_value():
+            return
+        for backend in self._backends:
+            if backend.id != "evdev" or backend is self._active:
+                continue
+            try:
+                if backend.probe().usable and backend.start():
+                    self._gestures = backend
+                    log.info("double-tap gestures active via %s", backend.id)
+                else:
+                    log.info("hotkey backend %s: %s", backend.id, backend.status.detail)
+            except Exception as exc:
+                log.warning("hotkey backend %s crashed: %s", backend.id, exc)
+                backend.mark_failed(
+                    f"crashed: {exc}",
+                    "This is a bug worth reporting — the app continues without it.",
+                )
+            return
+
     def stop(self) -> None:
+        if self._gestures is not None:
+            self._gestures.stop()
+            self._gestures = None
         if self._active is not None:
             self._active.stop()
             self._active = None
@@ -203,7 +243,7 @@ class HotkeyManager(QObject):
                     "state": status.state,
                     "detail": status.detail,
                     "fixHint": status.fix_hint,
-                    "active": "yes" if backend is self._active else "no",
+                    "active": "yes" if backend in (self._active, self._gestures) else "no",
                 }
             )
         return result

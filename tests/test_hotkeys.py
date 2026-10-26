@@ -282,6 +282,41 @@ class TestManager:
         assert fallback.started
         assert not portal.started
 
+    def test_opted_in_evdev_runs_beside_portal(self, qapp, tmp_path) -> None:
+        settings = self.make_settings(tmp_path)
+        settings._set_evdev_enabled(True)
+        portal = FakeBackend(True)
+        evdev = FakeBackend(True)
+        evdev.id = "evdev"
+        manager = HotkeyManager(settings, backends=[portal, evdev])
+        assert manager.start()
+        assert manager.active_backend is portal
+        assert evdev.started
+        assert [s["active"] for s in manager.statuses()] == ["yes", "yes"]
+        manager.stop()
+        assert not evdev.started
+
+    def test_evdev_not_started_without_consent(self, qapp, tmp_path) -> None:
+        portal = FakeBackend(True)
+        evdev = FakeBackend(True)
+        evdev.id = "evdev"
+        manager = HotkeyManager(self.make_settings(tmp_path), backends=[portal, evdev])
+        assert manager.start()
+        assert not evdev.started
+
+    def test_gesture_backend_promoted_when_portal_fails(self, qapp, tmp_path) -> None:
+        settings = self.make_settings(tmp_path)
+        settings._set_evdev_enabled(True)
+        portal = FakeBackend(True)
+        evdev = FakeBackend(True)
+        evdev.id = "evdev"
+        manager = HotkeyManager(settings, backends=[portal, evdev])
+        assert manager.start()
+        portal._set_status(BackendStatus("unavailable", "declined"))
+        assert manager.active_backend is evdev
+        assert evdev.started
+        assert [s["active"] for s in manager.statuses()] == ["no", "yes"]
+
     def test_no_backend_usable_reports_statuses(self, qapp, tmp_path) -> None:
         manager = HotkeyManager(
             self.make_settings(tmp_path), backends=[FakeBackend(False), FakeBackend(False)]
