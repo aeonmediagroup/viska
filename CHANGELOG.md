@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-10-26
+
+Every language your GPU host serves, from any computer.
+
+### Fixed
+
+- Remote GPU: the language button, the tray and the language shortcut offer every
+  language the Viska host or Viska Server serves, even when this computer has no model
+  for it. Viska asks the host which languages it serves when you connect, when the
+  address or token changes, and every two minutes, so a language added on the server
+  appears without restarting.
+- Cloud transcription offers all your favourite languages, not only those with a local
+  model.
+
+### Changed
+
+- The Models window shows which host model dictates each language when you use a
+  Remote GPU.
+
 ## [0.7.3] - 2026-10-22
 
 Automatic paste and global shortcuts that work on KDE Plasma, and models you can see.

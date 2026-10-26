@@ -3424,6 +3424,12 @@ ApplicationWindow {
                                 font.pixelSize: 12
                                 color: pal.textMuted
                             }
+                            Label {
+                                visible: modelData.host === true
+                                text: qsTr("on the host")
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                            }
                         }
                     }
 

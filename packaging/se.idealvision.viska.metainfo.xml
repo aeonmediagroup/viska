@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.4" date="2026-10-26">
+      <description>
+        <p>With a Remote GPU, Viska offers every language the Viska host or Viska Server
+        serves, also when this computer has no model for it, and picks up languages added on
+        the server without a restart. The Models window shows which host model dictates each
+        language.</p>
+      </description>
+    </release>
     <release version="0.7.3" date="2026-10-22">
       <description>
         <p>On KDE Plasma and GNOME, Viska can paste dictation automatically through the

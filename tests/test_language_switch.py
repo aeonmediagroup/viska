@@ -271,3 +271,82 @@ class TestActiveModelAssignments:
     ) -> None:
         langs, _ = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
         assert [row["code"] for row in langs.assignments] == ["sv"]
+
+
+class TestEngineLanguageAvailability(TestActiveModelAssignments):
+    class FakeRemote:
+        def __init__(self, served, models=None):
+            from PySide6.QtCore import QObject, Signal
+
+            class Signals(QObject):
+                languagesChanged = Signal()
+
+            self._signals = Signals()
+            self.languagesChanged = self._signals.languagesChanged
+            self.served = served
+            self.models = models or {}
+
+        def served_languages(self):
+            return self.served
+
+        def served_models(self):
+            return self.models
+
+    def test_remote_served_english_without_local_model(self, qapp, tmp_path, monkeypatch):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        remote = self.FakeRemote({"sv", "en"}, {"en": "fake-en"})
+        langs.set_remote(remote)
+        settings.engine = "remote-host"
+        assert langs.available_codes() == ["sv", "en"]
+        assert next(row for row in langs.options if row["code"] == "en")["available"]
+        rows = {row["code"]: row for row in langs.assignments}
+        assert rows["en"]["host"] is True
+        assert rows["en"]["model"] == "Fake EN"
+        assert rows["en"]["automatic"] is False
+        assert rows["sv"]["host"] is False
+
+    def test_multilingual_auto_assignments_use_host_model(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        langs.set_remote(self.FakeRemote({"sv", "en", "auto"}, {"auto": "fake-en"}))
+        settings.engine = "remote-host"
+        rows = {row["code"]: row for row in langs.assignments}
+        assert rows["en"] == {"code": "en", "name": "English", "model": "Fake EN",
+                              "automatic": False, "host": True}
+        assert rows["sv"]["host"] is True
+
+    def test_remote_uses_local_fallback_when_language_not_served(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        langs.set_remote(self.FakeRemote({"en"}, {"en": "unknown-model"}))
+        settings.engine = "remote-host"
+        rows = {row["code"]: row for row in langs.assignments}
+        assert rows["sv"]["host"] is False
+        assert rows["en"]["model"] == "unknown-model"
+        assert rows["en"]["host"] is True
+        assert langs.available_codes() == ["sv", "en"]
+
+    def test_unknown_remote_supports_all_favorites(self, qapp, tmp_path, monkeypatch):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        langs.set_remote(self.FakeRemote(None))
+        settings.engine = "remote-host"
+        assert langs.available_codes() == settings.language_favorites_value()
+
+    def test_remote_fallback_off_only_served(self, qapp, tmp_path, monkeypatch):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        langs.set_remote(self.FakeRemote({"sv"}))
+        settings.engine = "remote-host"
+        settings.remoteHostFallbackLocal = False
+        assert langs.available_codes() == ["sv"]
+
+    def test_cloud_ignores_local_models(self, qapp, tmp_path, monkeypatch):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        settings.engine = "openai"
+        assert langs.available_codes() == settings.language_favorites_value()
+
+    def test_local_remains_installed_only(self, qapp, tmp_path, monkeypatch):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        settings.engine = "local"
+        assert langs.available_codes() == ["sv"]

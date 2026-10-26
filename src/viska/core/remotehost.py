@@ -6,14 +6,15 @@ a has-token flag) and never logged. The address is plain settings.
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from viska.core import secrets
-from viska.core.engines.remote import RemoteHostEngine
+from viska.core.engines.remote import REMOTE_HOST_ENGINE_ID, RemoteHostEngine
 from viska.core.settings import SettingsService
 from viska.host.pairing import parse_pair_link
 
@@ -24,17 +25,101 @@ class RemoteHostController(QObject):
     urlChanged = Signal()
     hasTokenChanged = Signal()
     testResult = Signal(bool, str)  # ok, message
+    languagesChanged = Signal()
+    _fetched = Signal(object)
+    _refreshRequested = Signal()
+    _finished = Signal(int)
 
     def __init__(
         self,
         settings: SettingsService,
         engine_factory: HostFactory | None = None,
         parent: QObject | None = None,
+        *,
+        start_timers: bool = True,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
         self._factory = engine_factory or RemoteHostEngine
+        self._served: tuple[set[str], dict[str, str]] | None = None
+        self._fetch_thread: threading.Thread | None = None
+        self._generation = 0
+        self._fetched.connect(self._on_fetched)
+        self._finished.connect(self._on_finished)
+        self._refreshRequested.connect(self.refreshLanguages)
         settings.remoteHostUrlChanged.connect(lambda _url: self.urlChanged.emit())
+        settings.remoteHostUrlChanged.connect(lambda _url: self._reset_languages())
+        self.hasTokenChanged.connect(self._reset_languages)
+        settings.engineChanged.connect(lambda _engine: self.refreshLanguages())
+        if start_timers:
+            self._timer = QTimer(self)
+            self._timer.setInterval(120_000)
+            self._timer.timeout.connect(self.refreshLanguages)
+            self._timer.start()
+            QTimer.singleShot(0, self.refreshLanguages)
+
+    def _reset_languages(self) -> None:
+        self._generation += 1
+        if self._served is not None:
+            self._served = None
+            self.languagesChanged.emit()
+        self.refreshLanguages()
+
+    @Slot(object)
+    def _on_fetched(self, result: object) -> None:
+        if not isinstance(result, tuple) or len(result) != 2:
+            return
+        generation, value = result
+        if generation != self._generation:
+            self.refreshLanguages()
+            return
+        if value != self._served:
+            self._served = value
+            self.languagesChanged.emit()
+
+    @Slot(int)
+    def _on_finished(self, generation: int) -> None:
+        self._fetch_thread = None
+        if generation != self._generation:
+            self.refreshLanguages()
+
+    def served_languages(self) -> set[str] | None:
+        return None if self._served is None else set(self._served[0])
+
+    def served_models(self) -> dict[str, str]:
+        return {} if self._served is None else dict(self._served[1])
+
+    @Slot()
+    def refreshLanguages(self) -> None:
+        if self._settings.engine_value() != REMOTE_HOST_ENGINE_ID:
+            return
+        if self._fetch_thread is not None and self._fetch_thread.is_alive():
+            return
+        generation = self._generation
+        url = self._settings.remote_host_url_value()
+
+        def run() -> None:
+            try:
+                token = secrets.get_remote_host_token()
+                if not url or not token:
+                    return
+                engine = self._factory(url, token)
+                try:
+                    result = engine.fetch_languages()
+                finally:
+                    engine.unload()
+                self._fetched.emit((generation, result))
+            except Exception as exc:
+                logging.getLogger("viska.remote").info(
+                    "remote_host_languages_error type=%s", type(exc).__name__
+                )
+            finally:
+                self._finished.emit(generation)
+
+        self._fetch_thread = threading.Thread(
+            target=run, name="viska-remote-languages", daemon=True
+        )
+        self._fetch_thread.start()
 
     def _get_url(self) -> str:
         return self._settings.remote_host_url_value()
@@ -101,5 +186,7 @@ class RemoteHostController(QObject):
             except Exception as exc:
                 ok, message = False, str(exc)
             self.testResult.emit(ok, message)
+            if ok:
+                self._refreshRequested.emit()
 
         threading.Thread(target=run, name="viska-test-remote-host", daemon=True).start()

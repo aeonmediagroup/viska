@@ -22,6 +22,7 @@ from viska.core.engines.remote import (  # noqa: E402
 )
 from viska.core.remotehost import RemoteHostController  # noqa: E402
 from viska.core.settings import (  # noqa: E402
+    ACTIVE_LANGUAGES,
     Settings,
     SettingsService,
     _coerced,
@@ -81,6 +82,48 @@ def make_engine(host: Host, token: str = "secret", **kwargs) -> RemoteHostEngine
 
 
 AUDIO = np.zeros(16_000, dtype=np.float32)
+
+
+class TestServedLanguages:
+    def test_explicit_languages(self) -> None:
+        payload = {"models": [{"id": "s", "languages": ["sv"]},
+                              {"id": "e", "languages": ["en"]}],
+                   "effective": {"sv": "s", "en": "e"}}
+        assert remote_mod.served_languages(payload) == ({"sv", "en"}, {"sv": "s", "en": "e"})
+
+    def test_multilingual_auto_serves_all_languages(self) -> None:
+        result = remote_mod.served_languages({
+            "models": [{"id": "multi", "languages": ["multi"]}],
+            "effective": {"auto": "multi"},
+        })
+        assert result == (set(ACTIVE_LANGUAGES) | {"auto"}, {"auto": "multi"})
+
+    def test_single_language_auto_is_ignored(self) -> None:
+        assert remote_mod.served_languages({
+            "models": [{"id": "s", "languages": ["sv"]}],
+            "effective": {"auto": "s"},
+        }) == (set(), {})
+
+    def test_missing_effective_is_unknown(self) -> None:
+        assert remote_mod.served_languages({"models": []}) is None
+        assert remote_mod.served_languages([]) is None
+
+    def test_missing_model_row_still_serves_explicit_language(self) -> None:
+        assert remote_mod.served_languages({"effective": {"en": "missing"}}) == (
+            {"en"}, {"en": "missing"}
+        )
+
+    def test_fetch_models_and_legacy_404(self, host) -> None:
+        engine = make_engine(host)
+        host.models = httpx.Response(200, json={
+            "models": [{"id": "e", "languages": ["en"]}], "effective": {"en": "e"},
+        })
+        assert engine.fetch_languages() == ({"en"}, {"en": "e"})
+        assert host.requests[-1].url.path == "/v1/models"
+        assert not engine.is_loaded
+        host.models = None
+        assert engine.fetch_languages() is None
+
 
 
 class TestEngine:
@@ -377,6 +420,43 @@ class TestTokenAndController:
             controller.testConnection()
         assert blocker.args[0] is True
         assert "kb-whisper-large" in blocker.args[1]
+
+
+    def test_language_refresh_preserves_value_on_exception(
+        self, qapp, qtbot, tmp_path, fake_keyring, monkeypatch
+    ) -> None:
+        class FakeEngine:
+            fail = False
+
+            def fetch_languages(self):
+                if self.fail:
+                    raise RuntimeError("secret URL and token")
+                return {"sv", "en"}, {"sv": "model-s", "en": "model-e"}
+
+            def unload(self):
+                pass
+
+        engine = FakeEngine()
+        settings = SettingsService(tmp_path / "config.json")
+        settings.engine = "remote-host"
+        settings.remoteHostUrl = URL
+        secrets_mod.set_remote_host_token("secret")
+        controller = RemoteHostController(settings, engine_factory=lambda u, t: engine,
+                                          start_timers=False)
+        changed: list[bool] = []
+        controller.languagesChanged.connect(lambda: changed.append(True))
+        controller.refreshLanguages()
+        qtbot.waitUntil(lambda: controller.served_languages() == {"sv", "en"}, timeout=3000)
+        assert controller.served_models() == {"sv": "model-s", "en": "model-e"}
+        assert changed == [True]
+        qtbot.waitUntil(lambda: controller._fetch_thread is None, timeout=3000)
+        engine.fail = True
+        controller.refreshLanguages()
+        qtbot.waitUntil(lambda: controller._fetch_thread is None, timeout=3000)
+        qapp.processEvents()
+        assert controller.served_languages() == {"sv", "en"}
+        assert changed == [True]
+
 
 
 @pytest.fixture

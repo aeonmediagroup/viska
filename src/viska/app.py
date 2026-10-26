@@ -214,6 +214,7 @@ class ViskaShell:
         self.cloud = CloudProvidersController(parent=app)
         context.setContextProperty("cloudProviders", self.cloud)
         self.remoteHost = RemoteHostController(self.settings, parent=app)
+        self.languages.set_remote(self.remoteHost)
         self.remoteHost.hasTokenChanged.connect(self.dictation.remote_host_changed)
         self.dictation.noticeOccurred.connect(self._notify)
         context.setContextProperty("remoteHostController", self.remoteHost)

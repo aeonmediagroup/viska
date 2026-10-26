@@ -31,6 +31,7 @@ from viska.core.engines.base import (
     TranscribeResult,
 )
 from viska.core.engines.cloud.base import to_wav_bytes
+from viska.core.settings import ACTIVE_LANGUAGES
 
 log = logging.getLogger("viska.remote")
 
@@ -40,6 +41,32 @@ _RATE = 16_000
 CONNECT_TIMEOUT_S = 3.0
 HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
 REQUEST_TIMEOUT = httpx.Timeout(120.0, connect=CONNECT_TIMEOUT_S)
+
+
+def served_languages(payload: object) -> tuple[set[str], dict[str, str]] | None:
+    """Parse languages and effective model ids advertised by a host."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("effective"), dict):
+        return None
+    rows = payload.get("models")
+    models = {
+        row["id"]: row for row in rows
+        if isinstance(row, dict) and isinstance(row.get("id"), str)
+    } if isinstance(rows, list) else {}
+    served: set[str] = set()
+    mapping: dict[str, str] = {}
+    for lang, model_id in payload["effective"].items():
+        if not isinstance(lang, str) or not lang or not isinstance(model_id, str) or not model_id:
+            continue
+        if lang == "auto":
+            languages = models.get(model_id, {}).get("languages", [])
+            if isinstance(languages, list) and "multi" in languages:
+                served.update(ACTIVE_LANGUAGES)
+                served.add("auto")
+                mapping["auto"] = model_id
+        else:
+            served.add(lang)
+            mapping[lang] = model_id
+    return served, mapping
 
 
 class RemoteHostError(EngineUnavailable):
@@ -241,6 +268,19 @@ class RemoteHostEngine(STTEngine):
             start["prompt"] = self._prompt
         socket.send(json.dumps(start))
         return RemoteStream(socket, on_partial)
+
+    def fetch_languages(self) -> tuple[set[str], dict[str, str]] | None:
+        """Fetch the host's effective languages, or None for an older host."""
+        client = self._client or self._new_client()
+        try:
+            response = self._send(client, "GET", "/v1/models", timeout=HEALTH_TIMEOUT)
+            if response.status_code == 404:
+                return None
+            self._raise_for_status(response)
+            return served_languages(response.json())
+        finally:
+            if client is not self._client:
+                client.close()
 
     # -- connection test --------------------------------------------------
 

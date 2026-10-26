@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from viska.core.engines.remote import REMOTE_HOST_ENGINE_ID
 from viska.core.models.catalog import load_catalog
 from viska.core.models.registry import installed_models, is_installed, models_dir, select_model
 from viska.core.settings import ACTIVE_LANGUAGES, SettingsService
 from viska.core.state import AppController, AppState
+
+if TYPE_CHECKING:
+    from viska.core.models.catalog import CatalogModel
+    from viska.core.remotehost import RemoteHostController
 
 
 def _safe_catalog_problem(problem: str) -> str:
@@ -45,8 +51,13 @@ class LanguageController(QObject):
         self._settings = settings
         self._state = state
         self._pending = ""
+        self._remote: RemoteHostController | None = None
         settings.languageFavoritesChanged.connect(self.availableChanged)
         settings.languageModelsChanged.connect(self.availableChanged)
+        settings.engineChanged.connect(lambda _engine: self.availableChanged.emit())
+        settings.remoteHostFallbackLocalChanged.connect(
+            lambda _fallback: self.availableChanged.emit()
+        )
         state.stateChanged.connect(self._on_state_changed)
         self._log_startup_models()
 
@@ -70,11 +81,28 @@ class LanguageController(QObject):
                 len(catalog.problems), problems,
             )
 
+    def set_remote(self, remote: RemoteHostController) -> None:
+        self._remote = remote
+        remote.languagesChanged.connect(self.availableChanged)
+        self.availableChanged.emit()
+
+    def _supports(self, code: str, installed: tuple[CatalogModel, ...]) -> bool:
+        engine = self._settings.engine_value()
+        if engine not in ("local", REMOTE_HOST_ENGINE_ID):
+            return True
+        local = any(model.supports_language(code) for model in installed)
+        if engine == "local":
+            return local
+        served = self._remote.served_languages() if self._remote is not None else None
+        if served is None:
+            return True
+        return code in served or (self._settings.remote_host_fallback_local_value() and local)
+
     def available_codes(self) -> list[str]:
         catalog = load_catalog()
         installed = installed_models(catalog, models_dir(self._settings.models_dir_value()))
         return [code for code in self._settings.language_favorites_value()
-                if any(model.supports_language(code) for model in installed)]
+                if self._supports(code, installed)]
 
     def _available(self) -> list[str]:
         return self.available_codes()
@@ -89,7 +117,7 @@ class LanguageController(QObject):
         favorites = self._settings.language_favorites_value()
         return [{"code": code, "name": LANGUAGE_NAMES[code],
                  "favorite": code in favorites,
-                 "available": any(model.supports_language(code) for model in installed)}
+                 "available": self._supports(code, installed)}
                 for code in ACTIVE_LANGUAGES]
 
     options = Property("QVariantList", _options, notify=availableChanged)  # type: ignore[arg-type]
@@ -105,7 +133,26 @@ class LanguageController(QObject):
         catalog = load_catalog()
         directory = models_dir(self._settings.models_dir_value())
         result: list[dict[str, object]] = []
-        for code in self.available_codes():
+        installed = installed_models(catalog, directory)
+        host_models = (self._remote.served_models() if self._remote is not None
+                       and self._settings.engine_value() == REMOTE_HOST_ENGINE_ID else {})
+        served = self._remote.served_languages() if self._remote is not None else None
+        for code in self._settings.language_favorites_value():
+            if not self._supports(code, installed):
+                continue
+            host_id = host_models.get(code)
+            if host_id is None and served is not None and code in served:
+                host_id = host_models.get("auto")
+            if host_id is not None:
+                host_model = catalog.by_id(host_id)
+                result.append({
+                    "code": code,
+                    "name": LANGUAGE_NAMES.get(code, code),
+                    "model": display_name(host_model) if host_model is not None else host_id,
+                    "automatic": False,
+                    "host": True,
+                })
+                continue
             mapped_id = self._settings.language_model_for(code)
             mapped = catalog.by_id(mapped_id) if mapped_id else None
             if not (mapped is not None and mapped.supports_language(code)
@@ -121,6 +168,7 @@ class LanguageController(QObject):
                 "name": LANGUAGE_NAMES.get(code, code),
                 "model": display_name(model) if model is not None else "",
                 "automatic": mapped is None,
+                "host": False,
             })
         return result
 
