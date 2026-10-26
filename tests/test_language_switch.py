@@ -328,6 +328,32 @@ class TestEngineLanguageAvailability(TestActiveModelAssignments):
         assert rows["en"]["host"] is True
         assert langs.available_codes() == ["sv", "en"]
 
+    def test_host_languages_offer_served_language_outside_rotation(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        settings.setLanguageFavorite("en", False)
+        langs.set_remote(self.FakeRemote({"sv", "en"}, {"en": "fake-en"}))
+        assert langs.usesHost is False
+        assert langs.hostLanguages == []
+        settings.engine = "remote-host"
+        assert langs.usesHost is True
+        assert langs.hostLanguages == [
+            {"code": "sv", "name": "Svenska", "favorite": True},
+            {"code": "en", "name": "English", "favorite": False},
+        ]
+        assert langs.available_codes() == ["sv"]
+        settings.setLanguageFavorite("en", True)
+        assert {"code": "en", "name": "English", "favorite": True} in langs.hostLanguages
+        assert langs.available_codes() == ["sv", "en"]
+        assert settings.language_favorites_value() == ["sv", "en"]
+
+    def test_host_languages_empty_until_host_answers(self, qapp, tmp_path, monkeypatch):
+        langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
+        langs.set_remote(self.FakeRemote(None))
+        settings.engine = "remote-host"
+        assert langs.hostLanguages == []
+
     def test_unknown_remote_supports_all_favorites(self, qapp, tmp_path, monkeypatch):
         langs, settings = self._controller(qapp, tmp_path, monkeypatch, {"fake-model"})
         langs.set_remote(self.FakeRemote(None))

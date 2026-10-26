@@ -3439,7 +3439,39 @@ ApplicationWindow {
                                    && languageController.assignments.length > 0)
                         wrapMode: Text.WordWrap
                         color: pal.textMuted
-                        text: qsTr("No dictation language has an installed model yet. Download one from the list below.")
+                        text: (typeof languageController !== "undefined" && languageController
+                               && languageController.usesHost)
+                              ? qsTr("The host serves none of your rotation languages yet.")
+                              : qsTr("No dictation language has an installed model yet. Download one from the list below.")
+                    }
+
+                    Repeater {
+                        objectName: "hostLanguagesRepeater"
+                        model: (typeof languageController !== "undefined" && languageController)
+                               ? languageController.hostLanguages.filter(function(l) {
+                                     return !l.favorite
+                                 }) : []
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            Label {
+                                Layout.preferredWidth: 110
+                                text: modelData.name
+                                color: pal.textMuted
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("The host serves this language")
+                                color: pal.textMuted
+                                elide: Text.ElideRight
+                            }
+                            Button {
+                                text: qsTr("Add to rotation")
+                                onClicked: if (settingsService)
+                                    settingsService.setLanguageFavorite(modelData.code, true)
+                            }
+                        }
                     }
 
                     ColumnLayout {
@@ -3455,19 +3487,39 @@ ApplicationWindow {
                                        ? languageController.options : []
                                 textRole: "name"
                                 valueRole: "code"
-                                Component.onCompleted: currentIndex = Math.max(0, indexOfValue("sv"))
+                                function sync() {
+                                    currentIndex = Math.max(0, indexOfValue(
+                                        modelsDialog.selectedConfigLanguage))
+                                }
+                                Component.onCompleted: sync()
+                                // The options refresh when favourites or host languages change;
+                                // keep showing the language being edited.
+                                onModelChanged: Qt.callLater(sync)
                                 onActivated: modelsDialog.selectedConfigLanguage = currentValue
+                                Connections {
+                                    target: modelsDialog
+                                    function onSelectedConfigLanguageChanged() {
+                                        configLanguageBox.sync()
+                                    }
+                                }
                             }
                             CheckBox {
+                                id: rotationCheck
                                 text: qsTr("In language rotation")
-                                checked: settingsService
+                                readonly property bool favorite: settingsService
                                          ? settingsService.languageFavorites.indexOf(
                                                modelsDialog.selectedConfigLanguage) >= 0 : false
-                                enabled: !checked || (settingsService
+                                checked: favorite
+                                enabled: !favorite || (settingsService
                                          && settingsService.languageFavorites.length > 1)
-                                onClicked: if (settingsService)
-                                    settingsService.setLanguageFavorite(
-                                        modelsDialog.selectedConfigLanguage, checked)
+                                onClicked: {
+                                    if (settingsService)
+                                        settingsService.setLanguageFavorite(
+                                            modelsDialog.selectedConfigLanguage, !favorite)
+                                    // A click replaces the binding; restore it so the box
+                                    // follows the language picked in the list.
+                                    checked = Qt.binding(function() { return rotationCheck.favorite })
+                                }
                             }
                             Button {
                                 text: "↑"
@@ -3491,8 +3543,18 @@ ApplicationWindow {
                             }
                             Item { Layout.fillWidth: true }
                         }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: typeof languageController !== "undefined" && languageController
+                                     && languageController.usesHost
+                            wrapMode: Text.WordWrap
+                            color: pal.textMuted
+                            text: qsTr("With a Remote GPU, the host chooses the model for each language. Change it on the host, for example with “viska-server models use”.")
+                        }
                         RowLayout {
                             Layout.fillWidth: true
+                            visible: !(typeof languageController !== "undefined" && languageController
+                                       && languageController.usesHost)
                             Label { text: qsTr("Preferred model") }
                             ComboBox {
                                 id: preferredLanguageModel
@@ -3521,6 +3583,8 @@ ApplicationWindow {
                             wrapMode: Text.WordWrap
                             color: pal.danger
                             visible: {
+                                if (typeof languageController !== "undefined" && languageController
+                                        && languageController.usesHost) return false
                                 var selected = settingsService
                                     ? settingsService.languageModelFor(modelsDialog.selectedConfigLanguage) : ""
                                 if (!selected) return false
@@ -3533,6 +3597,8 @@ ApplicationWindow {
                         }
                         Label {
                             Layout.fillWidth: true
+                            visible: !(typeof languageController !== "undefined" && languageController
+                                       && languageController.usesHost)
                             wrapMode: Text.WordWrap
                             color: pal.textMuted
                             text: qsTr("Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.")

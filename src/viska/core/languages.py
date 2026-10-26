@@ -176,6 +176,25 @@ class LanguageController(QObject):
         "QVariantList", _assignments, notify=availableChanged  # type: ignore[arg-type]
     )
 
+    def _uses_host(self) -> bool:
+        return self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
+
+    usesHost = Property(bool, _uses_host, notify=availableChanged)
+
+    def _host_languages(self) -> list[dict[str, object]]:
+        """Languages the Remote GPU host serves, so they can join the rotation."""
+        served = (self._remote.served_languages()
+                  if self._remote is not None and self._uses_host() else None)
+        if not served:
+            return []
+        favorites = self._settings.language_favorites_value()
+        return [{"code": code, "name": LANGUAGE_NAMES[code], "favorite": code in favorites}
+                for code in ACTIVE_LANGUAGES if code != "auto" and code in served]
+
+    hostLanguages = Property(
+        "QVariantList", _host_languages, notify=availableChanged  # type: ignore[arg-type]
+    )
+
     def next_code(self) -> str:
         available = self.available_codes()
         if not available:

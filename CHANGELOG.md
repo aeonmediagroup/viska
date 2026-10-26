@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-10-26
+
+Add the languages your Viska host serves in one click.
+
+### Added
+
+- Remote GPU: the Models window lists the languages the host serves that are not in your
+  language rotation yet, each with an "Add to rotation" button.
+
+### Fixed
+
+- The "In language rotation" box follows the language picked in the list again; after a
+  click it could show the previous language's state, so the change looked unsaved.
+- With a Remote GPU, the Models window explains that the host chooses the model for each
+  language instead of offering only this computer's models.
+
 ## [0.7.5] - 2026-10-26
 
 Double-tap Ctrl works again on KDE Plasma.
