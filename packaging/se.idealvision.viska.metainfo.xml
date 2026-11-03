@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.7" date="2026-11-03">
+      <description>
+        <p>With a Remote GPU, one switch decides whether recordings are proofread, and the
+        host does it: no second proofreading on this computer and no missing-key error. The
+        app says when the host cannot proofread. The token is kept per host address.</p>
+      </description>
+    </release>
     <release version="0.7.6" date="2026-10-26">
       <description>
         <p>With a Remote GPU, the Models window lists the languages the host serves and adds

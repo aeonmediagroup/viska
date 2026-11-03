@@ -104,17 +104,43 @@ def ensure_host_token() -> str | None:
     if last_failure_reason(HOST_TOKEN_ACCOUNT) in ("keyring_locked", "keyring_timeout"):
         return None
     return rotate_host_token()
-# The Viska host token (remote GPU client mode) is one more keyring entry.
+
+
+# The legacy account is migrated to a per-address entry on first access.
 REMOTE_HOST_ACCOUNT = "viska-remote-host"
 
 
-def get_remote_host_token() -> str | None:
-    return get_key(REMOTE_HOST_ACCOUNT)
+def _remote_account(url: str) -> str | None:
+    from viska.core.settings import normalize_remote_host_url
+
+    normalized = normalize_remote_host_url(url)
+    return f"{REMOTE_HOST_ACCOUNT}:{normalized}" if normalized else None
 
 
-def set_remote_host_token(token: str) -> bool:
-    return set_key(REMOTE_HOST_ACCOUNT, token)
+def get_remote_host_token(url: str) -> str | None:
+    account = _remote_account(url)
+    if account is None:
+        return None
+    token = get_key_guarded(account)
+    if token is not None:
+        return token
+    from viska.core.keyring_guard import last_failure_reason
+
+    if last_failure_reason(account) in ("keyring_locked", "keyring_timeout"):
+        return None
+    legacy = get_key_guarded(REMOTE_HOST_ACCOUNT)
+    if legacy is None:
+        return None
+    if set_key(account, legacy):
+        delete_key(REMOTE_HOST_ACCOUNT)
+    return legacy
 
 
-def delete_remote_host_token() -> bool:
-    return delete_key(REMOTE_HOST_ACCOUNT)
+def set_remote_host_token(url: str, token: str) -> bool:
+    account = _remote_account(url)
+    return bool(account and set_key(account, token))
+
+
+def delete_remote_host_token(url: str) -> bool:
+    account = _remote_account(url)
+    return bool(account and delete_key(account))

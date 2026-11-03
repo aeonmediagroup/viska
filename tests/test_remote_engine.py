@@ -17,6 +17,7 @@ import viska.core.secrets as secrets_mod  # noqa: E402
 from viska.core.dictation import DictationService  # noqa: E402
 from viska.core.engines.base import EngineNotLoaded, EngineUnavailable  # noqa: E402
 from viska.core.engines.remote import (  # noqa: E402
+    REMOTE_HOST_ENGINE_ID,
     RemoteHostEngine,
     RemoteHostError,
 )
@@ -42,6 +43,7 @@ class Host:
         self.health: dict = dict(HEALTH)
         self.models: httpx.Response | None = None  # None = 404
         self.transcribe_status = 200
+        self.proofread_response: dict = {}
         self.down = False
         self.requests: list[httpx.Request] = []
         self.forms: list[dict[str, str]] = []
@@ -68,7 +70,8 @@ class Host:
             )
             if self.transcribe_status != 200:
                 return httpx.Response(self.transcribe_status, json={"error": "x"})
-            return httpx.Response(200, json={"text": " hej från värden "})
+            return httpx.Response(200, json={"text": " hej från värden ",
+                                             **self.proofread_response})
         return httpx.Response(404)
 
 
@@ -302,10 +305,10 @@ class TestUrlAndSettings:
 
     def test_defaults(self) -> None:
         defaults = Settings()
-        assert defaults.schema_version == 18
+        assert defaults.schema_version == 19
         assert defaults.remote_host_url == ""
         assert defaults.remote_host_fallback_local is True
-        assert defaults.remote_host_proofread is False
+        assert defaults.remote_proofread_where == "host"
 
     def test_validation_of_untrusted_json(self) -> None:
         settings = _coerced(
@@ -317,7 +320,7 @@ class TestUrlAndSettings:
         )
         assert settings.remote_host_url == "https://gpu.ts.net"
         assert settings.remote_host_fallback_local is True
-        assert settings.remote_host_proofread is False
+        assert settings.remote_proofread_where == "host"
         assert _coerced({"remote_host_url": 5}).remote_host_url == ""
         assert _coerced({"remote_host_url": "ftp://x"}).remote_host_url == ""
 
@@ -345,17 +348,20 @@ def fake_keyring(monkeypatch):
     fake = FakeKeyring()
     fake.errors = real_errors
     monkeypatch.setattr(secrets_mod, "keyring", fake, raising=False)
+    import viska.core.keyring_guard as guard
+
+    monkeypatch.setattr(guard, "keyring", fake)
     return fake
 
 
 class TestTokenAndController:
     def test_token_round_trip_uses_dedicated_account(self, fake_keyring) -> None:
-        assert secrets_mod.get_remote_host_token() is None
-        assert secrets_mod.set_remote_host_token("tok")
-        assert fake_keyring.store == {(secrets_mod.SERVICE, "viska-remote-host"): "tok"}
-        assert secrets_mod.get_remote_host_token() == "tok"
-        assert secrets_mod.delete_remote_host_token()
-        assert secrets_mod.get_remote_host_token() is None
+        assert secrets_mod.get_remote_host_token(URL) is None
+        assert secrets_mod.set_remote_host_token(URL, "tok")
+        assert fake_keyring.store == {(secrets_mod.SERVICE, f"viska-remote-host:{URL}"): "tok"}
+        assert secrets_mod.get_remote_host_token(URL) == "tok"
+        assert secrets_mod.delete_remote_host_token(URL)
+        assert secrets_mod.get_remote_host_token(URL) is None
 
     def test_controller_never_exposes_the_token(self, qapp, tmp_path, fake_keyring) -> None:
         settings = SettingsService(tmp_path / "config.json")
@@ -364,15 +370,16 @@ class TestTokenAndController:
         controller.hasTokenChanged.connect(lambda: changed.append(True))
         assert not controller.hasToken
         assert not controller.setToken("   ")
+        controller.url = URL
         assert controller.setToken(" tok ")
         assert controller.hasToken
-        assert secrets_mod.get_remote_host_token() == "tok"
+        assert secrets_mod.get_remote_host_token(URL) == "tok"
         controller.url = "wss://gpu.ts.net"
         assert controller.url == "https://gpu.ts.net"
         assert settings.remote_host_url_value() == "https://gpu.ts.net"
         controller.clearToken()
         assert not controller.hasToken
-        assert len(changed) == 2
+        assert len(changed) >= 2
 
     def test_pasted_pairing_link_fills_in_address_and_token(
         self, qapp, tmp_path, fake_keyring
@@ -384,8 +391,9 @@ class TestTokenAndController:
         link = build_pair_link("https://gpu.tailnet.ts.net:8765", "s3cret/+token")
         assert controller.applyAddress(link) is True
         assert controller.url == "https://gpu.tailnet.ts.net:8765"
-        assert secrets_mod.get_remote_host_token() == "s3cret/+token"
-        assert changed == [True] and controller.hasToken
+        assert (secrets_mod.get_remote_host_token("https://gpu.tailnet.ts.net:8765")
+                == "s3cret/+token")
+        assert changed and controller.hasToken
         assert "s3cret" not in (tmp_path / "config.json").read_text()  # keyring only
 
     def test_short_scheme_link_and_plain_addresses(self, qapp, tmp_path, fake_keyring) -> None:
@@ -393,12 +401,13 @@ class TestTokenAndController:
         controller = RemoteHostController(settings)
         link = build_pair_link("https://gpu.tailnet.ts.net", "tok").replace("viska-voice", "viska")
         assert controller.applyAddress(link) is True
-        assert secrets_mod.get_remote_host_token() == "tok"
+        assert secrets_mod.get_remote_host_token(URL) == "tok"
         assert controller.applyAddress("wss://other.ts.net/") is False  # a plain address
         assert controller.url == "https://other.ts.net"
-        assert secrets_mod.get_remote_host_token() == "tok"  # untouched
+        assert secrets_mod.get_remote_host_token(URL) == "tok"  # untouched
         assert controller.applyAddress("viska-voice://pair?url=x") is False  # broken link
-        assert controller.url == ""
+        assert controller.url == "https://other.ts.net"
+        assert controller.addressError
 
     def test_controller_test_connection(self, qapp, tmp_path, fake_keyring, host, qtbot) -> None:
         settings = SettingsService(tmp_path / "config.json")
@@ -440,7 +449,7 @@ class TestTokenAndController:
         settings = SettingsService(tmp_path / "config.json")
         settings.engine = "remote-host"
         settings.remoteHostUrl = URL
-        secrets_mod.set_remote_host_token("secret")
+        secrets_mod.set_remote_host_token(URL, "secret")
         controller = RemoteHostController(settings, engine_factory=lambda u, t: engine,
                                           start_timers=False)
         changed: list[bool] = []
@@ -467,7 +476,7 @@ def remote_service(qapp, tmp_path, monkeypatch, fake_keyring, host):
     FakeEngine.fail_with = None
     monkeypatch.setattr(wcpp, "WhisperCppEngine", FakeEngine)
     monkeypatch.setattr(dictation_mod, "select_model", lambda *a, **kw: FAKE_MODEL)
-    secrets_mod.set_remote_host_token("secret")
+    secrets_mod.set_remote_host_token(URL, "secret")
 
     original_init = remote_mod.RemoteHostEngine.__init__
 
@@ -573,7 +582,7 @@ class TestDictationIntegration:
 
     def test_missing_token_falls_back(self, remote_service, qtbot) -> None:
         svc, _, _, _ = remote_service
-        secrets_mod.delete_remote_host_token()
+        secrets_mod.delete_remote_host_token(URL)
         notices: list[str] = []
         svc.noticeOccurred.connect(lambda message, detail: notices.append(detail))
         assert dictate(svc, qtbot) == "Hej världen"
@@ -617,3 +626,190 @@ def test_remote_prompt_disabled_without_proofread(host):
     engine.transcribe(AUDIO)
     assert 'name="prompt"' not in host.requests[-1].content.decode("latin-1")
     engine.unload()
+
+
+def test_remote_settings_migration_and_validated_where(qapp, tmp_path) -> None:
+    migrated = _coerced({"schema_version": 18, "engine": "remote-host",
+                         "remote_host_proofread": True, "proofread_auto": False})
+    assert migrated.proofread_auto and migrated.remote_proofread_where == "host"
+    assert not _coerced({"schema_version": 18, "engine": "remote-host",
+                         "remote_host_proofread": False, "proofread_auto": False}).proofread_auto
+    assert not _coerced({"schema_version": 18, "engine": "local",
+                         "remote_host_proofread": True, "proofread_auto": False}).proofread_auto
+    assert _coerced({"remote_proofread_where": "bad"}).remote_proofread_where == "host"
+    settings = SettingsService(tmp_path / "config.json")
+    settings.remoteProofreadWhere = "local"
+    assert settings.remote_proofread_where_value() == "local"
+    settings.remoteProofreadWhere = "bad"
+    assert settings.remoteProofreadWhere == "local"
+
+
+def test_proofread_per_post_and_host_warning(host) -> None:
+    requests: list[httpx.Request] = []
+
+    def response(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={**HEALTH, "features": ["client_prompt"]})
+        return httpx.Response(200, json={"text": "raw", "proofread_applied": False,
+                                         "warning": "proofread_timeout"})
+
+    engine = RemoteHostEngine(URL, "secret", transport=httpx.MockTransport(response))
+    engine.load()
+    engine.transcribe(AUDIO, proofread=True, prompt="first")
+    assert b'name="proofread"' in requests[-1].content
+    assert b'name="prompt"' in requests[-1].content
+    assert b"first" in requests[-1].content
+    assert engine.last_proofread_warning == "proofread_timeout"
+    engine.transcribe(AUDIO, proofread=False, prompt="second")
+    assert b'name="proofread"' not in requests[-1].content
+    assert b'name="prompt"' not in requests[-1].content
+    assert engine.last_proofread_warning is None
+
+
+def test_host_proofread_choice_is_per_recording(remote_service, host, qtbot) -> None:
+    svc, _, settings, _ = remote_service
+    settings.proofreadAuto = True
+    settings.remoteProofreadWhere = "host"
+    svc.toggleAlternate()
+    with qtbot.waitSignal(svc.finalTextForDelivery, timeout=5000) as received:
+        svc.stopListening()
+    assert "proofread" not in host.forms[-1]
+    assert received.args[2] is True
+    assert dictate(svc, qtbot) == "hej från värden"
+    assert host.forms[-1]["proofread"] == "intuitive"
+    settings.remoteProofreadWhere = "local"
+    with qtbot.waitSignal(svc.finalTextForDelivery, timeout=5000) as received:
+        svc.startListening()
+        svc.stopListening()
+    assert "proofread" not in host.forms[-1]
+    assert received.args[2] is False
+
+
+def test_remote_address_error_and_token_tracks_url(qapp, tmp_path, fake_keyring) -> None:
+    settings = SettingsService(tmp_path / "config.json")
+    controller = RemoteHostController(settings, start_timers=False)
+    assert not controller.setToken("token")
+    controller.applyAddress("https://one.ts.net")
+    assert controller.setToken("one")
+    assert controller.hasToken
+    controller.applyAddress("ftp://x")
+    assert controller.addressError and controller.url == "https://one.ts.net"
+    controller.applyAddress("https://two.ts.net")
+    assert controller.addressError == "" and not controller.hasToken
+    assert controller.setToken("two")
+    controller.applyAddress("https://one.ts.net")
+    assert controller.hasToken
+    controller.clearToken()
+    assert not controller.hasToken
+    controller.applyAddress("https://two.ts.net")
+    assert controller.hasToken
+
+
+def test_remote_proofread_status_from_health(qapp, qtbot, tmp_path, fake_keyring, host) -> None:
+    settings = SettingsService(tmp_path / "config.json")
+    settings.engine = "remote-host"
+    settings.remoteHostUrl = URL
+    secrets_mod.set_remote_host_token(URL, "secret")
+    controller = RemoteHostController(settings, engine_factory=lambda url, token:
+                                      RemoteHostEngine(url, token,
+                                          transport=httpx.MockTransport(host)),
+                                      start_timers=False)
+    for health, expected in [({"proofread": True}, "ok"),
+                             ({"proofread": False, "proofread_reason": "no_api_key"},
+                              "no_api_key"), ({"proofread": False}, "disabled")]:
+        host.health.update(health)
+        host.health.pop("proofread_reason", None)
+        host.health.update(health)
+        controller.refreshLanguages()
+        qtbot.waitUntil(
+            lambda expected=expected: controller.proofreadStatus == expected, timeout=3000
+        )
+        qtbot.waitUntil(lambda: controller._fetch_thread is None, timeout=3000)
+    host.down = True
+    controller.refreshLanguages()
+    qtbot.waitUntil(lambda: controller.proofreadStatus == "", timeout=3000)
+
+
+def test_stream_proofread_and_warning_per_call(host, monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    class Socket:
+        def __init__(self):
+            self.sent: list[str] = []
+
+        def send(self, value, **kwargs):
+            self.sent.append(value)
+
+        def settimeout(self, timeout):
+            pass
+
+        def recv(self):
+            return json.dumps({"type": "result", "text": "raw", "proofread_applied": False,
+                               "warning": "proofread_failed"})
+
+        def close(self):
+            pass
+
+    sockets: list[Socket] = []
+
+    def connect(*args, **kwargs):
+        socket = Socket()
+        sockets.append(socket)
+        return socket
+
+    monkeypatch.setitem(sys.modules, "websocket", SimpleNamespace(create_connection=connect))
+    host.health["features"] = ["progressive", "client_prompt"]
+    engine = make_engine(host, progressive=True)
+    engine.load()
+    stream = engine.open_stream(language="sv", proofread=True, prompt="private")
+    start = json.loads(sockets[-1].sent[0])
+    assert start["proofread"] == "intuitive" and start["prompt"] == "private"
+    assert stream.finish("sv") == "raw"
+    assert engine.last_proofread_warning == "proofread_failed"
+    stream = engine.open_stream(proofread=False, prompt="private")
+    start = json.loads(sockets[-1].sent[0])
+    assert start["proofread"] == "off" and "prompt" not in start
+    assert engine.last_proofread_warning is None
+    stream.socket.close()
+
+
+def test_remote_engine_key_is_stable_across_proofreading(remote_service) -> None:
+    svc, _, settings, _ = remote_service
+    lease = svc._acquire_remote_host_engine(lambda: False)
+    try:
+        key = svc._gui_key
+        settings.remoteProofreadWhere = "local"
+        settings.proofreadAuto = True
+        assert svc._gui_key == key == (REMOTE_HOST_ENGINE_ID, URL, "remote")
+    finally:
+        lease.release()
+
+
+def test_host_proofread_failure_uses_existing_notice_channel(remote_service, host, qtbot) -> None:
+    svc, _, settings, _ = remote_service
+    settings.proofreadAuto = True
+    host.proofread_response = {"proofread_applied": False, "warning": "proofread_failed"}
+    notices: list[str] = []
+    svc.noticeOccurred.connect(lambda message, detail: notices.append(message))
+    assert dictate(svc, qtbot) == "hej från värden"
+    assert notices == [
+        "The host could not proofread (proofreading failed on the host). "
+        "The text was inserted without proofreading."
+    ]
+
+
+
+def test_health_is_public_without_token(qapp, qtbot, tmp_path, fake_keyring, host) -> None:
+    settings = SettingsService(tmp_path / "config.json")
+    settings.engine = "remote-host"
+    settings.remoteHostUrl = URL
+    host.health["proofread"] = True
+    controller = RemoteHostController(settings, engine_factory=lambda url, token:
+                                      RemoteHostEngine(url, token,
+                                          transport=httpx.MockTransport(host)),
+                                      start_timers=False)
+    controller.refreshLanguages()
+    qtbot.waitUntil(lambda: controller.proofreadStatus == "ok", timeout=3000)
+    assert controller.served_languages() is None

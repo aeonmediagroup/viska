@@ -97,6 +97,15 @@ class _TranscriptionJob:
     preview: bool
     vad_enabled: bool
     filter_subtitle_phrases: bool = True
+    host_proofreads: bool = False
+    host_owns_proofread: bool = False
+    host_prompt: str = ""
+
+
+def host_proofreads_for_job(engine_id: str, where: str, proofread_auto: bool,
+                            override: bool | None = None) -> bool:
+    return (engine_id == REMOTE_HOST_ENGINE_ID and where == "host"
+            and (proofread_auto if override is None else override))
 
 
 # An in-flight job was invalidated, or the engine manager was shut down.
@@ -130,7 +139,7 @@ class DictationService(QObject):
     finalText = Signal(str)
     # Keeps the public finalText signal stable while letting the shell route
     # recording and file-import results differently.
-    finalTextForDelivery = Signal(str, bool)  # text, came_from_live_recording
+    finalTextForDelivery = Signal(str, bool, bool)  # text, live recording, skip local proofread
     deliveryAborted = Signal(bool)  # came_from_live_recording
     noticeOccurred = Signal(str, str)  # non-fatal: message, detail (e.g. host fallback)
     levelChanged = Signal(float)
@@ -140,7 +149,7 @@ class DictationService(QObject):
     preparingDelivery = Signal()  # capture an external macOS paste target
     recordingProofreadChoiceChanged = Signal()  # per-recording override armed/changed at start
 
-    _workDone = Signal(int, str, str, str)  # job id, text, error, hint (worker → GUI)
+    _workDone = Signal(int, str, str, str, bool, str)  # job, text, error, hint, host, warning
 
     def __init__(
         self,
@@ -196,6 +205,10 @@ class DictationService(QObject):
         # None = follow the automatic-proofread switch; set at the start of a
         # recording by toggleAlternate(), and read back at delivery time.
         self._proofread_override: bool | None = None
+        self._recording_host_proofreads = False
+        self._recording_host_owns_proofread = False
+        self._recording_engine_id = ""
+        self._recording_host_prompt = ""
         self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
@@ -205,7 +218,6 @@ class DictationService(QObject):
         settings.languageModelsChanged.connect(self._on_local_engine_setting_changed)
         settings.sttDeviceChanged.connect(self._on_local_engine_setting_changed)
         settings.remoteHostUrlChanged.connect(self._on_remote_host_setting_changed)
-        settings.remoteHostProofreadChanged.connect(self._on_remote_host_setting_changed)
         settings.engineIdleUnloadMinutesChanged.connect(
             lambda minutes: self._engines.set_idle_unload_seconds(minutes * 60)
         )
@@ -374,6 +386,20 @@ class DictationService(QObject):
                 preview=self._settings.transcription_mode_value() == "streaming",
                 vad_enabled=bool(self._settings.vadEnabled),
                 filter_subtitle_phrases=bool(self._settings.filterSubtitlePhrases),
+                host_proofreads=(
+                    self._recording_host_proofreads if is_live_recording else
+                    host_proofreads_for_job(
+                        engine_id, self._settings.remote_proofread_where_value(),
+                        self._settings.proofread_auto_value(),
+                    )
+                ),
+                host_owns_proofread=(
+                    self._recording_host_owns_proofread if is_live_recording else
+                    engine_id == REMOTE_HOST_ENGINE_ID and
+                    self._settings.remote_proofread_where_value() == "host"
+                ),
+                host_prompt=(self._recording_host_prompt if is_live_recording
+                             else self._host_proofread_prompt()),
             )
             self._active_job = job
             return job
@@ -437,6 +463,16 @@ class DictationService(QObject):
         ):
             return
         self._proofread_override = proofread_override
+        self._recording_engine_id = self._settings.engine_value()
+        self._recording_host_proofreads = host_proofreads_for_job(
+            self._settings.engine_value(), self._settings.remote_proofread_where_value(),
+            self._settings.proofread_auto_value(), proofread_override,
+        )
+        self._recording_host_owns_proofread = (
+            self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
+            and self._settings.remote_proofread_where_value() == "host"
+        )
+        self._recording_host_prompt = self._host_proofread_prompt()
         self.recordingProofreadChoiceChanged.emit()
         model = self.current_model() if self._settings.engine_value() == "local" else None
         if self._settings.engine_value() == "local" and model is None:
@@ -467,7 +503,7 @@ class DictationService(QObject):
         self._controller.startListening()
         log.info("capture_started")
         if (self._settings.progressive_transcription_value()
-                and self._settings.engine_value() == REMOTE_HOST_ENGINE_ID):
+                and self._recording_engine_id == REMOTE_HOST_ENGINE_ID):
             self._remote_ready.clear()
             self._remote_thread = threading.Thread(target=self._start_remote_stream,
                                                    daemon=True)
@@ -542,6 +578,8 @@ class DictationService(QObject):
                 lambda text: self.partialText.emit(text)
                 if self._controller.app_state is AppState.LISTENING else None,
                 self.transcription_language(),
+                proofread=self._recording_host_proofreads,
+                prompt=self._recording_host_prompt,
             )
             if stream is None:
                 return
@@ -643,7 +681,7 @@ class DictationService(QObject):
             return
         self._last_recording = utterance.copy()
         self.latestRecordingChanged.emit()
-        engine_id = self._settings.engine_value()
+        engine_id = self._recording_engine_id
         model = self._job_model(engine_id)
         prewarm = self._recording_prewarm
         self._recording_prewarm = None
@@ -680,7 +718,9 @@ class DictationService(QObject):
                 stream.feed(frame)
             text = stream.finish(self.transcription_language())
             if self._is_active_job(job):
-                self._workDone.emit(job.id, text, "", "")
+                self._workDone.emit(job.id, text, "", "", True,
+                                    getattr(getattr(stream, "engine", None),
+                                            "last_proofread_warning", None) or "")
         except Exception:
             if self._is_active_job(job):
                 self._transcribe(audio, job, prewarm)  # POST/fallback to local
@@ -752,10 +792,10 @@ class DictationService(QObject):
                 text = TranscribeResult(segments=segments).text
             if self._is_active_job(job):
                 self._record_usage(self._progressive_lease.engine, job.model, audio)
-                self._workDone.emit(job.id, strip_non_speech(text), "", "")
+                self._workDone.emit(job.id, strip_non_speech(text), "", "", False, "")
         except Exception as exc:
             if self._is_active_job(job):
-                self._workDone.emit(job.id, "", str(exc), getattr(exc, "hint", ""))
+                self._workDone.emit(job.id, "", str(exc), getattr(exc, "hint", ""), False, "")
         finally:
             if self._progressive_lease is not None:
                 if self._progressive_lease.engine.id == "fasterwhisper":
@@ -1004,7 +1044,8 @@ class DictationService(QObject):
             self.latestRecordingChanged.emit()
         except Exception as exc:
             if self._is_active_job(job):
-                self._workDone.emit(job.id, "", str(exc), self.tr("Choose another audio file."))
+                self._workDone.emit(job.id, "", str(exc), self.tr("Choose another audio file."),
+                                    False, "")
             return
         self._transcribe(audio, job)
 
@@ -1149,7 +1190,7 @@ class DictationService(QObject):
                 hint=self.tr("Enter the host address under Remote GPU settings."),
                 kind="config",
             )
-        token = secrets.get_remote_host_token()
+        token = secrets.get_remote_host_token(url)
         if not token:
             raise RemoteHostError(
                 "no Viska host token stored",
@@ -1158,14 +1199,14 @@ class DictationService(QObject):
             )
         from viska.core.engines.remote import RemoteHostEngine
 
-        engine = RemoteHostEngine(
-            url, token, proofread=self._settings.remote_host_proofread_value()
-        )
-        engine._prompt = (self._settings.proofread_custom_prompt_value()
-                          if self._settings.proofread_level_value() == "intuitive" else "")
+        engine = RemoteHostEngine(url, token)
         engine._progressive = self._settings.progressive_transcription_value()
         engine.load()
         return engine
+
+    def _host_proofread_prompt(self) -> str:
+        return (self._settings.proofread_custom_prompt_value()
+                if self._settings.proofread_level_value() == "intuitive" else "")
 
     def _acquire_remote_host_engine(
         self, cancelled: Callable[[], bool], target: tuple[str, str] | None = None
@@ -1176,7 +1217,7 @@ class DictationService(QObject):
             else (
                 REMOTE_HOST_ENGINE_ID,
                 self._settings.remote_host_url_value(),
-                str(self._settings.remote_host_proofread_value()),
+                "remote",
             )
         )
         self._engines.withdraw(Priority.LOCAL, keep={key})
@@ -1267,7 +1308,7 @@ class DictationService(QObject):
                         detector,
                     )
                     if self._is_active_job(job):
-                        self._workDone.emit(job.id, "", "", "")
+                        self._workDone.emit(job.id, "", "", "", False, "")
                     return
                 if retained_seconds < original_seconds:
                     log.info(
@@ -1357,6 +1398,12 @@ class DictationService(QObject):
                     on_segment if preview else None,
                     emit_preview if preview else None,
                     inference=lambda: cast(EngineLease, lease).inference(cancelled=cancelled),
+                    transcribe_kwargs=(
+                        {"proofread": job.host_proofreads,
+                         "prompt": job.host_prompt}
+                        if job.engine_id == REMOTE_HOST_ENGINE_ID and
+                           getattr(engine, "id", "") == REMOTE_HOST_ENGINE_ID else {}
+                    ),
                 )
             except EngineUnavailable as exc:
                 if getattr(engine, "id", "") != REMOTE_HOST_ENGINE_ID:
@@ -1420,13 +1467,16 @@ class DictationService(QObject):
             if preview and result.text and self._is_active_job(job):
                 self.partialText.emit(result.text)
             if self._is_active_job(job):
-                self._workDone.emit(job.id, result.text, "", "")
+                self._workDone.emit(job.id, result.text, "", "",
+                                    getattr(engine, "id", "") == REMOTE_HOST_ENGINE_ID
+                                    and job.engine_id == REMOTE_HOST_ENGINE_ID,
+                                    getattr(engine, "last_proofread_warning", None) or "")
         except _JobCancelled:
             pass
         except Exception as exc:
             hint = getattr(exc, "hint", "")
             if self._is_active_job(job):
-                self._workDone.emit(job.id, "", str(exc), hint)
+                self._workDone.emit(job.id, "", str(exc), hint, False, "")
         finally:
             if lease is not None:
                 lease.release()
@@ -1456,7 +1506,8 @@ class DictationService(QObject):
 
     # -- back on the GUI thread -------------------------------------------
 
-    def _on_work_done(self, job_id: int, text: str, error: str, hint: str) -> None:
+    def _on_work_done(self, job_id: int, text: str, error: str, hint: str,
+                      from_host: bool = False, warning: str = "") -> None:
         """Deliver the active job's result exactly once."""
         with self._job_lock:
             job = self._active_job
@@ -1475,7 +1526,18 @@ class DictationService(QObject):
         self._controller.reset()
         if text:
             self.finalText.emit(text)
-            self.finalTextForDelivery.emit(text, is_live_recording)
+            self.finalTextForDelivery.emit(text, is_live_recording,
+                                           from_host and job.host_owns_proofread)
+            if from_host and job.host_proofreads and warning:
+                reasons = {
+                    "proofread_unavailable": self.tr("no proofreading is set up on the host"),
+                    "proofread_failed": self.tr("proofreading failed on the host"),
+                    "proofread_timeout": self.tr("proofreading timed out on the host"),
+                }
+                self.noticeOccurred.emit(
+                    self.tr(
+                        "The host could not proofread (%1). The text was inserted without proofreading."  # noqa: E501
+                    ).replace("%1", reasons.get(warning, warning)), "")
         else:
             # A successful engine run can still produce no speech.  Its
             # captured target must never leak into the next dictation/import.

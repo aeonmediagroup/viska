@@ -31,6 +31,7 @@ def _transcribe_with_long_form_chunks(
     on_segment: SegmentCallback | None = None,
     emit_preview: Callable[[bool], None] | None = None,
     inference: Callable[[], AbstractContextManager[Any]] = nullcontext,
+    transcribe_kwargs: dict[str, Any] | None = None,
 ) -> tuple[TranscribeResult, int]:
     """Transcribe long local Whisper audio in bounded chunks split at pauses.
 
@@ -41,7 +42,8 @@ def _transcribe_with_long_form_chunks(
     """
     if not _should_chunk(engine, audio):
         with inference():
-            return engine.transcribe(audio, language=language, on_segment=on_segment), 1
+            return engine.transcribe(audio, language=language, on_segment=on_segment,
+                                     **(transcribe_kwargs or {})), 1
 
     accepted_segments: list[Segment] = []
     detected_language: str | None = None

@@ -1002,6 +1002,16 @@ ApplicationWindow {
         return qsTr("Fixes spelling, punctuation and grammar with minimal changes. Your wording and spoken style stay.")
     }
 
+    // Opens Settings scrolled to the proofreading section (from the host dialog).
+    function openProofreadingSettings() {
+        settingsDialog.open()
+        Qt.callLater(function() {
+            var y = proofreadingHeading.mapToItem(settingsScroll.contentItem, 0, 0).y
+            var maxY = Math.max(0, settingsScroll.contentHeight - settingsScroll.height)
+            settingsScroll.contentY = Math.max(0, Math.min(maxY, y - 12))
+        })
+    }
+
     function scrollSettingsBy(pixelDelta, angleDelta) {
         if (!settingsScroll)
             return
@@ -1507,6 +1517,10 @@ ApplicationWindow {
                 }
                 Component.onCompleted: sync()
                 onModelChanged: sync()
+                Connections {
+                    target: settingsService
+                    function onEngineChanged() { engineBox.sync() }
+                }
                 onActivated: {
                     if (settingsService) settingsService.engine = currentValue
                     // Nothing to send to yet: ask for the address and token right away.
@@ -2555,6 +2569,7 @@ ApplicationWindow {
                 }
 
                 Label {
+                    id: proofreadingHeading
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Proofreading")
@@ -2606,20 +2621,42 @@ ApplicationWindow {
                     Label { color: pal.textMuted; text: qsTr("Where") }
                     ComboBox {
                         id: proofreadTargetBox
+                        objectName: "proofreadTargetBox"
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
-                        model: [
+                        // With a Remote GPU the host proofreads by default; the
+                        // local choices then mean "on this computer instead".
+                        readonly property bool remote: settingsService !== null
+                            && settingsService.engine === "remote-host"
+                        model: (remote
+                                ? [{ label: qsTr("On the host (Remote GPU)"), value: "host" }]
+                                : []).concat([
                             { label: qsTr("On this computer (Ollama)"), value: "local" },
                             { label: qsTr("In the cloud (provider below)"), value: "cloud" }
-                        ]
+                        ])
                         function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.proofreadTarget : "local"))
+                            if (!settingsService) return
+                            var value = remote && settingsService.remoteProofreadWhere === "host"
+                                    ? "host" : settingsService.proofreadTarget
+                            currentIndex = Math.max(0, indexOfValue(value))
                         }
                         Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        onActivated: if (settingsService) settingsService.proofreadTarget = currentValue
+                        onModelChanged: Qt.callLater(sync)
+                        onActivated: {
+                            if (!settingsService) return
+                            if (currentValue === "host") {
+                                settingsService.remoteProofreadWhere = "host"
+                                return
+                            }
+                            if (remote) settingsService.remoteProofreadWhere = "local"
+                            settingsService.proofreadTarget = currentValue
+                        }
+                        Connections {
+                            target: settingsService
+                            function onRemoteProofreadWhereChanged() { proofreadTargetBox.sync() }
+                            function onProofreadTargetChanged() { proofreadTargetBox.sync() }
+                        }
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Local model (Ollama)") }
@@ -2753,7 +2790,13 @@ ApplicationWindow {
                         if (fetchError.length > 0)
                             return qsTr("Could not fetch the model list: %1").arg(fetchError)
                         var where
-                        if (proofreadTargetBox.currentValue === "local") {
+                        if (proofreadTargetBox.currentValue === "host") {
+                            // The host protocol only knows intuitive proofreading.
+                            var hostMode = " " + qsTr("The host always proofreads in Intuitive mode; the mode above applies on this computer.")
+                            if (!proofreadAutoSwitch.checked)
+                                return qsTr("Off: recordings are delivered as transcribed. The second recording hotkey asks your Viska host to proofread.") + hostMode
+                            return qsTr("Each recording is proofread on your Viska host before it is inserted. The second recording hotkey skips proofreading.") + hostMode
+                        } else if (proofreadTargetBox.currentValue === "local") {
                             var localModel = settingsService
                                     && settingsService.proofreadLocalModel.length > 0
                                     ? settingsService.proofreadLocalModel : "gemma3"
@@ -4329,7 +4372,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
                 color: pal.textMuted
-                text: qsTr("Send your speech to your own Viska host over a private network such as Tailscale. The token is stored in the system keyring, never in config files.")
+                text: qsTr("Send your speech to your own Viska host or Viska Server, over Tailscale or your own HTTPS address. The token is stored in the system keyring, separately for each address.")
             }
 
             Label {
@@ -4351,6 +4394,15 @@ ApplicationWindow {
                         text = Qt.binding(function() { return remoteHostDialog.rc.url })
                     }
                 }
+            }
+            Label {
+                objectName: "hostAddressError"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.warning
+                text: remoteHostDialog.rc ? remoteHostDialog.rc.addressError : ""
             }
 
             Label {
@@ -4389,11 +4441,52 @@ ApplicationWindow {
                 onToggled: if (settingsService) settingsService.remoteHostFallbackLocal = checked
             }
 
-            CheckBox {
+            Label {
+                Layout.topMargin: 6
+                color: pal.text
+                text: qsTr("Proofreading")
+            }
+            Switch {
+                objectName: "hostProofreadSwitch"
                 Layout.fillWidth: true
-                text: qsTr("Let the host proofread the text (with the host's own provider)")
-                checked: settingsService ? settingsService.remoteHostProofread : false
-                onToggled: if (settingsService) settingsService.remoteHostProofread = checked
+                text: settingsService && settingsService.remoteProofreadWhere === "local"
+                    ? qsTr("Proofread automatically (on this computer)")
+                    : qsTr("Proofread automatically (on the host)")
+                checked: settingsService ? settingsService.proofreadAuto : false
+                onToggled: if (settingsService) settingsService.proofreadAuto = checked
+            }
+            Label {
+                objectName: "hostProofreadStatus"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                readonly property string status: remoteHostDialog.rc
+                    ? remoteHostDialog.rc.proofreadStatus : ""
+                readonly property bool onHost: !settingsService
+                    || settingsService.remoteProofreadWhere !== "local"
+                visible: text.length > 0
+                color: onHost && status.length > 0 && status !== "ok" ? pal.warning : pal.textMuted
+                text: {
+                    if (!onHost)
+                        return qsTr("The host only transcribes; proofreading follows your settings on this computer.")
+                    switch (status) {
+                    case "": return ""
+                    case "ok": return qsTr("The host can proofread.")
+                    case "disabled": return qsTr("Proofreading is turned off on the host, so you get the text as transcribed.")
+                    case "no_api_key": return qsTr("The host has no API key for proofreading, so you get the text as transcribed.")
+                    case "keyring_locked":
+                    case "keyring_timeout": return qsTr("The host's keyring is locked, so it cannot proofread right now.")
+                    default: return qsTr("The host's proofreading service is not responding, so you get the text as transcribed.")
+                    }
+                }
+            }
+            Button {
+                flat: true
+                text: qsTr("Proofreading settings…")
+                onClicked: {
+                    remoteHostDialog.close()
+                    root.openProofreadingSettings()
+                }
             }
 
             RowLayout {

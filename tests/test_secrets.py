@@ -156,3 +156,34 @@ class TestHostToken:
         monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)
         assert secrets_mod.rotate_host_token() is None
         assert secrets_mod.ensure_host_token() is None
+
+
+def test_remote_token_is_scoped_to_normalized_address(fake_keyring) -> None:
+    first = "https://gpu-one.ts.net"
+    second = "https://gpu-two.ts.net"
+    assert not secrets_mod.set_remote_host_token("", "token")
+    assert secrets_mod.get_remote_host_token("") is None
+    assert not secrets_mod.delete_remote_host_token("")
+    assert secrets_mod.set_remote_host_token(first + "/path", "one")
+    assert secrets_mod.set_remote_host_token(second, "two")
+    assert fake_keyring.store[(secrets_mod.SERVICE, f"viska-remote-host:{first}")] == "one"
+    assert secrets_mod.get_remote_host_token(first) == "one"
+    assert secrets_mod.get_remote_host_token(second) == "two"
+    assert secrets_mod.delete_remote_host_token(first)
+    assert secrets_mod.get_remote_host_token(second) == "two"
+
+
+def test_remote_token_migrates_legacy_only_after_successful_write(
+    fake_keyring, monkeypatch
+) -> None:
+    url = "https://gpu.ts.net"
+    legacy = (secrets_mod.SERVICE, secrets_mod.REMOTE_HOST_ACCOUNT)
+    fake_keyring.store[legacy] = "legacy"
+    original = secrets_mod.set_key
+    monkeypatch.setattr(secrets_mod, "set_key", lambda account, token: False)
+    assert secrets_mod.get_remote_host_token(url) == "legacy"
+    assert legacy in fake_keyring.store
+    monkeypatch.setattr(secrets_mod, "set_key", original)
+    assert secrets_mod.get_remote_host_token(url) == "legacy"
+    assert legacy not in fake_keyring.store
+    assert fake_keyring.store[(secrets_mod.SERVICE, f"viska-remote-host:{url}")] == "legacy"

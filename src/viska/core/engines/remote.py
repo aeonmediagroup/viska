@@ -101,6 +101,7 @@ class RemoteHostEngine(STTEngine):
         self._progressive = progressive
         self._client: httpx.Client | None = None
         self.health: dict[str, Any] = {}
+        self.last_proofread_warning: str | None = None
 
     @property
     def is_loaded(self) -> bool:
@@ -204,12 +205,26 @@ class RemoteHostEngine(STTEngine):
             )
         return health
 
+    def _record_proofread_result(self, payload: dict[str, Any], requested: bool) -> None:
+        warning = payload.get("warning")
+        # Only an explicit "not applied" counts: older hosts omit the field.
+        if requested and payload.get("proofread_applied") is False:
+            self.last_proofread_warning = (
+                warning if isinstance(warning, str) and warning else "proofread_unavailable"
+            )
+
     def transcribe(
         self,
         audio: np.ndarray,
         language: str | None = None,
         on_segment: SegmentCallback | None = None,
+        *,
+        proofread: bool | None = None,
+        prompt: str | None = None,
     ) -> TranscribeResult:
+        self.last_proofread_warning = None
+        requested = self._proofread if proofread is None else proofread
+        custom_prompt = self._prompt if prompt is None else prompt
         if self._client is None:
             raise EngineNotLoaded("call load() first")
         if audio.size > MAX_AUDIO_SECONDS * _RATE:
@@ -223,10 +238,10 @@ class RemoteHostEngine(STTEngine):
         # The language is always sent so that the host picks its model for it.
         lang = "auto" if language in (None, "") else language
         data = {"language": lang, "response_format": "json"}
-        if self._proofread:
+        if requested:
             data["proofread"] = "intuitive"
-            if "client_prompt" in self.health.get("features", ()) and self._prompt.strip():
-                data["prompt"] = self._prompt
+            if "client_prompt" in self.health.get("features", ()) and custom_prompt.strip():
+                data["prompt"] = custom_prompt
         response = self._send(
             self._client,
             "POST",
@@ -236,7 +251,9 @@ class RemoteHostEngine(STTEngine):
         )
         self._raise_for_status(response)
         try:
-            text = str(response.json().get("text", ""))
+            payload = response.json()
+            text = str(payload.get("text", ""))
+            self._record_proofread_result(payload, requested)
         except (ValueError, AttributeError) as exc:
             raise RemoteHostError("the host sent an unreadable answer", kind="error") from exc
         segment = Segment(text.strip(), 0, int(audio.size / 16))
@@ -244,12 +261,16 @@ class RemoteHostEngine(STTEngine):
             on_segment(segment)
         return TranscribeResult(segments=[segment], language=None if lang == "auto" else lang)
 
-    def open_stream(self, on_partial: Any = None, language: str = "auto") -> Any:
+    def open_stream(self, on_partial: Any = None, language: str = "auto", *,
+                    proofread: bool | None = None, prompt: str | None = None) -> Any:
         """Open an opted-in progressive session; caller owns its lifecycle.
 
         ``language`` must be the language of the recording: the host throws its
         progressive results away when ``end`` names another language than ``start``.
         """
+        self.last_proofread_warning = None
+        requested = self._proofread if proofread is None else proofread
+        custom_prompt = self._prompt if prompt is None else prompt
         if not self._progressive or "progressive" not in self.health.get("features", ()):
             return None
         import websocket
@@ -261,13 +282,13 @@ class RemoteHostEngine(STTEngine):
         )
         start: dict[str, Any] = {"type": "start", "lang": language or "auto",
                                  "sample_rate": _RATE,
-                                 "proofread": "intuitive" if self._proofread else "off",
+                                 "proofread": "intuitive" if requested else "off",
                                  "progressive": True}
-        if (self._proofread and self._prompt.strip()
+        if (requested and custom_prompt.strip()
                 and "client_prompt" in self.health.get("features", ())):
-            start["prompt"] = self._prompt
+            start["prompt"] = custom_prompt
         socket.send(json.dumps(start))
-        return RemoteStream(socket, on_partial)
+        return RemoteStream(socket, on_partial, self, requested)
 
     def fetch_languages(self) -> tuple[set[str], dict[str, str]] | None:
         """Fetch the host's effective languages, or None for an older host."""
@@ -392,9 +413,12 @@ def _effective_models(response: httpx.Response) -> dict[str, str]:
 class RemoteStream:
     """Single-owner websocket stream; receive on the worker only."""
 
-    def __init__(self, socket: Any, on_partial: Any) -> None:
+    def __init__(self, socket: Any, on_partial: Any,
+                 engine: RemoteHostEngine | None = None, proofread: bool = False) -> None:
         self.socket = socket
         self.on_partial = on_partial
+        self.engine = engine
+        self.proofread = proofread
 
     def feed(self, audio: np.ndarray) -> None:
         import websocket
@@ -412,6 +436,8 @@ class RemoteStream:
                     if self.on_partial is not None:
                         self.on_partial(str(message.get("text", "")))
                 elif message.get("type") == "result":
+                    if self.engine is not None:
+                        self.engine._record_proofread_result(message, self.proofread)
                     return str(message.get("text", ""))
                 elif message.get("type") == "error":
                     raise RemoteHostError("the host could not transcribe", kind="error")

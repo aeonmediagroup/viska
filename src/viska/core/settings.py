@@ -36,6 +36,7 @@ RECORDING_FORMATS = ("ogg", "wav")
 ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 PROOFREAD_TARGETS = ("local", "cloud")
+REMOTE_PROOFREAD_WHERE = ("host", "local")
 HOST_PUBLIC_PORTS = (443, 8443, 10000)
 HOST_PROOFREAD_PROVIDERS = ("auto", "ollama_cloud", "local")
 WINDOW_DIMENSION_MIN = 320
@@ -46,7 +47,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 18
+    schema_version: int = 19
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -121,7 +122,7 @@ class Settings:
     # -- remote GPU client mode (host mode B4) -----------------------------
     remote_host_url: str = ""  # https://host[:port]; the token lives in the keyring
     remote_host_fallback_local: bool = True  # use the local model when the host fails
-    remote_host_proofread: bool = False  # ask the host to proofread (client pipeline exists)
+    remote_proofread_where: str = "host"  # one of REMOTE_PROOFREAD_WHERE
     models_window_width: int = 900
     models_window_height: int = 700
     settings_window_width: int = 820
@@ -210,6 +211,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
     if settings.host_proofread_provider not in HOST_PROOFREAD_PROVIDERS:
         settings.host_proofread_provider = defaults.host_proofread_provider
     settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
+    if settings.remote_proofread_where not in REMOTE_PROOFREAD_WHERE:
+        settings.remote_proofread_where = defaults.remote_proofread_where
     if not 0 <= settings.engine_idle_unload_minutes <= 1440:
         settings.engine_idle_unload_minutes = defaults.engine_idle_unload_minutes
     # -- proofreading level: the new field wins; else map the legacy name ---
@@ -241,6 +244,11 @@ def _coerced(raw: dict[str, object]) -> Settings:
             mode = "off"
         settings.proofread_auto = mode != "off"
         settings.proofread_target = "cloud" if mode == "cloud" else "local"
+    # Preserve proofreading for users who previously enabled it on the remote host.
+    if (isinstance(raw_schema, int) and raw_schema < 19
+            and raw.get("remote_host_proofread") is True
+            and raw.get("engine") == "remote-host" and not settings.proofread_auto):
+        settings.proofread_auto = True
     if settings.active_language == "ml":
         settings.active_language = "auto"
     if settings.active_language not in ACTIVE_LANGUAGES:
@@ -296,7 +304,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
     ):
         # The untagged name is the September build; 0.7.2 recommends the 1017 build.
         settings.proofread_model = "deepseek-v4.1-flash:1017"
-    # Schema 18 adds portal_restore_token; the dataclass default handles older files.
+    # New fields use dataclass defaults for older files.
     settings.schema_version = defaults.schema_version
     return settings
 
@@ -330,7 +338,7 @@ class SettingsService(QObject):
     engineChanged = Signal(str)
     remoteHostUrlChanged = Signal(str)
     remoteHostFallbackLocalChanged = Signal(bool)
-    remoteHostProofreadChanged = Signal(bool)
+    remoteProofreadWhereChanged = Signal(str)
     usageTrackingChanged = Signal(bool)
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
@@ -511,8 +519,8 @@ class SettingsService(QObject):
     def remote_host_fallback_local_value(self) -> bool:
         return self._settings.remote_host_fallback_local
 
-    def remote_host_proofread_value(self) -> bool:
-        return self._settings.remote_host_proofread
+    def remote_proofread_where_value(self) -> str:
+        return self._settings.remote_proofread_where
 
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
@@ -837,9 +845,15 @@ class SettingsService(QObject):
     _get_remote_host_fallback, _set_remote_host_fallback = _make_bool(
         "remote_host_fallback_local", "remoteHostFallbackLocalChanged"
     )
-    _get_remote_host_proofread, _set_remote_host_proofread = _make_bool(
-        "remote_host_proofread", "remoteHostProofreadChanged"
-    )
+    def _get_remote_proofread_where(self) -> str:
+        return self._settings.remote_proofread_where
+
+    def _set_remote_proofread_where(self, value: str) -> None:
+        if value not in REMOTE_PROOFREAD_WHERE or value == self._settings.remote_proofread_where:
+            return
+        self._settings.remote_proofread_where = value
+        self.save()
+        self.remoteProofreadWhereChanged.emit(value)
 
     def _get_remote_host_url(self) -> str:
         return self._settings.remote_host_url
@@ -1187,9 +1201,9 @@ class SettingsService(QObject):
         bool, _get_remote_host_fallback, _set_remote_host_fallback,
         notify=remoteHostFallbackLocalChanged,
     )
-    remoteHostProofread = Property(
-        bool, _get_remote_host_proofread, _set_remote_host_proofread,
-        notify=remoteHostProofreadChanged,
+    remoteProofreadWhere = Property(
+        str, _get_remote_proofread_where, _set_remote_proofread_where,
+        notify=remoteProofreadWhereChanged,
     )
     usageTrackingEnabled = Property(
         bool, _get_usage_tracking, _set_usage_tracking, notify=usageTrackingChanged

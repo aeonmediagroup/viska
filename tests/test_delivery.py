@@ -302,3 +302,18 @@ def test_finalize_proofread_false_overrides_an_enabled_switch(qapp, tmp_path) ->
 
     assert delivered == ["raw text"]
     assert proofreader.calls == []
+
+
+def test_skip_host_owned_proofread_never_requests_local(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local", start=False)
+    delivered: list[str] = []
+    statuses: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.statusChanged.connect(statuses.append)
+    pipeline.finalize("host text", skip_local_proofread=True)
+    assert delivered == ["host text"]
+    assert proofreader.calls == []
+    assert statuses == []
+    pipeline.finalize("local text")
+    assert proofreader.calls == [("local text", "grammar", "ollama")]
+    assert statuses and "unavailable" in statuses[-1]

@@ -54,6 +54,7 @@ class FinalizationPipeline(QObject):
         raw_text: str,
         context: object | None = None,
         proofread: bool | None = None,
+        skip_local_proofread: bool = False,
     ) -> None:
         """proofread is a per-recording override of the automatic switch
         (None follows the setting; True/False force it on/off)."""
@@ -61,7 +62,9 @@ class FinalizationPipeline(QObject):
             return
         self._queued.append(
             _FinalizationRequest(
-                raw_text, context, self._proofread.automatic_config(override=proofread)
+                raw_text, context, self._proofread.automatic_config(
+                    override=False if skip_local_proofread else proofread
+                )
             )
         )
         self._start_next()

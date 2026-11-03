@@ -254,7 +254,7 @@ class TestClientPolish:
     ) -> None:
         shell = make_shell(qapp, tmp_path)
         shell.settings.remoteHostUrl = "https://gpu.ts.net"
-        secrets.set_remote_host_token("t")
+        secrets.set_remote_host_token("https://gpu.ts.net", "t")
         window = shell.window
         self.choose_remote(window, qapp)
         assert window.findChild(QObject, "remoteHostDialog").property("visible") is False
@@ -288,16 +288,16 @@ class TestClientPolish:
         assert QMetaObject.invokeMethod(field, "paste")
         qapp.processEvents()
         assert shell.settings.remote_host_url_value() == "https://gpu.tailnet.ts.net:8765"
-        assert secrets.get_remote_host_token() == "pasted-token"
+        assert secrets.get_remote_host_token("https://gpu.tailnet.ts.net:8765") == "pasted-token"
         assert field.property("text") == "https://gpu.tailnet.ts.net:8765"
         assert shell.remoteHost.hasToken
 
     def test_dialog_offers_host_proofreading(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)
-        shell.settings.remoteHostProofread = True
+        shell.settings.remoteProofreadWhere = "host"
         window = shell.window
         dialog = window.findChild(QObject, "remoteHostDialog")
         call(dialog, "open")
         qapp.processEvents()
-        assert shell.settings.remoteHostProofread is True
+        assert shell.settings.remoteProofreadWhere == "host"
         assert dialog.property("visible") is True

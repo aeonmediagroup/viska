@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-11-03
+
+One proofreading switch with a Remote GPU.
+
+### Changed
+
+- Remote GPU: "Proofread automatically" now decides whether recordings are proofread, and
+  the host does the work by default. Recordings are no longer proofread a second time on
+  this computer, and a missing local API key no longer shows an error. The second
+  recording hotkey also applies to the host. Settings → Proofreading → Where can choose
+  this computer instead. Earlier users of the host's proofreading keep it.
+- The Remote GPU dialog shows whether the host can proofread, and why not, in plain
+  language, with a shortcut to the proofreading settings.
+- The host token is stored per host address; an existing token moves to the current
+  address.
+
+### Fixed
+
+- When the host could not proofread a recording, Viska now says so instead of inserting
+  the raw text silently.
+- An address with an unsupported scheme is reported instead of being dropped silently.
+- The Engine box follows engine changes made elsewhere.
+
 ## [0.7.6] - 2026-10-26
 
 Add the languages your Viska host serves in one click.

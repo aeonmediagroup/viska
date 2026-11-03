@@ -338,7 +338,7 @@ class TestFlow:
         assert job is not None
         with qtbot.waitSignal(svc.finalTextForDelivery, timeout=1000) as blocker:
             svc._on_work_done(job.id, "imported text", "", "")
-        assert blocker.args == ["imported text", False]
+        assert blocker.args == ["imported text", False, False]
 
     def test_stale_or_duplicate_work_completion_is_ignored(self, service, qtbot) -> None:
         svc, _, _ = service
