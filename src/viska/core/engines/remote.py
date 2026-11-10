@@ -40,7 +40,9 @@ MAX_AUDIO_SECONDS = 600  # the host's limit (10 minutes)
 _RATE = 16_000
 CONNECT_TIMEOUT_S = 3.0
 HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
-REQUEST_TIMEOUT = httpx.Timeout(120.0, connect=CONNECT_TIMEOUT_S)
+# Ten minutes of audio may take ten minutes to transcribe, plus 120 s of proofreading.
+RESULT_TIMEOUT_S = 750.0
+REQUEST_TIMEOUT = httpx.Timeout(RESULT_TIMEOUT_S, connect=CONNECT_TIMEOUT_S)
 
 
 def served_languages(payload: object) -> tuple[set[str], dict[str, str]] | None:
@@ -278,7 +280,8 @@ class RemoteHostEngine(STTEngine):
         address = self._url.replace("https://", "wss://", 1).replace(
             "http://", "ws://", 1) + "/v1/dictate"
         socket = websocket.create_connection(
-            address, header=[f"Authorization: Bearer {self._token}"], timeout=120,
+            address, header=[f"Authorization: Bearer {self._token}"],
+            timeout=RESULT_TIMEOUT_S,
         )
         start: dict[str, Any] = {"type": "start", "lang": language or "auto",
                                  "sample_rate": _RATE,
@@ -427,7 +430,7 @@ class RemoteStream:
         self.socket.send(pcm, opcode=websocket.ABNF.OPCODE_BINARY)
 
     def finish(self, language: str) -> str:
-        self.socket.settimeout(120)
+        self.socket.settimeout(RESULT_TIMEOUT_S)
         self.socket.send(json.dumps({"type": "end", "lang": language or "auto"}))
         try:
             while True:

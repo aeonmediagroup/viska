@@ -24,6 +24,12 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.8" date="2026-11-11">
+      <description>
+        <p>Longer dictation proofreading, reliable progressive recordings and safer host
+        token handling. Local service routing now verifies the host before sending a token.</p>
+      </description>
+    </release>
     <release version="0.7.7" date="2026-11-03">
       <description>
         <p>With a Remote GPU, one switch decides whether recordings are proofread, and the

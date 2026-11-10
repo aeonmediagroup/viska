@@ -80,7 +80,7 @@ class ProofreadController(QObject):
             raise ValueError(f"unknown proofread provider: {provider_id}")
         key = ""
         if cls.requires_key:
-            key = secrets.get_key(provider_id) or ""
+            key = secrets.get_key_guarded(provider_id) or ""
             if not key:
                 raise PermissionError(
                     f"no API key stored for {cls.name}"
@@ -276,7 +276,7 @@ class ProofreadController(QObject):
         def run() -> None:
             from viska.core.proofread.ollama import OllamaCloudProofreader
 
-            key = secrets.get_key(provider_id) or ""
+            key = secrets.get_key_guarded(provider_id) or ""
             if not key:
                 self.cloudModelsFailed.emit(
                     provider_id, self.tr("Add one under Cloud providers.")

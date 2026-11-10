@@ -187,6 +187,9 @@ class DictationService(QObject):
         self._progressive_error: Exception | None = None
         self._remote_stream: Any = None
         self._remote_frames: list[Any] = []
+        self._remote_fed_samples = 0
+        self._remote_recording = 0
+        self._progressive_fed_samples = 0
         self._remote_thread: threading.Thread | None = None
         self._remote_lock = threading.Lock()
         self._remote_ready = threading.Event()
@@ -419,7 +422,8 @@ class DictationService(QObject):
 
     def _is_active_job(self, job: _TranscriptionJob) -> bool:
         with self._job_lock:
-            return not self._shutting_down and self._active_job is job
+            return (not self._shutting_down and self._active_job is not None
+                    and self._active_job.id == job.id)
 
     @staticmethod
     def _uses_edge_vad(job: _TranscriptionJob) -> bool:
@@ -503,7 +507,12 @@ class DictationService(QObject):
         self._controller.startListening()
         log.info("capture_started")
         if (self._settings.progressive_transcription_value()
-                and self._recording_engine_id == REMOTE_HOST_ENGINE_ID):
+                and self._recording_engine_id == REMOTE_HOST_ENGINE_ID
+                and not self._remote_host_backed_off()):
+            with self._remote_lock:
+                self._remote_recording += 1
+                self._remote_frames.clear()
+                self._remote_fed_samples = 0
             self._remote_ready.clear()
             self._remote_thread = threading.Thread(target=self._start_remote_stream,
                                                    daemon=True)
@@ -523,6 +532,7 @@ class DictationService(QObject):
             if progressive_job is not None:
                 self._progressive_job = progressive_job
                 self._progressive = ProgressiveSegmenter()
+                self._progressive_fed_samples = 0
                 self._progressive_parts.clear()
                 self._progressive_segments.clear()
                 self._progressive_prompt = ""
@@ -554,9 +564,7 @@ class DictationService(QObject):
             with self._remote_lock:
                 self._remote_frames.append(block.copy())
         if self._controller.app_state is AppState.LISTENING and self._progressive is not None:
-            for cut in self._progressive.feed(block):
-                with self._progressive_lock:
-                    self._progressive_chunks.append(cut)
+            self._feed_progressive(block)
             self._start_progressive_worker()
         if (
             self._controller.app_state is not AppState.LISTENING
@@ -569,9 +577,19 @@ class DictationService(QObject):
                 self.stopListening()
                 return
 
+    def _feed_progressive(self, block: Any) -> None:
+        if self._progressive is None:
+            return
+        for cut in self._progressive.feed(block):
+            with self._progressive_lock:
+                self._progressive_chunks.append(cut)
+        self._progressive_fed_samples += len(block)
+
     def _start_remote_stream(self) -> None:
         engine = None
         stream = None
+        with self._remote_lock:
+            recording = self._remote_recording
         try:
             engine = self._new_remote_host_engine()
             stream = engine.open_stream(
@@ -583,7 +601,16 @@ class DictationService(QObject):
             )
             if stream is None:
                 return
-            self._remote_stream = stream
+            with self._remote_lock:
+                valid = (self._remote_recording == recording
+                         and self._remote_thread is threading.current_thread()
+                         and self._controller.app_state in (
+                             AppState.LISTENING, AppState.TRANSCRIBING))
+                if valid:
+                    self._remote_stream = stream
+            if not valid:
+                stream.cancel()
+                return
             self._remote_ready.set()
             while (self._controller.app_state is AppState.LISTENING
                    and self._remote_stream is stream):
@@ -591,11 +618,18 @@ class DictationService(QObject):
                     frames, self._remote_frames = self._remote_frames, []
                 for frame in frames:
                     stream.feed(frame)
+                    with self._remote_lock:
+                        self._remote_fed_samples += len(frame)
                 stream.poll()
                 time.sleep(.04)
-        except Exception:
+        except Exception as exc:
             # The ordinary POST path remains the fallback if the stream fails.
-            self._remote_stream = None
+            with self._remote_lock:
+                if self._remote_recording == recording:
+                    if getattr(exc, "kind", "error") not in ("auth", "config"):
+                        self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
+                    if self._remote_stream is stream:
+                        self._remote_stream = None
             if stream is not None:
                 with contextlib.suppress(Exception):
                     stream.cancel()
@@ -669,6 +703,8 @@ class DictationService(QObject):
         if self._controller.app_state is not AppState.LISTENING:
             return
         utterance = self._recorder.stop()
+        if self._progressive is not None and self._progressive_fed_samples < len(utterance):
+            self._feed_progressive(utterance[self._progressive_fed_samples:])
         log.info("capture_stopped audio_seconds=%.2f", utterance.size / TARGET_RATE)
         if self._settings.soundCues:
             self._cues.play("stop")
@@ -704,8 +740,19 @@ class DictationService(QObject):
 
     def _transcribe_remote_stream(self, audio: Any, job: _TranscriptionJob,
                                   prewarm: LoadHandle | None = None) -> None:
+        if self._remote_host_backed_off():
+            with self._remote_lock:
+                self._remote_recording += 1
+                self._remote_stream = None
+                self._remote_thread = None
+            self._transcribe(audio, job, prewarm)
+            return
         self._remote_ready.wait(timeout=3)
-        stream = self._remote_stream
+        with self._remote_lock:
+            stream = self._remote_stream
+            if stream is None:
+                self._remote_recording += 1
+                self._remote_thread = None
         if stream is None:
             self._transcribe(audio, job, prewarm)
             return
@@ -714,19 +761,28 @@ class DictationService(QObject):
                 self._remote_thread.join(timeout=3)
             with self._remote_lock:
                 frames, self._remote_frames = self._remote_frames, []
+                fed = self._remote_fed_samples
             for frame in frames:
                 stream.feed(frame)
+                fed += len(frame)
+            if fed < len(audio):
+                stream.feed(audio[fed:])
             text = stream.finish(self.transcription_language())
             if self._is_active_job(job):
                 self._workDone.emit(job.id, text, "", "", True,
                                     getattr(getattr(stream, "engine", None),
                                             "last_proofread_warning", None) or "")
-        except Exception:
+        except Exception as exc:
+            if getattr(exc, "kind", "error") not in ("auth", "config"):
+                self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
             if self._is_active_job(job):
                 self._transcribe(audio, job, prewarm)  # POST/fallback to local
         finally:
-            self._remote_stream = None
-            self._remote_thread = None
+            with self._remote_lock:
+                self._remote_recording += 1
+                if self._remote_stream is stream:
+                    self._remote_stream = None
+                self._remote_thread = None
 
     def _cancel_progressive(self) -> None:
         with self._job_lock:
@@ -1254,16 +1310,20 @@ class DictationService(QObject):
         if loopback:  # automatic routing: quietly local, and stop trying for a while
             self.local_host.mark_failed()
             log.info("local_host_fallback kind=%s", kind)
-        elif kind != "too_long":
+        elif kind not in ("too_long", "auth", "config"):
             self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
         if not loopback:
             log.info("remote_host_fallback kind=%s", kind)
         if not loopback and self._is_active_job(job):
             if kind == "too_long":
                 message = self.tr("Recording too long for the host — using the local model")
+            elif kind == "auth":
+                message = self.tr("The host rejected the token.")
             else:
                 message = self.tr("Host unreachable — using the local model")
-            self.noticeOccurred.emit(message, getattr(error, "hint", ""))
+            hint = (self.tr("Enter the current token under Remote GPU settings.")
+                    if kind == "auth" else getattr(error, "hint", ""))
+            self.noticeOccurred.emit(message, hint)
         return self._acquire_local_engine(
             job.model,
             prewarm,

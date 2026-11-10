@@ -1,6 +1,7 @@
 """Host mode B4: the remote GPU client engine, its settings and the dictation fallback."""
 
 import json
+import threading
 import time
 
 import httpx
@@ -597,11 +598,91 @@ class TestDictationIntegration:
         assert "too long" in notices[0]
         assert not svc._remote_host_backed_off()
 
+    def test_auth_failure_reports_token_without_backoff(self, remote_service, host, qtbot) -> None:
+        svc, _, _, _ = remote_service
+        host.transcribe_status = 401
+        notices: list[tuple[str, str]] = []
+        svc.noticeOccurred.connect(lambda message, hint: notices.append((message, hint)))
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert notices == [
+            ("The host rejected the token.",
+             "Enter the current token under Remote GPU settings.")
+        ]
+        assert not svc._remote_host_backed_off()
+
     def test_url_change_resets_backoff(self, remote_service) -> None:
         svc, _, settings, _ = remote_service
         svc._remote_host_down_until = time.monotonic() + 60
         settings.remoteHostUrl = "https://other.ts.net"
         assert not svc._remote_host_backed_off()
+
+
+def test_progressive_backoff_never_opens_stream(remote_service, qtbot, monkeypatch) -> None:
+    svc, _, settings, _ = remote_service
+    settings.progressiveTranscription = True
+    svc._remote_host_down_until = time.monotonic() + 60
+    monkeypatch.setattr(svc, "_start_remote_stream", lambda: pytest.fail("stream opened"))
+    assert dictate(svc, qtbot) == "Hej världen"
+    assert svc._remote_thread is None
+
+
+def test_late_stream_is_cancelled_after_post_fallback(remote_service, qtbot,
+                                                       monkeypatch) -> None:
+    svc, _, settings, _ = remote_service
+    settings.progressiveTranscription = True
+    opening = threading.Event()
+    release = threading.Event()
+    cancelled = threading.Event()
+
+    class LateStream:
+        def cancel(self):
+            cancelled.set()
+
+    class LateEngine:
+        def open_stream(self, *args, **kwargs):
+            opening.set()
+            release.wait(timeout=8)
+            return LateStream()
+
+        def unload(self):
+            pass
+
+    original_factory = svc._new_remote_host_engine
+    monkeypatch.setattr(
+        svc, "_new_remote_host_engine",
+        lambda *args: LateEngine() if threading.current_thread() is svc._remote_thread
+        else original_factory(*args),
+    )
+    svc.startListening()
+    assert opening.wait(timeout=3)
+    with qtbot.waitSignal(svc.finalText, timeout=8000):
+        svc.stopListening()
+    release.set()
+    assert cancelled.wait(timeout=3)
+    assert svc._remote_stream is None
+
+
+def test_remote_stream_feeds_audio_after_last_frame(remote_service, qtbot) -> None:
+    svc, _, _, _ = remote_service
+    audio = np.zeros(16000, dtype=np.float32)
+    received: list[int] = []
+
+    class Stream:
+        def feed(self, samples):
+            received.append(len(samples))
+
+        def finish(self, language):
+            return "complete"
+
+    job = svc._begin_job(True, "remote-host", FAKE_MODEL)
+    assert job is not None
+    svc._remote_stream = Stream()
+    svc._remote_frames = [audio[1000:2000]]
+    svc._remote_fed_samples = 1000
+    svc._remote_ready.set()
+    with qtbot.waitSignal(svc.finalText, timeout=3000):
+        svc._transcribe_remote_stream(audio, job)
+    assert received == [1000, 14000]
 
 
 def test_remote_extensions_require_feature_negotiation(host):
@@ -626,6 +707,20 @@ def test_remote_prompt_disabled_without_proofread(host):
     engine.transcribe(AUDIO)
     assert 'name="prompt"' not in host.requests[-1].content.decode("latin-1")
     engine.unload()
+
+
+@pytest.mark.parametrize("engine", ["local", "remote-host"])
+@pytest.mark.parametrize("old_host", [True, False, None])
+@pytest.mark.parametrize("enabled", [True, False])
+def test_legacy_proofreading_migration_matrix(engine, old_host, enabled) -> None:
+    raw = {"schema_version": 18, "engine": engine, "proofread_auto": enabled}
+    if old_host is not None:
+        raw["remote_host_proofread"] = old_host
+    migrated = _coerced(raw)
+    assert migrated.proofread_auto is (enabled or engine == "remote-host" and old_host is True)
+    assert migrated.remote_proofread_where == (
+        "local" if engine == "remote-host" and old_host is not True and enabled else "host"
+    )
 
 
 def test_remote_settings_migration_and_validated_where(qapp, tmp_path) -> None:

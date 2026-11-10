@@ -663,7 +663,7 @@ class TestCloudProviders:
         self, qapp, tmp_path, qtbot, monkeypatch
     ) -> None:
         settings = SettingsService(tmp_path / "config.json")
-        monkeypatch.setattr("viska.core.secrets.get_key", lambda provider_id: "sk-test")
+        monkeypatch.setattr("viska.core.secrets.get_key_guarded", lambda provider_id: "sk-test")
 
         def tags(request: httpx.Request) -> httpx.Response:
             assert request.headers["authorization"] == "Bearer sk-test"

@@ -22,8 +22,15 @@ from viska.core.settings import (  # noqa: E402
 from viska.host.proofread import (  # noqa: E402
     CachedProbe,
     ProviderProofreader,
+    proofread_deadline,
     resolve_target,
 )
+
+
+@pytest.mark.parametrize("chars, expected", [(0, 8.0), (60, 9.0),
+                                              (6720, 120.0), (99999, 120.0)])
+def test_proofread_deadline(chars: int, expected: float) -> None:
+    assert proofread_deadline(chars) == expected
 
 
 @pytest.fixture

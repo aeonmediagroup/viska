@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl
-from PySide6.QtGui import QIcon, QScreen
+from PySide6.QtGui import QGuiApplication, QIcon, QScreen
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
@@ -351,6 +351,12 @@ class ViskaShell:
 
     def _deliverFinalText(self, text: str, context: object) -> None:
         if self._shutdown_started:
+            # Text that was still being proofread when Viska quit: the clipboard
+            # is the only place left where it is not lost.
+            if text:
+                clipboard = QGuiApplication.clipboard()
+                if clipboard is not None:
+                    clipboard.setText(text)
             return
         delivery_context = context if isinstance(context, DeliveryContext) else None
         external = (

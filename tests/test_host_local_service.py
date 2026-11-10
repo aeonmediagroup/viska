@@ -3,6 +3,8 @@ dictation through it instead of loading a second model copy."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import threading
 
 import httpx
@@ -115,13 +117,18 @@ class TestDetector:
 
 
 class TestProbes:
-    def reply(self, monkeypatch, health=None, models_status=200, status=200):
+    def reply(self, monkeypatch, health=None, models_status=200, status=200,
+              proof_status=200, bad_proof=False):
         seen: list[tuple[str, dict]] = []
 
-        def fake_get(url, timeout, headers=None):
+        def fake_get(url, timeout, headers=None, params=None):
             seen.append((url, headers or {}))
             if url.endswith("/health"):
                 return httpx.Response(status, json=health)
+            if url.endswith("/v1/local/proof"):
+                nonce = params["nonce"]
+                proof = hmac.new(b"tok", nonce.encode(), hashlib.sha256).hexdigest()
+                return httpx.Response(proof_status, json={"proof": "bad" if bad_proof else proof})
             return httpx.Response(models_status, json={})
 
         monkeypatch.setattr(ls.httpx, "get", fake_get)
@@ -153,8 +160,14 @@ class TestProbes:
         seen = self.reply(monkeypatch, self.ok_health())
         assert ls.check_local_host(8765, lambda: "tok") is True
         assert seen[-1][1] == {"Authorization": "Bearer tok"}
+        seen = self.reply(monkeypatch, self.ok_health(), bad_proof=True)
+        assert ls.check_local_host(8765, lambda: "tok") is False
+        assert not any(headers for _, headers in seen)
+        seen = self.reply(monkeypatch, self.ok_health(), proof_status=404)
+        assert ls.check_local_host(8765, lambda: "tok") is False
+        assert not any(headers for _, headers in seen)
         self.reply(monkeypatch, self.ok_health(), models_status=401)
-        assert ls.check_local_host(8765, lambda: "wrong") is False
+        assert ls.check_local_host(8765, lambda: "tok") is False
         self.reply(monkeypatch, self.ok_health(ready=False))
         assert ls.check_local_host(8765, lambda: "tok") is False
         self.reply(monkeypatch, self.ok_health())

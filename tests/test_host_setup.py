@@ -355,14 +355,14 @@ class TestProofreadSummary:
     def test_names_the_provider_in_use(self, qapp, tmp_path, monkeypatch) -> None:
         from viska.core import secrets
 
-        monkeypatch.setattr(secrets, "get_key", lambda account: None)
+        monkeypatch.setattr(secrets, "get_key_guarded", lambda account: None)
         settings, c = make(qapp, tmp_path)
         assert "local Ollama" in c.proofreadSummary
         assert c.proofreadSummary == "Automatic → local Ollama (no Ollama Cloud key stored)."
         settings.hostProofreadProvider = "ollama_cloud"
         assert "Ollama Cloud (deepseek-v4.1-flash:1017)" in c.proofreadSummary
         assert "No Ollama Cloud key" in c.proofreadSummary
-        monkeypatch.setattr(secrets, "get_key", lambda account: "k")
+        monkeypatch.setattr(secrets, "get_key_guarded", lambda account: "k")
         assert "No Ollama Cloud key" not in c.proofreadSummary
         settings.hostProofreadProvider = "auto"
         assert c.proofreadSummary == (

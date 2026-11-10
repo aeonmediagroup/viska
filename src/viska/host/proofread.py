@@ -37,6 +37,10 @@ REACHABILITY_TIMEOUT_S = 1.0
 REACHABILITY_TTL_S = 30.0
 
 
+def proofread_deadline(chars: int) -> float:
+    return min(120.0, max(8.0, 8.0 + chars / 60.0))
+
+
 class ProofreadTimeout(Exception):
     pass
 
@@ -188,28 +192,35 @@ class ProviderProofreader:
                 _close_quietly(self._cached)
                 self._cached = None
                 provider = self._build()
-                # Providers stream without a per-call timeout, so the client's own
-                # bounded timeout is what lets a worker thread finish after a timeout.
+                # Bound idle reads as well as cancelling at the next streamed chunk.
                 provider.client.timeout = httpx.Timeout(timeout, connect=min(timeout, 3.0))
                 self._cached = provider
                 self._cache_id = identity
             return self._cached
 
-    def _run(self, text: str, language: str, timeout: float, system_override: str) -> str:
+    def _run(self, text: str, language: str, timeout: float, system_override: str,
+             cancelled: threading.Event) -> str:
         # httpx.Client is thread-safe: concurrent proofreads share one provider.
         provider = self._provider(timeout)
-        if system_override:
-            return str(provider.proofread(text, PROOFREAD_LEVEL, language,
-                                          system_override=system_override).text)
-        return str(provider.proofread(text, PROOFREAD_LEVEL, language).text)
+
+        def check_cancelled(_chunk: str) -> None:
+            if cancelled.is_set():
+                raise ProofreadTimeout
+
+        return str(provider.proofread(
+            text, PROOFREAD_LEVEL, language, on_chunk=check_cancelled,
+            system_override=system_override,
+        ).text)
 
     async def proofread(self, text: str, language: str, timeout: float,
                         system_override: str = "") -> str:
+        cancelled = threading.Event()
         try:
             result = (await asyncio.wait_for(
-                run(IO, self._run, text, language, timeout, system_override), timeout
+                run(IO, self._run, text, language, timeout, system_override, cancelled), timeout
             )).strip()
         except (TimeoutError, httpx.TimeoutException) as exc:
+            cancelled.set()
             raise ProofreadTimeout from exc
         except Exception as exc:
             if isinstance(exc.__cause__, httpx.TimeoutException):

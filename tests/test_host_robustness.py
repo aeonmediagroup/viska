@@ -118,3 +118,42 @@ def test_chunked_body_larger_than_limit_is_rejected(monkeypatch) -> None:
             "Authorization": "Bearer test-token", "Content-Type": "multipart/form-data; boundary=a",
         }, content=iter([b"--a\r\n", b"x" * 21, b"\r\n--a--\r\n"]))
     assert result.status_code == 413 and result.json() == {"error": "too_long"}
+
+
+def test_keyring_read_waits_its_turn_instead_of_reporting_a_missing_key(monkeypatch) -> None:
+    """A read behind a healthy one gets the stored key, not None (0.7.8)."""
+    release = threading.Event()
+
+    def read(account: str) -> tuple[str | None, str | None]:
+        if account == "slow-first":
+            release.wait(1)
+        return f"value-{account}", None
+
+    monkeypatch.setattr(keyring_guard, "_read", read)
+    for account in ("slow-first", "second"):
+        keyring_guard.invalidate(account)
+    first = threading.Thread(target=keyring_guard.guarded_get_key, args=("slow-first",))
+    first.start()
+    time.sleep(0.02)
+    threading.Timer(0.05, release.set).start()
+    assert keyring_guard.guarded_get_key("second", deadline=1.0) == "value-second"
+    first.join(1)
+
+
+def test_nobody_waits_behind_a_stuck_keyring_read(monkeypatch) -> None:
+    block = threading.Event()
+
+    def read(account: str) -> tuple[str | None, str | None]:
+        block.wait(5)
+        return None, None
+
+    monkeypatch.setattr(keyring_guard, "_read", read)
+    for account in ("stuck", "other"):
+        keyring_guard.invalidate(account)
+    assert keyring_guard.guarded_get_key("stuck", deadline=0.05) is None
+    started = time.monotonic()
+    assert keyring_guard.guarded_get_key("other", deadline=1.0) is None
+    assert time.monotonic() - started < 0.2
+    assert keyring_guard.last_failure_reason("other") == "keyring_timeout"
+    block.set()
+    time.sleep(0.05)

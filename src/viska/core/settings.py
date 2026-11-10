@@ -249,6 +249,11 @@ def _coerced(raw: dict[str, object]) -> Settings:
             and raw.get("remote_host_proofread") is True
             and raw.get("engine") == "remote-host" and not settings.proofread_auto):
         settings.proofread_auto = True
+    if (isinstance(raw_schema, int) and raw_schema < 19
+            and raw.get("engine") == "remote-host"
+            and raw.get("remote_host_proofread") is not True
+            and settings.proofread_auto):
+        settings.remote_proofread_where = "local"
     if settings.active_language == "ml":
         settings.active_language = "auto"
     if settings.active_language not in ACTIVE_LANGUAGES:

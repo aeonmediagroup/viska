@@ -292,6 +292,21 @@ def test_rotate_replaces_the_token_and_never_logs_either_value(env, keyring_toke
     assert "host_token_rotated" in caplog.text
 
 
+def test_rotate_restarts_installed_linux_service(env, keyring_token, monkeypatch):
+    from pathlib import Path
+
+    import viska.host.controller as host_controller
+    from viska.host import service
+
+    commands: list[list[str]] = []
+    monkeypatch.setattr(host_controller.sys, "platform", "linux")
+    monkeypatch.setattr(service, "_unit_path", lambda: Path(__file__))
+    monkeypatch.setattr(service, "write_host_env", lambda token: None)
+    monkeypatch.setattr(service, "_checked", lambda command: commands.append(command))
+    assert controller(env).rotateToken()
+    assert commands == [["systemctl", "--user", "try-restart", service.SYSTEMD_UNIT]]
+
+
 def test_rotate_goes_through_the_running_server(env, keyring_token):
     settings, _ = env
     c = controller(env)

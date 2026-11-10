@@ -351,6 +351,10 @@ class HostController(QObject):
 
             try:
                 write_host_env(token)
+                from viska.host.service import SYSTEMD_UNIT, _checked, _unit_path
+
+                if _unit_path().exists():
+                    _checked(["systemctl", "--user", "try-restart", SYSTEMD_UNIT])
             except OSError:
                 log.warning("host_token_file_write_failed")
         log.info("host_token_rotated")

@@ -284,7 +284,7 @@ def test_ws_proofread_intuitive(client, auth, proof):
     assert r["text"] == "Hej världen, det här är ett test."
     assert r["raw"] != r["text"]
     assert proof.calls[0][1] == "sv"
-    assert proof.calls[0][2] == 4.0  # the protocol's 4 s budget
+    assert proof.calls[0][2] == 8.0 + len(proof.calls[0][0]) / 60.0
 
 
 def test_ws_proofread_timeout(client, auth, proof):
@@ -599,6 +599,20 @@ def test_request_logs_carry_no_audio_or_text(client, auth, backend, caplog):
 
 
 # -- ProviderProofreader ---------------------------------------------------------
+def test_local_proof_requires_valid_nonce_and_matches_token(client):
+    import hashlib
+    import hmac
+
+    nonce = "ab" * 32
+    response = client.get("/v1/local/proof", params={"nonce": nonce})
+    assert response.status_code == 200
+    assert response.json() == {
+        "proof": hmac.new(TOKEN.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+    }
+    for invalid in ("", "ab" * 31, "ab" * 33, "z" * 64):
+        assert client.get("/v1/local/proof", params={"nonce": invalid}).status_code == 400
+
+
 class _Result:
     def __init__(self, text: str) -> None:
         self.text = text
@@ -611,7 +625,8 @@ class _Provider:
         self.client = httpx.Client()
         self.seen: list[tuple[str, str, str]] = []
 
-    def proofread(self, text: str, level: str, prompt_language: str = "en") -> _Result:
+    def proofread(self, text: str, level: str, prompt_language: str = "en",
+                  on_chunk=None, system_override: str = "") -> _Result:
         self.seen.append((text, level, prompt_language))
         if callable(self.behaviour):
             return self.behaviour()

@@ -182,8 +182,8 @@ def install_service(command: list[str] | None = None) -> ServiceResult:
     command = command or viska_command()
     manager = _manager()
     if manager == "systemd":
-        token = secrets.get_key(secrets.HOST_TOKEN_ACCOUNT)
-        if token is None:
+        token, failure = secrets.host_token_status()
+        if token is None and failure is None:
             token = secrets.rotate_host_token()
         if token is None:
             return ServiceResult(False, "write_failed", "host token unavailable")

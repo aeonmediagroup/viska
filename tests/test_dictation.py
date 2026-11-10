@@ -184,6 +184,47 @@ def service(qapp, tmp_path, monkeypatch):
     svc.shutdown()
 
 
+def test_progressive_language_change_finishes_and_allows_next_job(
+    service, qtbot, monkeypatch
+) -> None:
+    svc, controller, settings = service
+    settings.progressiveTranscription = True
+    monkeypatch.setattr(FakeEngine, "id", "whispercpp", raising=False)
+    language = ["sv"]
+    monkeypatch.setattr(svc, "transcription_language", lambda: language[0])
+    svc.startListening()
+    assert svc._progressive_job is not None
+    language[0] = "en"
+    with qtbot.waitSignal(svc.finalText, timeout=5000):
+        svc.stopListening()
+    assert controller.app_state is AppState.IDLE
+    svc.startListening()
+    assert controller.app_state is AppState.LISTENING
+    with qtbot.waitSignal(svc.finalText, timeout=5000):
+        svc.stopListening()
+
+
+def test_progressive_stop_feeds_remaining_samples(service, qtbot, monkeypatch) -> None:
+    svc, _, settings = service
+    settings.progressiveTranscription = True
+    monkeypatch.setattr(FakeEngine, "id", "whispercpp", raising=False)
+    svc.startListening()
+    segmenter = svc._progressive
+    assert segmenter is not None
+    fed: list[int] = []
+    original = segmenter.feed
+
+    def capture(block):
+        fed.append(len(block))
+        return original(block)
+
+    monkeypatch.setattr(segmenter, "feed", capture)
+    svc._on_frame(svc._recorder.utterance[:1000])
+    with qtbot.waitSignal(svc.finalText, timeout=5000):
+        svc.stopListening()
+    assert fed == [1000, len(svc._recorder.utterance) - 1000]
+
+
 class TestFlow:
     def test_edge_guard_uses_immutable_live_local_whisper_snapshot(self, service) -> None:
         svc, _, settings = service

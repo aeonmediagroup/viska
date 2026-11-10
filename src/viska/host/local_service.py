@@ -15,7 +15,10 @@ Neither logs the token, and neither ever sends audio or text.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -71,13 +74,24 @@ def check_local_host(port: int, get_token: Callable[[], str | None]) -> bool:
     token = get_token()
     if not token:
         return False
+    nonce = secrets.token_hex(32)
     try:
+        challenge = httpx.get(
+            f"http://127.0.0.1:{port}/v1/local/proof", params={"nonce": nonce},
+            timeout=PROBE_TIMEOUT_S,
+        )
+        if challenge.status_code != 200:
+            return False
+        proof = challenge.json().get("proof")
+        expected = hmac.new(token.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+        if not isinstance(proof, str) or not hmac.compare_digest(proof, expected):
+            return False
         response = httpx.get(
             f"http://127.0.0.1:{port}/v1/models",
             headers={"Authorization": f"Bearer {token}"},
             timeout=PROBE_TIMEOUT_S,
         )
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError, AttributeError):
         return False
     return response.status_code == 200
 

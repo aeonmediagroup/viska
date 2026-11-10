@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import hmac
 import json
 import logging
@@ -51,6 +52,7 @@ from viska.host.proofread import (
     ProofreadTimeout,
     ProviderProofreader,
     prompt_language,
+    proofread_deadline,
 )
 
 log = logging.getLogger("viska.host")
@@ -79,7 +81,6 @@ class HostSettings:
     allow_proofread: bool = True
     allow_client_prompt: bool = True
     progressive: bool = False
-    proofread_timeout: float = 4.0
     max_audio_seconds: float = 600.0
     idle_timeout: float = 30.0
     min_audio_ms: int = 300
@@ -218,13 +219,14 @@ def create_app(
                                          if host_prompt is not None else "")
                         selected = (prompt if cfg.allow_client_prompt and prompt.strip()
                                     else server_prompt)
+                        deadline = proofread_deadline(len(raw))
                         if selected:
                             text = await proofreader.proofread(
-                                raw, prompt_language(lang), cfg.proofread_timeout, selected
+                                raw, prompt_language(lang), deadline, selected
                             )
                         else:
                             text = await proofreader.proofread(
-                                raw, prompt_language(lang), cfg.proofread_timeout
+                                raw, prompt_language(lang), deadline
                             )
                         prompt_source = ("client" if selected == prompt and prompt.strip()
                                          and cfg.allow_client_prompt else
@@ -271,6 +273,16 @@ def create_app(
         elif not available and reason:
             result["proofread_reason"] = reason
         return JSONResponse(result)
+
+    async def local_proof(request: Request) -> Response:
+        nonce = request.query_params.get("nonce", "")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", nonce):
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        token = token_provider()
+        if not token:
+            return JSONResponse({"error": "not_ready"}, status_code=503)
+        proof = hmac.new(token.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+        return JSONResponse({"proof": proof})
 
     # -- GET /v1/models ---------------------------------------------------------
     async def models(request: Request) -> Response:
@@ -580,6 +592,7 @@ def create_app(
     return Starlette(
         routes=[
             Route("/health", health, methods=["GET"]),
+            Route("/v1/local/proof", local_proof, methods=["GET"]),
             Route("/v1/models", models, methods=["GET"]),
             Route("/v1/audio/transcriptions", transcriptions, methods=["POST"]),
             WebSocketRoute("/v1/dictate", dictate),

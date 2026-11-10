@@ -513,7 +513,7 @@ class HostSetupController(QObject):
     # -- proofreading ---------------------------------------------------------------------
 
     def _get_proofread_summary(self) -> str:
-        provider, model = resolve_target(self._settings, lambda account: secrets.get_key(account))
+        provider, model = resolve_target(self._settings, secrets.get_key_guarded)
         if provider == OLLAMA_CLOUD_ID:
             name = "Ollama Cloud"
         elif provider == LOCAL_OLLAMA_ID:
@@ -529,7 +529,7 @@ class HostSetupController(QObject):
             from viska.core.proofread.ollama import OllamaCloudProofreader
 
             name = f"{name} ({OllamaCloudProofreader.default_model})"
-        has_key = bool(secrets.get_key(OLLAMA_CLOUD_ID))
+        has_key = bool(secrets.get_key_guarded(OLLAMA_CLOUD_ID))
         if self._settings.host_proofread_provider_value() == "auto":
             template = (
                 self.tr("Automatic → %1 (Ollama Cloud key found)")

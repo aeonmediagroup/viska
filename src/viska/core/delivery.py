@@ -94,8 +94,6 @@ class FinalizationPipeline(QObject):
             self._start_next()
 
     def _deliver(self, text: str, context: object | None) -> None:
-        if self._closed:
-            return
         self.finalText.emit(text)
         self.finalTextWithContext.emit(text, context)
 
@@ -123,9 +121,15 @@ class FinalizationPipeline(QObject):
             self._start_next()
 
     def shutdown(self) -> None:
-        """Discard queued delivery while an in-flight worker unwinds in the background."""
+        """Deliver raw text before closing while an in-flight worker unwinds."""
         if self._closed:
             return
         self._closed = True
-        self._queued.clear()
+        requests = ([self._pending] if self._pending is not None else []) + self._queued
         self._pending = None
+        self._queued = []
+        for request in requests:
+            self.statusChanged.emit(
+                self.tr("Automatic proofreading failed; delivered original text.")
+            )
+            self._deliver(request.raw_text, request.context)

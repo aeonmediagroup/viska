@@ -151,6 +151,18 @@ class TestHostToken:
         assert secrets_mod.ensure_host_token() == "from-env-0123456789"
         assert fake_keyring.store[(secrets_mod.SERVICE, "viska-host")] == "from-keyring"
 
+    def test_keyring_error_never_rotates_existing_token(self, fake_keyring, monkeypatch) -> None:
+        monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)
+        account = (secrets_mod.SERVICE, secrets_mod.HOST_TOKEN_ACCOUNT)
+        fake_keyring.store[account] = "existing"
+
+        def unavailable(_service, _account):
+            raise RuntimeError("locked")
+
+        monkeypatch.setattr(fake_keyring, "get_password", unavailable)
+        assert secrets_mod.ensure_host_token() is None
+        assert fake_keyring.store[account] == "existing"
+
     def test_null_keyring_is_not_mistaken_for_storage(self, monkeypatch) -> None:
         # The test suite runs on the null backend: writes vanish silently.
         monkeypatch.delenv("VISKA_HOST_TOKEN", raising=False)

@@ -26,7 +26,7 @@ Teknisk information: %1</translation>
         <translation>korrekturläsning</translation>
     </message>
     <message>
-        <location filename="../../core/cloudproviders.py" line="114"/>
+        <location filename="../../core/cloudproviders.py" line="115"/>
         <source>No API key stored</source>
         <translation>Ingen API-nyckel sparad</translation>
     </message>
@@ -34,165 +34,175 @@ Teknisk information: %1</translation>
 <context>
     <name>DictationService</name>
     <message>
-        <location filename="../../core/dictation.py" line="481"/>
-        <location filename="../../core/dictation.py" line="836"/>
+        <location filename="../../core/dictation.py" line="485"/>
+        <location filename="../../core/dictation.py" line="892"/>
         <source>No speech model installed</source>
         <translation>Ingen taligenkänningsmodell installerad</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="482"/>
-        <location filename="../../core/dictation.py" line="837"/>
+        <location filename="../../core/dictation.py" line="486"/>
+        <location filename="../../core/dictation.py" line="893"/>
         <source>Run the setup guide or download a model first.</source>
         <translation>Kör installationsguiden eller ladda ner en modell först.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="496"/>
+        <location filename="../../core/dictation.py" line="500"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation>Installera ljudtillägget: pip install &quot;viska[stt]&quot;</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="872"/>
+        <location filename="../../core/dictation.py" line="928"/>
         <source>No recording available</source>
         <translation>Ingen inspelning tillgänglig</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="873"/>
+        <location filename="../../core/dictation.py" line="929"/>
         <source>Record something first, then save the latest recording.</source>
         <translation>Spela in något först och spara sedan den senaste inspelningen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="879"/>
+        <location filename="../../core/dictation.py" line="935"/>
         <source>Unsupported recording format</source>
         <translation>Inspelningsformatet stöds inte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="880"/>
+        <location filename="../../core/dictation.py" line="936"/>
         <source>Choose WAV or OGG.</source>
         <translation>Välj WAV eller OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="885"/>
+        <location filename="../../core/dictation.py" line="941"/>
         <source>Choose a file name for the recording.</source>
         <translation>Välj ett filnamn för inspelningen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="894"/>
+        <location filename="../../core/dictation.py" line="950"/>
         <source>Pick another location and try again.</source>
         <translation>Välj en annan plats och försök igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="897"/>
+        <location filename="../../core/dictation.py" line="953"/>
         <source>Recording saved</source>
         <translation>Inspelningen sparades</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="948"/>
+        <location filename="../../core/dictation.py" line="1004"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation>FFmpeg krävs för OGG-export. Installera ffmpeg.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="984"/>
-        <location filename="../../core/dictation.py" line="987"/>
+        <location filename="../../core/dictation.py" line="1040"/>
+        <location filename="../../core/dictation.py" line="1043"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation>FFmpeg kunde inte exportera OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="820"/>
-        <location filename="../../core/dictation.py" line="843"/>
-        <location filename="../../core/dictation.py" line="861"/>
+        <location filename="../../core/dictation.py" line="876"/>
+        <location filename="../../core/dictation.py" line="899"/>
+        <location filename="../../core/dictation.py" line="917"/>
         <source>Viska is busy</source>
         <translation>Viska är upptaget</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="306"/>
+        <location filename="../../core/dictation.py" line="309"/>
         <source>Remote GPU (Viska host)</source>
         <translation>Fjärr-GPU (Viska-värd)</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="821"/>
-        <location filename="../../core/dictation.py" line="844"/>
-        <location filename="../../core/dictation.py" line="862"/>
+        <location filename="../../core/dictation.py" line="877"/>
+        <location filename="../../core/dictation.py" line="900"/>
+        <location filename="../../core/dictation.py" line="918"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation>Stoppa den aktuella inspelningen eller vänta tills transkriberingen är klar.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="827"/>
+        <location filename="../../core/dictation.py" line="883"/>
         <source>Audio file not found</source>
         <translation>Ljudfilen hittades inte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="828"/>
+        <location filename="../../core/dictation.py" line="884"/>
         <source>Choose an existing audio file.</source>
         <translation>Välj en befintlig ljudfil.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="996"/>
+        <location filename="../../core/dictation.py" line="1052"/>
         <source>FFmpeg is required to import audio files.</source>
         <translation>FFmpeg krävs för att importera ljudfiler.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1025"/>
-        <location filename="../../core/dictation.py" line="1028"/>
+        <location filename="../../core/dictation.py" line="1081"/>
+        <location filename="../../core/dictation.py" line="1084"/>
         <source>Could not decode the audio file.</source>
         <translation>Kunde inte avkoda ljudfilen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1033"/>
+        <location filename="../../core/dictation.py" line="1089"/>
         <source>The audio file is too short to transcribe.</source>
         <translation>Ljudfilen är för kort för att transkriberas.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1047"/>
+        <location filename="../../core/dictation.py" line="1103"/>
         <source>Choose another audio file.</source>
         <translation>Välj en annan ljudfil.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1152"/>
+        <location filename="../../core/dictation.py" line="1208"/>
         <source>Pick an engine in the selector.</source>
         <translation>Välj en motor i väljaren.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1158"/>
+        <location filename="../../core/dictation.py" line="1214"/>
         <source>Add one under Cloud providers.</source>
         <translation>Lägg till en under Molnleverantörer.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1190"/>
+        <location filename="../../core/dictation.py" line="1246"/>
         <source>Enter the host address under Remote GPU settings.</source>
         <translation>Ange värdens adress under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1197"/>
+        <location filename="../../core/dictation.py" line="1253"/>
         <source>Add the host token under Remote GPU settings.</source>
         <translation>Lägg till värdens token under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1263"/>
+        <location filename="../../core/dictation.py" line="1319"/>
         <source>Recording too long for the host — using the local model</source>
         <translation>Inspelningen är för lång för värden – använder lokal modell</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1265"/>
+        <location filename="../../core/dictation.py" line="1321"/>
+        <source>The host rejected the token.</source>
+        <translation>Värden godtog inte token.</translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1323"/>
         <source>Host unreachable — using the local model</source>
         <translation>Värden nås inte – använder lokal modell</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1533"/>
+        <location filename="../../core/dictation.py" line="1324"/>
+        <source>Enter the current token under Remote GPU settings.</source>
+        <translation>Ange den aktuella token under inställningarna för Fjärr-GPU.</translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1593"/>
         <source>no proofreading is set up on the host</source>
         <translation>värden har ingen korrekturläsning inställd</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1534"/>
+        <location filename="../../core/dictation.py" line="1594"/>
         <source>proofreading failed on the host</source>
         <translation>korrekturläsningen misslyckades på värden</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1535"/>
+        <location filename="../../core/dictation.py" line="1595"/>
         <source>proofreading timed out on the host</source>
         <translation>korrekturläsningen tog för lång tid på värden</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1539"/>
+        <location filename="../../core/dictation.py" line="1599"/>
         <source>The host could not proofread (%1). The text was inserted without proofreading.</source>
         <translation>Värden kunde inte korrekturläsa (%1). Texten infogades utan korrektur.</translation>
     </message>
@@ -210,7 +220,8 @@ Teknisk information: %1</translation>
         <translation>Automatisk korrekturläsning var inte tillgänglig; originaltexten levererades.</translation>
     </message>
     <message>
-        <location filename="../../core/delivery.py" line="116"/>
+        <location filename="../../core/delivery.py" line="114"/>
+        <location filename="../../core/delivery.py" line="133"/>
         <source>Automatic proofreading failed; delivered original text.</source>
         <translation>Automatisk korrekturläsning misslyckades; originaltexten levererades.</translation>
     </message>
@@ -3042,55 +3053,55 @@ Teknisk information: %1</translation>
 <context>
     <name>RemoteHostEngine</name>
     <message>
-        <location filename="../../core/engines/remote.py" line="144"/>
+        <location filename="../../core/engines/remote.py" line="146"/>
         <source>Is Tailscale connected? Check that the host is on and the address is right.</source>
         <translation>Är Tailscale anslutet? Kontrollera att värden är på och att adressen stämmer.</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="160"/>
+        <location filename="../../core/engines/remote.py" line="162"/>
         <source>Check the token under Remote GPU settings.</source>
         <translation>Kontrollera token under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="168"/>
-        <location filename="../../core/engines/remote.py" line="200"/>
+        <location filename="../../core/engines/remote.py" line="170"/>
+        <location filename="../../core/engines/remote.py" line="202"/>
         <source>The host is still loading its model. Try again in a moment.</source>
         <translation>Värden laddar fortfarande sin modell. Försök igen om en stund.</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="177"/>
-        <location filename="../../core/engines/remote.py" line="233"/>
+        <location filename="../../core/engines/remote.py" line="179"/>
+        <location filename="../../core/engines/remote.py" line="235"/>
         <source>The host accepts recordings up to 10 minutes.</source>
         <translation>Värden tar emot inspelningar på upp till 10 minuter.</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="194"/>
-        <location filename="../../core/engines/remote.py" line="325"/>
+        <location filename="../../core/engines/remote.py" line="196"/>
+        <location filename="../../core/engines/remote.py" line="328"/>
         <source>Check the host address.</source>
         <translation>Kontrollera värdadressen.</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="329"/>
+        <location filename="../../core/engines/remote.py" line="332"/>
         <source>Connected — %1 ms</source>
         <translation>Ansluten – %1 ms</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="335"/>
+        <location filename="../../core/engines/remote.py" line="338"/>
         <source>Host model: %1</source>
         <translation>Värdens modell: %1</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="339"/>
+        <location filename="../../core/engines/remote.py" line="342"/>
         <source>Models per language: %1</source>
         <translation>Modeller per språk: %1</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="343"/>
+        <location filename="../../core/engines/remote.py" line="346"/>
         <source>Loaded: %1</source>
         <translation>Laddade: %1</translation>
     </message>
     <message>
-        <location filename="../../core/engines/remote.py" line="347"/>
+        <location filename="../../core/engines/remote.py" line="350"/>
         <source>the host is still loading its model</source>
         <translation>värden laddar fortfarande sin modell</translation>
     </message>

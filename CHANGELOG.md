@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-11-11
+
+Robustness round after a full review of the suite.
+
+### Fixed
+
+- Longer recordings now get enough time for host proofreading, and timed-out streams
+  release their workers. Earlier Remote GPU users keep their local proofreading choice.
+- Progressive dictation respects host backoff, includes audio captured at stop, and
+  finishes normally after a language change or a late WebSocket connection.
+- Text that was still being proofread when Viska quits is copied to the clipboard instead
+  of being discarded. Token errors now explain how to update the Remote GPU token.
+- A stored key or token is no longer reported as missing when two keyring reads happen
+  at the same time, which could open the Remote GPU dialog for no reason.
+- Rotating a host token restarts an installed Linux background service.
+
+### Changed
+
+- Remote GPU requests allow time for transcription and up to two minutes of proofreading.
+
+### Security
+
+- Keyring failures no longer create replacement host tokens, and GUI key reads have
+  bounded waits. Loopback hosts prove they know the token before it is sent.
+
 ## [0.7.7] - 2026-11-03
 
 One proofreading switch with a Remote GPU.

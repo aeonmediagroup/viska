@@ -77,7 +77,7 @@ class CloudProvidersController(QObject):
                     "id": provider_id,
                     "name": name,
                     "model": model,
-                    "hasKey": bool(secrets.get_key(provider_id)),
+                    "hasKey": bool(secrets.get_key_guarded(provider_id)),
                     # Proofreading-only providers must not be offered as STT engines.
                     "stt": provider_id in CLOUD_ENGINES,
                 }
@@ -109,12 +109,11 @@ class CloudProvidersController(QObject):
     @Slot(str)
     def testConnection(self, provider: str) -> None:
         """Async; the result arrives via the testResult signal."""
-        key = secrets.get_key(provider)
-        if not key:
-            self.testResult.emit(provider, False, self.tr("No API key stored"))
-            return
-
         def run() -> None:
+            key = secrets.get_key_guarded(provider)
+            if not key:
+                self.testResult.emit(provider, False, self.tr("No API key stored"))
+                return
             try:
                 engine = self._factory(provider, key)
                 engine.load()

@@ -35,7 +35,8 @@ class Recorder:
 def linux(tmp_path, monkeypatch):
     rec = Recorder()
     monkeypatch.setattr(service, "_manager", lambda: "systemd")
-    monkeypatch.setattr(service.secrets, "get_key", lambda _account: "fake-host-token")
+    monkeypatch.setattr(service.secrets, "host_token_status",
+                        lambda: ("fake-host-token", None))
     monkeypatch.setattr(service.platformdirs, "user_config_dir",
                         lambda _name: str(tmp_path / "viska"))
     monkeypatch.setattr(service, "_unit_path", lambda: tmp_path / "systemd" / "user" / "u.service")
@@ -73,6 +74,16 @@ def test_install_writes_the_unit_and_enables_it(linux):
 def test_unit_quotes_awkward_paths():
     unit = service.render_systemd_unit(["/opt/My Apps/viska 100%", "--host"])
     assert 'ExecStart="/opt/My Apps/viska 100%%" --host\n' in unit
+
+
+def test_install_does_not_rotate_token_on_keyring_error(linux, monkeypatch):
+    rec, path = linux
+    monkeypatch.setattr(service.secrets, "host_token_status",
+                        lambda: (None, "keyring_error"))
+    monkeypatch.setattr(service.secrets, "rotate_host_token",
+                        lambda: pytest.fail("must not rotate"))
+    assert not service.install_service(CMD).ok
+    assert not path.exists() and rec.calls == []
 
 
 def test_install_reports_a_failing_systemctl(linux):

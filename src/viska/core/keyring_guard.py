@@ -1,4 +1,4 @@
-"""Single-flight, bounded host keyring reads without an unlock prompt."""
+"""One-at-a-time, bounded keyring reads without an unlock prompt."""
 
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ SERVICE = "se.idealvision.viska"
 
 log = logging.getLogger("viska.host")
 _lock = threading.Lock()
+_turn = threading.Condition(_lock)
 _in_flight = False
+_healthy_until = 0.0
 _cache: dict[str, str] = {}
 _failures: dict[str, str | None] = {}
 _warned: dict[str, float] = {}
@@ -51,20 +53,30 @@ def _read(account: str) -> tuple[str | None, str | None]:
 
 
 def guarded_get_key(account: str, deadline: float = 1.5) -> str | None:
-    global _in_flight
+    global _in_flight, _healthy_until
     done = threading.Event()
-    with _lock:
-        if _in_flight:
-            if account not in _cache:
-                _failures[account] = "keyring_timeout"
-            return _cache.get(account)
+    end = time.monotonic() + deadline
+    with _turn:
+        # One keyring thread at a time. A healthy read ahead of us finishes in
+        # milliseconds, so wait for our turn rather than report a stored key as
+        # missing; a read that has already outlived its own deadline is stuck,
+        # and then nobody waits behind it.
+        while _in_flight:
+            if account in _cache:
+                return _cache[account]
+            remaining = min(end, _healthy_until) - time.monotonic()
+            if remaining <= 0 or not _turn.wait(remaining):
+                if _in_flight:
+                    _failures[account] = "keyring_timeout"
+                    return None
         _in_flight = True
+        _healthy_until = end
         version = _versions.get(account, 0)
 
     def work() -> None:
         global _in_flight
         value, reason = _read(account)
-        with _lock:
+        with _turn:
             if value is not None and _versions.get(account, 0) == version:
                 _cache[account] = value
             if _versions.get(account, 0) == version:
@@ -72,10 +84,11 @@ def guarded_get_key(account: str, deadline: float = 1.5) -> str | None:
                 if value is None:
                     _cache.pop(account, None)
             _in_flight = False
+            _turn.notify_all()
         done.set()
 
     threading.Thread(target=work, daemon=True, name="viska-keyring").start()
-    if not done.wait(deadline):
+    if not done.wait(max(0.0, end - time.monotonic())):
         with _lock:
             if account not in _cache:
                 _failures[account] = "keyring_timeout"

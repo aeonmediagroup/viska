@@ -250,12 +250,13 @@ def test_unavailable_queued_request_recovers_with_the_next_request(qapp, tmp_pat
     assert len(statuses) == 1
 
 
-def test_shutdown_discards_pending_and_future_delivery(qapp, tmp_path) -> None:
+def test_shutdown_delivers_pending_and_queued_raw_but_not_future(qapp, tmp_path) -> None:
     pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
-    delivered: list[str] = []
-    pipeline.finalText.connect(delivered.append)
-    pipeline.finalize("pending")
-    pipeline.finalize("queued")
+    delivered: list[tuple[str, object]] = []
+    contexts = [object(), object()]
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    pipeline.finalize("pending", contexts[0])
+    pipeline.finalize("queued", contexts[1])
 
     pipeline.shutdown()
     pipeline.shutdown()
@@ -264,7 +265,7 @@ def test_shutdown_discards_pending_and_future_delivery(qapp, tmp_path) -> None:
     proofreader.busyChanged.emit(False)
     pipeline.finalize("future")
 
-    assert delivered == []
+    assert delivered == [("pending", contexts[0]), ("queued", contexts[1])]
 
 
 def test_cloud_mode_routes_to_explicit_provider(qapp, tmp_path) -> None:

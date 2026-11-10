@@ -94,15 +94,22 @@ def rotate_host_token() -> str | None:
     return token if get_key(HOST_TOKEN_ACCOUNT) == token else None
 
 
-def ensure_host_token() -> str | None:
-    """The existing host token, or a newly generated one. None without any keyring."""
-    token = get_host_token()
-    if token is not None:
-        return token
+def host_token_status() -> tuple[str | None, str | None]:
+    """Return the token and read failure; (None, None) means explicitly absent."""
+    override = os.environ.get(HOST_TOKEN_ENV, "").strip()
+    if override:
+        return override, None
     from viska.core.keyring_guard import last_failure_reason
 
-    if last_failure_reason(HOST_TOKEN_ACCOUNT) in ("keyring_locked", "keyring_timeout"):
-        return None
+    token = get_key_guarded(HOST_TOKEN_ACCOUNT)
+    return token, last_failure_reason(HOST_TOKEN_ACCOUNT)
+
+
+def ensure_host_token() -> str | None:
+    """Create a token only after a successful keyring read found no entry."""
+    token, failure = host_token_status()
+    if token is not None or failure is not None:
+        return token
     return rotate_host_token()
 
 
