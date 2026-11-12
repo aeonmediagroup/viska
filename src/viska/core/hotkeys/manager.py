@@ -41,6 +41,7 @@ class HotkeyManager(QObject):
         )
         self._active: HotkeyBackend | None = None
         self._gestures: HotkeyBackend | None = None  # evdev beside the active backend
+        self._muted = False
         self._connect_backends()
 
     def _build_defaults(self) -> list[HotkeyBackend]:
@@ -87,15 +88,40 @@ class HotkeyManager(QObject):
 
     def _connect_backends(self) -> None:
         for backend in self._backends:
-            backend.toggleRequested.connect(self.toggleRequested)
-            backend.toggleAltRequested.connect(self.toggleAltRequested)
-            backend.languageRequested.connect(self.languageRequested)
-            backend.pttPressed.connect(self.pttPressed)
+            backend.toggleRequested.connect(self._forward_toggle)
+            backend.toggleAltRequested.connect(self._forward_toggle_alt)
+            backend.languageRequested.connect(self._forward_language)
+            backend.pttPressed.connect(self._forward_ptt_pressed)
+            # A release always passes, so muting can never leave a recording running.
             backend.pttReleased.connect(self.pttReleased)
             backend.statusChanged.connect(self.statusesChanged)
             backend.statusChanged.connect(
                 lambda b=backend: self._on_backend_status_changed(b)
             )
+
+    def set_muted(self, muted: bool) -> None:
+        """Drop hotkey actions while the settings record a new shortcut.
+
+        The backends stay registered (restarting them could re-open a portal
+        dialog); a chord that is already bound simply does nothing meanwhile.
+        """
+        self._muted = bool(muted)
+
+    def _forward_toggle(self) -> None:
+        if not self._muted:
+            self.toggleRequested.emit()
+
+    def _forward_toggle_alt(self) -> None:
+        if not self._muted:
+            self.toggleAltRequested.emit()
+
+    def _forward_language(self) -> None:
+        if not self._muted:
+            self.languageRequested.emit()
+
+    def _forward_ptt_pressed(self) -> None:
+        if not self._muted:
+            self.pttPressed.emit()
 
     def _on_backend_status_changed(self, backend: HotkeyBackend) -> None:
         """A portal approval can fail after start() returned; resume the ladder."""
@@ -278,10 +304,19 @@ class HotkeyManager(QObject):
         return result
 
 
+# XKB keysym names are case-sensitive: "F5", "Up", "Return".
+_PORTAL_KEYSYMS = {
+    "up": "Up", "down": "Down", "left": "Left", "right": "Right",
+    "enter": "Return", "return": "Return", "tab": "Tab",
+    **{f"f{n}": f"F{n}" for n in range(1, 25)},
+}
+
+
 def _portal_trigger(combo: str) -> str:
     """"ctrl+alt+d" → "CTRL+ALT+d" (portal preferred_trigger format)."""
     parts = [p.strip() for p in combo.split("+") if p.strip()]
     return "+".join(
-        p.upper() if p.lower() in ("ctrl", "alt", "shift", "super") else p.lower()
+        p.upper() if p.lower() in ("ctrl", "alt", "shift", "super")
+        else _PORTAL_KEYSYMS.get(p.lower(), p.lower())
         for p in parts
     )

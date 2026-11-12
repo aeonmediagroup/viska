@@ -135,6 +135,7 @@ def test_macos_uses_native_arrow_instead_of_qml_pixmap_cursors() -> None:
     cursor_bindings = re.findall(r"^\s*cursorShape:\s*(.+)$", text, re.MULTILINE)
     assert cursor_bindings == [
         "root.dragCursorShape",
+        "root.pointingCursorShape",  # ShortcutField's "Type it instead" link
         "root.pointingCursorShape",
         "root.pointingCursorShape",
         "enabled ? root.pointingCursorShape : Qt.ArrowCursor",

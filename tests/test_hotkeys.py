@@ -271,6 +271,27 @@ class TestManager:
         assert manager.active_backend is working
         assert not broken.started
 
+    def test_muted_manager_drops_actions_but_never_a_release(self, qapp, tmp_path) -> None:
+        backend = FakeBackend(True)
+        manager = HotkeyManager(self.make_settings(tmp_path), backends=[backend])
+        seen: list[str] = []
+        manager.toggleRequested.connect(lambda: seen.append("toggle"))
+        manager.toggleAltRequested.connect(lambda: seen.append("alt"))
+        manager.languageRequested.connect(lambda: seen.append("language"))
+        manager.pttPressed.connect(lambda: seen.append("press"))
+        manager.pttReleased.connect(lambda: seen.append("release"))
+
+        manager.set_muted(True)
+        for signal in (backend.toggleRequested, backend.toggleAltRequested,
+                       backend.languageRequested, backend.pttPressed, backend.pttReleased):
+            signal.emit()
+        assert seen == ["release"]
+
+        manager.set_muted(False)
+        backend.toggleRequested.emit()
+        backend.pttPressed.emit()
+        assert seen == ["release", "toggle", "press"]
+
     def test_late_portal_failure_starts_next_backend(self, qapp, tmp_path) -> None:
         portal = FakeBackend(True)
         fallback = FakeBackend(True)

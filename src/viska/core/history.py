@@ -29,6 +29,24 @@ CREATE TABLE IF NOT EXISTS history (
 CREATE INDEX IF NOT EXISTS idx_history_ts ON history (ts);
 """
 
+_LIKE_ESCAPE = "\\"
+
+
+def _casefold(value: object) -> str:
+    # SQLite's own LIKE folds ASCII only; "Åsa" must also match "åsa".
+    return str(value).casefold() if value is not None else ""
+
+
+def like_pattern(query: str) -> str:
+    """Substring LIKE pattern for *query* with ``\\``, ``%`` and ``_`` escaped."""
+    escaped = (
+        query.casefold()
+        .replace(_LIKE_ESCAPE, _LIKE_ESCAPE * 2)
+        .replace("%", _LIKE_ESCAPE + "%")
+        .replace("_", _LIKE_ESCAPE + "_")
+    )
+    return f"%{escaped}%"
+
 
 @dataclass(frozen=True)
 class HistoryEntry:
@@ -49,6 +67,7 @@ class HistoryStore:
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._lock = threading.Lock()
         with self._lock:
+            self._conn.create_function("viska_casefold", 1, _casefold, deterministic=True)
             self._conn.executescript(_SCHEMA)
             self._conn.commit()
 
@@ -75,6 +94,19 @@ class HistoryStore:
             ).fetchall()
         return [HistoryEntry(*row) for row in rows]
 
+    def search(self, query: str, limit: int = 200) -> list[HistoryEntry]:
+        """Case-insensitive substring search in the text, newest first."""
+        if not query.strip():
+            return self.recent(limit)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, ts, source, text FROM history"
+                " WHERE viska_casefold(text) LIKE ? ESCAPE ?"
+                " ORDER BY ts DESC, id DESC LIMIT ?",
+                (like_pattern(query), _LIKE_ESCAPE, limit),
+            ).fetchall()
+        return [HistoryEntry(*row) for row in rows]
+
     def purge(self) -> None:
         with self._lock:
             self._conn.execute("DELETE FROM history")
@@ -87,6 +119,10 @@ class HistoryStore:
 
 class HistoryController(QObject):
     rowsChanged = Signal()
+    searchTextChanged = Signal()
+    # Emitted after a write; AutoConnection makes the refresh run on the
+    # controller's (GUI) thread even if a transcript arrives from a worker.
+    _entryAdded = Signal()
 
     def __init__(
         self,
@@ -98,12 +134,15 @@ class HistoryController(QObject):
         self._settings = settings
         self._store = store or HistoryStore()
         self._rows: list[dict[str, Any]] = []
+        self._search_text = ""
+        self._entryAdded.connect(self.refresh)
 
     def record(self, text: str, source: str) -> None:
         """Called on every final transcript; writes only when opted in."""
         if not text or not self._settings.history_enabled_value():
             return
         self._store.add(text, source, self._settings.history_retention_days_value())
+        self._entryAdded.emit()
 
     @Slot()
     def refresh(self) -> None:
@@ -113,7 +152,7 @@ class HistoryController(QObject):
                 "source": e.source,
                 "text": e.text,
             }
-            for e in self._store.recent()
+            for e in self._store.search(self._search_text)
         ]
         self.rowsChanged.emit()
 
@@ -127,5 +166,18 @@ class HistoryController(QObject):
 
     def _get_rows(self) -> list[dict[str, Any]]:
         return self._rows
+
+    def _get_search_text(self) -> str:
+        return self._search_text
+
+    def _set_search_text(self, value: str) -> None:
+        value = value or ""
+        if value == self._search_text:
+            return
+        self._search_text = value
+        self.searchTextChanged.emit()
+        self.refresh()
+
+    searchText = Property(str, _get_search_text, _set_search_text, notify=searchTextChanged)
 
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]

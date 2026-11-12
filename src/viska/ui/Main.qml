@@ -251,7 +251,24 @@ ApplicationWindow {
         padding: 24
         topPadding: 16
         height: Math.min(implicitHeight, ownerWindow.height - 32)
+        // Standard buttons otherwise take their text from the system locale,
+        // so an English Viska on a Swedish desktop said "Stäng". Name them
+        // from Viska's own catalog; the qsTr() bindings re-evaluate when the
+        // UI language changes at runtime.
+        readonly property string closeButtonText: qsTr("Close")
+        readonly property string okButtonText: qsTr("OK")
+        function applyButtonTexts() {
+            const closeButton = standardButton(Dialog.Close)
+            if (closeButton) closeButton.text = closeButtonText
+            const okButton = standardButton(Dialog.Ok)
+            if (okButton) okButton.text = okButtonText
+        }
+        onCloseButtonTextChanged: applyButtonTexts()
+        onOkButtonTextChanged: applyButtonTexts()
+        onStandardButtonsChanged: applyButtonTexts()
+        Component.onCompleted: applyButtonTexts()
         onAboutToShow: {
+            applyButtonTexts()
             x = Qt.binding(() => Math.round((ownerWindow.width - width) / 2))
             y = Qt.binding(() => Math.round(Math.max(16, (ownerWindow.height - height) / 2)))
         }
@@ -439,6 +456,239 @@ ApplicationWindow {
             radius: width / 2
             color: root.pal.accent
             opacity: bar.pressed || bar.hovered ? 1.0 : 0.9
+        }
+    }
+
+    // A global shortcut setting: shows the combo readably and records the
+    // next key chord instead of making people type "ctrl+alt+d". The free
+    // text field stays one click away for anything the recorder can't
+    // capture. `others` lists Viska's other shortcuts as {label, combo} so a
+    // chord already in use is refused instead of silently shadowing one.
+    component ShortcutField: ColumnLayout {
+        id: sf
+        property string combo: ""
+        property string placeholder: ""
+        property var others: []
+        signal comboEdited(string combo)
+
+        property bool listening: false
+        property bool typing: false
+        property string heldModifiers: ""
+        property bool chordHadKey: false
+        property string message: ""
+
+        readonly property var capturer:
+            (typeof shortcutCapture !== "undefined" && shortcutCapture) ? shortcutCapture : null
+
+        spacing: 4
+
+        function startListening() {
+            message = ""
+            heldModifiers = ""
+            chordHadKey = false
+            typing = false
+            listening = true
+            if (capturer) capturer.setListening(true)
+            keyCatcher.forceActiveFocus()
+        }
+        function stopListening() {
+            listening = false
+            heldModifiers = ""
+            if (capturer) capturer.setListening(false)
+        }
+        function conflictLabel(candidate) {
+            for (var i = 0; i < others.length; i++) {
+                var other = others[i]
+                if (!other || !other.combo) continue
+                var same = capturer ? capturer.sameCombo(candidate, other.combo)
+                                    : candidate.toLowerCase() === String(other.combo).toLowerCase()
+                if (same) return other.label
+            }
+            return ""
+        }
+        // Returns true when `candidate` was saved.
+        function commit(candidate) {
+            var value = String(candidate || "").trim()
+            if (value.length === 0 || value === combo) {
+                message = ""
+                return value.length > 0
+            }
+            var used = conflictLabel(value)
+            if (used.length > 0) {
+                message = qsTr("Already used for “%1”.").arg(used)
+                return false
+            }
+            message = ""
+            comboEdited(value)
+            return true
+        }
+        Component.onDestruction: if (listening && capturer) capturer.setListening(false)
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Rectangle {
+                id: keyCatcher
+                visible: !sf.typing
+                Layout.fillWidth: true
+                implicitHeight: Math.max(36, comboLabel.implicitHeight + 16)
+                radius: 6
+                color: root.pal.surface
+                border.width: activeFocus || sf.listening ? 2 : 1
+                border.color: sf.listening ? root.pal.accent : root.pal.border
+                activeFocusOnTab: true
+                Accessible.role: Accessible.EditableText
+                Accessible.name: comboLabel.text
+
+                Label {
+                    id: comboLabel
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    color: sf.listening || sf.combo.length === 0 ? root.pal.textMuted : root.pal.text
+                    font.bold: !sf.listening && sf.combo.length > 0
+                    text: sf.listening
+                          ? (sf.heldModifiers.length > 0
+                             ? root.formatCombo(sf.heldModifiers, " + ") + " + …"
+                             : qsTr("Press the keys…"))
+                          : (sf.combo.length > 0 ? root.formatCombo(sf.combo, " + ")
+                                                 : root.formatCombo(sf.placeholder, " + "))
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: if (!sf.listening) sf.startListening()
+                }
+                onActiveFocusChanged: if (!activeFocus && sf.listening) sf.stopListening()
+
+                // Take Ctrl+W, Ctrl+Q … before window shortcuts can act on them.
+                Keys.onShortcutOverride: event => { event.accepted = sf.listening }
+                Keys.onPressed: event => {
+                    if (!sf.listening) {
+                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                                || event.key === Qt.Key_Enter) {
+                            sf.startListening()
+                            event.accepted = true
+                        }
+                        return
+                    }
+                    event.accepted = true
+                    if (event.isAutoRepeat) return
+                    var r = sf.capturer
+                        ? sf.capturer.capture(event.key, event.modifiers, event.nativeScanCode)
+                        : { combo: "", error: event.key === Qt.Key_Escape ? "cancel" : "unsupported",
+                            modifiers: "" }
+                    if (r.error === "cancel") {
+                        sf.message = ""
+                        sf.stopListening()
+                        return
+                    } else if (r.error === "pending") {
+                        sf.heldModifiers = r.modifiers
+                        return
+                    }
+                    sf.chordHadKey = true
+                    if (r.error === "needs_modifier") {
+                        sf.message = qsTr("Add Ctrl, Alt, Shift or ⌘/Super to the key.")
+                    } else if (r.error === "unsupported") {
+                        sf.message = qsTr("That key can’t be used in a shortcut. Try a letter, a digit or an F key.")
+                    } else if (sf.commit(r.combo)) {
+                        sf.stopListening()
+                    }
+                }
+                Keys.onReleased: event => {
+                    if (!sf.listening) return
+                    event.accepted = true
+                    // Qt still reports the key being released in the flags.
+                    var held = event.modifiers
+                    if (event.key === Qt.Key_Control) held &= ~Qt.ControlModifier
+                    else if (event.key === Qt.Key_Shift) held &= ~Qt.ShiftModifier
+                    else if (event.key === Qt.Key_Alt) held &= ~Qt.AltModifier
+                    else if (event.key === Qt.Key_Meta) held &= ~Qt.MetaModifier
+                    else return
+                    var now = sf.capturer ? sf.capturer.modifierText(held) : ""
+                    // Modifiers alone were pressed and let go: say what is missing.
+                    if (now.length === 0 && sf.heldModifiers.length > 0 && !sf.chordHadKey)
+                        sf.message = qsTr("Add Ctrl, Alt, Shift or ⌘/Super to the key.")
+                    if (now.length === 0)
+                        sf.chordHadKey = false
+                    sf.heldModifiers = now
+                }
+            }
+
+            TextField {
+                id: comboText
+                visible: sf.typing
+                Layout.fillWidth: true
+                placeholderText: sf.placeholder
+                onEditingFinished: {
+                    if (!sf.typing) return
+                    if (sf.commit(text) || text.trim().length === 0)
+                        sf.typing = false
+                }
+                Keys.onEscapePressed: event => {
+                    sf.message = ""
+                    sf.typing = false
+                    event.accepted = true
+                }
+                // Let the settings page scroll over the field.
+                WheelHandler {
+                    target: null
+                    onWheel: event => {
+                        root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                        event.accepted = true
+                    }
+                }
+            }
+
+            Button {
+                text: sf.listening ? qsTr("Cancel") : qsTr("Record")
+                onClicked: {
+                    if (sf.listening) {
+                        sf.message = ""
+                        sf.stopListening()
+                    } else {
+                        sf.startListening()
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                visible: sf.message.length > 0
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: root.pal.danger
+                text: sf.message
+            }
+            Item { Layout.fillWidth: true; visible: sf.message.length === 0 }
+            Label {
+                visible: !sf.typing
+                font.pixelSize: 12
+                font.underline: typeLinkArea.containsMouse
+                color: root.pal.accent
+                text: qsTr("Type it instead")
+                Accessible.role: Accessible.Link
+                MouseArea {
+                    id: typeLinkArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: root.pointingCursorShape
+                    onClicked: {
+                        sf.stopListening()
+                        sf.message = ""
+                        comboText.text = sf.combo
+                        sf.typing = true
+                        comboText.forceActiveFocus()
+                        comboText.selectAll()
+                    }
+                }
+            }
         }
     }
 
@@ -1139,12 +1389,15 @@ ApplicationWindow {
     }
 
     // A stored combo ("cmd+shift+d", "ctrl+alt+d") as people read it.
-    function formatCombo(combo) {
+    // `separator` joins the non-macOS form ("Ctrl + Alt + D" in the
+    // shortcut recorder); macOS keeps its compact "⌘⇧D" style.
+    function formatCombo(combo, separator) {
         var parts = String(combo || "").split("+")
-        var macKeys = { "cmd": "⌘", "command": "⌘", "meta": "⌘", "ctrl": "⌃",
+        var macKeys = { "cmd": "⌘", "command": "⌘", "meta": "⌘", "super": "⌘", "ctrl": "⌃",
                         "control": "⌃", "alt": "⌥", "option": "⌥", "shift": "⇧" }
         var keys = { "ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "Shift",
-                     "super": "Super", "meta": "Super", "cmd": "Super" }
+                     "super": "Super", "meta": "Super", "cmd": "Super", "win": "Super" }
+        var arrows = { "up": "↑", "down": "↓", "left": "←", "right": "→" }
         var out = []
         for (var i = 0; i < parts.length; i++) {
             var key = parts[i].trim().toLowerCase()
@@ -1152,11 +1405,29 @@ ApplicationWindow {
                 continue
             var mapped = root.isMacOS ? macKeys[key] : keys[key]
             if (mapped === undefined)
+                mapped = arrows[key]
+            if (mapped === undefined)
                 mapped = key.length === 1 ? key.toUpperCase()
                                           : key.charAt(0).toUpperCase() + key.slice(1)
             out.push(mapped)
         }
-        return root.isMacOS ? out.join("") : out.join("+")
+        return root.isMacOS ? out.join("") : out.join(separator === undefined ? "+" : separator)
+    }
+
+    // Viska's own combo shortcuts on Linux/Windows except `except`, as
+    // {label, combo} for ShortcutField's conflict check. Push-to-talk is
+    // Linux-only, so it only counts there.
+    function linuxShortcutList(except) {
+        var s = settingsService
+        var all = [
+            { id: "toggle", label: qsTr("Toggle dictation"), combo: s ? s.hotkeyToggle : "" },
+            { id: "alt", label: qsTr("Record with the other proofreading choice"),
+              combo: s ? s.hotkeyToggleAlt : "" },
+            { id: "ptt", label: qsTr("Push-to-talk"), combo: s ? s.hotkeyPtt : "" },
+            { id: "language", label: qsTr("Switch dictation language"),
+              combo: s ? s.hotkeyLanguage : "" }
+        ]
+        return all.filter(e => e.id !== except && (e.id !== "ptt" || root.isLinux))
     }
 
     function modifierLabel(value) {
@@ -2968,6 +3239,7 @@ ApplicationWindow {
                 }
 
                 Label {
+                    objectName: "hotkeysHeading"
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Hotkeys")
@@ -3000,31 +3272,54 @@ ApplicationWindow {
                         text: qsTr("Global shortcut")
                     }
 
-                    TextField {
+                    ShortcutField {
+                        objectName: "macosFallbackShortcut"
                         Layout.fillWidth: true
-                        placeholderText: "cmd+shift+d"
-                        text: settingsService
-                              ? settingsService.macosFallbackHotkey : "cmd+shift+d"
-                        onEditingFinished: if (settingsService)
-                            settingsService.macosFallbackHotkey = text
+                        placeholder: "cmd+shift+d"
+                        combo: settingsService
+                               ? settingsService.macosFallbackHotkey : "cmd+shift+d"
+                        others: [
+                            { label: qsTr("Record with the other proofreading choice"),
+                              combo: settingsService ? settingsService.macosAltHotkey : "" },
+                            { label: qsTr("Switch dictation language"),
+                              combo: settingsService ? settingsService.macosLanguageHotkey : "" }
+                        ]
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.macosFallbackHotkey = value
+                        }
                     }
 
                     Label { text: qsTr("Record with the other proofreading choice") }
-                    TextField {
+                    ShortcutField {
                         Layout.fillWidth: true
-                        placeholderText: "cmd+alt+shift+d"
-                        text: settingsService ? settingsService.macosAltHotkey : "cmd+alt+shift+d"
-                        onEditingFinished: if (settingsService)
-                            settingsService.macosAltHotkey = text
+                        placeholder: "cmd+alt+shift+d"
+                        combo: settingsService ? settingsService.macosAltHotkey : "cmd+alt+shift+d"
+                        others: [
+                            { label: qsTr("Global shortcut"),
+                              combo: settingsService ? settingsService.macosFallbackHotkey : "" },
+                            { label: qsTr("Switch dictation language"),
+                              combo: settingsService ? settingsService.macosLanguageHotkey : "" }
+                        ]
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.macosAltHotkey = value
+                        }
                     }
 
                     Label { text: qsTr("Switch dictation language") }
-                    TextField {
+                    ShortcutField {
                         Layout.fillWidth: true
-                        text: settingsService ? settingsService.macosLanguageHotkey
-                                              : "ctrl+alt+shift+l"
-                        onEditingFinished: if (settingsService)
-                            settingsService.macosLanguageHotkey = text
+                        placeholder: "ctrl+alt+shift+l"
+                        combo: settingsService ? settingsService.macosLanguageHotkey
+                                               : "ctrl+alt+shift+l"
+                        others: [
+                            { label: qsTr("Global shortcut"),
+                              combo: settingsService ? settingsService.macosFallbackHotkey : "" },
+                            { label: qsTr("Record with the other proofreading choice"),
+                              combo: settingsService ? settingsService.macosAltHotkey : "" }
+                        ]
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.macosLanguageHotkey = value
+                        }
                     }
 
                     Label {
@@ -3044,56 +3339,47 @@ ApplicationWindow {
                     rowSpacing: 10
 
                     Label { color: pal.textMuted; text: qsTr("Toggle dictation") }
-                    TextField {
+                    ShortcutField {
+                        objectName: "toggleShortcut"
                         Layout.fillWidth: true
-                        text: settingsService ? settingsService.hotkeyToggle : "ctrl+alt+d"
-                        onEditingFinished:
-                            if (settingsService) settingsService.hotkeyToggle = text
-                        WheelHandler {
-                            target: null
-                            onWheel: event => {
-                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
-                                event.accepted = true
-                            }
+                        placeholder: "ctrl+alt+d"
+                        combo: settingsService ? settingsService.hotkeyToggle : "ctrl+alt+d"
+                        others: root.linuxShortcutList("toggle")
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.hotkeyToggle = value
                         }
                     }
                     Label { color: pal.textMuted; text: qsTr("Record with the other proofreading choice") }
-                    TextField {
+                    ShortcutField {
                         Layout.fillWidth: true
-                        text: settingsService ? settingsService.hotkeyToggleAlt : "ctrl+alt+shift+d"
-                        onEditingFinished:
-                            if (settingsService) settingsService.hotkeyToggleAlt = text
-                        WheelHandler {
-                            target: null
-                            onWheel: event => {
-                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
-                                event.accepted = true
-                            }
+                        placeholder: "ctrl+alt+shift+d"
+                        combo: settingsService ? settingsService.hotkeyToggleAlt : "ctrl+alt+shift+d"
+                        others: root.linuxShortcutList("alt")
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.hotkeyToggleAlt = value
                         }
                     }
 
                     Label { visible: root.isLinux; color: pal.textMuted; text: qsTr("Push-to-talk") }
-                    TextField {
+                    ShortcutField {
                         visible: root.isLinux
                         Layout.fillWidth: true
-                        text: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
-                        onEditingFinished:
-                            if (settingsService) settingsService.hotkeyPtt = text
-                        WheelHandler {
-                            target: null
-                            onWheel: event => {
-                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
-                                event.accepted = true
-                            }
+                        placeholder: "ctrl+shift+space"
+                        combo: settingsService ? settingsService.hotkeyPtt : "ctrl+shift+space"
+                        others: root.linuxShortcutList("ptt")
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.hotkeyPtt = value
                         }
                     }
                     Label { color: pal.textMuted; text: qsTr("Switch dictation language") }
-                    TextField {
+                    ShortcutField {
                         Layout.fillWidth: true
-                        text: settingsService ? settingsService.hotkeyLanguage
-                                              : "ctrl+alt+shift+l"
-                        onEditingFinished: if (settingsService)
-                            settingsService.hotkeyLanguage = text
+                        placeholder: "ctrl+alt+shift+l"
+                        combo: settingsService ? settingsService.hotkeyLanguage : "ctrl+alt+shift+l"
+                        others: root.linuxShortcutList("language")
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.hotkeyLanguage = value
+                        }
                     }
                 }
 
@@ -4883,6 +5169,7 @@ ApplicationWindow {
 
     ViskaDialog {
         id: historyDialog
+        objectName: "historyDialog"
         width: Math.min(parent.width - 48, 600)
         height: Math.min(parent.height - 48, 460)
         title: qsTr("Dictation history")
@@ -4892,6 +5179,24 @@ ApplicationWindow {
             (typeof historyController !== "undefined" && historyController)
             ? historyController : null
 
+        function applySearch() {
+            historySearchDelay.stop()
+            if (hc && hc.searchText !== historySearchField.text)
+                hc.searchText = historySearchField.text
+        }
+        // A closed history window starts unfiltered next time.
+        onClosed: {
+            historySearchDelay.stop()
+            historySearchField.text = ""
+            if (hc) hc.searchText = ""
+        }
+
+        Timer {
+            id: historySearchDelay
+            interval: 200
+            onTriggered: historyDialog.applySearch()
+        }
+
         ColumnLayout {
             anchors.fill: parent
             spacing: 8
@@ -4899,25 +5204,76 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
+                TextField {
+                    id: historySearchField
+                    objectName: "historySearchField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search history")
+                    onTextEdited: historySearchDelay.restart()
+                    Keys.onReturnPressed: historyDialog.applySearch()
+                    Keys.onEnterPressed: historyDialog.applySearch()
+                }
+                Button {
+                    text: qsTr("Clear")
+                    flat: true
+                    visible: historySearchField.text.length > 0
+                    onClicked: {
+                        historySearchField.text = ""
+                        historyDialog.applySearch()
+                        historySearchField.forceActiveFocus()
+                    }
+                }
+            }
+
+            // Wraps the retention controls under the switch in narrow windows.
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
                 Switch {
                     text: qsTr("Keep history (stored only on this computer)")
                     checked: settingsService ? settingsService.historyEnabled : false
                     onToggled: if (settingsService) settingsService.historyEnabled = checked
                 }
-                Item { Layout.fillWidth: true }
-                Label { color: pal.textMuted; text: qsTr("Keep for") }
-                SpinBox {
-                    from: 1; to: 365
-                    value: settingsService ? settingsService.historyRetentionDays : 30
-                    onValueModified:
-                        if (settingsService) settingsService.historyRetentionDays = value
+                Row {
+                    spacing: 8
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: pal.textMuted
+                        text: qsTr("Keep for")
+                    }
+                    SpinBox {
+                        from: 1; to: 365
+                        value: settingsService ? settingsService.historyRetentionDays : 30
+                        onValueModified:
+                            if (settingsService) settingsService.historyRetentionDays = value
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: pal.textMuted
+                        text: qsTr("days")
+                    }
                 }
-                Label { color: pal.textMuted; text: qsTr("days") }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: historyList.count === 0 && historyDialog.hc !== null
+                    && historyDialog.hc.searchText.length > 0
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
+                color: pal.textMuted
+                text: qsTr("No dictations match “%1”.").arg(
+                    historyDialog.hc ? historyDialog.hc.searchText : "")
             }
 
             ListView {
+                id: historyList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                visible: !(count === 0 && historyDialog.hc !== null
+                    && historyDialog.hc.searchText.length > 0)
                 clip: true
                 spacing: 8
                 model: historyDialog.hc ? historyDialog.hc.rows : []
@@ -6628,6 +6984,13 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 color: pal.text
                 text: qsTr("The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                text: qsTr("With this on, Viska also checks whether Ctrl, Shift, Alt or Super is still held down before it types, so the text is not read as shortcuts.")
             }
 
             Label {

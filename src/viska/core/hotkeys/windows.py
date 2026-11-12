@@ -45,7 +45,12 @@ _MODIFIERS = {
     "win": _MOD_WIN,
     "super": _MOD_WIN,
 }
-_KEYS = {"space": 0x20, "tab": 0x09, "enter": 0x0D, "return": 0x0D, "esc": 0x1B}
+_KEYS = {
+    "space": 0x20, "tab": 0x09, "enter": 0x0D, "return": 0x0D, "esc": 0x1B,
+    "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    # VK_F1 (0x70) … VK_F24 (0x87)
+    **{f"f{n}": 0x6F + n for n in range(1, 25)},
+}
 
 # One RegisterHotKey id per action; a single wrong/conflicting combo must not
 # stop the other two from registering.
@@ -70,6 +75,10 @@ _VK_SHIFT = 0x10
 _VK_RMENU = 0xA5
 
 
+def _is_function_key(key: str) -> bool:
+    return len(key) > 1 and key[0] == "f" and key[1:].isdigit() and 1 <= int(key[1:]) <= 24
+
+
 def parse_windows_combo(combo: str) -> tuple[int, int] | None:
     """Parse one conventional RegisterHotKey chord, for example Ctrl+Alt+D."""
     modifiers = 0
@@ -82,9 +91,13 @@ def parse_windows_combo(combo: str) -> tuple[int, int] | None:
             modifiers |= modifier
         else:
             keys.append(part)
-    if len(keys) != 1 or not modifiers:
+    if len(keys) != 1:
         return None
     key = keys[0]
+    # A lone function key is a valid global hotkey; anything else needs a
+    # modifier so plain typing is never swallowed.
+    if not modifiers and not _is_function_key(key):
+        return None
     if len(key) == 1 and key.isascii() and (key.isalpha() or key.isdigit()):
         return modifiers, ord(key.upper())
     virtual_key = _KEYS.get(key)

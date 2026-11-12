@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Searchable history.** The history window has a search field that filters dictations
+  as you type (case-insensitive, including Swedish letters; `%` and `_` are matched
+  literally). The search is cleared when the window closes.
+- **Record shortcuts instead of typing them.** Settings → Hotkeys shows each shortcut
+  readably ("Ctrl + Alt + D", "⌘⇧D") with a Record button: press the keys and Viska writes
+  the combination in its own format. Esc cancels; a key without a modifier (except F1–F24)
+  or a combination already used by another Viska shortcut is refused with an explanation.
+  The text field is still available behind "Type it instead". While a shortcut is being
+  recorded the global shortcuts do nothing, so pressing one that is already bound cannot
+  start a dictation.
+- Function keys (F1–F24; F1–F20 on macOS) and the arrow keys can be used in global
+  shortcuts on Windows and macOS, and a lone function key works as a shortcut there too.
+  The portal shortcut request names these keys the way XKB expects ("F5", "Up").
+
+### Fixed
+
+- Dialog buttons ("Close", "OK") follow Viska's language instead of the system's, also
+  after switching language while Viska runs.
+- Linux: wtype, ydotool and xdotool wait (up to one second) until Ctrl, Alt, Shift and
+  Super are released before typing or pasting, so text typed right after hold-to-talk is
+  no longer read as shortcuts by the target app. This only happens when you have allowed
+  Viska to read the keyboard (the opt-in evdev consent, which now says so); otherwise
+  delivery is unchanged.
+- The history window's retention controls wrap under the switch in narrow windows instead
+  of running past the edge.
+
 ## [0.8.0] - 2026-11-12
 
 A shorter way to the first dictation, and words written your way.

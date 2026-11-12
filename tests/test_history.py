@@ -71,3 +71,73 @@ class TestController:
         settings.historyRetentionDays = 7
         assert settings.historyRetentionDays == 7
         controller.close()
+
+
+class TestSearch:
+    def make_store(self, tmp_path, texts):
+        store = HistoryStore(tmp_path / "history.db")
+        base = datetime.now(UTC)
+        for offset, text in enumerate(texts):
+            store.add(text, "m", retention_days=30, ts=base + timedelta(seconds=offset))
+        return store
+
+    def test_case_insensitive_substring(self, tmp_path) -> None:
+        store = self.make_store(tmp_path, ["Hej Världen", "något annat", "HEJSAN"])
+        assert [e.text for e in store.search("hej")] == ["HEJSAN", "Hej Världen"]
+        store.close()
+
+    def test_swedish_letters_fold_case(self, tmp_path) -> None:
+        store = self.make_store(tmp_path, ["Åsa åt ÄPPLEN", "Örebro", "ingenting"])
+        assert [e.text for e in store.search("åsa")] == ["Åsa åt ÄPPLEN"]
+        assert [e.text for e in store.search("äpplen")] == ["Åsa åt ÄPPLEN"]
+        assert [e.text for e in store.search("ÖREBRO")] == ["Örebro"]
+        store.close()
+
+    def test_percent_and_underscore_are_literal(self, tmp_path) -> None:
+        store = self.make_store(
+            tmp_path, ["rabatt 50% i dag", "rabatt 500 i dag", "file_name.txt", "filename.txt"]
+        )
+        assert [e.text for e in store.search("50%")] == ["rabatt 50% i dag"]
+        assert [e.text for e in store.search("%")] == ["rabatt 50% i dag"]
+        assert [e.text for e in store.search("e_n")] == ["file_name.txt"]
+        assert [e.text for e in store.search("_")] == ["file_name.txt"]
+        store.close()
+
+    def test_backslash_is_literal(self, tmp_path) -> None:
+        store = self.make_store(tmp_path, [r"C:\temp", "C:temp"])
+        assert [e.text for e in store.search("\\")] == [r"C:\temp"]
+        assert [e.text for e in store.search(r":\t")] == [r"C:\temp"]
+        store.close()
+
+    def test_empty_query_returns_recent(self, tmp_path) -> None:
+        store = self.make_store(tmp_path, ["ett", "två", "tre"])
+        assert store.search("") == store.recent()
+        assert store.search("   ") == store.recent()
+        assert [e.text for e in store.search("", limit=2)] == ["tre", "två"]
+        store.close()
+
+    def test_limit_applies_to_matches(self, tmp_path) -> None:
+        store = self.make_store(tmp_path, [f"träff {i}" for i in range(5)])
+        assert [e.text for e in store.search("träff", limit=2)] == ["träff 4", "träff 3"]
+        store.close()
+
+    def test_controller_search_text_filters_rows(self, qapp, tmp_path, qtbot) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        settings.historyEnabled = True
+        controller = HistoryController(
+            settings, store=HistoryStore(tmp_path / "history.db")
+        )
+        controller.record("första mötet", "m")
+        controller.record("andra raden", "m")
+        with qtbot.waitSignal(controller.searchTextChanged):
+            controller.searchText = "MÖTE"
+        assert [r["text"] for r in controller._get_rows()] == ["första mötet"]
+        # A new matching entry shows up without an explicit refresh.
+        with qtbot.waitSignal(controller.rowsChanged):
+            controller.record("nytt möte", "m")
+        assert [r["text"] for r in controller._get_rows()] == ["nytt möte", "första mötet"]
+        controller.record("orelaterat", "m")
+        assert len(controller._get_rows()) == 2
+        controller.searchText = ""
+        assert len(controller._get_rows()) == 4
+        controller.close()

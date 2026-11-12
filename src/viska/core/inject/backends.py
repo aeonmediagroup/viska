@@ -26,6 +26,7 @@ from PySide6.QtCore import QCoreApplication, QEventLoop
 from PySide6.QtGui import QGuiApplication
 
 from viska.core.hotkeys.base import session_type
+from viska.core.inject import modifier_guard
 from viska.core.inject.base import InjectorBackend, NotifyFn
 from viska.core.settings import SettingsService
 from viska.core.status import BackendStatus
@@ -308,6 +309,8 @@ class YdotoolBackend(InjectorBackend):
     def inject_prepared(self, text: str) -> bool:
         """Paste a clipboard selection already verified by the delivery router."""
         del text
+        # A still-held Ctrl/Alt/Super would turn the paste into another chord.
+        modifier_guard.wait_for_modifiers_released()
         chord = [
             f"{_KEY_LEFTCTRL}:1", f"{_KEY_V}:1", f"{_KEY_V}:0", f"{_KEY_LEFTCTRL}:0"
         ]
@@ -376,6 +379,7 @@ class WtypeBackend(InjectorBackend):
         return self.inject_prepared(text)
 
     def inject_prepared(self, text: str) -> bool:
+        modifier_guard.wait_for_modifiers_released()
         if "\n" in text:
             return _run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"])
         return _run(["wtype", "--", text])
@@ -405,6 +409,7 @@ class XdotoolBackend(InjectorBackend):
         return self.inject_prepared(text)
 
     def inject_prepared(self, text: str) -> bool:
+        modifier_guard.wait_for_modifiers_released()
         if "\n" in text:
             return _run(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
         return _run(["xdotool", "type", "--clearmodifiers", "--", text])

@@ -96,7 +96,32 @@ _KEY_CODES = {
     "enter": 36,
     "escape": 53,
     "esc": 53,
+    "left": 123,
+    "right": 124,
+    "down": 125,
+    "up": 126,
+    "f1": 122,
+    "f2": 120,
+    "f3": 99,
+    "f4": 118,
+    "f5": 96,
+    "f6": 97,
+    "f7": 98,
+    "f8": 100,
+    "f9": 101,
+    "f10": 109,
+    "f11": 103,
+    "f12": 111,
+    "f13": 105,
+    "f14": 107,
+    "f15": 113,
+    "f16": 106,
+    "f17": 64,
+    "f18": 79,
+    "f19": 80,
+    "f20": 90,
 }
+_FUNCTION_KEYS = {f"f{n}" for n in range(1, 21)}
 # kVK_Command is the left Command key.  On a PC keyboard attached to a Mac,
 # macOS maps the Windows/Meta key at this position to Command as well.
 _LEFT_COMMAND_KEY_CODES = {55}
@@ -130,7 +155,8 @@ def _parse_fallback_combo(combo: str) -> tuple[int, int] | None:
             flags |= _MODIFIER_FLAGS[normalized]
         else:
             keys.append(normalized)
-    if len(keys) != 1 or not flags:
+    # A lone function key is allowed; anything else needs a modifier.
+    if len(keys) != 1 or (not flags and keys[0] not in _FUNCTION_KEYS):
         return None
     keycode = _KEY_CODES.get(keys[0])
     return (flags, keycode) if keycode is not None else None

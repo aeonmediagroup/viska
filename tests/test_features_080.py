@@ -156,6 +156,8 @@ def test_app_imports_without_linux_only_modules() -> None:
         "            raise ModuleNotFoundError(name)\n"
         "sys.meta_path.insert(0, Block())\n"
         "import viska.app, viska.cli, viska.core.dictation, viska.core.mediapause\n"
+        "import viska.core.inject.modifier_guard as guard\n"
+        "assert guard.wait_for_modifiers_released(0.1) is True\n"
         "print('ok')\n"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,

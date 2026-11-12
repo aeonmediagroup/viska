@@ -25,7 +25,9 @@ from viska.core.dictation import DictationService
 from viska.core.engines.manager import EngineManager
 from viska.core.history import HistoryController, HistoryStore
 from viska.core.hotkeys.manager import HotkeyManager
+from viska.core.hotkeys.shortcut_capture import ShortcutCapture
 from viska.core.i18n import TranslationManager
+from viska.core.inject import modifier_guard
 from viska.core.inject.backends import default_ladder_backends, set_clipboard
 from viska.core.inject.base import InjectionLadder
 from viska.core.inject.router import DeliveryContext, OutputRouter
@@ -177,6 +179,9 @@ class ViskaShell:
             lambda on: self.hotkeys.restart() if on else self.hotkeys.stop()
         )
 
+        # Reading modifier state before typing uses the same consent as evdev hotkeys.
+        modifier_guard.set_consented(self.settings.evdev_enabled_value())
+        self.settings.evdevEnabledChanged.connect(modifier_guard.set_consented)
         self.injection = InjectionLadder(
             default_ladder_backends(self._notify, settings=self.settings), parent=app
         )
@@ -251,6 +256,10 @@ class ViskaShell:
             lambda text, _context: self._onFinalText(text)
         )
         context.setContextProperty("historyController", self.history)
+        self.shortcutCapture = ShortcutCapture(parent=app)
+        # A chord that is already bound must not start dictation while it is re-recorded.
+        self.shortcutCapture.listeningChanged.connect(self.hotkeys.set_muted)
+        context.setContextProperty("shortcutCapture", self.shortcutCapture)
         context.setContextProperty("recentSegmentsController", self.recentSegments)
         context.setContextProperty("appVersion", __version__)
         context.setContextProperty("appLogPath", str(log_file_path()))
