@@ -7,9 +7,15 @@ import sys
 import threading
 from typing import Any
 
-from jeepney import DBusAddress, new_method_call
-
 log = logging.getLogger("viska.mediapause")
+
+
+def _jeepney() -> Any:
+    # jeepney is installed on Linux only; importing it at module level would
+    # stop Viska from starting on Windows and macOS.
+    import jeepney
+
+    return jeepney
 
 
 class MprisBus:
@@ -19,23 +25,28 @@ class MprisBus:
         self._connection = open_dbus_connection(bus="SESSION", auth_timeout=0.3)
 
     def players(self, timeout: float) -> list[str]:
-        address = DBusAddress("/org/freedesktop/DBus", "org.freedesktop.DBus",
-                              "org.freedesktop.DBus")
-        reply = self._connection.send_and_get_reply(new_method_call(address, "ListNames"),
+        jeepney = _jeepney()
+        address = jeepney.DBusAddress("/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                      "org.freedesktop.DBus")
+        reply = self._connection.send_and_get_reply(jeepney.new_method_call(address, "ListNames"),
                                                      timeout=timeout)
         return list(reply.body[0])
 
     def playback_status(self, name: str, timeout: float) -> str:
-        address = DBusAddress("/org/mpris/MediaPlayer2", name,
-                              "org.freedesktop.DBus.Properties")
-        message = new_method_call(address, "Get", "ss", (
+        jeepney = _jeepney()
+        address = jeepney.DBusAddress("/org/mpris/MediaPlayer2", name,
+                                      "org.freedesktop.DBus.Properties")
+        message = jeepney.new_method_call(address, "Get", "ss", (
             "org.mpris.MediaPlayer2.Player", "PlaybackStatus"))
         reply = self._connection.send_and_get_reply(message, timeout=timeout)
         return str(reply.body[0][1])
 
     def control(self, name: str, action: str, timeout: float) -> None:
-        address = DBusAddress("/org/mpris/MediaPlayer2", name, "org.mpris.MediaPlayer2.Player")
-        self._connection.send_and_get_reply(new_method_call(address, action), timeout=timeout)
+        jeepney = _jeepney()
+        address = jeepney.DBusAddress("/org/mpris/MediaPlayer2", name,
+                                      "org.mpris.MediaPlayer2.Player")
+        self._connection.send_and_get_reply(jeepney.new_method_call(address, action),
+                                            timeout=timeout)
 
 
 class MediaPause:

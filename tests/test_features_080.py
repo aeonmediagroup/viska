@@ -140,3 +140,25 @@ def test_mpris_resumes_only_its_paused_players(monkeypatch):
         time.sleep(0.01)
     assert bus.actions == [("org.mpris.MediaPlayer2.playing", "Pause"),
                            ("org.mpris.MediaPlayer2.playing", "Play")]
+
+
+def test_app_imports_without_linux_only_modules() -> None:
+    """Viska must start on Windows and macOS, where jeepney, evdev and
+    secretstorage are not installed (0.8.0 imported jeepney at module level)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "class Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[0] in ('jeepney', 'evdev', 'secretstorage'):\n"
+        "            raise ModuleNotFoundError(name)\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "import viska.app, viska.cli, viska.core.dictation, viska.core.mediapause\n"
+        "print('ok')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                            timeout=120, env={**__import__("os").environ,
+                                              "QT_QPA_PLATFORM": "offscreen"})
+    assert result.returncode == 0 and "ok" in result.stdout, result.stderr[-600:]
