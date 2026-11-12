@@ -7,41 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-12
+
+A shorter way to the first dictation, and words written your way.
+
 ### Added
 
-- Final transcription supports spoken punctuation, replacement rules, a vocabulary hint for local models, and an optional post-processing command.
-- Linux desktop integration includes status queries, a Waybar status file, cancellation, and optional MPRIS media pausing.
-- Host protocol advertises its audio-length limit; an experimental Omarchy dictation adapter is available.
-- Settings has a "Words and punctuation" section for replacements, names and terms, spoken
-  punctuation, media pausing (Linux) and, under Advanced, the post-processing command.
+- **Replacements and names.** Settings → Words and punctuation: words Viska should always
+  write your way, and a list of names and terms that the local speech model and the
+  proofreader get so that they are spelled right more often.
+- **Spoken punctuation** (optional, Swedish and English): "new line", "new paragraph",
+  "question mark", "comma" and so on work without proofreading. "Period" counts at the end
+  of what you say or before a new line.
+- **Pause music and video while recording** (optional, Linux, MPRIS players).
+- **Command line and status bar integration.** `viska --cancel` discards a recording and
+  `viska --status` prints the state as JSON. On Linux a content-free status file under
+  `$XDG_RUNTIME_DIR/viska/` can feed Waybar; see `docs/INTEGRATIONS.md`, which also shows
+  hold-to-talk bindings for Hyprland. An experimental Omarchy adapter is in
+  `packaging/omarchy`.
+- An optional command that post-processes the finished text (Settings → Words and
+  punctuation → Advanced).
 - A shared permission list (microphone, shortcut, typing into other apps and, on Linux,
-  double-tap) shows ✓, ! or – per row with one action each, and re-checks itself when the
-  window becomes active and every three seconds. It opens the System-wide dictation dialog,
-  which the main menu now reaches directly.
-- The main window offers "Download a model" next to the missing-model error.
+  double-tap) with one action per row. It re-checks itself, and it opens from the main
+  menu as System-wide dictation.
+- "Download a model" next to the missing-model error.
 
 ### Changed
 
-- Local Ollama proofreading disables thinking and chooses the best installed Gemma model automatically.
-- The introduction has three steps: language, permissions and a first dictation. The
-  recommended speech model downloads in the background from the first page, and a model
-  download that a later language choice makes obsolete is replaced. Proofreading moved to a
-  link on the last page. Granting Accessibility during the introduction on macOS turns on
+- **The introduction has three steps:** language, permissions and a real test dictation.
+  The recommended speech model starts downloading on the first page. Proofreading is a
+  link on the last page. Granting Accessibility on macOS during the introduction turns on
   automatic paste.
-- The CT2 speech model is recommended only when the CUDA runtime is verified; a visible
-  `nvidia-smi` alone now leads to the GGML model that runs on the CPU.
-- Help lists the configured shortcuts and mentions double-tap gestures only when they are on.
-- Technical backend status in System-wide dictation is folded under "Technical details",
-  with translated status words. Swedish uses "kortkommando" for keyboard shortcuts throughout.
+- **Local proofreading is faster and uses Gemma 4.** Viska asks a local Ollama model not to
+  reason first, which took 4 to 15 seconds per dictation with Gemma 4, and picks the best
+  installed model (`gemma4:e4b` first) when none is set.
+- The GPU speech model is recommended only when the CUDA runtime is verified; a visible
+  `nvidia-smi` alone now leads to the model that runs on the CPU.
+- Host mode tells clients its audio length limit, as Viska Server does.
+- Help shows the shortcuts you have configured. Technical backend status is folded under
+  "Technical details" with translated status words. Swedish uses "kortkommando" throughout.
 
 ### Fixed
 
-- The record button can be reached with Tab and started with Space or Enter, and screen
-  readers announce it as a button.
-- System-wide dictation and Help show their scroll bars, so nothing is cut off in small
-  windows.
-- Linux had two double-tap switches with different names; both now say "Double-tap to
-  dictate" and share the consent screen.
+- The record button can be reached with Tab, started with Space or Enter, and is announced
+  as a button by screen readers.
+- System-wide dictation and Help scroll in small windows instead of cutting off buttons.
+- Linux had two double-tap switches with different names; both now share one consent
+  screen.
+
+### Not yet verified
+
+- The Linux and Windows parts of the new introduction and permission list were built on
+  macOS and have not been run on a real Kubuntu or Windows desktop.
 
 ## [0.7.8] - 2026-11-11
 
