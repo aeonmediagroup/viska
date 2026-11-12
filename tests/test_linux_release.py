@@ -47,12 +47,17 @@ def test_linux_delivery_does_not_apply_macos_auto_paste_gate(qapp, tmp_path, mon
 
 def test_macos_auto_paste_controls_are_hidden_off_macos() -> None:
     qml = Path("src/viska/ui/Main.qml").read_text(encoding="utf-8")
-    auto_paste = qml.split('text: qsTr("Auto-paste after background dictation")', 1)[0].rsplit(
-        "Switch {", 1
-    )[1]
-    accessibility = qml.split('text: qsTr("Request Accessibility")', 1)[0].rsplit(
-        "RowLayout {", 1
-    )[1]
+    typing = qml.split("function typingStatus()", 1)[1].split("function hotkeyGuide()", 1)[0]
+    mac_only = typing.split("if (root.isMacOS) {", 1)[1].split(
+        "if (root.isMacOS || root.isWindows)", 1
+    )[0]
+    switch_branch = typing.split("if (root.isMacOS || root.isWindows)", 1)[1].split(
+        "var inj =", 1
+    )[0]
 
-    assert "visible: root.isMacOS || root.isWindows" in auto_paste
-    assert "visible: root.isMacOS" in accessibility
+    # The Accessibility request exists only on macOS; the auto-paste switch only
+    # on macOS and Windows. Linux gets the portal/ydotool rows instead.
+    assert 'action: "accessibility"' in mac_only
+    assert 'action: "accessibility"' not in typing.replace(mac_only, "")
+    assert "showSwitch: true" in switch_branch
+    assert "showSwitch: true" not in typing.replace(switch_branch, "")

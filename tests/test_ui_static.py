@@ -36,20 +36,27 @@ def test_auto_paste_is_not_in_main_action_grid() -> None:
     assert "Clear" not in action_grid
 
 
-def test_auto_paste_lives_in_system_setup_not_main_menu() -> None:
+def test_auto_paste_lives_in_the_permission_list_not_main_menu() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     main_menu = text.split("id: mainMenu", 1)[1].split("ViskaDialog {", 1)[0]
-    system_dialog = text.split("id: systemDialog", 1)[1].split("ViskaDialog {", 1)[0]
-    assert "Auto-paste after background dictation" not in main_menu
-    assert "Auto-paste after background dictation" in system_dialog
-    assert "1. Input Monitoring — global shortcut" in system_dialog
-    assert "2. Accessibility — automatic paste" in system_dialog
-    assert "Open Input Monitoring Settings" in system_dialog
-    assert "Automatic paste requires Viska to be enabled separately" in system_dialog
-    auto_paste = system_dialog.split(
-        'text: qsTr("Auto-paste after background dictation")', 1
-    )[1].split("Label {", 1)[0]
-    assert "systemDialog.inj.requestMacOSAccessibility()" in auto_paste
+    system_dialog = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
+    permission_list = text.split("component PermissionList: ColumnLayout", 1)[1].split(
+        "component ViskaFileDialog", 1
+    )[0]
+    typing = text.split("function typingStatus()", 1)[1].split("function hotkeyGuide()", 1)[0]
+    assert "autoPaste" not in main_menu
+    # The menu reaches the dialog directly, not only via Settings.
+    assert "root.openSystemDialog(root)" in main_menu
+    assert "PermissionList {" in system_dialog
+    assert "settingsService.autoPaste = checked" in permission_list
+    assert "outputRouter.requestMacOSAccessibility()" in permission_list
+    assert "outputRouter.openMacOSAccessibilitySettings()" in permission_list
+    assert "requestMacOSInputMonitoring()" in permission_list
+    assert "openMacOSInputMonitoringSettings()" in permission_list
+    assert '"macos-paste"' in typing
+    # Granting Accessibility in the introduction turns automatic paste on once.
+    assert "settingsService.autoPaste = true" in permission_list
+    assert "if (!onboardingMode || !root.isMacOS)" in permission_list
 
 
 def test_auto_copy_remains_in_settings_not_main_menu() -> None:
@@ -77,7 +84,8 @@ def test_auto_proofreading_is_configured_in_settings_not_qml_delivery() -> None:
     assert "settingsService.proofreadLevel = currentValue" in settings_dialog
     assert "settingsService.proofreadTarget = currentValue" in settings_dialog
     assert "The provider's data and cost terms apply" in settings_dialog
-    assert 'settingsService.proofreadLocalModel : "gemma3"' in settings_dialog
+    assert 'settingsService.proofreadLocalModel : "gemma4:e4b"' in settings_dialog
+    assert "gemma3" not in text
     assert "proofreadController.cloudProviders" in settings_dialog
     assert "autoProofreadMode" not in text
 
@@ -468,9 +476,12 @@ def test_macos_hotkey_settings_keep_linux_evdev_controls_isolated() -> None:
     assert "settingsService.macosDoubleTapEnabled" in settings
     assert "settingsService.macosFallbackHotkey" in settings
     assert "visible: root.isLinux" in settings
-    system = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
-    assert "requestMacOSInputMonitoring" in system
-    assert "openMacOSInputMonitoringSettings" in system
+    # One double-tap switch in Settings and one row in the permission list,
+    # described the same way and both behind the evdev consent screen.
+    assert "VocaLinux" not in text
+    assert text.count('qsTr("Double-tap to dictate")') == 2
+    assert "Double-tap modifier hotkey (advanced)" not in text
+    assert text.count("evdevConsent.open()") == 2
 
 
 def test_active_models_summary_is_always_visible() -> None:
@@ -493,13 +504,99 @@ def test_settings_offers_a_models_shortcut() -> None:
 
 def test_linux_text_injection_leads_with_one_plain_status() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
-    system_block = text.split("id: systemDialog", 1)[1].split("ViskaDialog {", 1)[0]
-    card = system_block.split('objectName: "autoPasteCard"', 1)[1]
+    system_block = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
+    card = system_block.split('objectName: "ydotoolGuideCard"', 1)[1]
     assert "visible: root.isLinux" in card[:200]
-    assert "inj.requestPortalPaste()" in card
     assert "inj.copyText(" in card
     assert "inj.enableYdotoolService()" in card
+    typing = text.split("function typingStatus()", 1)[1].split("function hotkeyGuide()", 1)[0]
+    assert 'qsTr("Allow Viska to paste for you.")' in typing
+    assert 'qsTr("Needs ydotool.")' in typing
+    permission_list = text.split("component PermissionList: ColumnLayout", 1)[1].split(
+        "component ViskaFileDialog", 1
+    )[0]
+    assert "inj.requestPortalPaste()" in permission_list
+    assert "root.showYdotoolGuide(" in permission_list
     # Fix hints for injection rows are shown, not elided away.
     rows = system_block.split('qsTr("Technical details")', 1)[1]
     assert "modelData.fixHint" in rows
-    assert "elide: Text.ElideRight" not in rows.split("// Live \"try it here\"", 1)[0]
+    assert "elide: Text.ElideRight" not in rows
+
+
+def test_technical_status_words_are_translated_in_qml() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    system_block = text.split("id: systemDialog", 1)[1].split("id: evdevConsent", 1)[0]
+    details = system_block.split('qsTr("Technical details")', 1)[1]
+    assert "systemDialog.stateText(modelData.state)" in details
+    assert "systemDialog.detailText(modelData.detail)" in details
+    for word in ("ready", "limited", "needs setup", "unavailable", "not checked yet"):
+        assert f'qsTr("{word}")' in system_block
+
+
+def test_permission_list_rechecks_and_is_shared() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    permission_list = text.split("component PermissionList: ColumnLayout", 1)[1].split(
+        "component ViskaFileDialog", 1
+    )[0]
+    assert "interval: 3000" in permission_list
+    assert "running: permList.visible" in permission_list
+    assert "function onActiveChanged()" in permission_list
+    assert "hk.recheck()" in permission_list
+    assert text.count("PermissionList {") == 2
+    onboarding = text.split("id: onboardingOverlay", 1)[1].split("id: proofreadDialog", 1)[0]
+    assert "onboardingMode: true" in onboarding
+    assert "readonly property int stepCount: 3" in onboarding
+    assert 'qsTr("Continue anyway")' in onboarding
+    assert 'qsTr("Finish without trying")' in onboarding
+    assert "ob.startDownload()" in onboarding
+    assert 'sequences: ["Return", "Enter"]' in onboarding
+    assert "root.openProofreadingSettings()" in onboarding
+    # The proofreading step is gone from the introduction.
+    assert "onboardingProofreadSwitch" not in text
+
+
+def test_record_button_is_keyboard_and_screen_reader_accessible() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    record = text.split("id: recordButton", 1)[1].split("id: ring", 1)[0]
+    assert "activeFocusOnTab: true" in record
+    assert "Accessible.role: Accessible.Button" in record
+    assert 'root.listening ? qsTr("Stop") : qsTr("Record")' in record
+    assert "Keys.onSpacePressed" in record
+    assert "Keys.onReturnPressed" in record
+
+
+def test_missing_model_error_offers_the_models_window() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    button = text.split('objectName: "downloadModelButton"', 1)[1][:400]
+    assert 'qsTr("Download a model")' in button
+    assert "root.openModels()" in button
+
+
+def test_hotkey_guide_shows_configured_combos() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    guide = text.split("function hotkeyGuide()", 1)[1].split("function openModels()", 1)[0]
+    assert '"Ctrl+Alt+D"' not in guide
+    assert "formatCombo(s ? s.hotkeyToggle" in guide
+    assert "s.windowsDoubleTapEnabled" in guide
+    assert "s.evdevEnabled" in guide
+
+
+def test_words_section_follows_proofreading_in_settings() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings = text.split("id: settingsDialog", 1)[1].split("id: modelsDialog", 1)[0]
+    proofreading = settings.index('text: qsTr("Proofreading")')
+    words = settings.index('text: qsTr("Words and punctuation")')
+    setup = settings.index('text: qsTr("Setup & statistics")')
+    assert proofreading < words < setup
+    section = settings[words:setup]
+    for needle in (
+        "settingsDialog.commitReplacement(", "settingsDialog.removeReplacementRow(index)",
+        "settingsDialog.addReplacementRow()", "settingsService.vocabularyText = text",
+        "settingsService.spokenPunctuation = checked", "settingsService.pauseMediaSupported",
+        "settingsService.pauseMedia = checked", "settingsService.postCommand = text",
+        'settingsService.engine === "remote-host"', "settingsDialog.wordsAdvancedExpanded",
+    ):
+        assert needle in section, needle
+    assert "settingsService.setReplacement(index, source, target)" in settings
+    assert "settingsService.addReplacement(source, target)" in settings
+    assert "settingsService.removeReplacement(index)" in settings

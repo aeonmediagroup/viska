@@ -201,6 +201,31 @@ class HotkeyManager(QObject):
         if self._settings.hotkeys_enabled_value():
             self.start()
 
+    @Slot()
+    def recheck(self) -> None:
+        """Cheap periodic re-check for the permission list.
+
+        Only the macOS listener is re-probed: a permission granted in
+        System Settings then starts it without a click. Linux and Windows
+        backends report changes through their own signals, and restarting
+        the portal ladder on a timer would re-open the desktop's dialog.
+        """
+        if sys.platform != "darwin" or self._active is not None:
+            return
+        if not self._settings.hotkeys_enabled_value():
+            return
+        for backend in self._backends:
+            if backend.id != "macos":
+                continue
+            try:
+                if backend.probe().usable:
+                    self._start_candidates([backend])
+            except Exception as exc:
+                logging.getLogger("viska.hotkeys").warning(
+                    "hotkey backend %s crashed: %s", backend.id, exc
+                )
+            return
+
     @Slot(result=bool)
     def requestMacOSInputMonitoring(self) -> bool:
         """Request the narrow listen-event permission, then refresh status."""
@@ -244,6 +269,10 @@ class HotkeyManager(QObject):
                     "detail": status.detail,
                     "fixHint": status.fix_hint,
                     "active": "yes" if backend in (self._active, self._gestures) else "no",
+                    # The desktop offers this backend even if it is not
+                    # running now (e.g. a declined portal approval).
+                    "offered": "yes" if status.usable or getattr(backend, "offered", False)
+                    else "no",
                 }
             )
         return result

@@ -556,3 +556,38 @@ class TestDialogsOpenCleanly:
                 assert dialog.property("height") <= window.height()
             dialog.close()
             qapp.processEvents()
+
+
+class TestReplacementEditor:
+    """The Settings replacement rows save on leaving a field; drafts wait for content."""
+
+    def test_rows_add_edit_and_remove(self, qapp, tmp_path) -> None:
+        from PySide6.QtCore import Q_ARG, QMetaObject
+        from test_app_shell import make_shell
+
+        shell = make_shell(qapp, tmp_path)
+        settings = shell.settings
+        settings.addReplacement("viska", "Viska")
+        window = shell.window
+        assert window is not None
+        dialog = window.findChild(QObject, "settingsDialog")
+        dialog.open()
+        qapp.processEvents()
+
+        def call(name, *args):
+            QMetaObject.invokeMethod(
+                dialog, name, *[Q_ARG("QVariant", value) for value in args]
+            )
+            qapp.processEvents()
+
+        call("addReplacementRow")
+        call("addReplacementRow")  # a second click reuses the empty draft
+        call("commitReplacement", 1, "  ", "ignored")
+        assert settings.replacements == [{"from": "viska", "to": "Viska"}]
+        call("commitReplacement", 1, "kub", "Kubernetes")
+        assert settings.replacements[1] == {"from": "kub", "to": "Kubernetes"}
+        call("commitReplacement", 0, "viska", "VISKA")
+        assert settings.replacements[0] == {"from": "viska", "to": "VISKA"}
+        call("removeReplacementRow", 0)
+        assert settings.replacements == [{"from": "kub", "to": "Kubernetes"}]
+        dialog.close()

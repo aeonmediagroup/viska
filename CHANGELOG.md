@@ -12,10 +12,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Final transcription supports spoken punctuation, replacement rules, a vocabulary hint for local models, and an optional post-processing command.
 - Linux desktop integration includes status queries, a Waybar status file, cancellation, and optional MPRIS media pausing.
 - Host protocol advertises its audio-length limit; an experimental Omarchy dictation adapter is available.
+- Settings has a "Words and punctuation" section for replacements, names and terms, spoken
+  punctuation, media pausing (Linux) and, under Advanced, the post-processing command.
+- A shared permission list (microphone, shortcut, typing into other apps and, on Linux,
+  double-tap) shows ✓, ! or – per row with one action each, and re-checks itself when the
+  window becomes active and every three seconds. It opens the System-wide dictation dialog,
+  which the main menu now reaches directly.
+- The main window offers "Download a model" next to the missing-model error.
 
 ### Changed
 
 - Local Ollama proofreading disables thinking and chooses the best installed Gemma model automatically.
+- The introduction has three steps: language, permissions and a first dictation. The
+  recommended speech model downloads in the background from the first page, and a model
+  download that a later language choice makes obsolete is replaced. Proofreading moved to a
+  link on the last page. Granting Accessibility during the introduction on macOS turns on
+  automatic paste.
+- The CT2 speech model is recommended only when the CUDA runtime is verified; a visible
+  `nvidia-smi` alone now leads to the GGML model that runs on the CPU.
+- Help lists the configured shortcuts and mentions double-tap gestures only when they are on.
+- Technical backend status in System-wide dictation is folded under "Technical details",
+  with translated status words. Swedish uses "kortkommando" for keyboard shortcuts throughout.
+
+### Fixed
+
+- The record button can be reached with Tab and started with Space or Enter, and screen
+  readers announce it as a button.
+- System-wide dictation and Help show their scroll bars, so nothing is cut off in small
+  windows.
+- Linux had two double-tap switches with different names; both now say "Double-tap to
+  dictate" and share the consent screen.
 
 ## [0.7.8] - 2026-11-11
 

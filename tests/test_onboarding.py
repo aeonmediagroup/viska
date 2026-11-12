@@ -150,3 +150,105 @@ class TestDictationLanguages:
             assert seen[-1] == "en"
         finally:
             manager.shutdown()
+
+
+class TestVerifiedCuda:
+    """The CT2 model is only recommended when its CUDA runtime is verified."""
+
+    @staticmethod
+    def _accel(monkeypatch, state: str, backend: bool) -> None:
+        import viska.core.gpu as gpu_mod
+        from viska.core.gpu import AcceleratorStatus
+
+        status = AcceleratorStatus("nvidia-cuda", state, "RTX", "560", backend)
+        monkeypatch.setattr(gpu_mod, "detect_acceleration", lambda: status)
+
+    def test_nvidia_without_runtime_gets_cpu_model(self, monkeypatch) -> None:
+        self._accel(monkeypatch, "detected", False)
+        model = recommend_model(catalog(), 16, "sv")
+        assert model is not None and model.id == "kb-whisper-small-ggml-q5"
+
+    def test_verified_runtime_gets_ct2(self, monkeypatch) -> None:
+        self._accel(monkeypatch, "active", True)
+        model = recommend_model(catalog(), 16, "sv")
+        assert model is not None and model.id == "kb-whisper-small-ct2"
+
+    def test_detection_error_falls_back_to_cpu(self, monkeypatch) -> None:
+        import viska.core.gpu as gpu_mod
+
+        def boom():
+            raise RuntimeError("no driver")
+
+        monkeypatch.setattr(gpu_mod, "detect_acceleration", boom)
+        model = recommend_model(catalog(), 16, "sv")
+        assert model is not None and model.id == "kb-whisper-small-ggml-q5"
+
+
+class TestRetarget:
+    """The wizard downloads on its first page; a later language choice follows."""
+
+    @pytest.fixture
+    def setup(self, qapp, tmp_path, monkeypatch):
+        from PySide6.QtCore import QObject, Signal
+
+        class FakeDownloads(QObject):
+            progressChanged = Signal(str, int, int)
+            stateChanged = Signal(str, str, str)
+
+            def __init__(self) -> None:
+                super().__init__()
+                self.enqueued: list[str] = []
+                self.canceled: list[str] = []
+
+            def enqueue(self, model) -> bool:
+                self.enqueued.append(model.id)
+                return True
+
+            def cancel(self, model_id: str) -> None:
+                self.canceled.append(model_id)
+
+        import viska.core.onboarding as onboarding_mod
+
+        models = {
+            "sv": make_model("https://example.org/sv.bin", model_id="sv-model"),
+            "en": make_model("https://example.org/en.bin", model_id="en-model"),
+        }
+        monkeypatch.setattr(
+            onboarding_mod, "recommend_model",
+            lambda catalog, ram, language, *a, **kw: models[language],
+        )
+        monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": tmp_path)
+        settings = SettingsService(tmp_path / "config.json")
+        downloads = FakeDownloads()
+        controller = OnboardingController(settings, downloads=downloads, ui_language="sv")
+        return controller, downloads
+
+    def test_running_download_follows_the_new_recommendation(self, setup) -> None:
+        controller, downloads = setup
+        controller.startDownload()
+        assert downloads.enqueued == ["sv-model"]
+        controller.chooseDictationLanguages(["en"])
+        assert downloads.canceled == ["sv-model"]
+        assert downloads.enqueued == ["sv-model", "en-model"]
+        assert controller.downloadState == "downloading"
+        assert controller.progress == 0.0
+
+    def test_same_recommendation_keeps_the_download(self, setup) -> None:
+        controller, downloads = setup
+        controller.startDownload()
+        controller.chooseDictationLanguages(["sv", "en"])
+        assert downloads.canceled == []
+        assert downloads.enqueued == ["sv-model"]
+
+    def test_no_download_before_the_wizard_starts_one(self, setup) -> None:
+        controller, downloads = setup
+        controller.chooseDictationLanguages(["en"])
+        assert downloads.enqueued == []
+        assert controller.recommendedModelName == "Test"
+
+    def test_interface_language_does_not_retarget(self, setup) -> None:
+        controller, downloads = setup
+        controller.startDownload()
+        controller.chooseLanguage("en")
+        assert downloads.canceled == []
+        assert downloads.enqueued == ["sv-model"]

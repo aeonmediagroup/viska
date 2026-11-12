@@ -417,3 +417,56 @@ class TestX11ToggleAlt:
         backend._on_press("alt")
         backend._on_press("d")
         assert toggled == ["toggle"]
+
+
+class TestPermissionRecheck:
+    """The permission list re-checks cheaply and never restarts the portal."""
+
+    def test_macos_listener_starts_once_permission_is_granted(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        monkeypatch.setattr("viska.core.hotkeys.manager.sys.platform", "darwin")
+        backend = FakeBackend(False)
+        backend.id = "macos"
+        manager = HotkeyManager(SettingsService(tmp_path / "config.json"), backends=[backend])
+        assert not manager.start()
+        manager.recheck()
+        assert manager.active_backend is None
+        backend._usable = True  # the user allowed Input Monitoring
+        manager.recheck()
+        assert manager.active_backend is backend
+        assert backend.started
+
+    def test_recheck_leaves_other_platforms_alone(self, qapp, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr("viska.core.hotkeys.manager.sys.platform", "linux")
+        portal = FakeBackend(False)
+        manager = HotkeyManager(SettingsService(tmp_path / "config.json"), backends=[portal])
+        manager.start()
+        portal._usable = True
+        manager.recheck()
+        assert manager.active_backend is None
+        assert not portal.started
+
+    def test_recheck_respects_disabled_hotkeys(self, qapp, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr("viska.core.hotkeys.manager.sys.platform", "darwin")
+        settings = SettingsService(tmp_path / "config.json")
+        settings.hotkeysEnabled = False
+        backend = FakeBackend(True)
+        backend.id = "macos"
+        manager = HotkeyManager(settings, backends=[backend])
+        manager.recheck()
+        assert manager.active_backend is None
+
+    def test_statuses_say_whether_the_desktop_offers_a_backend(self, qapp, tmp_path) -> None:
+        offered = FakeBackend(False)
+        offered.offered = True  # e.g. a portal whose approval was declined
+        missing = FakeBackend(False)
+        manager = HotkeyManager(
+            SettingsService(tmp_path / "config.json"), backends=[offered, missing]
+        )
+        manager.start()
+        assert [s["offered"] for s in manager.statuses()] == ["yes", "no"]
+
+    def test_portal_marks_itself_offered_after_a_successful_probe(self, qapp) -> None:
+        portal = PortalHotkeyBackend()
+        assert portal.offered is False

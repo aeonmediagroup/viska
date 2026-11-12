@@ -16,13 +16,27 @@ from viska.core.settings import SettingsService
 from viska.core.sysinfo import system_ram_gb
 
 
+def verified_gpu_kind() -> str:
+    """"cuda" only when the CTranslate2 CUDA runtime is verified, else "none".
+
+    A visible ``nvidia-smi`` is not enough: without Viska's optional CUDA
+    runtime a CT2 model cannot run, and the first dictation would fail.
+    GGML models work on the CPU everywhere, so they are the safe default.
+    """
+    try:
+        from viska.core.gpu import detect_acceleration
+
+        status = detect_acceleration()
+    except Exception:
+        return "none"
+    return "cuda" if status.profile == "nvidia-cuda" and status.active else "none"
+
+
 def recommend_model(
     catalog: Catalog, ram_gb: float, ui_language: str, gpu_kind: str = ""
 ) -> CatalogModel | None:
     if gpu_kind == "":
-        from viska.core.gpu import detect_gpu
-
-        gpu_kind = detect_gpu().kind
+        gpu_kind = verified_gpu_kind()
     if ui_language == "sv":
         if gpu_kind == "cuda" and ram_gb >= 8:
             tier = "kb-whisper-small-ct2"  # GPU-ready format for NVIDIA
@@ -76,13 +90,14 @@ class OnboardingController(QObject):
 
     @Slot(str)
     def chooseLanguage(self, code: str) -> None:
-        """UI language choice also re-targets the model recommendation."""
+        """Set the interface language.
+
+        The model recommendation follows the dictation languages, not the
+        menu language: the wizard may already be downloading the model.
+        """
         self._settings.setProperty("language", code)
         if code in ("sv", "en"):
             self._settings.setProperty("activeLanguage", code)
-        effective = code if code in ("sv", "en") else self._ui_language
-        self._recommended = recommend_model(self._catalog, self._ram_gb, effective)
-        self.recommendationChanged.emit()
 
     @Slot("QVariantList")
     def chooseDictationLanguages(self, codes: list[str]) -> None:
@@ -104,8 +119,29 @@ class OnboardingController(QObject):
             self._settings.moveLanguageFavorite(code, index)
         self._settings.setProperty("activeLanguage", chosen[0])
         effective = "sv" if "sv" in chosen else "en"
-        self._recommended = recommend_model(self._catalog, self._ram_gb, effective)
+        self._retarget(recommend_model(self._catalog, self._ram_gb, effective))
+
+    def _retarget(self, model: CatalogModel | None) -> None:
+        """Switch the recommendation; a download already begun follows it.
+
+        The wizard starts the download on its first page, so a later
+        language choice that needs another model cancels the stale
+        download and fetches the right one instead.
+        """
+        old = self._recommended
+        self._recommended = model
         self.recommendationChanged.emit()
+        if (old.id if old else None) == (model.id if model else None):
+            return
+        started = self._state != ""
+        if old is not None and self._state == "downloading":
+            self._downloads.cancel(old.id)
+        self._progress = 0.0
+        self._error = ""
+        self.progressChanged.emit()
+        self._set_state("")
+        if started:
+            self.startDownload()
 
     @Slot()
     def startDownload(self) -> None:

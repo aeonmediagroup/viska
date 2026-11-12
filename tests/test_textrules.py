@@ -50,7 +50,8 @@ def test_replacements_unicode_word_boundaries_and_case():
 
 @pytest.mark.parametrize(("language", "spoken", "expected"), [
     # Only the text next to a spoken mark is adjusted (review of 0.8.0).
-    ("sv", "mejla anna@exempel.se klockan 10:30 frågetecken", "mejla anna@exempel.se klockan 10:30?"),
+    ("sv", "mejla anna@exempel.se klockan 10:30 frågetecken",
+     "mejla anna@exempel.se klockan 10:30?"),
     ("sv", "priset är 2,5 miljoner utropstecken det gäller getviska.app",
      "priset är 2,5 miljoner! Det gäller getviska.app"),
     ("sv", "tack för igår, frågetecken. hur mår du", "tack för igår? Hur mår du"),

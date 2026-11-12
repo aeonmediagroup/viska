@@ -442,6 +442,322 @@ ApplicationWindow {
         }
     }
 
+    // Status mark of a permission row: ✓ ready, ! needs action, – not in
+    // use on this computer, empty ring = not checked yet.
+    component PermissionMarker: Rectangle {
+        property string status: "pending"
+        readonly property bool filled: status === "ok" || status === "action"
+        implicitWidth: 22
+        implicitHeight: 22
+        radius: 11
+        color: status === "ok" ? root.pal.success
+             : status === "action" ? root.pal.warning : "transparent"
+        border.width: filled ? 0 : 1.5
+        border.color: root.pal.textMuted
+        Accessible.role: Accessible.StaticText
+        Accessible.name: status === "ok" ? qsTr("Ready")
+                       : status === "action" ? qsTr("Needs action")
+                       : status === "off" ? qsTr("Not in use")
+                       : qsTr("Not checked yet")
+        Label {
+            anchors.centerIn: parent
+            text: parent.status === "ok" ? "✓" : parent.status === "action" ? "!"
+                : parent.status === "off" ? "–" : ""
+            color: parent.filled ? root.pal.onSuccess : root.pal.textMuted
+            font.bold: true
+            font.pixelSize: 13
+        }
+    }
+
+    // One row of the permission list: mark, title, one sentence, at most
+    // one action (a button or a switch).
+    component PermissionRow: RowLayout {
+        id: permRow
+        property string status: "pending"
+        property string title: ""
+        property string detail: ""
+        property string note: ""
+        property string actionText: ""
+        property bool actionEnabled: true
+        property bool showSwitch: false
+        property bool switchChecked: false
+        property real level: -1
+        signal actionTriggered()
+        signal switchToggled(bool checked)
+
+        Layout.fillWidth: true
+        spacing: 12
+
+        PermissionMarker {
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 1
+            status: permRow.status
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 3
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.bold: true
+                color: root.pal.text
+                text: permRow.title
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                wrapMode: Text.WordWrap
+                color: root.pal.textMuted
+                text: permRow.detail
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                Layout.maximumWidth: 240
+                visible: permRow.level >= 0
+                from: 0
+                to: 1
+                value: Math.max(0, permRow.level)
+                Accessible.name: qsTr("Microphone level")
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: root.pal.textMuted
+                text: permRow.note
+            }
+        }
+
+        Button {
+            Layout.alignment: Qt.AlignTop
+            visible: permRow.actionText.length > 0 && !permRow.showSwitch
+            enabled: permRow.actionEnabled
+            focusPolicy: Qt.StrongFocus
+            text: permRow.actionText
+            Accessible.description: permRow.title
+            onClicked: permRow.actionTriggered()
+        }
+
+        Switch {
+            Layout.alignment: Qt.AlignTop
+            visible: permRow.showSwitch
+            focusPolicy: Qt.StrongFocus
+            checked: permRow.switchChecked
+            Accessible.name: permRow.title
+            onToggled: {
+                var wanted = checked
+                // Consent flows may refuse: the setting, not the click, decides.
+                checked = Qt.binding(function() { return permRow.switchChecked })
+                permRow.switchToggled(wanted)
+            }
+        }
+    }
+
+    // Everything system-wide dictation needs, as plain rows. Used by the
+    // introduction and at the top of the System-wide dictation dialog.
+    // Re-checks when its window becomes active and every three seconds,
+    // so a permission granted in the system settings turns green by itself.
+    component PermissionList: ColumnLayout {
+        id: permList
+        property bool onboardingMode: false
+        property bool micChecked: false
+        property bool micHeard: false
+        property bool inputMonitoringRequested: false
+        property bool pasteWasMissing: false
+        property bool pasteAutoEnabled: false
+
+        readonly property var hk:
+            (typeof hotkeyManager !== "undefined" && hotkeyManager) ? hotkeyManager : null
+        readonly property var inj:
+            (typeof injectionLadder !== "undefined" && injectionLadder) ? injectionLadder : null
+        readonly property var mic:
+            (typeof micTester !== "undefined" && micTester) ? micTester : null
+        readonly property bool micActive: mic !== null && mic.active
+        readonly property string micStatus: micHeard ? "ok"
+            : (micChecked && !micActive && mic !== null && !mic.available) ? "action"
+            : "pending"
+        readonly property var shortcutInfo: root.shortcutStatus(inputMonitoringRequested)
+        readonly property var typingInfo: root.typingStatus()
+        readonly property var doubleTapInfo: {
+            if (!settingsService || !settingsService.evdevEnabled)
+                return { status: "off",
+                         text: qsTr("Optional. Viska then reads the keyboard directly, so it asks you first.") }
+            if (root.hotkeyWorks("evdev"))
+                return { status: "ok",
+                         text: qsTr("Double-tap %1 to start or stop.")
+                               .arg(root.modifierLabel(settingsService.evdevModifier)) }
+            return { status: "action",
+                     text: qsTr("Viska cannot read the keyboard yet. Add your user to the input group, then log out and back in.") }
+        }
+        readonly property bool macPastePermission: {
+            var paste = root.statusEntry(root.injectionStatuses, "macos-paste")
+            return paste !== null && paste.state === "ready"
+        }
+        readonly property bool needsAction: micStatus === "action"
+            || shortcutInfo.status === "action" || typingInfo.status === "action"
+            || (root.isLinux && doubleTapInfo.status === "action")
+
+        spacing: 16
+
+        function recheck() {
+            if (hk) hk.recheck()
+            if (inj) inj.probe_all()
+        }
+
+        function toggleMicTest() {
+            if (!mic)
+                return
+            if (mic.active) {
+                mic.stop()
+                micStopTimer.stop()
+                return
+            }
+            mic.refresh()
+            micChecked = true
+            mic.start(settingsService && settingsService.audioDevice.length > 0
+                      ? settingsService.audioDevice : "default")
+            micStopTimer.restart()
+        }
+
+        function runShortcutAction(action) {
+            if (action === "enable" && settingsService) {
+                settingsService.hotkeysEnabled = true
+            } else if (action === "inputMonitoring" && hk) {
+                hk.requestMacOSInputMonitoring()
+                hk.openMacOSInputMonitoringSettings()
+                inputMonitoringRequested = true
+            } else if (action === "portal" && hk) {
+                hk.restart()
+            } else if (action === "settings") {
+                settingsDialog.open()
+            }
+        }
+
+        function runTypingAction(action) {
+            if (action === "accessibility" && typeof outputRouter !== "undefined" && outputRouter) {
+                outputRouter.requestMacOSAccessibility()
+                outputRouter.openMacOSAccessibilitySettings()
+            } else if (action === "portal" && inj) {
+                inj.requestPortalPaste()
+            } else if (action === "ydotool") {
+                root.showYdotoolGuide(permList.Window.window)
+            }
+        }
+
+        // Introduction only: the moment Accessibility is granted, turn on
+        // automatic paste once (the user asked for it by granting).
+        onMacPastePermissionChanged: {
+            if (!onboardingMode || !root.isMacOS)
+                return
+            if (!macPastePermission) {
+                pasteWasMissing = true
+            } else if (pasteWasMissing && !pasteAutoEnabled && settingsService) {
+                settingsService.autoPaste = true
+                pasteAutoEnabled = true
+            }
+        }
+        Component.onCompleted: if (!macPastePermission) pasteWasMissing = true
+
+        onVisibleChanged: {
+            if (visible) {
+                if (mic) mic.refresh()
+                micChecked = true
+                recheck()
+            } else if (micActive) {
+                mic.stop()
+            }
+        }
+
+        Timer {
+            interval: 3000
+            repeat: true
+            running: permList.visible
+            onTriggered: permList.recheck()
+        }
+
+        Timer {
+            id: micStopTimer
+            interval: 8000
+            onTriggered: if (permList.mic && permList.mic.active) permList.mic.stop()
+        }
+
+        Connections {
+            target: permList.mic
+            function onLevelChanged(level) {
+                if (permList.micActive && level > 0.05)
+                    permList.micHeard = true
+            }
+        }
+
+        Connections {
+            target: permList.Window.window
+            ignoreUnknownSignals: true
+            function onActiveChanged() {
+                if (permList.visible && permList.Window.window
+                        && permList.Window.window.active)
+                    permList.recheck()
+            }
+        }
+
+        PermissionRow {
+            title: qsTr("Microphone")
+            status: permList.micStatus
+            detail: permList.micStatus === "action"
+                    ? qsTr("Viska could not use the microphone. Check that one is connected and that Viska may use it.")
+                    : qsTr("Viska records only while you dictate.")
+            level: permList.micActive ? permList.mic.level : -1
+            actionText: permList.micActive ? qsTr("Stop") : qsTr("Test")
+            onActionTriggered: permList.toggleMicTest()
+        }
+
+        PermissionRow {
+            title: qsTr("Shortcut")
+            status: permList.shortcutInfo.status
+            detail: permList.shortcutInfo.text
+            actionText: permList.shortcutInfo.actionText
+            onActionTriggered: permList.runShortcutAction(permList.shortcutInfo.action)
+        }
+
+        PermissionRow {
+            title: qsTr("Typing into other apps")
+            status: permList.typingInfo.status
+            detail: permList.typingInfo.text
+            note: permList.typingInfo.status === "action"
+                  ? qsTr("Until then the text is copied, and you paste it with %1.")
+                        .arg(root.isMacOS ? "⌘V" : "Ctrl+V")
+                  : ""
+            actionText: permList.typingInfo.actionText
+            actionEnabled: permList.typingInfo.action.length > 0
+            showSwitch: permList.typingInfo.showSwitch
+            switchChecked: settingsService ? settingsService.autoPaste : false
+            onActionTriggered: permList.runTypingAction(permList.typingInfo.action)
+            onSwitchToggled: function(checked) {
+                if (settingsService) settingsService.autoPaste = checked
+            }
+        }
+
+        PermissionRow {
+            visible: root.isLinux
+            title: qsTr("Double-tap to dictate")
+            status: permList.doubleTapInfo.status
+            detail: permList.doubleTapInfo.text
+            showSwitch: true
+            switchChecked: settingsService ? settingsService.evdevEnabled : false
+            onSwitchToggled: function(checked) {
+                if (!settingsService)
+                    return
+                if (checked && !settingsService.evdevEnabled) {
+                    evdevConsent.ownerWindow = permList.Window.window || root
+                    evdevConsent.open()
+                } else if (!checked) {
+                    settingsService.evdevEnabled = false
+                }
+            }
+        }
+    }
+
     component ViskaFileDialog: ViskaDialog {
         id: fileDlg
         width: root.dialogWidth(740)
@@ -822,25 +1138,221 @@ ApplicationWindow {
         settingsService.welcomeSeen = true
     }
 
-    // Hotkey gestures as shown in onboarding and Help, per platform.
+    // A stored combo ("cmd+shift+d", "ctrl+alt+d") as people read it.
+    function formatCombo(combo) {
+        var parts = String(combo || "").split("+")
+        var macKeys = { "cmd": "⌘", "command": "⌘", "meta": "⌘", "ctrl": "⌃",
+                        "control": "⌃", "alt": "⌥", "option": "⌥", "shift": "⇧" }
+        var keys = { "ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "Shift",
+                     "super": "Super", "meta": "Super", "cmd": "Super" }
+        var out = []
+        for (var i = 0; i < parts.length; i++) {
+            var key = parts[i].trim().toLowerCase()
+            if (key.length === 0)
+                continue
+            var mapped = root.isMacOS ? macKeys[key] : keys[key]
+            if (mapped === undefined)
+                mapped = key.length === 1 ? key.toUpperCase()
+                                          : key.charAt(0).toUpperCase() + key.slice(1)
+            out.push(mapped)
+        }
+        return root.isMacOS ? out.join("") : out.join("+")
+    }
+
+    function modifierLabel(value) {
+        return value === "alt" ? "Alt" : value === "shift" ? "Shift" : "Ctrl"
+    }
+
+    // Live backend status, shared by the permission list, the try-it step
+    // and Help. Reading the lists here gives every binding a notify signal.
+    readonly property var hotkeyStatuses:
+        (typeof hotkeyManager !== "undefined" && hotkeyManager) ? hotkeyManager.statusList : []
+    readonly property var injectionStatuses:
+        (typeof injectionLadder !== "undefined" && injectionLadder)
+        ? injectionLadder.statusList : []
+
+    function statusEntry(list, id) {
+        for (var i = 0; i < list.length; i++)
+            if (list[i].id === id)
+                return list[i]
+        return null
+    }
+
+    function hotkeyWorks(id) {
+        var entry = statusEntry(root.hotkeyStatuses, id)
+        return entry !== null && entry.active === "yes" && entry.state === "ready"
+    }
+
+    // What actually starts a recording right now: { combo, gesture } where
+    // either may be "" (the backend is missing, waiting or switched off).
+    function startMethods() {
+        var result = { combo: "", gesture: "" }
+        if (!settingsService || !settingsService.hotkeysEnabled)
+            return result
+        if (root.isMacOS) {
+            if (hotkeyWorks("macos")) {
+                result.combo = formatCombo(settingsService.macosFallbackHotkey)
+                if (settingsService.macosDoubleTapEnabled)
+                    result.gesture = qsTr("left ⌘")
+            }
+            return result
+        }
+        if (root.isWindows) {
+            var win = statusEntry(root.hotkeyStatuses, "windows")
+            if (hotkeyWorks("windows")) {
+                result.combo = formatCombo(settingsService.hotkeyToggle)
+                if (settingsService.windowsDoubleTapEnabled
+                        && String(win.detail).indexOf("double-tap unavailable") < 0)
+                    result.gesture = qsTr("left Ctrl")
+            }
+            return result
+        }
+        if (hotkeyWorks("portal") || hotkeyWorks("x11"))
+            result.combo = formatCombo(settingsService.hotkeyToggle)
+        if (settingsService.evdevEnabled && hotkeyWorks("evdev"))
+            result.gesture = modifierLabel(settingsService.evdevModifier)
+        return result
+    }
+
+    function startMethodSummary() {
+        var methods = startMethods()
+        var gesture = methods.gesture.length > 0 ? qsTr("Double-tap %1").arg(methods.gesture) : ""
+        if (gesture.length > 0 && methods.combo.length > 0)
+            return qsTr("%1 or %2").arg(gesture).arg(methods.combo)
+        return gesture.length > 0 ? gesture : methods.combo
+    }
+
+    // The "Shortcut" row of the permission list.
+    function shortcutStatus(inputMonitoringRequested) {
+        if (!settingsService || !settingsService.hotkeysEnabled)
+            return { status: "action", text: qsTr("Shortcuts are turned off."),
+                     actionText: qsTr("Turn on"), action: "enable" }
+        var summary = startMethodSummary()
+        if (summary.length > 0)
+            return { status: "ok", text: summary, actionText: "", action: "" }
+        if (root.isMacOS) {
+            var mac = statusEntry(root.hotkeyStatuses, "macos")
+            if (mac && String(mac.detail).indexOf("combo") >= 0)
+                return { status: "action",
+                         text: qsTr("Viska could not use this shortcut. Choose another one in Settings."),
+                         actionText: qsTr("Open Settings"), action: "settings" }
+            return { status: "action",
+                     text: inputMonitoringRequested
+                           ? qsTr("Restart Viska to finish.")
+                           : qsTr("Allow Input Monitoring so that Viska notices the shortcut in other apps."),
+                     actionText: qsTr("Open System Settings"), action: "inputMonitoring" }
+        }
+        if (root.isWindows)
+            return { status: "action",
+                     text: qsTr("Viska could not use this shortcut. Choose another one in Settings."),
+                     actionText: qsTr("Open Settings"), action: "settings" }
+        var portal = statusEntry(root.hotkeyStatuses, "portal")
+        if (portal && (portal.active === "yes" || portal.offered === "yes"))
+            return { status: "action",
+                     text: qsTr("Your desktop asks you to confirm Viska's shortcut."),
+                     actionText: qsTr("Set up"), action: "portal" }
+        return { status: "action",
+                 text: qsTr("Bind a shortcut in your system settings to “viska --toggle”."),
+                 actionText: "", action: "" }
+    }
+
+    // The "Typing into other apps" row of the permission list.
+    function typingStatus() {
+        var mode = settingsService ? settingsService.outputMode : "type"
+        if (mode === "clipboard" || mode === "in_app")
+            return { status: "off",
+                     text: qsTr("Off: your output setting keeps the text on the clipboard or in Viska."),
+                     actionText: "", action: "", showSwitch: false }
+        var autoPaste = settingsService ? settingsService.autoPaste : false
+        if (root.isMacOS) {
+            var paste = statusEntry(root.injectionStatuses, "macos-paste")
+            if (!paste || paste.state !== "ready")
+                return { status: "action",
+                         text: qsTr("Allow Accessibility so that Viska can paste the text for you."),
+                         actionText: qsTr("Open System Settings"), action: "accessibility",
+                         showSwitch: false }
+        }
+        if (root.isMacOS || root.isWindows)
+            return { status: autoPaste ? "ok" : "action",
+                     text: autoPaste ? qsTr("Viska pastes the text where your cursor is.")
+                                     : qsTr("Automatic paste is turned off."),
+                     actionText: "", action: "", showSwitch: true }
+        var inj = (typeof injectionLadder !== "undefined" && injectionLadder) ? injectionLadder : null
+        if (inj && inj.autoPasteReady)
+            return { status: "ok", text: qsTr("Viska pastes the text where your cursor is."),
+                     actionText: "", action: "", showSwitch: false }
+        var portalState = inj ? inj.portalState : "unavailable"
+        if (portalState !== "unavailable") {
+            var declined = false
+            var row = statusEntry(root.injectionStatuses, "portal-remote-desktop")
+            if (row)
+                declined = row.detail === "the request was declined"
+            return { status: "action",
+                     text: declined ? qsTr("The request was declined.")
+                                    : qsTr("Allow Viska to paste for you."),
+                     actionText: portalState === "pending" ? qsTr("Waiting for your answer…")
+                                                           : qsTr("Allow"),
+                     action: portalState === "pending" ? "" : "portal", showSwitch: false }
+        }
+        return { status: "action", text: qsTr("Needs ydotool."),
+                 actionText: qsTr("Show how"), action: "ydotool", showSwitch: false }
+    }
+
+    // Hotkey gestures as shown in Help: the configured combos, and the
+    // double-tap gestures only when they are switched on.
     function hotkeyGuide() {
-        if (root.isMacOS)
-            return [
-                { keys: qsTr("Double-press left ⌘"), action: qsTr("Start or stop recording") },
-                { keys: qsTr("Hold ⇧ + double-press left ⌘"), action: qsTr("Record with the other proofreading choice") },
-                { keys: qsTr("Double-press right ⌘"), action: qsTr("Switch dictation language") }
-            ]
-        if (Qt.platform.os === "windows")
-            return [
-                { keys: "Ctrl+Alt+D", action: qsTr("Start or stop recording") },
-                { keys: "Ctrl+Alt+Shift+D", action: qsTr("Record with the other proofreading choice") },
-                { keys: "Ctrl+Alt+Shift+L", action: qsTr("Switch dictation language") }
-            ]
-        return [
-            { keys: "Ctrl+Alt+D", action: qsTr("Start or stop recording") },
-            { keys: "Ctrl+Alt+Shift+D", action: qsTr("Record with the other proofreading choice") },
-            { keys: "Ctrl+Alt+Shift+L", action: qsTr("Switch dictation language") }
-        ]
+        var s = settingsService
+        var rows = []
+        if (root.isMacOS) {
+            if (!s || s.macosDoubleTapEnabled)
+                rows.push(
+                    { keys: qsTr("Double-press left ⌘"), action: qsTr("Start or stop recording") },
+                    { keys: qsTr("Hold ⇧ + double-press left ⌘"), action: qsTr("Record with the other proofreading choice") },
+                    { keys: qsTr("Double-press right ⌘"), action: qsTr("Switch dictation language") })
+            rows.push(
+                { keys: formatCombo(s ? s.macosFallbackHotkey : "cmd+shift+d"),
+                  action: qsTr("Start or stop recording") },
+                { keys: formatCombo(s ? s.macosAltHotkey : "cmd+alt+shift+d"),
+                  action: qsTr("Record with the other proofreading choice") },
+                { keys: formatCombo(s ? s.macosLanguageHotkey : "ctrl+alt+shift+l"),
+                  action: qsTr("Switch dictation language") })
+            return rows
+        }
+        rows.push(
+            { keys: formatCombo(s ? s.hotkeyToggle : "ctrl+alt+d"),
+              action: qsTr("Start or stop recording") },
+            { keys: formatCombo(s ? s.hotkeyToggleAlt : "ctrl+alt+shift+d"),
+              action: qsTr("Record with the other proofreading choice") },
+            { keys: formatCombo(s ? s.hotkeyLanguage : "ctrl+alt+shift+l"),
+              action: qsTr("Switch dictation language") })
+        if (root.isWindows && s && s.windowsDoubleTapEnabled)
+            rows.push(
+                { keys: qsTr("Double-press left Ctrl"), action: qsTr("Start or stop recording") },
+                { keys: qsTr("Hold Shift + double-press left Ctrl"), action: qsTr("Record with the other proofreading choice") },
+                { keys: qsTr("Double-press right Ctrl"), action: qsTr("Switch dictation language") })
+        if (root.isLinux && s && s.evdevEnabled)
+            rows.push({ keys: qsTr("Double-tap %1").arg(modifierLabel(s.evdevModifier)),
+                        action: qsTr("Start or stop recording") })
+        return rows
+    }
+
+    function openModels() {
+        if (typeof modelsController !== "undefined" && modelsController)
+            modelsController.refresh()
+        modelsDialog.open()
+    }
+
+    function openSystemDialog(owner) {
+        systemDialog.ownerWindow = owner || root
+        systemDialog.open()
+    }
+
+    // "Show how" in the permission list: the ydotool guide lives in the
+    // System-wide dictation dialog.
+    function showYdotoolGuide(owner) {
+        systemDialog.ydotoolGuideExpanded = true
+        if (!systemDialog.opened)
+            openSystemDialog(owner)
     }
 
     function pad2(value) {
@@ -1073,9 +1585,12 @@ ApplicationWindow {
     }
 
     ColumnLayout {
+        id: mainContent
         anchors.fill: parent
         anchors.margins: 24
         spacing: 14
+        // The introduction covers the window; keep Tab inside it.
+        enabled: !onboardingOverlay.visible
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -1191,6 +1706,29 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 92
                 height: 92
+                // Keyboard and screen-reader access to the core action.
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: root.listening ? qsTr("Stop") : qsTr("Record")
+                Accessible.onPressAction: recordButton.activate()
+                Keys.onSpacePressed: recordButton.activate()
+                Keys.onReturnPressed: recordButton.activate()
+                Keys.onEnterPressed: recordButton.activate()
+
+                function activate() {
+                    if (recordMouse.enabled)
+                        root.dictation.toggle()
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -5
+                    radius: width / 2
+                    color: "transparent"
+                    border.width: 2
+                    border.color: pal.accent
+                    visible: recordButton.activeFocus
+                }
 
                 Rectangle {
                     id: ring
@@ -1303,14 +1841,29 @@ ApplicationWindow {
             }
         }
 
-        Label {
+        RowLayout {
             Layout.fillWidth: true
             visible: root.lastError.length > 0
-            wrapMode: Text.WordWrap
-            maximumLineCount: 3
-            elide: Text.ElideRight
-            color: pal.danger
-            text: root.lastError
+            spacing: 10
+
+            Label {
+                Layout.fillWidth: true
+                visible: root.lastError.length > 0
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                color: pal.danger
+                text: root.lastError
+            }
+
+            // The "no speech model" error comes with its fix.
+            Button {
+                objectName: "downloadModelButton"
+                visible: settingsService !== null && settingsService.engine === "local"
+                         && root.dictation !== null && root.dictation.modelName.length === 0
+                text: qsTr("Download a model")
+                onClicked: root.openModels()
+            }
         }
 
         Label {
@@ -1655,6 +2208,10 @@ ApplicationWindow {
                         text: qsTr("Settings")
                         onTriggered: settingsDialog.open()
                     }
+                    MenuItem {
+                        text: qsTr("System-wide dictation…")
+                        onTriggered: root.openSystemDialog(root)
+                    }
                     MenuSeparator {}
                     MenuItem {
                         text: qsTr("Help")
@@ -1815,10 +2372,16 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
-            ScrollBar.vertical: ViskaScrollBar {}
+            ScrollBar.vertical: ViskaScrollBar {
+                // A custom bar in a ScrollView must place itself.
+                parent: helpScroll
+                x: helpScroll.mirrored ? 0 : helpScroll.width - width
+                y: helpScroll.topPadding
+                height: helpScroll.availableHeight
+            }
 
             ColumnLayout {
-                width: helpScroll.availableWidth
+                width: Math.max(0, helpScroll.availableWidth - 18)
                 spacing: 14
 
                 Label {
@@ -2039,7 +2602,110 @@ ApplicationWindow {
             root.scrollSettingsBy(pixelDelta, angleDelta)
         }
 
-        onOpened: syncProofreadPromptEditor()
+        onOpened: {
+            syncProofreadPromptEditor()
+            syncReplacements(false)
+        }
+
+        property bool wordsAdvancedExpanded: false
+
+        // Local rows for the replacement editor. Saved rows mirror
+        // settingsService.replacements in order; at most one unsaved draft
+        // row follows them, so a row's index is also its settings index.
+        ListModel { id: replacementRows }
+
+        function sameReplacements(list) {
+            var saved = 0
+            for (var i = 0; i < replacementRows.count; i++) {
+                var row = replacementRows.get(i)
+                if (!row.saved)
+                    continue
+                if (saved >= list.length || list[saved].from !== row.source.trim()
+                        || list[saved].to !== row.target)
+                    return false
+                saved++
+            }
+            return saved === list.length
+        }
+
+        function syncReplacements(force) {
+            var list = settingsService ? settingsService.replacements : []
+            if (!force && sameReplacements(list))
+                return
+            var drafts = []
+            for (var i = 0; i < replacementRows.count; i++) {
+                var row = replacementRows.get(i)
+                if (!row.saved)
+                    drafts.push({ source: row.source, target: row.target, saved: false })
+            }
+            replacementRows.clear()
+            for (var j = 0; j < list.length; j++)
+                replacementRows.append({ source: list[j].from, target: list[j].to, saved: true })
+            for (var k = 0; k < drafts.length && k < 1; k++)
+                replacementRows.append(drafts[k])
+        }
+
+        function draftIndex() {
+            for (var i = 0; i < replacementRows.count; i++)
+                if (!replacementRows.get(i).saved)
+                    return i
+            return -1
+        }
+
+        function addReplacementRow() {
+            var index = draftIndex()
+            if (index < 0) {
+                replacementRows.append({ source: "", target: "", saved: false })
+                index = replacementRows.count - 1
+            }
+            Qt.callLater(function() {
+                var item = replacementRepeater.itemAt(index)
+                if (item)
+                    item.focusSource()
+            })
+        }
+
+        // A row is saved when its field is left, and a new row only once
+        // "Heard as" has content.
+        function commitReplacement(index, source, target) {
+            if (!settingsService || index < 0 || index >= replacementRows.count)
+                return
+            var wasSaved = replacementRows.get(index).saved
+            replacementRows.setProperty(index, "source", source)
+            replacementRows.setProperty(index, "target", target)
+            if (wasSaved) {
+                if (!settingsService.setReplacement(index, source, target))
+                    syncReplacements(true)  // e.g. "Heard as" emptied: show the saved value
+            } else if (source.trim().length > 0
+                       && settingsService.addReplacement(source, target)) {
+                replacementRows.setProperty(index, "saved", true)
+            }
+        }
+
+        function removeReplacementRow(index) {
+            if (index < 0 || index >= replacementRows.count)
+                return
+            var wasSaved = replacementRows.get(index).saved
+            replacementRows.remove(index)
+            if (wasSaved && settingsService)
+                settingsService.removeReplacement(index)
+        }
+
+        function scrollInnerThenSettings(flick, pixelDelta, angleDelta) {
+            var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
+                      : (angleDelta ? angleDelta.y / 8 : 0)
+            if (delta === 0)
+                return
+            var maxY = Math.max(0, flick.contentHeight - flick.height)
+            var nextY = Math.max(0, Math.min(maxY, flick.contentY - delta))
+            if (nextY !== flick.contentY) {
+                flick.contentY = nextY
+                return
+            }
+            root.scrollSettingsBy(pixelDelta, angleDelta)
+        }
+
+        Component.onCompleted: syncReplacements(true)
 
         Flickable {
             id: settingsScroll
@@ -2448,6 +3114,7 @@ ApplicationWindow {
                     onToggled: {
                         if (checked && settingsService && !settingsService.windowsDoubleTapEnabled) {
                             checked = false
+                            windowsHookConsent.ownerWindow = settingsDialog
                             windowsHookConsent.open()
                         } else if (!checked && settingsService) {
                             settingsService.windowsDoubleTapEnabled = false
@@ -2461,11 +3128,12 @@ ApplicationWindow {
                     spacing: 10
                     Switch {
                         id: settingsEvdevSwitch
-                        text: qsTr("Double-tap to dictate (VocaLinux style)")
+                        text: qsTr("Double-tap to dictate")
                         checked: settingsService ? settingsService.evdevEnabled : false
                         onToggled: {
                             if (checked && settingsService && !settingsService.evdevEnabled) {
                                 checked = false
+                                evdevConsent.ownerWindow = settingsDialog
                                 evdevConsent.open()
                             } else if (!checked && settingsService) {
                                 settingsService.evdevEnabled = false
@@ -2662,7 +3330,7 @@ ApplicationWindow {
                     Label { color: pal.textMuted; text: qsTr("Local model (Ollama)") }
                     TextField {
                         Layout.fillWidth: true
-                        placeholderText: qsTr("gemma3, gemma4:e2b or gemma4:e4b")
+                        placeholderText: qsTr("gemma4:e4b (recommended)")
                         text: settingsService ? settingsService.proofreadLocalModel : ""
                         onEditingFinished:
                             if (settingsService) settingsService.proofreadLocalModel = text
@@ -2799,7 +3467,7 @@ ApplicationWindow {
                         } else if (proofreadTargetBox.currentValue === "local") {
                             var localModel = settingsService
                                     && settingsService.proofreadLocalModel.length > 0
-                                    ? settingsService.proofreadLocalModel : "gemma3"
+                                    ? settingsService.proofreadLocalModel : "gemma4:e4b"
                             where = qsTr("locally with Ollama (%1)").arg(localModel)
                         } else {
                             var cloudModel = cloudModelField.text.length > 0
@@ -2913,6 +3581,255 @@ ApplicationWindow {
                 }
 
                 Label {
+                    id: wordsHeading
+                    objectName: "wordsHeading"
+                    font.bold: true
+                    color: pal.accent
+                    text: qsTr("Words and punctuation")
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("Replacements")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -8
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Words Viska should always write your way, for example names and product terms. Applied to every dictation.")
+                }
+
+                ColumnLayout {
+                    objectName: "replacementList"
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        id: replacementRepeater
+                        model: replacementRows
+                        delegate: RowLayout {
+                            id: replacementRow
+                            Layout.fillWidth: true
+                            spacing: 8
+                            function focusSource() { sourceField.forceActiveFocus() }
+
+                            TextField {
+                                id: sourceField
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                placeholderText: qsTr("Heard as")
+                                Accessible.name: qsTr("Heard as")
+                                text: model.source
+                                onEditingFinished: settingsDialog.commitReplacement(
+                                                       index, text, targetField.text)
+                                WheelHandler {
+                                    target: null
+                                    onWheel: event => {
+                                        root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                        event.accepted = true
+                                    }
+                                }
+                            }
+                            Label {
+                                color: pal.textMuted
+                                text: "→"
+                                Accessible.ignored: true
+                            }
+                            TextField {
+                                id: targetField
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                placeholderText: qsTr("Write as")
+                                Accessible.name: qsTr("Write as")
+                                text: model.target
+                                onEditingFinished: settingsDialog.commitReplacement(
+                                                       index, sourceField.text, text)
+                                WheelHandler {
+                                    target: null
+                                    onWheel: event => {
+                                        root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                        event.accepted = true
+                                    }
+                                }
+                            }
+                            Button {
+                                text: qsTr("Remove")
+                                Accessible.description: sourceField.text
+                                onClicked: settingsDialog.removeReplacementRow(index)
+                            }
+                        }
+                    }
+
+                    Button {
+                        objectName: "addReplacementButton"
+                        text: qsTr("Add replacement")
+                        onClicked: settingsDialog.addReplacementRow()
+                    }
+                }
+
+                Label {
+                    Layout.topMargin: 4
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("Names and terms")
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 112
+                    radius: 6
+                    color: pal.surface
+                    border.color: vocabularyArea.activeFocus ? pal.accent : pal.border
+
+                    Flickable {
+                        id: vocabularyFlick
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+                        contentWidth: width
+                        contentHeight: Math.max(height, vocabularyArea.contentHeight + 8)
+                        ScrollBar.vertical: ViskaScrollBar {
+                            policy: vocabularyFlick.contentHeight > vocabularyFlick.height + 1
+                                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        }
+                        TextArea {
+                            id: vocabularyArea
+                            objectName: "vocabularyArea"
+                            width: Math.max(0, vocabularyFlick.width - 20)
+                            height: Math.max(vocabularyFlick.height, contentHeight + 8)
+                            wrapMode: TextArea.Wrap
+                            cursorVisible: activeFocus
+                            selectByMouse: true
+                            background: null
+                            Accessible.name: qsTr("Names and terms")
+                            text: settingsService ? settingsService.vocabularyText : ""
+                            onEditingFinished: if (settingsService)
+                                settingsService.vocabularyText = text
+                            onCursorRectangleChanged: {
+                                var y = cursorRectangle.y
+                                if (y < vocabularyFlick.contentY)
+                                    vocabularyFlick.contentY = y
+                                else if (y + cursorRectangle.height
+                                         > vocabularyFlick.contentY + vocabularyFlick.height)
+                                    vocabularyFlick.contentY = y + cursorRectangle.height
+                                                               - vocabularyFlick.height
+                            }
+                            WheelHandler {
+                                target: null
+                                onWheel: event => {
+                                    settingsDialog.scrollInnerThenSettings(
+                                        vocabularyFlick, event.pixelDelta, event.angleDelta)
+                                    event.accepted = true
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -6
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("One per line. Viska gives these to the speech model and the proofreader so that they are spelled right more often.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: settingsService !== null && settingsService.engine === "remote-host"
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.warning
+                    text: qsTr("With a Remote GPU, the host's speech model does not get this list yet. Replacements still apply.")
+                }
+
+                Switch {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    text: qsTr("Spoken punctuation")
+                    checked: settingsService ? settingsService.spokenPunctuation : false
+                    onToggled: if (settingsService) settingsService.spokenPunctuation = checked
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -8
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Say “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” or “semicolon”. “Period” counts at the end of what you say or before a new line. Intuitive proofreading already understands these; this switch makes them work without proofreading.")
+                }
+
+                Switch {
+                    Layout.fillWidth: true
+                    visible: settingsService !== null && settingsService.pauseMediaSupported
+                    text: qsTr("Pause music and video while recording")
+                    checked: settingsService ? settingsService.pauseMedia : false
+                    onToggled: if (settingsService) settingsService.pauseMedia = checked
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -8
+                    visible: settingsService !== null && settingsService.pauseMediaSupported
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Players that were playing are paused when you start dictating and resume when you stop.")
+                }
+
+                ToolButton {
+                    objectName: "wordsAdvancedToggle"
+                    text: (settingsDialog.wordsAdvancedExpanded ? "▾ " : "▸ ") + qsTr("Advanced")
+                    Accessible.name: qsTr("Advanced")
+                    onClicked: settingsDialog.wordsAdvancedExpanded
+                               = !settingsDialog.wordsAdvancedExpanded
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -6
+                    visible: settingsDialog.wordsAdvancedExpanded
+                    spacing: 6
+
+                    Label {
+                        color: pal.textMuted
+                        text: qsTr("Run a command on the text")
+                    }
+                    TextField {
+                        objectName: "postCommandField"
+                        Layout.fillWidth: true
+                        font.family: "monospace"
+                        placeholderText: qsTr("for example: tr a-z A-Z")
+                        Accessible.name: qsTr("Run a command on the text")
+                        text: settingsService ? settingsService.postCommand : ""
+                        onEditingFinished: if (settingsService)
+                            settingsService.postCommand = text
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("For advanced users. The finished text is sent to this shell command, and what it prints replaces the text. If it fails or takes more than five seconds, the text is delivered unchanged.")
+                    }
+                }
+
+                Label {
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Setup & statistics")
@@ -3002,6 +3919,7 @@ ApplicationWindow {
             function onProofreadCustomPromptChanged() {
                 settingsDialog.syncProofreadPromptEditor()
             }
+            function onReplacementsChanged() { settingsDialog.syncReplacements(false) }
         }
     }
 
@@ -3939,10 +4857,17 @@ ApplicationWindow {
                 text: modelsDialog.dependencyTitle
             }
             ScrollView {
+                id: dependencyScroll
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                ScrollBar.vertical: ViskaScrollBar {}
+                ScrollBar.vertical: ViskaScrollBar {
+                    // A custom bar in a ScrollView must place itself.
+                    parent: dependencyScroll
+                    x: dependencyScroll.mirrored ? 0 : dependencyScroll.width - width
+                    y: dependencyScroll.topPadding
+                    height: dependencyScroll.availableHeight
+                }
 
                 Label {
                     width: parent.width
@@ -5304,32 +6229,181 @@ ApplicationWindow {
         readonly property var guide: inj && inj.setupGuide ? inj.setupGuide : ({})
         readonly property string guideState: guide.state || "unsupported"
         readonly property var guideCommands: guide.commands || []
-        readonly property bool portalDeclined: {
-            if (!inj) return false
-            var rows = inj.statusList
-            for (var i = 0; i < rows.length; i++)
-                if (rows[i].id === "portal-remote-desktop")
-                    return rows[i].detail === "the request was declined"
-            return false
-        }
         property bool ydotoolGuideExpanded: false
         property bool injDetailsExpanded: false
         property bool commandsCopied: false
 
+        // Status codes from the backends, in the user's language. The
+        // backend names themselves stay as they are (they are product names).
+        function stateText(state) {
+            switch (state) {
+            case "ready": return qsTr("ready")
+            case "degraded": return qsTr("limited")
+            case "setup": return qsTr("needs setup")
+            default: return qsTr("unavailable")
+            }
+        }
+
+        function detailText(detail) {
+            return detail === "not probed yet" ? qsTr("not checked yet") : detail
+        }
+
         ScrollView {
             id: systemScroll
+            objectName: "systemScroll"
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
-            ScrollBar.vertical: ViskaScrollBar {}
+            ScrollBar.vertical: ViskaScrollBar {
+                // A custom bar in a ScrollView must place itself.
+                parent: systemScroll
+                x: systemScroll.mirrored ? 0 : systemScroll.width - width
+                y: systemScroll.topPadding
+                height: systemScroll.availableHeight
+            }
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
-                width: systemScroll.availableWidth
-                spacing: 10
+                width: Math.max(0, systemScroll.availableWidth - 18)
+                spacing: 12
 
-                RowLayout {
+                Label {
                     Layout.fillWidth: true
-                    spacing: 8
+                    wrapMode: Text.WordWrap
+                    color: pal.textMuted
+                    text: qsTr("Viska needs a few permissions to hear you and to put text where your cursor is.")
+                }
+
+                PermissionList {
+                    id: systemPermissions
+                    objectName: "systemPermissionList"
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                }
+
+                // Linux: the second route to automatic paste, with commands
+                // for this system. The permission row links here.
+                Button {
+                    visible: root.isLinux && !systemDialog.autoPasteReady
+                             && systemDialog.portalState !== "unavailable"
+                             && systemDialog.guideState !== "ready"
+                    flat: true
+                    text: (systemDialog.ydotoolGuideExpanded ? "▾ " : "▸ ")
+                          + qsTr("Or set up ydotool instead")
+                    onClicked: systemDialog.ydotoolGuideExpanded
+                               = !systemDialog.ydotoolGuideExpanded
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    objectName: "ydotoolGuideCard"
+                    visible: root.isLinux && systemDialog.inj !== null
+                             && !systemDialog.autoPasteReady
+                             && systemDialog.guideState !== "ready"
+                             && (systemDialog.portalState === "unavailable"
+                                 || systemDialog.ydotoolGuideExpanded)
+                    implicitHeight: ydotoolColumn.implicitHeight + 24
+                    radius: 8
+                    color: pal.surface
+                    border.color: pal.warning
+                    border.width: 1
+
+                    ColumnLayout {
+                        id: ydotoolColumn
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: pal.text
+                            text: {
+                                switch (systemDialog.guideState) {
+                                case "install":
+                                    return qsTr("Run these commands in a terminal, one at a time. If you were not already in the input group, restart the computer before the last command. Then click Re-check.")
+                                case "enable-service":
+                                    return qsTr("ydotool is installed, but its background service is not running.")
+                                case "too-old":
+                                    return qsTr("Your distribution's ydotool is too old for Viska: it lacks the ydotoold service.")
+                                default:
+                                    return qsTr("Install ydotool 1.0 or later from your distribution, give your user access to /dev/uinput, then run: systemctl --user enable --now ydotool.service")
+                                }
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            visible: systemDialog.guideCommands.length > 0
+                            implicitHeight: ydotoolCommands.implicitHeight + 16
+                            radius: 6
+                            color: pal.window
+                            border.color: pal.border
+                            border.width: 1
+                            Label {
+                                id: ydotoolCommands
+                                objectName: "ydotoolCommands"
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                text: systemDialog.guideCommands.join("\n")
+                                font.family: "monospace"
+                                font.pixelSize: 12
+                                color: pal.text
+                                wrapMode: Text.WrapAnywhere
+                                textFormat: Text.PlainText
+                            }
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Button {
+                                visible: systemDialog.guideCommands.length > 0
+                                text: systemDialog.commandsCopied ? qsTr("Copied")
+                                                                  : qsTr("Copy commands")
+                                onClicked: if (systemDialog.inj
+                                        && systemDialog.inj.copyText(
+                                            systemDialog.guideCommands.join("\n"))) {
+                                    systemDialog.commandsCopied = true
+                                    commandsCopiedReset.restart()
+                                }
+                            }
+                            Button {
+                                visible: systemDialog.guide.canEnableService === true
+                                text: qsTr("Start the ydotool service")
+                                onClicked: if (systemDialog.inj)
+                                    systemDialog.inj.enableYdotoolService()
+                            }
+                            Button {
+                                text: qsTr("Re-check")
+                                onClicked: systemPermissions.recheck()
+                            }
+                        }
+                    }
+                }
+
+                Timer {
+                    id: commandsCopiedReset
+                    interval: 1800
+                    onTriggered: systemDialog.commandsCopied = false
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    implicitHeight: 1
+                    color: pal.border
+                }
+
+                Label {
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("Text output")
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width < 420 ? 1 : 2
+                    columnSpacing: 8
+                    rowSpacing: 6
                     Label {
                         color: pal.text
                         text: qsTr("Output mode")
@@ -5372,339 +6446,6 @@ ApplicationWindow {
                           : root.isWindows
                             ? qsTr("Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.")
                             : qsTr("Note: terminals usually paste with Ctrl+Shift+V.")
-                }
-
-                Switch {
-                    Layout.fillWidth: true
-                    visible: root.isMacOS || root.isWindows
-                    text: qsTr("Auto-paste after background dictation")
-                    checked: settingsService ? settingsService.autoPaste : false
-                    onToggled: {
-                        if (settingsService) settingsService.autoPaste = checked
-                        if (root.isMacOS && checked && systemDialog.inj)
-                            systemDialog.inj.requestMacOSAccessibility()
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: root.isMacOS
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 12
-                    color: pal.textMuted
-                    text: qsTr("Automatic paste requires Viska to be enabled separately under macOS Privacy & Security → Accessibility. Input Monitoring only enables the global shortcut.")
-                }
-
-                Label {
-                    font.bold: true
-                    color: pal.text
-                    text: qsTr("Global hotkeys")
-                }
-
-                Repeater {
-                    model: systemDialog.hk ? systemDialog.hk.statusList : []
-                    delegate: ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        RowLayout {
-                            spacing: 8
-                            Rectangle {
-                                width: 10; height: 10; radius: 5
-                                color: modelData.state === "ready" ? pal.success
-                                     : modelData.state === "degraded" ? pal.warning : pal.danger
-                            }
-                            Label {
-                                color: pal.text
-                                text: modelData.name
-                                      + (modelData.active === "yes" ? " — " + qsTr("active") : "")
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 18
-                            wrapMode: Text.WordWrap
-                            font.pixelSize: 12
-                            color: pal.textMuted
-                            text: modelData.detail
-                                  + (modelData.fixHint ? "\n" + modelData.fixHint : "")
-                            visible: text.length > 0
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Switch {
-                        id: evdevSwitch
-                        visible: root.isLinux
-                        text: qsTr("Double-tap modifier hotkey (advanced)")
-                        checked: settingsService ? settingsService.evdevEnabled : false
-                        onToggled: {
-                            if (checked && settingsService && !settingsService.evdevEnabled) {
-                                checked = false
-                                evdevConsent.open()
-                            } else if (!checked && settingsService) {
-                                settingsService.evdevEnabled = false
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: root.isMacOS
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: qsTr("1. Input Monitoring — global shortcut")
-                        }
-                        Button {
-                            text: qsTr("Request Input Monitoring")
-                            onClicked: if (systemDialog.hk)
-                                systemDialog.hk.requestMacOSInputMonitoring()
-                        }
-                        Button {
-                            text: qsTr("Open Input Monitoring Settings")
-                            onClicked: if (systemDialog.hk)
-                                systemDialog.hk.openMacOSInputMonitoringSettings()
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: root.isMacOS
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: qsTr("2. Accessibility — automatic paste")
-                        }
-                        Button {
-                            text: qsTr("Request Accessibility")
-                            onClicked: if (systemDialog.inj)
-                                systemDialog.inj.requestMacOSAccessibility()
-                        }
-                        Button {
-                            text: qsTr("Open Accessibility Settings")
-                            onClicked: if (systemDialog.inj)
-                                systemDialog.inj.openMacOSAccessibilitySettings()
-                        }
-                    }
-                    Button {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Re-check")
-                        onClicked: {
-                            if (systemDialog.hk) systemDialog.hk.restart()
-                            if (systemDialog.inj) systemDialog.inj.probe_all()
-                        }
-                    }
-                }
-
-                Label {
-                    font.bold: true
-                    color: pal.text
-                    text: root.isMacOS ? qsTr("Text output") : qsTr("Text injection")
-                }
-
-                // Linux: one plain answer first (does automatic paste work?),
-                // then the one action that fixes it, then the technical rungs.
-                Rectangle {
-                    Layout.fillWidth: true
-                    objectName: "autoPasteCard"
-                    visible: root.isLinux && systemDialog.inj !== null
-                    implicitHeight: autoPasteColumn.implicitHeight + 24
-                    radius: 8
-                    color: pal.surface
-                    border.color: systemDialog.autoPasteReady ? pal.success : pal.warning
-                    border.width: 1
-
-                    ColumnLayout {
-                        id: autoPasteColumn
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
-
-                        RowLayout {
-                            spacing: 8
-                            Rectangle {
-                                width: 10; height: 10; radius: 5
-                                color: systemDialog.autoPasteReady ? pal.success : pal.warning
-                            }
-                            Label {
-                                font.bold: true
-                                color: pal.text
-                                text: systemDialog.autoPasteReady
-                                      ? qsTr("Automatic paste works")
-                                      : qsTr("Automatic paste is not set up")
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: pal.textMuted
-                            text: systemDialog.autoPasteReady
-                                  ? qsTr("Dictated text is pasted where your cursor is, via %1.")
-                                        .arg(systemDialog.inj ? systemDialog.inj.autoPasteBackend : "")
-                                  : qsTr("Dictated text is placed on the clipboard. Paste it yourself with Ctrl+V (Ctrl+Shift+V in terminals).")
-                        }
-
-                        // Route 1: the desktop's own Remote Desktop permission.
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            visible: !systemDialog.autoPasteReady
-                                     && systemDialog.portalState !== "unavailable"
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                color: pal.text
-                                text: qsTr("Your desktop can let Viska press Ctrl+V for you. It asks once for permission to control the keyboard (KDE calls it “remote control”). Viska uses it only to paste your dictation.")
-                            }
-                            RowLayout {
-                                spacing: 8
-                                Button {
-                                    objectName: "allowAutoPasteButton"
-                                    highlighted: true
-                                    enabled: systemDialog.portalState !== "pending"
-                                    text: systemDialog.portalState === "pending"
-                                          ? qsTr("Waiting for your answer…")
-                                          : qsTr("Allow automatic paste")
-                                    onClicked: if (systemDialog.inj)
-                                        systemDialog.inj.requestPortalPaste()
-                                }
-                                Label {
-                                    visible: systemDialog.portalDeclined
-                                    color: pal.danger
-                                    font.pixelSize: 12
-                                    text: qsTr("The request was declined.")
-                                }
-                            }
-                        }
-
-                        // Route 2: ydotool, with commands for this system.
-                        Button {
-                            visible: !systemDialog.autoPasteReady
-                                     && systemDialog.portalState !== "unavailable"
-                                     && systemDialog.guideState !== "ready"
-                            flat: true
-                            text: (systemDialog.ydotoolGuideExpanded ? "▾ " : "▸ ")
-                                  + qsTr("Or set up ydotool instead")
-                            onClicked: systemDialog.ydotoolGuideExpanded
-                                       = !systemDialog.ydotoolGuideExpanded
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            visible: !systemDialog.autoPasteReady
-                                     && systemDialog.guideState !== "ready"
-                                     && (systemDialog.portalState === "unavailable"
-                                         || systemDialog.ydotoolGuideExpanded)
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                color: pal.text
-                                text: {
-                                    switch (systemDialog.guideState) {
-                                    case "install":
-                                        return qsTr("Run these commands in a terminal, one at a time. If you were not already in the input group, restart the computer before the last command. Then click Re-check.")
-                                    case "enable-service":
-                                        return qsTr("ydotool is installed, but its background service is not running.")
-                                    case "too-old":
-                                        return qsTr("Your distribution's ydotool is too old for Viska: it lacks the ydotoold service.")
-                                    default:
-                                        return qsTr("Install ydotool 1.0 or later from your distribution, give your user access to /dev/uinput, then run: systemctl --user enable --now ydotool.service")
-                                    }
-                                }
-                            }
-                            Rectangle {
-                                Layout.fillWidth: true
-                                visible: systemDialog.guideCommands.length > 0
-                                implicitHeight: ydotoolCommands.implicitHeight + 16
-                                radius: 6
-                                color: pal.window
-                                border.color: pal.border
-                                border.width: 1
-                                Label {
-                                    id: ydotoolCommands
-                                    objectName: "ydotoolCommands"
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    text: systemDialog.guideCommands.join("\n")
-                                    font.family: "monospace"
-                                    font.pixelSize: 12
-                                    color: pal.text
-                                    wrapMode: Text.WrapAnywhere
-                                    textFormat: Text.PlainText
-                                }
-                            }
-                            RowLayout {
-                                spacing: 8
-                                Button {
-                                    visible: systemDialog.guideCommands.length > 0
-                                    text: systemDialog.commandsCopied ? qsTr("Copied")
-                                                                      : qsTr("Copy commands")
-                                    onClicked: if (systemDialog.inj
-                                            && systemDialog.inj.copyText(
-                                                systemDialog.guideCommands.join("\n"))) {
-                                        systemDialog.commandsCopied = true
-                                        commandsCopiedReset.restart()
-                                    }
-                                }
-                                Button {
-                                    visible: systemDialog.guide.canEnableService === true
-                                    text: qsTr("Start the ydotool service")
-                                    onClicked: if (systemDialog.inj)
-                                        systemDialog.inj.enableYdotoolService()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Timer {
-                    id: commandsCopiedReset
-                    interval: 1800
-                    onTriggered: systemDialog.commandsCopied = false
-                }
-
-                ToolButton {
-                    visible: root.isLinux
-                    text: (systemDialog.injDetailsExpanded ? "▾ " : "▸ ")
-                          + qsTr("Technical details")
-                    onClicked: systemDialog.injDetailsExpanded = !systemDialog.injDetailsExpanded
-                }
-
-                Repeater {
-                    model: (systemDialog.inj && (!root.isLinux || systemDialog.injDetailsExpanded))
-                           ? systemDialog.inj.statusList : []
-                    delegate: ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        opacity: modelData.applicable === false ? 0.6 : 1.0
-                        RowLayout {
-                            spacing: 8
-                            Rectangle {
-                                width: 10; height: 10; radius: 5
-                                color: modelData.applicable === false ? pal.textMuted
-                                     : modelData.state === "ready" ? pal.success
-                                     : modelData.state === "degraded"
-                                       || modelData.state === "setup" ? pal.warning : pal.danger
-                            }
-                            Label {
-                                color: pal.text
-                                text: modelData.name
-                                      + (modelData.applicable === false
-                                         ? " — " + qsTr("not used on this desktop") : "")
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 18
-                            wrapMode: Text.WordWrap
-                            font.pixelSize: 12
-                            color: pal.textMuted
-                            text: modelData.detail
-                                  + (modelData.fixHint && modelData.applicable !== false
-                                     ? "\n" + modelData.fixHint : "")
-                            visible: text.length > 0
-                        }
-                    }
                 }
 
                 // Live "try it here": click, focus stays here, the text should land below.
@@ -5753,6 +6494,118 @@ ApplicationWindow {
                                 tryItResult.text = qsTr("Copied to the clipboard (output is set to clipboard only).")
                             else if (mode === "in-app")
                                 tryItResult.text = qsTr("Delivered to Viska's own editor.")
+                        }
+                    }
+                }
+
+                ToolButton {
+                    text: (systemDialog.injDetailsExpanded ? "▾ " : "▸ ")
+                          + qsTr("Technical details")
+                    Accessible.name: qsTr("Technical details")
+                    onClicked: systemDialog.injDetailsExpanded = !systemDialog.injDetailsExpanded
+                }
+
+                // Backend names stay in English (product names); states are translated.
+                ColumnLayout {
+                    id: technicalDetails
+                    objectName: "systemTechnicalDetails"
+                    Layout.fillWidth: true
+                    visible: systemDialog.injDetailsExpanded
+                    spacing: 8
+
+                    Label {
+                        font.bold: true
+                        color: pal.text
+                        text: qsTr("Global hotkeys")
+                    }
+
+                    Repeater {
+                        model: systemDialog.injDetailsExpanded ? root.hotkeyStatuses : []
+                        delegate: ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Rectangle {
+                                    width: 10; height: 10; radius: 5
+                                    color: modelData.state === "ready" ? pal.success
+                                         : modelData.state === "degraded" ? pal.warning : pal.danger
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: pal.text
+                                    text: modelData.name + " — " + systemDialog.stateText(modelData.state)
+                                          + (modelData.active === "yes" ? ", " + qsTr("active") : "")
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 18
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                                text: systemDialog.detailText(modelData.detail)
+                                      + (modelData.fixHint ? "\n" + modelData.fixHint : "")
+                                visible: text.length > 0
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.topMargin: 6
+                        font.bold: true
+                        color: pal.text
+                        text: root.isMacOS ? qsTr("Text output") : qsTr("Text injection")
+                    }
+
+                    Repeater {
+                        model: systemDialog.injDetailsExpanded ? root.injectionStatuses : []
+                        delegate: ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            opacity: modelData.applicable === false ? 0.6 : 1.0
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Rectangle {
+                                    width: 10; height: 10; radius: 5
+                                    color: modelData.applicable === false ? pal.textMuted
+                                         : modelData.state === "ready" ? pal.success
+                                         : modelData.state === "degraded"
+                                           || modelData.state === "setup" ? pal.warning : pal.danger
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: pal.text
+                                    text: modelData.name + " — "
+                                          + (modelData.applicable === false
+                                             ? qsTr("not used on this desktop")
+                                             : systemDialog.stateText(modelData.state))
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 18
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 12
+                                color: pal.textMuted
+                                text: systemDialog.detailText(modelData.detail)
+                                      + (modelData.fixHint && modelData.applicable !== false
+                                         ? "\n" + modelData.fixHint : "")
+                                visible: text.length > 0
+                            }
+                        }
+                    }
+
+                    Button {
+                        Layout.alignment: Qt.AlignRight
+                        text: qsTr("Re-check")
+                        onClicked: {
+                            if (systemDialog.hk) systemDialog.hk.restart()
+                            if (systemDialog.inj) systemDialog.inj.probe_all()
                         }
                     }
                 }
@@ -5852,7 +6705,9 @@ ApplicationWindow {
         }
     }
 
-    // First-run wizard: languages → model → hotkeys → proofreading → done.
+    // First-run introduction: language → permissions → try it. The speech
+    // model downloads in the background from the first page on, so the
+    // first dictation can happen as soon as possible.
     Rectangle {
         id: onboardingOverlay
         objectName: "onboardingOverlay"
@@ -5863,10 +6718,46 @@ ApplicationWindow {
 
         readonly property var ob:
             (typeof onboarding !== "undefined" && onboarding) ? onboarding : null
-        readonly property int stepCount: 5
+        readonly property int stepCount: 3
         property int step: 0
-        property var dictationLanguages: ["sv", "en"]
-        onVisibleChanged: if (visible) step = 0
+        property var dictationLanguages: defaultDictationLanguages()
+        property string tryFinal: ""
+        property string tryPartial: ""
+        readonly property string downloadState: ob ? ob.downloadState : ""
+        readonly property bool modelReady: (ob !== null && ob.modelInstalled)
+            || (root.dictation !== null && root.dictation.modelName.length > 0)
+        readonly property bool listPermissionsNeedAction: onboardingPermissions.needsAction
+        readonly property bool dialogOpen: evdevConsent.opened || windowsHookConsent.opened
+            || systemDialog.opened || micDialog.opened
+
+        onVisibleChanged: {
+            if (!visible)
+                return
+            step = 0
+            tryFinal = ""
+            tryPartial = ""
+            dictationLanguages = defaultDictationLanguages()
+            Qt.callLater(ensureDownload)
+        }
+        Component.onCompleted: if (visible) Qt.callLater(ensureDownload)
+        onStepChanged: Qt.callLater(function() { onboardingPrimary.forceActiveFocus() })
+
+        // Dictation languages preselected from the interface language.
+        function defaultDictationLanguages() {
+            var code = settingsService && settingsService.language !== "system"
+                       ? settingsService.language : Qt.locale().name.substring(0, 2)
+            if (code === "sv")
+                return ["sv", "en"]
+            if (["en", "de", "fr", "es"].indexOf(code) >= 0)
+                return [code]
+            return ["en"]
+        }
+
+        // Starts the recommended model once; a usable model means nothing to do.
+        function ensureDownload() {
+            if (ob && visible && !modelReady && ob.downloadState === "")
+                ob.startDownload()
+        }
 
         function toggleDictationLanguage(code, on) {
             var codes = dictationLanguages.slice()
@@ -5878,10 +6769,49 @@ ApplicationWindow {
             dictationLanguages = codes
         }
 
+        function finish() {
+            if (ob)
+                ob.finish()
+            else if (settingsService)
+                settingsService.onboardingDone = true
+        }
+
+        function primaryAction() {
+            if (step === 0) {
+                if (ob)
+                    ob.chooseDictationLanguages(dictationLanguages)
+                step = 1
+            } else if (step === 1) {
+                step = 2
+            } else {
+                finish()
+            }
+        }
+
+        Connections {
+            target: root.dictation
+            enabled: onboardingOverlay.visible && onboardingOverlay.step === 2
+            function onPartialText(text) { onboardingOverlay.tryPartial = text }
+            function onFinalText(text) {
+                onboardingOverlay.tryPartial = ""
+                if (text.length === 0)
+                    return
+                onboardingOverlay.tryFinal = onboardingOverlay.tryFinal.length > 0
+                        ? onboardingOverlay.tryFinal + " " + text : text
+            }
+        }
+
+        // Enter is the primary action on every page; Esc does nothing here.
+        Shortcut {
+            sequences: ["Return", "Enter"]
+            enabled: onboardingOverlay.visible && !onboardingOverlay.dialogOpen
+            onActivated: onboardingOverlay.primaryAction()
+        }
+
         component StepTitle: Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            font.pixelSize: 17
+            font.pixelSize: 19
             font.bold: true
             color: pal.text
         }
@@ -5893,17 +6823,25 @@ ApplicationWindow {
         }
 
         Flickable {
-            anchors.fill: parent
+            id: onboardingFlick
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: onboardingFooter.top
             contentWidth: width
-            contentHeight: Math.max(height, onboardingColumn.implicitHeight + 64)
+            contentHeight: Math.max(height, onboardingColumn.implicitHeight + 48)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ViskaScrollBar {
+                policy: onboardingFlick.contentHeight > onboardingFlick.height + 1
+                        ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
 
             ColumnLayout {
                 id: onboardingColumn
-                width: Math.min(parent.width - 64, 500)
-                x: (parent.width - width) / 2
-                y: Math.max(32, (parent.height - implicitHeight) / 2)
+                width: Math.min(onboardingFlick.width - 64, 540)
+                x: (onboardingFlick.width - width) / 2
+                y: Math.max(24, (onboardingFlick.height - implicitHeight) / 2)
                 spacing: 18
 
                 Label {
@@ -5917,6 +6855,9 @@ ApplicationWindow {
                 Row {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 6
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: qsTr("Step %1 of %2").arg(onboardingOverlay.step + 1)
+                                                         .arg(onboardingOverlay.stepCount)
                     Repeater {
                         model: onboardingOverlay.stepCount
                         Rectangle {
@@ -5930,15 +6871,17 @@ ApplicationWindow {
                 }
 
                 StackLayout {
+                    id: onboardingPages
                     Layout.fillWidth: true
                     currentIndex: onboardingOverlay.step
 
                     // 1: interface language and dictation languages
                     ColumnLayout {
                         spacing: 12
-                        StepTitle { text: qsTr("Languages") }
+                        StepTitle { text: qsTr("Your language") }
                         StepText { text: qsTr("Which language should Viska's menus use?") }
-                        RowLayout {
+                        Flow {
+                            Layout.fillWidth: true
                             spacing: 8
                             Repeater {
                                 model: [
@@ -5948,6 +6891,7 @@ ApplicationWindow {
                                 ]
                                 Button {
                                     text: modelData.label
+                                    focusPolicy: Qt.StrongFocus
                                     highlighted: settingsService
                                                  && settingsService.language === modelData.value
                                     onClicked: if (onboardingOverlay.ob)
@@ -5955,7 +6899,10 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        StepText { text: qsTr("Which languages do you dictate in? The first one is used from the start; the language hotkey switches between them.") }
+                        StepText {
+                            Layout.topMargin: 6
+                            text: qsTr("Which languages do you dictate in? The first one is used from the start; the language hotkey switches between them.")
+                        }
                         Flow {
                             Layout.fillWidth: true
                             spacing: 8
@@ -5970,274 +6917,252 @@ ApplicationWindow {
                                 ]
                                 CheckBox {
                                     text: modelData.label
+                                    focusPolicy: Qt.StrongFocus
                                     checked: onboardingOverlay.dictationLanguages.indexOf(modelData.value) >= 0
                                     onToggled: onboardingOverlay.toggleDictationLanguage(modelData.value, checked)
                                 }
                             }
                         }
-                        Button {
-                            Layout.alignment: Qt.AlignRight
-                            highlighted: true
-                            text: qsTr("Next")
-                            onClicked: {
-                                if (onboardingOverlay.ob)
-                                    onboardingOverlay.ob.chooseDictationLanguages(
-                                        onboardingOverlay.dictationLanguages)
-                                onboardingOverlay.step = 1
-                            }
+                    }
+
+                    // 2: the permissions that system-wide dictation needs
+                    ColumnLayout {
+                        spacing: 14
+                        StepTitle { text: qsTr("Let Viska type for you") }
+                        StepText { text: qsTr("Viska needs a few permissions to hear you and to put text where your cursor is.") }
+                        PermissionList {
+                            id: onboardingPermissions
+                            objectName: "onboardingPermissionList"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            onboardingMode: true
                         }
                     }
 
-                    // 2: recommended model + download
+                    // 3: a first dictation, right here
                     ColumnLayout {
-                        spacing: 12
-                        StepTitle { text: qsTr("Speech model") }
+                        spacing: 14
+                        StepTitle { text: qsTr("Try it") }
                         StepText {
-                            text: onboardingOverlay.ob
-                                ? qsTr("Recommended for your languages and this computer (%1 GB RAM). It runs locally; nothing leaves the machine.")
-                                      .arg(onboardingOverlay.ob.ramGb)
-                                : ""
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            font.bold: true
-                            color: pal.text
-                            text: onboardingOverlay.ob
-                                ? qsTr("%1 — %2 MB download")
-                                      .arg(onboardingOverlay.ob.recommendedModelName)
-                                      .arg(onboardingOverlay.ob.recommendedSizeMb)
-                                : ""
-                        }
-                        ProgressBar {
-                            Layout.fillWidth: true
-                            from: 0; to: 1
-                            value: onboardingOverlay.ob ? onboardingOverlay.ob.progress : 0
-                            visible: onboardingOverlay.ob
-                                     && onboardingOverlay.ob.downloadState === "downloading"
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: pal.danger
-                            visible: onboardingOverlay.ob
-                                     && onboardingOverlay.ob.downloadState === "failed"
-                            text: onboardingOverlay.ob ? onboardingOverlay.ob.errorDetail : ""
-                        }
-                        Label {
-                            visible: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
-                            color: pal.success
-                            text: qsTr("✓ Installed")
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Button {
-                                visible: !onboardingOverlay.ob
-                                         || onboardingOverlay.ob.downloadState !== "downloading"
-                                enabled: onboardingOverlay.ob && !onboardingOverlay.ob.modelInstalled
-                                text: onboardingOverlay.ob
-                                      && onboardingOverlay.ob.downloadState === "failed"
-                                      ? qsTr("Try again") : qsTr("Download")
-                                onClicked: onboardingOverlay.ob.startDownload()
-                            }
-                            Button {
-                                visible: onboardingOverlay.ob
-                                         && onboardingOverlay.ob.downloadState === "downloading"
-                                text: qsTr("Cancel")
-                                onClicked: onboardingOverlay.ob.cancelDownload()
-                            }
-                            Button {
-                                flat: true
-                                text: qsTr("Choose another model…")
-                                onClicked: modelsDialog.open()
-                            }
-                            Item { Layout.fillWidth: true }
-                            Button {
-                                highlighted: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
-                                text: onboardingOverlay.ob && onboardingOverlay.ob.modelInstalled
-                                      ? qsTr("Next") : qsTr("Skip for now")
-                                onClicked: onboardingOverlay.step = 2
-                            }
-                        }
-                    }
-
-                    // 3: hotkeys and typing into other apps
-                    ColumnLayout {
-                        spacing: 12
-                        StepTitle { text: qsTr("Dictate in any app") }
-                        StepText { text: qsTr("Place the cursor where the text should go and use a hotkey — Viska can stay in the background.") }
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: 2
-                            columnSpacing: 14
-                            rowSpacing: 8
-                            Repeater {
-                                model: root.hotkeyGuide()
-                                delegate: Label {
-                                    Layout.row: index
-                                    Layout.column: 0
-                                    font.bold: true
-                                    color: pal.text
-                                    text: modelData.keys
-                                }
-                            }
-                            Repeater {
-                                model: root.hotkeyGuide()
-                                delegate: Label {
-                                    Layout.row: index
-                                    Layout.column: 1
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    color: pal.textMuted
-                                    text: modelData.action
-                                }
-                            }
-                        }
-                        Button {
-                            visible: Qt.platform.os === "windows"
-                                     && settingsService
-                                     && settingsService.windowsDoubleTapEnabled === false
-                            text: qsTr("Use double-press Ctrl instead…")
-                            onClicked: windowsHookConsent.open()
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
                             color: pal.text
                             text: {
-                                var hk = (typeof hotkeyManager !== "undefined" && hotkeyManager)
-                                         ? hotkeyManager.statusList : []
-                                for (var i = 0; i < hk.length; i++)
-                                    if (hk[i].active === "yes")
-                                        return qsTr("Hotkeys: %1 is active").arg(hk[i].name)
-                                return qsTr("Hotkeys: none available — bind a system shortcut to `viska --toggle` instead")
+                                var methods = root.startMethods()
+                                if (methods.gesture.length > 0)
+                                    return qsTr("Double-tap %1 and say a sentence. Double-tap it again when you are done.").arg(methods.gesture)
+                                if (methods.combo.length > 0)
+                                    return qsTr("Press %1 and say a sentence. Press it again when you are done.").arg(methods.combo)
+                                return qsTr("Use the Record button below.")
                             }
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: pal.text
-                            text: {
-                                var inj = (typeof injectionLadder !== "undefined" && injectionLadder)
-                                          ? injectionLadder.statusList : []
-                                for (var i = 0; i < inj.length; i++)
-                                    if (inj[i].state !== "unavailable")
-                                        return qsTr("Typing into windows: via %1").arg(inj[i].name)
-                                return qsTr("Typing into windows: unavailable")
-                            }
-                        }
-                        StepText {
-                            font.pixelSize: 12
-                            text: qsTr("You can test and fix this later in Settings under “System-wide dictation”.")
-                        }
-                        Button {
-                            Layout.alignment: Qt.AlignRight
-                            highlighted: true
-                            text: qsTr("Next")
-                            onClicked: onboardingOverlay.step = 3
-                        }
-                    }
 
-                    // 4: optional automatic proofreading
-                    ColumnLayout {
-                        spacing: 12
-                        StepTitle { text: qsTr("Proofreading (optional)") }
-                        StepText { text: qsTr("Viska can proofread each recording before it is inserted. You can change this at any time in Settings.") }
-                        Switch {
-                            id: onboardingProofreadSwitch
-                            Layout.fillWidth: true
-                            text: qsTr("Proofread automatically after each recording")
-                            checked: settingsService ? settingsService.proofreadAuto : false
-                            onToggled: if (settingsService) settingsService.proofreadAuto = checked
-                        }
-                        Repeater {
-                            model: root.proofreadLevelOptions()
-                            RadioButton {
-                                Layout.fillWidth: true
-                                text: modelData.label + " — " + root.proofreadLevelDescription(modelData.value)
-                                checked: settingsService
-                                         && settingsService.proofreadLevel === modelData.value
-                                onClicked: if (settingsService) settingsService.proofreadLevel = modelData.value
-                                contentItem: Label {
-                                    leftPadding: parent.indicator.width + parent.spacing
-                                    wrapMode: Text.WordWrap
-                                    color: pal.text
-                                    text: parent.text
-                                }
-                            }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Button {
-                                text: qsTr("On this computer (Ollama)")
-                                highlighted: settingsService && settingsService.proofreadTarget === "local"
-                                onClicked: if (settingsService) settingsService.proofreadTarget = "local"
-                            }
-                            Button {
-                                text: qsTr("Ollama Cloud (DeepSeek)")
-                                highlighted: settingsService && settingsService.proofreadTarget === "cloud"
-                                onClicked: {
-                                    if (!settingsService)
-                                        return
-                                    settingsService.proofreadTarget = "cloud"
-                                    settingsService.proofreadCloudProvider = "ollama-cloud"
-                                }
-                            }
-                        }
-                        StepText {
-                            font.pixelSize: 12
-                            text: settingsService && settingsService.proofreadTarget === "cloud"
-                                  ? qsTr("Ollama Cloud runs DeepSeek V4.1 Flash and does not log or train on your text. It needs an API key from ollama.com.")
-                                  : qsTr("Local proofreading needs Ollama installed with a model such as gemma3. Nothing leaves the computer.")
-                        }
                         Button {
-                            visible: settingsService && settingsService.proofreadTarget === "cloud"
-                            text: qsTr("Add API key…")
-                            onClicked: {
-                                cloudDialog.ownerWindow = root
-                                cloudDialog.open()
-                            }
-                        }
-                        Button {
-                            Layout.alignment: Qt.AlignRight
-                            highlighted: true
-                            text: qsTr("Next")
-                            onClicked: onboardingOverlay.step = 4
-                        }
-                    }
-
-                    // 5: done
-                    ColumnLayout {
-                        spacing: 12
-                        StepTitle { text: qsTr("All set") }
-                        StepText { text: qsTr("Press the round button or your hotkey and speak; stop the same way. The text appears here and, when you dictate into another app, at your cursor.") }
-                        StepText { text: qsTr("Help in the menu has setup notes, proofreading tips and every shortcut.") }
-                        Button {
+                            id: tryRecordButton
+                            objectName: "tryRecordButton"
                             Layout.alignment: Qt.AlignHCenter
-                            highlighted: true
-                            text: qsTr("Start dictating")
-                            onClicked: if (onboardingOverlay.ob) onboardingOverlay.ob.finish()
+                            Layout.topMargin: 4
+                            implicitHeight: 52
+                            implicitWidth: Math.max(220, tryRecordLabel.implicitWidth + 48)
+                            focusPolicy: Qt.StrongFocus
+                            enabled: onboardingOverlay.modelReady && root.dictation !== null
+                                     && !root.transcribing
+                            text: !onboardingOverlay.modelReady
+                                  ? qsTr("Waiting for the speech model…")
+                                  : root.listening ? qsTr("Stop") : qsTr("Record")
+                            Accessible.name: text
+                            onClicked: root.dictation.toggle()
+                            contentItem: Label {
+                                id: tryRecordLabel
+                                text: tryRecordButton.text
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: tryRecordButton.enabled ? pal.onAccent : pal.textMuted
+                            }
+                            background: Rectangle {
+                                radius: height / 2
+                                color: !tryRecordButton.enabled ? pal.border
+                                     : root.listening ? pal.danger : pal.accent
+                                opacity: tryRecordButton.down ? 0.85 : 1.0
+                                border.width: tryRecordButton.visualFocus ? 3 : 0
+                                border.color: pal.text
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.max(96, tryTextColumn.implicitHeight + 24)
+                            radius: 8
+                            color: pal.surface
+                            border.color: pal.border
+                            border.width: 1
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: onboardingOverlay.tryFinal
+
+                            Column {
+                                id: tryTextColumn
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 12
+                                spacing: 4
+                                Label {
+                                    width: parent.width
+                                    wrapMode: Text.WordWrap
+                                    font.pixelSize: 15
+                                    color: onboardingOverlay.tryFinal.length > 0
+                                           || onboardingOverlay.tryPartial.length > 0
+                                           ? pal.text : pal.textMuted
+                                    text: onboardingOverlay.tryFinal.length > 0
+                                          || onboardingOverlay.tryPartial.length > 0
+                                          ? onboardingOverlay.tryFinal
+                                          : qsTr("The text appears here.")
+                                    visible: text.length > 0
+                                }
+                                Label {
+                                    width: parent.width
+                                    visible: onboardingOverlay.tryPartial.length > 0
+                                    wrapMode: Text.WordWrap
+                                    font.pixelSize: 15
+                                    font.italic: true
+                                    color: pal.textMuted
+                                    text: onboardingOverlay.tryPartial
+                                }
+                            }
+                        }
+
+                        Label {
+                            visible: onboardingOverlay.tryFinal.length > 0
+                            font.bold: true
+                            color: pal.success
+                            text: "✓ " + qsTr("It works.")
                         }
                     }
                 }
 
+                // Back on the left, the primary action on the right.
                 RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
                     spacing: 8
                     Button {
+                        id: onboardingBack
                         flat: true
-                        visible: onboardingOverlay.step > 0
+                        focusPolicy: Qt.StrongFocus
+                        enabled: onboardingOverlay.step > 0
+                        opacity: enabled ? 1 : 0
                         text: qsTr("Back")
                         onClicked: onboardingOverlay.step -= 1
                     }
+                    Item { Layout.fillWidth: true }
                     Label {
                         color: pal.textMuted
+                        font.pixelSize: 12
                         text: qsTr("Step %1 of %2").arg(onboardingOverlay.step + 1)
                                                    .arg(onboardingOverlay.stepCount)
                     }
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        id: onboardingPrimary
+                        objectName: "onboardingPrimary"
+                        highlighted: true
+                        focusPolicy: Qt.StrongFocus
+                        text: {
+                            if (onboardingOverlay.step === 1)
+                                return onboardingOverlay.listPermissionsNeedAction
+                                       ? qsTr("Continue anyway") : qsTr("Next")
+                            if (onboardingOverlay.step === 2)
+                                return onboardingOverlay.tryFinal.length > 0
+                                       ? qsTr("Done", "finish the introduction")
+                                       : qsTr("Finish without trying")
+                            return qsTr("Next")
+                        }
+                        onClicked: onboardingOverlay.primaryAction()
+                    }
                 }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: onboardingOverlay.step === 2
+                    spacing: 2
+                    StepText {
+                        horizontalAlignment: Text.AlignRight
+                        font.pixelSize: 12
+                        text: qsTr("Want cleaner text? Turn on proofreading in Settings.")
+                    }
+                    Button {
+                        Layout.alignment: Qt.AlignRight
+                        flat: true
+                        focusPolicy: Qt.StrongFocus
+                        palette.buttonText: pal.accent  // reads as a link
+                        text: qsTr("Open proofreading settings")
+                        onClicked: {
+                            onboardingOverlay.finish()
+                            root.openProofreadingSettings()
+                        }
+                    }
+                }
+            }
+        }
+
+        // Speech model status, on every page until the model is ready.
+        RowLayout {
+            id: onboardingFooter
+            objectName: "onboardingModelStatus"
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 48, 540)
+            spacing: 10
+
+            readonly property var ob: onboardingOverlay.ob
+            readonly property bool downloading: onboardingOverlay.downloadState === "downloading"
+            readonly property bool failed: !onboardingOverlay.modelReady
+                && (onboardingOverlay.downloadState === "failed"
+                    || onboardingOverlay.downloadState === "canceled")
+
+            Label {
+                Layout.fillWidth: !onboardingFooter.downloading
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: onboardingOverlay.modelReady ? pal.success
+                     : onboardingFooter.failed ? pal.danger : pal.textMuted
+                text: {
+                    var ob = onboardingFooter.ob
+                    if (onboardingOverlay.modelReady)
+                        return "✓ " + qsTr("Speech model ready")
+                    if (onboardingFooter.downloading)
+                        return qsTr("Downloading the speech model… %1 %")
+                               .arg(Math.round((ob ? ob.progress : 0) * 100))
+                    if (onboardingOverlay.downloadState === "canceled")
+                        return qsTr("The download was canceled.")
+                    if (onboardingOverlay.downloadState === "failed")
+                        return qsTr("The download failed: %1").arg(ob ? ob.errorDetail : "")
+                    return ""
+                }
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 60
+                visible: onboardingFooter.downloading && !onboardingOverlay.modelReady
+                from: 0
+                to: 1
+                value: onboardingFooter.ob ? onboardingFooter.ob.progress : 0
+                Accessible.name: qsTr("Speech model download")
+            }
+            Button {
+                visible: onboardingFooter.failed
+                focusPolicy: Qt.StrongFocus
+                text: qsTr("Try again")
+                onClicked: if (onboardingFooter.ob) onboardingFooter.ob.startDownload()
+            }
+            Button {
+                flat: true
+                focusPolicy: Qt.StrongFocus
+                font.pixelSize: 12
+                palette.buttonText: pal.accent  // reads as a link
+                text: qsTr("Choose another model")
+                onClicked: root.openModels()
             }
         }
     }

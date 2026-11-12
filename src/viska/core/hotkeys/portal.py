@@ -62,6 +62,9 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._listener_thread: threading.Thread | None = None
         self._stop_listener = threading.Event()
         self._generation = 0
+        # True once the desktop answered the version probe: the portal
+        # exists even if a later approval was declined or failed.
+        self.offered = False
         self._event.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
 
     def probe(self) -> BackendStatus:
@@ -79,6 +82,7 @@ class PortalHotkeyBackend(HotkeyBackend):
                 if signature != "u" or not version:
                     raise ValueError("invalid portal version")
                 status = BackendStatus("ready", f"portal v{version}")
+                self.offered = True
             finally:
                 bus.close()
         except Exception:
