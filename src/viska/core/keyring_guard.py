@@ -65,10 +65,9 @@ def guarded_get_key(account: str, deadline: float = 1.5) -> str | None:
             if account in _cache:
                 return _cache[account]
             remaining = min(end, _healthy_until) - time.monotonic()
-            if remaining <= 0 or not _turn.wait(remaining):
-                if _in_flight:
-                    _failures[account] = "keyring_timeout"
-                    return None
+            if (remaining <= 0 or not _turn.wait(remaining)) and _in_flight:
+                _failures[account] = "keyring_timeout"
+                return None
         _in_flight = True
         _healthy_until = end
         version = _versions.get(account, 0)

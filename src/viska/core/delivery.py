@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QProcess, QTimer, Signal, Slot
 
 from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
+from viska.core.textrules import apply_replacements, apply_spoken_punctuation
+
+_ACTIVE_PROCESSES: set[QProcess] = set()
 
 
 @dataclass(frozen=True)
@@ -15,6 +19,7 @@ class _FinalizationRequest:
     raw_text: str
     context: object | None
     config: AutomaticProofreadConfig
+    command: str = ""
 
 
 class FinalizationPipeline(QObject):
@@ -44,6 +49,8 @@ class FinalizationPipeline(QObject):
         self._pending: _FinalizationRequest | None = None
         self._queued: list[_FinalizationRequest] = []
         self._closed = False
+        self.command_timeout_ms = 5000
+        self._commands: dict[QProcess, tuple[str, object | None, QTimer]] = {}
         proofread.automaticReady.connect(self._on_automatic_ready)
         proofread.automaticFailed.connect(self._on_automatic_failed)
         proofread.busyChanged.connect(self._on_busy_changed)
@@ -60,13 +67,16 @@ class FinalizationPipeline(QObject):
         (None follows the setting; True/False force it on/off)."""
         if self._closed or not raw_text:
             return
-        self._queued.append(
-            _FinalizationRequest(
-                raw_text, context, self._proofread.automatic_config(
-                    override=False if skip_local_proofread else proofread
-                )
-            )
+        config = self._proofread.automatic_config(
+            override=False if skip_local_proofread else proofread
         )
+        text = raw_text
+        if self._settings.spoken_punctuation_value():
+            text = apply_spoken_punctuation(text, config.prompt_language)
+        text = apply_replacements(text, self._settings.replacements_value())
+        self._queued.append(_FinalizationRequest(
+            text, context, config, self._settings.post_command_value()
+        ))
         self._start_next()
 
     def _start_next(self) -> None:
@@ -74,7 +84,7 @@ class FinalizationPipeline(QObject):
             return
         request = self._queued.pop(0)
         if request.config.mode == "off":
-            self._deliver(request.raw_text, request.context)
+            self._finish(request.raw_text, request)
             self._start_next()
             return
         # Set this before calling into the controller: a factory can fail or a
@@ -90,8 +100,55 @@ class FinalizationPipeline(QObject):
             self.statusChanged.emit(
                 self.tr("Automatic proofreading was unavailable; delivered original text.")
             )
-            self._deliver(request.raw_text, request.context)
+            self._finish(request.raw_text, request)
             self._start_next()
+
+    def _finish(self, text: str, request: _FinalizationRequest) -> None:
+        if not request.command or self._closed:
+            self._deliver(text, request.context)
+            return
+        process = QProcess(self)
+        _ACTIVE_PROCESSES.add(process)
+        timer = QTimer(process)
+        timer.setSingleShot(True)
+        self._commands[process] = (text, request.context, timer)
+
+        def complete(success: bool) -> None:
+            original = self._commands.pop(process, None)
+            if original is None:
+                return
+            source, context, clock = original
+            clock.stop()
+            output = bytes(process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
+            if not success or not output.strip():
+                self.statusChanged.emit(self.tr(
+                    "The post-processing command failed; delivered the text unchanged."
+                ))
+                output = source
+            else:
+                output = output.rstrip("\r\n")
+            self._deliver(output, context)
+            if process.state() == QProcess.ProcessState.NotRunning:
+                _ACTIVE_PROCESSES.discard(process)
+
+        def finished(code: int, status: QProcess.ExitStatus) -> None:
+            complete(code == 0 and status == QProcess.ExitStatus.NormalExit)
+            _ACTIVE_PROCESSES.discard(process)
+
+        process.finished.connect(finished)
+        process.errorOccurred.connect(lambda _error: complete(False))
+
+        def timeout() -> None:
+            complete(False)
+            process.kill()
+
+        timer.timeout.connect(timeout)
+        process.setProgram("cmd" if sys.platform == "win32" else "sh")
+        process.setArguments(["/c" if sys.platform == "win32" else "-c", request.command])
+        process.start()
+        timer.start(self.command_timeout_ms)
+        process.write(text.encode("utf-8"))
+        process.closeWriteChannel()
 
     def _deliver(self, text: str, context: object | None) -> None:
         self.finalText.emit(text)
@@ -100,20 +157,23 @@ class FinalizationPipeline(QObject):
     def _on_automatic_ready(self, original: str, corrected: str) -> None:
         if self._closed or self._pending is None or original != self._pending.raw_text:
             return
-        context = self._pending.context
+        request = self._pending
         self._pending = None
-        self._deliver(corrected or original, context)
+        text = corrected or original
+        # A model may "correct" a replaced term back; apply the user's spelling again.
+        text = apply_replacements(text, self._settings.replacements_value())
+        self._finish(text, request)
         self._start_next()
 
     def _on_automatic_failed(self, original: str, message: str, hint: str) -> None:
         if self._closed or self._pending is None or original != self._pending.raw_text:
             return
-        context = self._pending.context
+        request = self._pending
         self._pending = None
         detail = message if not hint else f"{message} — {hint}"
         status = self.tr("Automatic proofreading failed; delivered original text.")
         self.statusChanged.emit(status + " " + detail)
-        self._deliver(original, context)
+        self._finish(original, request)
         self._start_next()
 
     def _on_busy_changed(self, busy: bool) -> None:
@@ -125,6 +185,11 @@ class FinalizationPipeline(QObject):
         if self._closed:
             return
         self._closed = True
+        for process, (text, context, timer) in list(self._commands.items()):
+            timer.stop()
+            process.kill()
+            self._deliver(text, context)
+        self._commands.clear()
         requests = ([self._pending] if self._pending is not None else []) + self._queued
         self._pending = None
         self._queued = []

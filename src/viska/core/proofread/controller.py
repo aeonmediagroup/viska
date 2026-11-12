@@ -33,6 +33,7 @@ class AutomaticProofreadConfig:
     model: str
     prompt_language: str
     custom_prompt: str
+    vocabulary: tuple[str, ...] = ()
 
 
 class ProofreadController(QObject):
@@ -125,6 +126,7 @@ class ProofreadController(QObject):
             model=model,
             prompt_language=self._prompt_language(),
             custom_prompt=self._settings.proofread_custom_prompt_value(),
+            vocabulary=tuple(self._settings.vocabulary_value()),
         )
 
     @Slot(str, str)
@@ -181,10 +183,15 @@ class ProofreadController(QObject):
             error = ""
             hint = ""
             try:
+                kwargs: dict[str, Any] = {}
+                # Injected test providers keep the plain signature.
+                if config.vocabulary and self._factory is None:
+                    kwargs["vocabulary"] = list(config.vocabulary)
                 result = provider.proofread(
                     text, config.level, config.prompt_language,
                     on_chunk=self._emit_preview_chunk,
                     system_override=config.custom_prompt,
+                    **kwargs,
                 )
                 corrected = result.text
                 self._record_usage(config.provider_id, provider, result)
@@ -222,6 +229,7 @@ class ProofreadController(QObject):
             model=model,
             prompt_language=self._prompt_language(),
             custom_prompt=self._settings.proofread_custom_prompt_value(),
+            vocabulary=tuple(self._settings.vocabulary_value()),
         )
 
     def _emit_preview_chunk(self, text: str) -> None:

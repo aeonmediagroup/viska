@@ -56,6 +56,7 @@ from viska.core.engines.manager import (
 )
 from viska.core.engines.remote import REMOTE_HOST_ENGINE_ID, RemoteHostError
 from viska.core.filechooser import NativeAudioFileChooser
+from viska.core.mediapause import MediaPause
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, models_dir, select_model
 from viska.core.progressive import ProgressiveSegmenter, initial_prompt
@@ -164,6 +165,7 @@ class DictationService(QObject):
         self._settings = settings
         self._tracker = tracker
         self._cues = CuePlayer(self)
+        self._media_pause = MediaPause()
         self._recorder: Any = None
         self._owns_engines = engines is None
         self._engines = engines if engines is not None else EngineManager()
@@ -505,6 +507,8 @@ class DictationService(QObject):
             self._controller.fail()
             return
         self._controller.startListening()
+        if self._settings.pause_media_value():
+            self._media_pause.pause()
         log.info("capture_started")
         if (self._settings.progressive_transcription_value()
                 and self._recording_engine_id == REMOTE_HOST_ENGINE_ID
@@ -627,7 +631,9 @@ class DictationService(QObject):
             with self._remote_lock:
                 if self._remote_recording == recording:
                     if getattr(exc, "kind", "error") not in ("auth", "config"):
-                        self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
+                        self._remote_host_down_until = (
+                            time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
+                        )
                     if self._remote_stream is stream:
                         self._remote_stream = None
             if stream is not None:
@@ -670,9 +676,10 @@ class DictationService(QObject):
                 engine = self._progressive_lease.engine
                 with self._progressive_lease.inference(
                         cancelled=lambda: not self._is_active_job(job)):
-                    if engine.id == "fasterwhisper":
-                        engine.initial_prompt = initial_prompt(
-                            self._progressive_prompt, self._progressive_reset)
+                    if engine.id in ("fasterwhisper", "whispercpp"):
+                        context = initial_prompt(self._progressive_prompt, self._progressive_reset)
+                        vocabulary = ", ".join(self._settings.vocabulary_value())[:600]
+                        engine.initial_prompt = ", ".join(filter(None, (vocabulary, context)))[:600]
                     result = engine.transcribe(cut.audio, language=job.language)
                 if not self._is_active_job(job):
                     break
@@ -689,6 +696,7 @@ class DictationService(QObject):
             self._progressive_finished.set()
 
     def _on_recorder_error(self, message: str) -> None:
+        self._media_pause.resume()
         self._cancel_progressive()
         if self._remote_stream is not None:
             self._remote_stream.cancel()
@@ -699,10 +707,26 @@ class DictationService(QObject):
             self._cues.play("error")
 
     @Slot()
+    def cancel(self) -> None:
+        """Discard the current recording without transcribing or delivering it."""
+        if self._controller.app_state is not AppState.LISTENING:
+            return
+        self._media_pause.resume()
+        self._cancel_progressive()
+        if self._remote_stream is not None:
+            self._remote_stream.cancel()
+            self._remote_stream = None
+        if self._recorder is not None:
+            self._recorder.stop()
+        self._recording_prewarm = None
+        self._controller.reset()
+
+    @Slot()
     def stopListening(self) -> None:
         if self._controller.app_state is not AppState.LISTENING:
             return
         utterance = self._recorder.stop()
+        self._media_pause.resume()
         if self._progressive is not None and self._progressive_fed_samples < len(utterance):
             self._feed_progressive(utterance[self._progressive_fed_samples:])
         log.info("capture_stopped audio_seconds=%.2f", utterance.size / TARGET_RATE)
@@ -811,7 +835,7 @@ class DictationService(QObject):
                 self._progressive_segments.clear()
                 self._progressive = None
                 if self._progressive_lease is not None:
-                    if self._progressive_lease.engine.id == "fasterwhisper":
+                    if self._progressive_lease.engine.id in ("fasterwhisper", "whispercpp"):
                         self._progressive_lease.engine.initial_prompt = ""
                     self._progressive_lease.release()
                     self._progressive_lease = None
@@ -834,9 +858,10 @@ class DictationService(QObject):
                 engine = self._progressive_lease.engine
                 with self._progressive_lease.inference(
                         cancelled=lambda: not self._is_active_job(job)):
-                    if engine.id == "fasterwhisper":
-                        engine.initial_prompt = initial_prompt(
-                            self._progressive_prompt, self._progressive_reset)
+                    if engine.id in ("fasterwhisper", "whispercpp"):
+                        context = initial_prompt(self._progressive_prompt, self._progressive_reset)
+                        vocabulary = ", ".join(self._settings.vocabulary_value())[:600]
+                        engine.initial_prompt = ", ".join(filter(None, (vocabulary, context)))[:600]
                     result = engine.transcribe(tail, language=job.language)
                 self._progressive_parts.append(result.text)
                 self._progressive_segments.extend(result.segments)
@@ -854,7 +879,7 @@ class DictationService(QObject):
                 self._workDone.emit(job.id, "", str(exc), getattr(exc, "hint", ""), False, "")
         finally:
             if self._progressive_lease is not None:
-                if self._progressive_lease.engine.id == "fasterwhisper":
+                if self._progressive_lease.engine.id in ("fasterwhisper", "whispercpp"):
                     self._progressive_lease.engine.initial_prompt = ""
                 self._progressive_lease.release()
             self._progressive_lease = None
@@ -1421,6 +1446,8 @@ class DictationService(QObject):
                 lease = self._acquire_cloud_engine(job.engine_id, cancelled)
             assert lease is not None
             engine = lease.engine
+            if getattr(engine, "id", "") in ("whispercpp", "fasterwhisper"):
+                engine.initial_prompt = ", ".join(self._settings.vocabulary_value())[:600]
             model_load_seconds = lease.load_seconds
             engine_wait_seconds = lease.wait_seconds
             parts: list[str] = []
@@ -1604,6 +1631,7 @@ class DictationService(QObject):
             self.deliveryAborted.emit(is_live_recording)
 
     def shutdown(self) -> None:
+        self._media_pause.resume()
         self._cancel_progressive()
         if self._remote_stream is not None:
             self._remote_stream.cancel()

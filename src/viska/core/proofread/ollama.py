@@ -10,6 +10,8 @@ and ``think: false`` to skip reasoning latency.
 from __future__ import annotations
 
 import json
+import threading
+import time
 
 import httpx
 
@@ -22,24 +24,65 @@ from viska.core.proofread.base import (
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 OLLAMA_CLOUD_BASE_URL = "https://ollama.com"
+_TAG_CACHE: dict[str, tuple[float, list[str]]] = {}
+_TAG_LOCK = threading.Lock()
+
+
+def pick_local_model(installed: list[str]) -> str:
+    """Select the best installed local model without choosing the small e2b variant."""
+    names = set(installed)
+    for name in ("gemma4:e4b", "gemma4:12b"):
+        if name in names:
+            return name
+    other = sorted(name for name in names if name.startswith("gemma4:")
+                   and name != "gemma4:e2b")
+    if other:
+        return other[0]
+    for name in ("gemma3:12b", "gemma3:4b", "gemma3", "gemma3:latest"):
+        if name in names:
+            return name
+    return "gemma4:e4b"
 
 
 class OllamaProofreader(ProofreadProvider):
     id = "ollama"
     name = "Ollama (local)"
-    default_model = "gemma3"
+    default_model = "gemma4:e4b"
     requires_key = False
 
     def __init__(self, api_key: str = "", model: str | None = None, transport=None,
                  base_url: str = DEFAULT_BASE_URL) -> None:
         super().__init__(api_key, model, transport)
         self.base_url = base_url
+        self._auto_model = not model
+
+    def _select_model(self) -> None:
+        if not self._auto_model:
+            return
+        now = time.monotonic()
+        with _TAG_LOCK:
+            cached = _TAG_CACHE.get(self.base_url)
+        if cached is None or now >= cached[0]:
+            try:
+                response = self.client.get(f"{self.base_url}/api/tags", timeout=2.0)
+                response.raise_for_status()
+                names = [entry["name"] for entry in response.json()["models"]
+                         if isinstance(entry, dict) and isinstance(entry.get("name"), str)]
+                lifetime = 600.0
+            except Exception:
+                # Ollama may simply not be up yet: ask again soon.
+                names, lifetime = [], 30.0
+            with _TAG_LOCK:
+                _TAG_CACHE[self.base_url] = (now + lifetime, names)
+        else:
+            names = cached[1]
+        self.model = pick_local_model(names)
 
     def _headers(self) -> dict[str, str]:
         return {}
 
     def _extra_body(self) -> dict[str, object]:
-        return {}
+        return {"think": False}
 
     def _unreachable_error(self, exc: Exception) -> ProofreadError:
         return ProofreadError(
@@ -48,9 +91,19 @@ class OllamaProofreader(ProofreadProvider):
             f"`ollama pull {self.model}`.",
         )
 
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        if response.status_code == 404:
+            raise ProofreadError(
+                f"{self.name}: HTTP 404: {response.text[:200]}",
+                hint=f"Run `ollama pull {self.model}`.",
+            )
+        super()._raise_for_status(response)
+
     def _request(
         self, system: str, text: str, on_chunk: ChunkCallback | None
     ) -> ProofreadResult:
+        if self.id == "ollama":
+            self._select_model()
         body: dict[str, object] = {
             "model": self.model,
             "messages": [
@@ -96,8 +149,10 @@ class OllamaProofreader(ProofreadProvider):
         )
 
     def test_connection(self) -> tuple[bool, str]:
+        self._select_model()
         try:
-            response = self.client.get(f"{self.base_url}/api/tags", headers=self._headers())
+            response = self.client.get(f"{self.base_url}/api/tags", headers=self._headers(),
+                                       timeout=2.0)
             self._raise_for_status(response)
             models = [m.get("name", "") for m in response.json().get("models", [])]
             if any(name.startswith(self.model) for name in models):

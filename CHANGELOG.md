@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Final transcription supports spoken punctuation, replacement rules, a vocabulary hint for local models, and an optional post-processing command.
+- Linux desktop integration includes status queries, a Waybar status file, cancellation, and optional MPRIS media pausing.
+- Host protocol advertises its audio-length limit; an experimental Omarchy dictation adapter is available.
+
+### Changed
+
+- Local Ollama proofreading disables thinking and chooses the best installed Gemma model automatically.
+
 ## [0.7.8] - 2026-11-11
 
 Robustness round after a full review of the suite.

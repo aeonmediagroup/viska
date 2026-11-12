@@ -70,6 +70,7 @@ class TestDiff:
 def ollama_stream_handler(request: httpx.Request) -> httpx.Response:
     body = json.loads(request.read())
     assert body["options"] == {"temperature": 0}
+    assert body["think"] is False
     lines = [
         json.dumps({"message": {"content": "Hej "}, "done": False}),
         json.dumps({"message": {"content": "världen."}, "done": False}),

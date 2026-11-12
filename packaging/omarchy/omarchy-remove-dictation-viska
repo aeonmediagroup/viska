@@ -1,0 +1,15 @@
+#!/bin/bash
+# omarchy:summary=Remove Viska as the Omarchy dictation backend
+set -e
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
+if [[ -f $config && $(< "$config") == viska ]]; then
+  omarchy-dictation-viska stop
+  rm -- "$config"
+  if command -v omarchy-restart-hyprctl >/dev/null 2>&1; then
+    omarchy-restart-hyprctl
+  fi
+  printf 'Viska is no longer the Omarchy dictation backend.\n'
+else
+  printf 'Viska is not the selected dictation backend.\n'
+fi

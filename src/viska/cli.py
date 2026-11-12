@@ -11,18 +11,21 @@ also the GNOME-<48 hotkey fallback: bind a system shortcut to
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from pathlib import Path
 
 from viska import APP_ID, __version__
 
-VERBS = ("toggle", "start", "stop", "settings")
+VERBS = ("toggle", "start", "stop", "cancel", "status", "settings")
 
 _VERB_HELP = {
     "toggle": "start or stop dictation in the running instance",
     "start": "start dictation in the running instance",
     "stop": "stop dictation in the running instance",
+    "cancel": "discard the current recording in the running instance",
+    "status": "print the running instance's status as JSON",
     "settings": "open the settings of the running instance",
 }
 
@@ -30,6 +33,8 @@ _DBUS_METHODS = {
     "toggle": "Toggle",
     "start": "StartListening",
     "stop": "StopListening",
+    "cancel": "Cancel",
+    "status": "Status",
     "settings": "ShowSettings",
 }
 
@@ -83,6 +88,26 @@ def _deliver_dbus(verb: str) -> bool:
         return False
     reply = iface.call(_DBUS_METHODS[verb])
     return reply.type() != QDBusMessage.MessageType.ErrorMessage
+
+
+def request_status(socket_name: str | None = None) -> str | None:
+    if sys.platform != "win32":
+        from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+
+        from viska.dbusapi import OBJECT_PATH
+
+        bus = QDBusConnection.sessionBus()
+        if bus.isConnected():
+            iface = QDBusInterface(APP_ID, OBJECT_PATH, APP_ID, bus)
+            if iface.isValid():
+                reply = iface.call("Status")
+                if reply.type() != QDBusMessage.MessageType.ErrorMessage:
+                    arguments = reply.arguments()
+                    if arguments:
+                        return str(arguments[0])
+    from viska.core.ipc import SingleInstance
+
+    return SingleInstance(socket_name).request_status()
 
 
 def deliver_verb(verb: str, socket_name: str | None = None) -> bool:
@@ -140,6 +165,13 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtCore import QCoreApplication
 
     QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
+    if verb == "status":
+        response = request_status()
+        if response is None:
+            print(json.dumps({"state": "not_running"}))
+            return 3
+        print(response)
+        return 0
     if deliver_verb(verb):
         return 0
     print("viska: no running instance to talk to (start it with `viska`)", file=sys.stderr)

@@ -9,6 +9,7 @@ unavailable, so verbs work even where D-Bus does not.
 from __future__ import annotations
 
 import getpass
+from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -27,6 +28,7 @@ class SingleInstance(QObject):
     """Primary instance owns the socket and emits verbs sent by later launches."""
 
     verbReceived = Signal(str)
+    status_provider: Callable[[], str] | None = None
 
     def __init__(self, socket_name: str | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -64,6 +66,21 @@ class SingleInstance(QObject):
         socket.disconnectFromServer()
         return delivered
 
+    def request_status(self) -> str | None:
+        """Ask the running instance for its JSON status on the same socket."""
+        socket = QLocalSocket()
+        socket.connectToServer(self._name)
+        if not socket.waitForConnected(_TIMEOUT_MS):
+            return None
+        socket.write(b"status\n")
+        if not socket.waitForBytesWritten(_TIMEOUT_MS):
+            return None
+        if not socket.canReadLine() and not socket.waitForReadyRead(_TIMEOUT_MS):
+            return None
+        result = bytes(socket.readLine().data()).decode("utf-8", errors="replace").strip()
+        socket.disconnectFromServer()
+        return result or None
+
     def release(self) -> None:
         if self._server is None:
             return
@@ -80,5 +97,9 @@ class SingleInstance(QObject):
     def _drain(self, conn: QLocalSocket) -> None:
         while conn.canReadLine():
             verb = bytes(conn.readLine().data()).decode().strip()
-            if verb:
+            if verb == "status":
+                response = self.status_provider() if self.status_provider else "{}"
+                conn.write((response + "\n").encode("utf-8"))
+                conn.flush()
+            elif verb:
                 self.verbReceived.emit(verb)

@@ -40,6 +40,7 @@ class ViskaDBusService(QObject):  # type: ignore[operator]
         controller: AppController,
         actions: object | None = None,
         show_settings: Callable[[], None] | None = None,
+        status_provider: Callable[[], str] | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -48,6 +49,7 @@ class ViskaDBusService(QObject):  # type: ignore[operator]
         # in tests) provides toggle/startListening/stopListening.
         self._actions: Any = actions if actions is not None else controller
         self._show_settings = show_settings
+        self._status_provider = status_provider
         controller.stateChanged.connect(self.StateChanged)
 
     @Slot(str)
@@ -62,6 +64,14 @@ class ViskaDBusService(QObject):  # type: ignore[operator]
     @Slot()
     def Toggle(self) -> None:
         self._actions.toggle()
+
+    @Slot()
+    def Cancel(self) -> None:
+        self._actions.cancel()
+
+    @Slot(result=str)
+    def Status(self) -> str:
+        return self._status_provider() if self._status_provider is not None else "{}"
 
     @Slot()
     def ShowSettings(self) -> None:

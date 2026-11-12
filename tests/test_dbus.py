@@ -42,6 +42,21 @@ class TestServiceSlots:
             controller.startListening()
         assert blocker.args == ["listening"]
 
+    def test_cancel_and_status(self, qapp) -> None:
+        class Actions:
+            def __init__(self) -> None:
+                self.cancelled = False
+
+            def cancel(self) -> None:
+                self.cancelled = True
+
+        actions = Actions()
+        service = ViskaDBusService(AppController(), actions=actions,
+                                   status_provider=lambda: '{"state":"idle"}')
+        service.Cancel()
+        assert actions.cancelled
+        assert service.Status() == '{"state":"idle"}'
+
     def test_show_settings_callback(self, qapp) -> None:
         calls: list[bool] = []
         service = ViskaDBusService(AppController(), show_settings=lambda: calls.append(True))

@@ -175,8 +175,9 @@ def test_health_no_token_needed(client):
     assert r.status_code == 200
     body = r.json()
     assert set(body) == {"status", "app", "model", "device", "compute_type", "ready",
-                         "proofread", "version", "features"}
+                         "proofread", "version", "features", "max_audio_seconds"}
     assert body["app"] == "viska"
+    assert body["max_audio_seconds"] == 600
     assert body["status"] == "ok" and body["ready"] is True and body["proofread"] is True
     assert body["model"] == "kb-whisper-large-ct2"
 
@@ -255,7 +256,8 @@ def test_ws_happy_path(client, auth, backend):
         for i in range(0, len(audio), 3200):
             ws.send_bytes(audio[i:i + 3200])
         ws.send_text('{"type":"end"}')
-        assert json.loads(ws.receive_text()) == {"type": "ready", "progressive": False}
+        assert json.loads(ws.receive_text()) == {"type": "ready", "progressive": False,
+                                                "max_audio_seconds": 600}
         r = json.loads(ws.receive_text())
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_text()
@@ -384,6 +386,7 @@ def test_ws_too_long(backend, cfg, proof, token, auth):
             while True:
                 msgs.append(json.loads(ws.receive_text()))
     assert msgs[-1]["code"] == "too_long"
+    assert msgs[-1]["max_audio_seconds"] == 1
 
 
 def test_ws_idle_timeout(backend, cfg, proof, token, auth):

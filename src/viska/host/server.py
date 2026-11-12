@@ -266,6 +266,7 @@ def create_app(
             "ready": bool(info.get("ready", False)),
             "proofread": bool(cfg.allow_proofread and available),
             "version": __version__,
+            "max_audio_seconds": int(cfg.max_audio_seconds),
             "features": ["client_prompt"] + (["progressive"] if cfg.progressive else []),
         }
         if not cfg.allow_proofread:
@@ -303,7 +304,10 @@ def create_app(
         await ws.accept()
 
         async def send_error(code: str, message: str) -> None:
-            await ws.send_text(json.dumps({"type": "error", "code": code, "message": message}))
+            payload: dict[str, object] = {"type": "error", "code": code, "message": message}
+            if code == "too_long":
+                payload["max_audio_seconds"] = int(settings_snapshot().max_audio_seconds)
+            await ws.send_text(json.dumps(payload))
             await ws.close(code=1000)
 
         buf = bytearray()
@@ -416,7 +420,10 @@ def create_app(
                     start_lang = lang
                     progressive = bool(requested and cfg.progressive)
                     segmenter = ProgressiveSegmenter() if progressive else None
-                    await ws.send_text(json.dumps({"type": "ready", "progressive": progressive}))
+                    await ws.send_text(json.dumps({
+                        "type": "ready", "progressive": progressive,
+                        "max_audio_seconds": int(cfg.max_audio_seconds),
+                    }))
                     await backend.prewarm(model_id)  # load while the user speaks
                 elif kind == "cancel":
                     active = False

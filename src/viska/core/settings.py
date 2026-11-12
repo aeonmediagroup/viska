@@ -11,6 +11,8 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -47,7 +49,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 19
+    schema_version: int = 20
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -93,7 +95,12 @@ class Settings:
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
     proofread_cloud_provider: str = "ollama-cloud"  # the cloud quick-button target
     proofread_model: str = ""  # cloud model; "" = the provider's default
-    proofread_local_model: str = ""  # Ollama tag; "" = provider default (gemma3)
+    proofread_local_model: str = ""  # Ollama tag; "" = best installed model
+    replacements: list[dict[str, str]] = field(default_factory=list)
+    vocabulary: list[str] = field(default_factory=list)
+    spoken_punctuation: bool = False
+    post_command: str = ""
+    pause_media: bool = False
     proofread_auto: bool = False  # proofread automatically after recording
     proofread_target: str = "local"  # one of PROOFREAD_TARGETS
     proofread_level: str = "grammar"  # one of LEVELS; shared by manual and automatic
@@ -176,6 +183,24 @@ def _accepted(default: object, value: object) -> object | None:
     return value if type(value) is type(default) else None
 
 
+def _valid_replacement(source: object, target: object) -> dict[str, str] | None:
+    if not isinstance(source, str) or not isinstance(target, str):
+        return None
+    source = source.strip()
+    if not 1 <= len(source) <= 200 or len(target) > 200:
+        return None
+    return {"from": source, "to": target}
+
+
+def _clean_vocabulary(values: object) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return list(dict.fromkeys(
+        term for value in values if isinstance(value, str)
+        if 1 <= len(term := value.strip()) <= 60
+    ))[:200]
+
+
 def _coerced(raw: dict[str, object]) -> Settings:
     """Build Settings from untrusted JSON: bad types/values fall back per field."""
     defaults = Settings()
@@ -188,6 +213,13 @@ def _coerced(raw: dict[str, object]) -> Settings:
         value = _accepted(getattr(defaults, spec.name), raw.get(spec.name))
         if value is not None:
             setattr(settings, spec.name, value)
+    entries = raw.get("replacements")
+    if isinstance(entries, list):
+        settings.replacements = [entry for item in entries if isinstance(item, dict)
+                                 if (entry := _valid_replacement(
+                                     item.get("from"), item.get("to"))) is not None][:200]
+    settings.vocabulary = _clean_vocabulary(raw.get("vocabulary"))
+    settings.post_command = settings.post_command[:500]
     if settings.theme not in THEMES:
         settings.theme = defaults.theme
     if settings.language not in UI_LANGUAGES:
@@ -392,6 +424,11 @@ class SettingsService(QObject):
     modelsWindowHeightChanged = Signal(int)
     settingsWindowWidthChanged = Signal(int)
     settingsWindowHeightChanged = Signal(int)
+    replacementsChanged = Signal()
+    vocabularyChanged = Signal()
+    spokenPunctuationChanged = Signal(bool)
+    postCommandChanged = Signal(str)
+    pauseMediaChanged = Signal(bool)
 
     def __init__(self, path: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -530,6 +567,100 @@ class SettingsService(QObject):
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
 
+    def replacements_value(self) -> list[dict[str, str]]:
+        return [dict(entry) for entry in self._settings.replacements]
+
+    def vocabulary_value(self) -> list[str]:
+        return self._settings.vocabulary.copy()
+
+    def spoken_punctuation_value(self) -> bool:
+        return self._settings.spoken_punctuation
+
+    def post_command_value(self) -> str:
+        return self._settings.post_command
+
+    def pause_media_value(self) -> bool:
+        return self._settings.pause_media
+
+    @Slot(str, str, result=bool)
+    def addReplacement(self, source: str, target: str) -> bool:
+        entry = _valid_replacement(source, target)
+        if entry is None or len(self._settings.replacements) >= 200:
+            return False
+        self._settings.replacements.append(entry)
+        self.save()
+        self.replacementsChanged.emit()
+        return True
+
+    @Slot(int, str, str, result=bool)
+    def setReplacement(self, index: int, source: str, target: str) -> bool:
+        entry = _valid_replacement(source, target)
+        if entry is None or not 0 <= index < len(self._settings.replacements):
+            return False
+        self._settings.replacements[index] = entry
+        self.save()
+        self.replacementsChanged.emit()
+        return True
+
+    @Slot(int)
+    def removeReplacement(self, index: int) -> None:
+        if 0 <= index < len(self._settings.replacements):
+            del self._settings.replacements[index]
+            self.save()
+            self.replacementsChanged.emit()
+
+    def _get_vocabulary_text(self) -> str:
+        return "\n".join(self._settings.vocabulary)
+
+    def _set_vocabulary_text(self, text: str) -> None:
+        terms = _clean_vocabulary(re.split(r"[,\n]", text))
+        if terms != self._settings.vocabulary:
+            self._settings.vocabulary = terms
+            self.save()
+            self.vocabularyChanged.emit()
+
+    def _get_spoken_punctuation(self) -> bool:
+        return self._settings.spoken_punctuation
+
+    def _set_spoken_punctuation(self, value: bool) -> None:
+        if value != self._settings.spoken_punctuation:
+            self._settings.spoken_punctuation = value
+            self.save()
+            self.spokenPunctuationChanged.emit(value)
+
+    def _get_post_command(self) -> str:
+        return self._settings.post_command
+
+    def _set_post_command(self, value: str) -> None:
+        value = value[:500]
+        if value != self._settings.post_command:
+            self._settings.post_command = value
+            self.save()
+            self.postCommandChanged.emit(value)
+
+    def _get_pause_media(self) -> bool:
+        return self._settings.pause_media
+
+    def _set_pause_media(self, value: bool) -> None:
+        if value != self._settings.pause_media:
+            self._settings.pause_media = value
+            self.save()
+            self.pauseMediaChanged.emit(value)
+
+    replacements = Property(
+        "QVariantList", replacements_value, notify=replacementsChanged  # type: ignore[arg-type]
+    )
+    vocabularyText = Property(
+        str, _get_vocabulary_text, _set_vocabulary_text, notify=vocabularyChanged
+    )
+    spokenPunctuation = Property(
+        bool, _get_spoken_punctuation, _set_spoken_punctuation,
+        notify=spokenPunctuationChanged,
+    )
+    postCommand = Property(str, _get_post_command, _set_post_command, notify=postCommandChanged)
+    pauseMedia = Property(bool, _get_pause_media, _set_pause_media, notify=pauseMediaChanged)
+    pauseMediaSupported = Property(bool, lambda self: sys.platform == "linux", constant=True)
+
     def proofread_local_model_value(self) -> str:
         return self._settings.proofread_local_model
 
@@ -657,6 +788,17 @@ class SettingsService(QObject):
         """Reapply on-disk settings using the same coercion path as startup."""
         previous = self._settings
         self._settings = self._load()
+        if previous.replacements != self._settings.replacements:
+            self.replacementsChanged.emit()
+        if previous.vocabulary != self._settings.vocabulary:
+            self.vocabularyChanged.emit()
+        for name, signal in (
+            ("spoken_punctuation", self.spokenPunctuationChanged),
+            ("post_command", self.postCommandChanged),
+            ("pause_media", self.pauseMediaChanged),
+        ):
+            if getattr(previous, name) != getattr(self._settings, name):
+                signal.emit(getattr(self._settings, name))
         if previous.host_models != self._settings.host_models:
             self.hostModelsChanged.emit()
         if previous.stt_device != self._settings.stt_device:
@@ -892,7 +1034,7 @@ class SettingsService(QObject):
         return self._settings.proofread_local_model
 
     def _set_proofread_local_model(self, value: str) -> None:
-        cleaned = value.strip()  # "" = the provider's default (gemma3)
+        cleaned = value.strip()  # "" = best installed local model
         if cleaned == self._settings.proofread_local_model:
             return
         self._settings.proofread_local_model = cleaned

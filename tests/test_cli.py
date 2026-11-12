@@ -1,5 +1,6 @@
 """S0-5: CLI verbs — parsing and delivery to the running instance."""
 
+import json
 import sys
 import uuid
 
@@ -52,6 +53,17 @@ class TestDelivery:
 
 
 class TestMain:
+    def test_status_not_running_does_not_start_gui(self, qapp, monkeypatch, capsys) -> None:
+        monkeypatch.setattr(cli, "request_status", lambda: None)
+        assert cli.main(["--status"]) == 3
+        assert json.loads(capsys.readouterr().out) == {"state": "not_running"}
+
+    def test_status_prints_running_instance(self, qapp, monkeypatch, capsys) -> None:
+        status = '{"state":"idle","language":"sv","engine":"local","version":"0"}'
+        monkeypatch.setattr(cli, "request_status", lambda: status)
+        assert cli.main(["--status"]) == 0
+        assert capsys.readouterr().out.strip() == status
+
     def test_verb_exit_codes(self, qapp, monkeypatch, capsys) -> None:
         monkeypatch.setattr(cli, "deliver_verb", lambda verb, socket_name=None: True)
         assert cli.main(["--toggle"]) == 0

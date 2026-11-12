@@ -85,6 +85,14 @@ def load_frame(language: str) -> str:
     return frame if isinstance(frame, str) else ""
 
 
+def vocabulary_prompt(language: str, terms: list[str]) -> str:
+    """Append locally configured spellings after all other prompt instructions."""
+    if not terms:
+        return ""
+    fragment = _prompt_data(language).get("vocabulary")
+    return fragment.format(terms=", ".join(terms)) if isinstance(fragment, str) else ""
+
+
 def wrap_dictation(text: str) -> str:
     """Mark the dictated text as data, so a spoken request is not obeyed.
 
@@ -136,6 +144,7 @@ class ProofreadProvider:
         prompt_language: str = "en",
         on_chunk: ChunkCallback | None = None,
         system_override: str = "",
+        vocabulary: list[str] | None = None,
     ) -> ProofreadResult:
         """system_override replaces the bundled level prompt when non-empty
         (the user's custom prompt from Settings)."""
@@ -145,6 +154,8 @@ class ProofreadProvider:
         frame = load_frame(prompt_language)
         if frame:
             system = f"{system}\n\n{frame}"
+        if vocabulary:
+            system = f"{system}\n\n{vocabulary_prompt(prompt_language, vocabulary)}"
 
         def forward(partial: str) -> None:
             if on_chunk is not None:

@@ -1,0 +1,14 @@
+#!/bin/bash
+# omarchy:summary=Configure Viska as the Omarchy dictation backend
+set -e
+
+if ! command -v viska >/dev/null 2>&1; then
+  printf 'Viska is not installed. Install Viska and ensure viska is on PATH first.\n' >&2
+  exit 1
+fi
+if ! command -v omarchy-dictation-viska >/dev/null 2>&1; then
+  printf 'Install omarchy-dictation-viska on PATH before selecting the backend.\n' >&2
+  exit 1
+fi
+omarchy-dictation-use viska
+printf 'Viska is now the Omarchy dictation backend.\n'

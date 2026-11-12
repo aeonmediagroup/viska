@@ -31,6 +31,7 @@ class WhisperCppEngine(STTEngine):
         self._threads = threads if threads > 0 else default_threads()
         self._device = device
         self._model: Any = None
+        self.initial_prompt = ""
         self.requested_accelerator = device
         self.active_accelerator = "cpu"
         self.accelerator_device = ""
@@ -123,6 +124,7 @@ class WhisperCppEngine(STTEngine):
             audio.astype(np.float32, copy=False),
             language=lang,
             new_segment_callback=forward if on_segment else None,
+            **({"initial_prompt": self.initial_prompt} if self.initial_prompt else {}),
         )
         segments = [_to_segment(s) for s in raw]
         return TranscribeResult(segments=segments, language=None if lang == "auto" else lang)

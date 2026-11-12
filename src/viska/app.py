@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import gc
+import json
 import logging
 import sys
 from pathlib import Path
@@ -39,6 +40,7 @@ from viska.core.recent_segments import RecentSegmentsController
 from viska.core.remotehost import RemoteHostController
 from viska.core.settings import SettingsService
 from viska.core.state import AppController
+from viska.core.statusfile import remove_status, write_status
 from viska.core.theme import ThemeController
 from viska.core.usage.controller import UsageController
 from viska.core.usage.tracker import UsageTracker
@@ -107,6 +109,9 @@ class ViskaShell:
         # Install the translator before any QML loads or tray strings render.
         self.translations = TranslationManager(self.settings, app, parent=app)
         self.controller = AppController(parent=app)
+        self.controller.stateChanged.connect(self._updateStatusFile)
+        self.settings.activeLanguageChanged.connect(self._updateStatusFile)
+        self._updateStatusFile()
         self.theme = ThemeController(self.settings, parent=app)
         self.engine = QQmlApplicationEngine(parent=app)
         self.micTester = MicTester(parent=app)
@@ -277,6 +282,7 @@ class ViskaShell:
                 self.controller,
                 actions=self.dictation,
                 show_settings=self.focusWindow,
+                status_provider=self.statusJson,
                 parent=app,
             )
             self.dbus_status = register_dbus(self.dbus)
@@ -390,6 +396,17 @@ class ViskaShell:
         window.raise_()
         window.requestActivate()
 
+    def statusJson(self) -> str:
+        return json.dumps({
+            "state": self.controller.app_state.value,
+            "language": self.settings.active_language_value(),
+            "engine": self.settings.engine_value(),
+            "version": __version__,
+        })
+
+    def _updateStatusFile(self, *_args: object) -> None:
+        write_status(self.controller.app_state.value, self.settings.active_language_value())
+
     def handleVerb(self, verb: str) -> None:
         if verb in ("focus", "settings"):
             # A dedicated settings view arrives with M1; focus the window for now.
@@ -400,10 +417,13 @@ class ViskaShell:
             self.dictation.startListening()
         elif verb == "stop":
             self.dictation.stopListening()
+        elif verb == "cancel":
+            self.dictation.cancel()
 
     def _teardown_partial(self) -> None:
         """Stop only resources created before a failed shell construction."""
         self._shutdown_started = True
+        remove_status()
         for name, method in (
             ("hotkeys", "stop"),
             ("finalization", "shutdown"),
@@ -463,6 +483,7 @@ class ViskaShell:
         if self._shutdown_started:
             return
         self._shutdown_started = True
+        remove_status()
         self.hotkeys.stop()
         # Invalidate queued work before deleting QML or closing its stores.
         self.finalization.shutdown()
@@ -590,6 +611,7 @@ def main(argv: list[str] | None = None, *, log_path: Path | None = None) -> int:
         gc.collect()
         return 1
     guard.verbReceived.connect(shell.handleVerb)
+    guard.status_provider = shell.statusJson
     app.aboutToQuit.connect(guard.release)
     code = app.exec()
     shell.shutdown()
