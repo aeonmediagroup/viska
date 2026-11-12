@@ -54,7 +54,11 @@ from viska.core.engines.manager import (
     Priority,
     local_engine_key,
 )
-from viska.core.engines.remote import REMOTE_HOST_ENGINE_ID, RemoteHostError
+from viska.core.engines.remote import (
+    PROMPT_NOT_SENT,
+    REMOTE_HOST_ENGINE_ID,
+    RemoteHostError,
+)
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.mediapause import MediaPause
 from viska.core.models.catalog import CatalogModel, load_catalog
@@ -64,6 +68,7 @@ from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
 from viska.core.startup import no_console_subprocess_kwargs as _no_console_subprocess_kwargs
 from viska.core.state import AppController, AppState
+from viska.core.translate import translation_prompt
 
 MIN_UTTERANCE_SECONDS = 0.3
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
@@ -101,6 +106,7 @@ class _TranscriptionJob:
     host_proofreads: bool = False
     host_owns_proofread: bool = False
     host_prompt: str = ""
+    translate: bool = False
 
 
 def host_proofreads_for_job(engine_id: str, where: str, proofread_auto: bool,
@@ -210,6 +216,7 @@ class DictationService(QObject):
         # None = follow the automatic-proofread switch; set at the start of a
         # recording by toggleAlternate(), and read back at delivery time.
         self._proofread_override: bool | None = None
+        self._translate_recording = False
         self._recording_host_proofreads = False
         self._recording_host_owns_proofread = False
         self._recording_engine_id = ""
@@ -349,6 +356,9 @@ class DictationService(QObject):
         """The per-recording proofread override captured at start; None follows the switch."""
         return self._proofread_override
 
+    def translate_for_recording(self) -> bool:
+        return self._translate_recording
+
     def _get_recording_overrides_proofread(self) -> bool:
         return self._proofread_override is not None
 
@@ -365,6 +375,9 @@ class DictationService(QObject):
     )
     recordingProofreads = Property(
         bool, _get_recording_proofreads, notify=recordingProofreadChoiceChanged
+    )
+    recordingTranslates = Property(
+        bool, translate_for_recording, notify=recordingProofreadChoiceChanged
     )
 
     @Slot()
@@ -405,6 +418,7 @@ class DictationService(QObject):
                 ),
                 host_prompt=(self._recording_host_prompt if is_live_recording
                              else self._host_proofread_prompt()),
+                translate=self._translate_recording if is_live_recording else False,
             )
             self._active_job = job
             return job
@@ -459,26 +473,37 @@ class DictationService(QObject):
             self._start_listening(not self._settings.proofread_auto_value())
 
     @Slot()
+    def toggleTranslate(self) -> None:
+        if self._controller.app_state is AppState.LISTENING:
+            self.stopListening()
+        else:
+            self._start_listening(None, translate=True)
+
+    @Slot()
     def startListening(self) -> None:
         self._start_listening(None)
 
-    def _start_listening(self, proofread_override: bool | None) -> None:
+    def _start_listening(self, proofread_override: bool | None, translate: bool = False) -> None:
         if self._has_active_job() or self._controller.app_state in (
             AppState.LISTENING,
             AppState.TRANSCRIBING,
         ):
             return
         self._proofread_override = proofread_override
+        self._translate_recording = translate
         self._recording_engine_id = self._settings.engine_value()
         self._recording_host_proofreads = host_proofreads_for_job(
             self._settings.engine_value(), self._settings.remote_proofread_where_value(),
-            self._settings.proofread_auto_value(), proofread_override,
+            self._settings.proofread_auto_value(), True if translate else proofread_override,
         )
         self._recording_host_owns_proofread = (
             self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
             and self._settings.remote_proofread_where_value() == "host"
         )
-        self._recording_host_prompt = self._host_proofread_prompt()
+        self._recording_host_prompt = (
+            translation_prompt(self._settings.translate_to_value())
+            if translate and self._recording_host_proofreads else self._host_proofread_prompt()
+        )
         self.recordingProofreadChoiceChanged.emit()
         model = self.current_model() if self._settings.engine_value() == "local" else None
         if self._settings.engine_value() == "local" and model is None:
@@ -1613,9 +1638,14 @@ class DictationService(QObject):
         self._controller.reset()
         if text:
             self.finalText.emit(text)
-            self.finalTextForDelivery.emit(text, is_live_recording,
-                                           from_host and job.host_owns_proofread)
-            if from_host and job.host_proofreads and warning:
+            # A translating recording is finished by the host only when the host
+            # really used the translation prompt; otherwise it is translated here.
+            host_finished = from_host and job.host_owns_proofread and not (
+                job.translate and (warning or not job.host_proofreads)
+            )
+            self.finalTextForDelivery.emit(text, is_live_recording, host_finished)
+            if (from_host and job.host_proofreads and warning and not job.translate
+                    and warning != PROMPT_NOT_SENT):
                 reasons = {
                     "proofread_unavailable": self.tr("no proofreading is set up on the host"),
                     "proofread_failed": self.tr("proofreading failed on the host"),

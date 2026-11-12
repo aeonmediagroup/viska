@@ -469,6 +469,10 @@ ApplicationWindow {
         property string combo: ""
         property string placeholder: ""
         property var others: []
+        // An optional shortcut may be empty: `emptyText` is shown then, and a
+        // set shortcut gets a "Clear" link.
+        property bool clearable: false
+        property string emptyText: ""
         signal comboEdited(string combo)
 
         property bool listening: false
@@ -555,7 +559,8 @@ ApplicationWindow {
                              ? root.formatCombo(sf.heldModifiers, " + ") + " + …"
                              : qsTr("Press the keys…"))
                           : (sf.combo.length > 0 ? root.formatCombo(sf.combo, " + ")
-                                                 : root.formatCombo(sf.placeholder, " + "))
+                             : sf.emptyText.length > 0 ? sf.emptyText
+                             : root.formatCombo(sf.placeholder, " + "))
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -667,6 +672,24 @@ ApplicationWindow {
                 text: sf.message
             }
             Item { Layout.fillWidth: true; visible: sf.message.length === 0 }
+            Label {
+                visible: sf.clearable && sf.combo.length > 0 && !sf.typing && !sf.listening
+                font.pixelSize: 12
+                font.underline: clearLinkArea.containsMouse
+                color: root.pal.accent
+                text: qsTr("Clear")
+                Accessible.role: Accessible.Link
+                MouseArea {
+                    id: clearLinkArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: root.pointingCursorShape
+                    onClicked: {
+                        sf.message = ""
+                        sf.comboEdited("")
+                    }
+                }
+            }
             Label {
                 visible: !sf.typing
                 font.pixelSize: 12
@@ -1425,9 +1448,36 @@ ApplicationWindow {
               combo: s ? s.hotkeyToggleAlt : "" },
             { id: "ptt", label: qsTr("Push-to-talk"), combo: s ? s.hotkeyPtt : "" },
             { id: "language", label: qsTr("Switch dictation language"),
-              combo: s ? s.hotkeyLanguage : "" }
+              combo: s ? s.hotkeyLanguage : "" },
+            { id: "translate", label: qsTr("Dictate and translate"),
+              combo: s ? s.hotkeyTranslate : "" }
         ]
         return all.filter(e => e.id !== except && (e.id !== "ptt" || root.isLinux))
+    }
+    function macShortcutList(except) {
+        var s = settingsService
+        var all = [
+            { id: "toggle", label: qsTr("Global shortcut"),
+              combo: s ? s.macosFallbackHotkey : "" },
+            { id: "alt", label: qsTr("Record with the other proofreading choice"),
+              combo: s ? s.macosAltHotkey : "" },
+            { id: "language", label: qsTr("Switch dictation language"),
+              combo: s ? s.macosLanguageHotkey : "" },
+            { id: "translate", label: qsTr("Dictate and translate"),
+              combo: s ? s.hotkeyTranslate : "" }
+        ]
+        return all.filter(e => e.id !== except)
+    }
+    // Languages a dictation can be translated into (core/translate.py).
+    function translationLanguages() {
+        return [
+            { code: "en", name: qsTr("English") }, { code: "sv", name: qsTr("Swedish") },
+            { code: "de", name: qsTr("German") }, { code: "fr", name: qsTr("French") },
+            { code: "es", name: qsTr("Spanish") }, { code: "it", name: qsTr("Italian") },
+            { code: "nl", name: qsTr("Dutch") }, { code: "no", name: qsTr("Norwegian") },
+            { code: "da", name: qsTr("Danish") }, { code: "fi", name: qsTr("Finnish") },
+            { code: "pl", name: qsTr("Polish") }, { code: "pt", name: qsTr("Portuguese") }
+        ]
     }
 
     function modifierLabel(value) {
@@ -1587,6 +1637,9 @@ ApplicationWindow {
                   action: qsTr("Record with the other proofreading choice") },
                 { keys: formatCombo(s ? s.macosLanguageHotkey : "ctrl+alt+shift+l"),
                   action: qsTr("Switch dictation language") })
+            if (s && s.hotkeyTranslate.length > 0)
+                rows.push({ keys: formatCombo(s.hotkeyTranslate),
+                            action: qsTr("Dictate and translate") })
             return rows
         }
         rows.push(
@@ -1596,6 +1649,9 @@ ApplicationWindow {
               action: qsTr("Record with the other proofreading choice") },
             { keys: formatCombo(s ? s.hotkeyLanguage : "ctrl+alt+shift+l"),
               action: qsTr("Switch dictation language") })
+        if (s && s.hotkeyTranslate.length > 0)
+            rows.push({ keys: formatCombo(s.hotkeyTranslate),
+                        action: qsTr("Dictate and translate") })
         if (root.isWindows && s && s.windowsDoubleTapEnabled)
             rows.push(
                 { keys: qsTr("Double-press left Ctrl"), action: qsTr("Start or stop recording") },
@@ -1875,6 +1931,8 @@ ApplicationWindow {
                     case "listening":
                         // Say when this recording will be proofread, so the
                         // second hotkey's effect is visible while speaking.
+                        if (root.dictation && root.dictation.recordingTranslates)
+                            return qsTr("Listening… (translating after)")
                         return root.dictation && root.dictation.recordingProofreads
                                ? qsTr("Listening… (proofreading after)")
                                : qsTr("Listening…")
@@ -3278,12 +3336,7 @@ ApplicationWindow {
                         placeholder: "cmd+shift+d"
                         combo: settingsService
                                ? settingsService.macosFallbackHotkey : "cmd+shift+d"
-                        others: [
-                            { label: qsTr("Record with the other proofreading choice"),
-                              combo: settingsService ? settingsService.macosAltHotkey : "" },
-                            { label: qsTr("Switch dictation language"),
-                              combo: settingsService ? settingsService.macosLanguageHotkey : "" }
-                        ]
+                        others: root.macShortcutList("toggle")
                         onComboEdited: value => {
                             if (settingsService) settingsService.macosFallbackHotkey = value
                         }
@@ -3294,12 +3347,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         placeholder: "cmd+alt+shift+d"
                         combo: settingsService ? settingsService.macosAltHotkey : "cmd+alt+shift+d"
-                        others: [
-                            { label: qsTr("Global shortcut"),
-                              combo: settingsService ? settingsService.macosFallbackHotkey : "" },
-                            { label: qsTr("Switch dictation language"),
-                              combo: settingsService ? settingsService.macosLanguageHotkey : "" }
-                        ]
+                        others: root.macShortcutList("alt")
                         onComboEdited: value => {
                             if (settingsService) settingsService.macosAltHotkey = value
                         }
@@ -3311,12 +3359,7 @@ ApplicationWindow {
                         placeholder: "ctrl+alt+shift+l"
                         combo: settingsService ? settingsService.macosLanguageHotkey
                                                : "ctrl+alt+shift+l"
-                        others: [
-                            { label: qsTr("Global shortcut"),
-                              combo: settingsService ? settingsService.macosFallbackHotkey : "" },
-                            { label: qsTr("Record with the other proofreading choice"),
-                              combo: settingsService ? settingsService.macosAltHotkey : "" }
-                        ]
+                        others: root.macShortcutList("language")
                         onComboEdited: value => {
                             if (settingsService) settingsService.macosLanguageHotkey = value
                         }
@@ -3390,6 +3433,63 @@ ApplicationWindow {
                     font.pixelSize: 12
                     color: pal.textMuted
                     text: qsTr("Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.")
+                }
+
+                // Optional action on every platform: record, then write the
+                // text in another language.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Label { color: pal.textMuted; text: qsTr("Dictate and translate") }
+                    ShortcutField {
+                        objectName: "translateShortcut"
+                        Layout.fillWidth: true
+                        clearable: true
+                        emptyText: qsTr("No shortcut")
+                        placeholder: root.isMacOS ? "cmd+alt+shift+t" : "ctrl+alt+shift+t"
+                        combo: settingsService ? settingsService.hotkeyTranslate : ""
+                        others: root.isMacOS ? root.macShortcutList("translate")
+                                             : root.linuxShortcutList("translate")
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.hotkeyTranslate = value
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Label { color: pal.textMuted; text: qsTr("Translate to") }
+                        ComboBox {
+                            id: translateToBox
+                            objectName: "translateToBox"
+                            Layout.preferredWidth: 220
+                            textRole: "name"
+                            valueRole: "code"
+                            model: root.translationLanguages()
+                            Accessible.name: qsTr("Translate to")
+                            function syncFromSettings() {
+                                var index = indexOfValue(settingsService
+                                                         ? settingsService.translateTo : "en")
+                                currentIndex = index >= 0 ? index : 0
+                            }
+                            Component.onCompleted: syncFromSettings()
+                            onModelChanged: syncFromSettings()
+                            onActivated: if (settingsService)
+                                settingsService.translateTo = currentValue
+                            Connections {
+                                target: settingsService
+                                function onTranslateToChanged() { translateToBox.syncFromSettings() }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("Speak in your own language and Viska writes the text in the language chosen here. Translation is done by the model selected under Proofreading and replaces proofreading for that recording. You can also start it from the tray menu or with “viska --translate”.")
+                    }
                 }
 
                 Switch {

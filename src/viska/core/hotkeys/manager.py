@@ -22,6 +22,7 @@ from viska.core.settings import SettingsService
 class HotkeyManager(QObject):
     toggleRequested = Signal()
     toggleAltRequested = Signal()
+    translateRequested = Signal()
     languageRequested = Signal()
     pttPressed = Signal()
     pttReleased = Signal()
@@ -53,6 +54,7 @@ class HotkeyManager(QObject):
                 MacOSHotkeyBackend(
                     fallback_combo=self._settings.macos_fallback_hotkey_value(),
                     alt_combo=self._settings.macos_alt_hotkey_value(),
+                    translate_combo=self._settings.hotkey_translate_value(),
                     language_combo=self._settings.macos_language_hotkey_value(),
                     double_tap_enabled=self._settings.macos_double_tap_enabled_value(),
                     parent=self,
@@ -65,6 +67,7 @@ class HotkeyManager(QObject):
                 WindowsHotkeyBackend(
                     toggle_combo=self._settings.hotkey_toggle_value(),
                     alt_combo=self._settings.hotkey_toggle_alt_value(),
+                    translate_combo=self._settings.hotkey_translate_value(),
                     language_combo=self._settings.hotkey_language_value(),
                     double_tap_enabled=self._settings.windows_double_tap_enabled_value(),
                     parent=self,
@@ -76,13 +79,15 @@ class HotkeyManager(QObject):
 
         toggle = self._settings.hotkey_toggle_value()
         toggle_alt = self._settings.hotkey_toggle_alt_value()
+        translate = self._settings.hotkey_translate_value()
         ptt = self._settings.hotkey_ptt_value()
         language = self._settings.hotkey_language_value()
         return [
             PortalHotkeyBackend(_portal_trigger(toggle), _portal_trigger(ptt),
                                 _portal_trigger(language), _portal_trigger(toggle_alt),
-                                parent=self),
-            X11HotkeyBackend(toggle, ptt, language, toggle_alt, parent=self),
+                                translate_trigger=_portal_trigger(translate), parent=self),
+            X11HotkeyBackend(toggle, ptt, language, toggle_alt,
+                             translate_combo=translate, parent=self),
             EvdevHotkeyBackend(self._settings.evdev_modifier_value(), parent=self),
         ]
 
@@ -90,6 +95,7 @@ class HotkeyManager(QObject):
         for backend in self._backends:
             backend.toggleRequested.connect(self._forward_toggle)
             backend.toggleAltRequested.connect(self._forward_toggle_alt)
+            backend.translateRequested.connect(self._forward_translate)
             backend.languageRequested.connect(self._forward_language)
             backend.pttPressed.connect(self._forward_ptt_pressed)
             # A release always passes, so muting can never leave a recording running.
@@ -114,6 +120,10 @@ class HotkeyManager(QObject):
     def _forward_toggle_alt(self) -> None:
         if not self._muted:
             self.toggleAltRequested.emit()
+
+    def _forward_translate(self) -> None:
+        if not self._muted:
+            self.translateRequested.emit()
 
     def _forward_language(self) -> None:
         if not self._muted:
@@ -314,6 +324,8 @@ _PORTAL_KEYSYMS = {
 
 def _portal_trigger(combo: str) -> str:
     """"ctrl+alt+d" → "CTRL+ALT+d" (portal preferred_trigger format)."""
+    if not combo.strip():
+        return ""
     parts = [p.strip() for p in combo.split("+") if p.strip()]
     return "+".join(
         p.upper() if p.lower() in ("ctrl", "alt", "shift", "super")

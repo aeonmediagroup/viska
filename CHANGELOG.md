@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Dictate and translate.** A new, optional action records as usual and then writes the
+  text in another language (English by default; twelve languages to choose from under
+  Settings → Hotkeys). Bind a shortcut there, use "Dictate and translate" in the tray menu,
+  or run `viska --translate`. The translation is done by the model you already use for
+  proofreading and replaces proofreading for that recording. With Remote GPU and
+  proofreading on the host, the host translates; if it cannot (or does not accept the
+  client's prompt), Viska translates on this computer instead. If no model is available
+  the original text is delivered and Viska says so.
 - **Searchable history.** The history window has a search field that filters dictations
   as you type (case-insensitive, including Swedish letters; `%` and `_` are matched
   literally). The search is cleared when the window closes.
@@ -22,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Function keys (F1–F24; F1–F20 on macOS) and the arrow keys can be used in global
   shortcuts on Windows and macOS, and a lone function key works as a shortcut there too.
   The portal shortcut request names these keys the way XKB expects ("F5", "Up").
+
+### Changed
+
+- A Viska host only advertises that it accepts the client's proofreading prompt when
+  "allow client prompt" is on, and the client notices when a host used its own prompt.
 
 ### Fixed
 

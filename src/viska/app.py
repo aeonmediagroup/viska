@@ -158,6 +158,7 @@ class ViskaShell:
         self.hotkeys = HotkeyManager(self.settings, parent=app)
         self.hotkeys.toggleRequested.connect(self.dictation.toggle)
         self.hotkeys.toggleAltRequested.connect(self.dictation.toggleAlternate)
+        self.hotkeys.translateRequested.connect(self.dictation.toggleTranslate)
         self.hotkeys.languageRequested.connect(self.languages.cycle)
         self.hotkeys.pttPressed.connect(self.dictation.startListening)
         self.hotkeys.pttReleased.connect(self.dictation.stopListening)
@@ -168,6 +169,7 @@ class ViskaShell:
         self.settings.evdevModifierChanged.connect(lambda _m: self.hotkeys.restart())
         self.settings.hotkeyToggleChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyToggleAltChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.hotkeyTranslateChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyPttChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyLanguageChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.macosDoubleTapEnabledChanged.connect(lambda _on: self.hotkeys.restart())
@@ -339,7 +341,8 @@ class ViskaShell:
     def _captureDeliveryContext(self) -> None:
         context = self.router.captureExternalTarget()
         context = dataclasses.replace(
-            context, proofread_override=self.dictation.proofread_override_for_recording()
+            context, proofread_override=self.dictation.proofread_override_for_recording(),
+            translate=self.dictation.translate_for_recording(),
         )
         self._delivery_contexts.append(context)
 
@@ -362,6 +365,7 @@ class ViskaShell:
         self.finalization.finalize(
             text, context, proofread=getattr(context, "proofread_override", None),
             skip_local_proofread=skip_local_proofread,
+            translate=getattr(context, "translate", False),
         )
 
     def _deliverFinalText(self, text: str, context: object) -> None:
@@ -422,6 +426,8 @@ class ViskaShell:
             self.focusWindow()
         elif verb == "toggle":
             self.dictation.toggle()
+        elif verb == "translate":
+            self.dictation.toggleTranslate()
         elif verb == "start":
             self.dictation.startListening()
         elif verb == "stop":

@@ -21,6 +21,7 @@ import platformdirs
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.proofread.base import LEGACY_LEVELS, LEVELS
+from viska.core.translate import normalize_translation_language
 
 THEMES = ("system", "light", "dark")
 
@@ -49,7 +50,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 20
+    schema_version: int = 21
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -76,6 +77,8 @@ class Settings:
     hotkeys_enabled: bool = True  # global hotkeys (portal/X11/evdev ladder)
     hotkey_toggle: str = "ctrl+alt+d"
     hotkey_toggle_alt: str = "ctrl+alt+shift+d"  # record with the opposite proofread choice
+    hotkey_translate: str = ""  # empty means no translate shortcut
+    translate_to: str = "en"
     hotkey_ptt: str = "ctrl+shift+space"
     hotkey_language: str = "ctrl+alt+shift+l"
     evdev_enabled: bool = False  # opt-in only, behind the explicit consent screen
@@ -220,6 +223,8 @@ def _coerced(raw: dict[str, object]) -> Settings:
                                      item.get("from"), item.get("to"))) is not None][:200]
     settings.vocabulary = _clean_vocabulary(raw.get("vocabulary"))
     settings.post_command = settings.post_command[:500]
+    settings.hotkey_translate = settings.hotkey_translate.strip()
+    settings.translate_to = normalize_translation_language(settings.translate_to)
     if settings.theme not in THEMES:
         settings.theme = defaults.theme
     if settings.language not in UI_LANGUAGES:
@@ -414,6 +419,8 @@ class SettingsService(QObject):
     useLocalHostServiceChanged = Signal(bool)
     hotkeyToggleChanged = Signal(str)
     hotkeyToggleAltChanged = Signal(str)
+    hotkeyTranslateChanged = Signal(str)
+    translateToChanged = Signal(str)
     hotkeyPttChanged = Signal(str)
     evdevModifierChanged = Signal(str)
     macosDoubleTapEnabledChanged = Signal(bool)
@@ -521,6 +528,12 @@ class SettingsService(QObject):
 
     def hotkey_toggle_alt_value(self) -> str:
         return self._settings.hotkey_toggle_alt
+
+    def hotkey_translate_value(self) -> str:
+        return self._settings.hotkey_translate
+
+    def translate_to_value(self) -> str:
+        return self._settings.translate_to
 
     def hotkey_ptt_value(self) -> str:
         return self._settings.hotkey_ptt
@@ -919,6 +932,26 @@ class SettingsService(QObject):
     _get_hotkey_toggle_alt, _set_hotkey_toggle_alt = _make_str(
         "hotkey_toggle_alt", "hotkeyToggleAltChanged"
     )
+    def _get_hotkey_translate(self) -> str:
+        return self._settings.hotkey_translate
+
+    def _set_hotkey_translate(self, value: str) -> None:
+        value = value.strip()
+        if value != self._settings.hotkey_translate:
+            self._settings.hotkey_translate = value
+            self.save()
+            self.hotkeyTranslateChanged.emit(value)
+
+    def _get_translate_to(self) -> str:
+        return self._settings.translate_to
+
+    def _set_translate_to(self, value: str) -> None:
+        code = normalize_translation_language(value)
+        if code != self._settings.translate_to:
+            self._settings.translate_to = code
+            self.save()
+            self.translateToChanged.emit(code)
+
     _get_hotkey_ptt, _set_hotkey_ptt = _make_str("hotkey_ptt", "hotkeyPttChanged")
     _get_hotkey_language, _set_hotkey_language = _make_str(
         "hotkey_language", "hotkeyLanguageChanged"
@@ -1293,6 +1326,10 @@ class SettingsService(QObject):
     hotkeyToggleAlt = Property(
         str, _get_hotkey_toggle_alt, _set_hotkey_toggle_alt, notify=hotkeyToggleAltChanged
     )
+    hotkeyTranslate = Property(
+        str, _get_hotkey_translate, _set_hotkey_translate, notify=hotkeyTranslateChanged
+    )
+    translateTo = Property(str, _get_translate_to, _set_translate_to, notify=translateToChanged)
     hotkeyPtt = Property(str, _get_hotkey_ptt, _set_hotkey_ptt, notify=hotkeyPttChanged)
     hotkeyLanguage = Property(
         str, _get_hotkey_language, _set_hotkey_language, notify=hotkeyLanguageChanged

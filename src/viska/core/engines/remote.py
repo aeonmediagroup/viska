@@ -37,6 +37,8 @@ log = logging.getLogger("viska.remote")
 
 REMOTE_HOST_ENGINE_ID = "remote-host"
 MAX_AUDIO_SECONDS = 600  # the host's limit (10 minutes)
+# Warning for a recording whose own prompt the host would not take.
+PROMPT_NOT_SENT = "client_prompt_unsupported"
 _RATE = 16_000
 CONNECT_TIMEOUT_S = 3.0
 HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
@@ -104,6 +106,8 @@ class RemoteHostEngine(STTEngine):
         self._client: httpx.Client | None = None
         self.health: dict[str, Any] = {}
         self.last_proofread_warning: str | None = None
+        self._prompt_wanted = False
+        self._prompt_sent = False
 
     @property
     def is_loaded(self) -> bool:
@@ -214,6 +218,22 @@ class RemoteHostEngine(STTEngine):
             self.last_proofread_warning = (
                 warning if isinstance(warning, str) and warning else "proofread_unavailable"
             )
+        elif requested and self._prompt_wanted and (
+            not self._prompt_sent
+            # Hosts name the prompt they used; anything but "client" ignored ours.
+            or payload.get("prompt_source") not in (None, "client")
+        ):
+            # The host proofread with its own prompt. Ordinary proofreading does
+            # not care; a recording that needed this prompt (translation) does.
+            self.last_proofread_warning = PROMPT_NOT_SENT
+
+    def _note_prompt(self, requested: bool, custom_prompt: str) -> bool:
+        """Whether the client prompt goes along; remembered for the result."""
+        self._prompt_wanted = requested and bool(custom_prompt.strip())
+        self._prompt_sent = (
+            self._prompt_wanted and "client_prompt" in self.health.get("features", ())
+        )
+        return self._prompt_sent
 
     def transcribe(
         self,
@@ -240,9 +260,10 @@ class RemoteHostEngine(STTEngine):
         # The language is always sent so that the host picks its model for it.
         lang = "auto" if language in (None, "") else language
         data = {"language": lang, "response_format": "json"}
+        send_prompt = self._note_prompt(requested, custom_prompt)
         if requested:
             data["proofread"] = "intuitive"
-            if "client_prompt" in self.health.get("features", ()) and custom_prompt.strip():
+            if send_prompt:
                 data["prompt"] = custom_prompt
         response = self._send(
             self._client,
@@ -287,8 +308,7 @@ class RemoteHostEngine(STTEngine):
                                  "sample_rate": _RATE,
                                  "proofread": "intuitive" if requested else "off",
                                  "progressive": True}
-        if (requested and custom_prompt.strip()
-                and "client_prompt" in self.health.get("features", ())):
+        if self._note_prompt(requested, custom_prompt):
             start["prompt"] = custom_prompt
         socket.send(json.dumps(start))
         return RemoteStream(socket, on_partial, self, requested)

@@ -135,6 +135,7 @@ def test_macos_uses_native_arrow_instead_of_qml_pixmap_cursors() -> None:
     cursor_bindings = re.findall(r"^\s*cursorShape:\s*(.+)$", text, re.MULTILINE)
     assert cursor_bindings == [
         "root.dragCursorShape",
+        "root.pointingCursorShape",  # ShortcutField's "Clear" link
         "root.pointingCursorShape",  # ShortcutField's "Type it instead" link
         "root.pointingCursorShape",
         "root.pointingCursorShape",
@@ -601,3 +602,14 @@ def test_words_section_follows_proofreading_in_settings() -> None:
     assert "settingsService.setReplacement(index, source, target)" in settings
     assert "settingsService.addReplacement(source, target)" in settings
     assert "settingsService.removeReplacement(index)" in settings
+
+
+def test_translate_shortcut_is_optional_and_clearable() -> None:
+    source = MAIN_QML.read_text(encoding="utf-8")
+    block = source[source.index('objectName: "translateShortcut"'):]
+    block = block[:block.index("RowLayout {")]
+    assert "clearable: true" in block
+    assert "settingsService.hotkeyTranslate = value" in block
+    # The other shortcut fields refuse a combination the translate action uses.
+    assert source.count('combo: s ? s.hotkeyTranslate : ""') == 2
+    assert 'settingsService.translateTo = currentValue' in source

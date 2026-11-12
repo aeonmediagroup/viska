@@ -24,6 +24,7 @@ TOGGLE_ID = "toggle-dictation"
 PTT_ID = "push-to-talk"
 LANGUAGE_ID = "switch-language"
 TOGGLE_ALT_ID = "toggle-dictation-alt"
+TRANSLATE_ID = "translate"
 CLI_HINT = "Bind a system shortcut to `viska --toggle` as a fallback."
 
 
@@ -51,6 +52,7 @@ class PortalHotkeyBackend(HotkeyBackend):
         ptt_trigger: str = "CTRL+ALT+space",
         language_trigger: str = "CTRL+ALT+SHIFT+l",
         toggle_alt_trigger: str = "CTRL+ALT+SHIFT+d",
+        translate_trigger: str = "",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -58,6 +60,7 @@ class PortalHotkeyBackend(HotkeyBackend):
         self._ptt_trigger = ptt_trigger
         self._language_trigger = language_trigger
         self._toggle_alt_trigger = toggle_alt_trigger
+        self._translate_trigger = translate_trigger
         self._session_handle: str | None = None
         self._listener_thread: threading.Thread | None = None
         self._stop_listener = threading.Event()
@@ -105,6 +108,10 @@ class PortalHotkeyBackend(HotkeyBackend):
             (TOGGLE_ALT_ID, self.tr("Record with the other proofreading choice"),
              self._toggle_alt_trigger),
         ]
+        if self._translate_trigger:
+            shortcuts.append(
+                (TRANSLATE_ID, self.tr("Dictate and translate"), self._translate_trigger)
+            )
         entries = [(identifier, {"description": ("s", description),
                                  "preferred_trigger": ("s", trigger)})
                    for identifier, description, trigger in shortcuts]
@@ -260,6 +267,8 @@ class PortalHotkeyBackend(HotkeyBackend):
                     self.languageRequested.emit()
                 elif value == TOGGLE_ALT_ID:
                     self.toggleAltRequested.emit()
+                elif value == TRANSLATE_ID:
+                    self.translateRequested.emit()
             elif member == "Deactivated" and value == PTT_ID:
                 self.pttReleased.emit()
 

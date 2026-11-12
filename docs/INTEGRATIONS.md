@@ -2,7 +2,7 @@
 
 ## CLI controls
 
-Start the desktop application with `viska`. A running instance accepts `viska --start`, `viska --stop`, `viska --toggle`, and `viska --cancel` (discard the current recording). `viska --status` prints one JSON object with `state`, `language`, `engine`, and `version`. If no instance is running, it prints `{"state": "not_running"}` and exits with status 3; it never starts the application. Commands use D-Bus when available and the local socket otherwise.
+Start the desktop application with `viska`. A running instance accepts `viska --start`, `viska --stop`, `viska --toggle`, `viska --translate` (start or stop a dictation that is written in the language chosen under Settings → Hotkeys → Translate to), and `viska --cancel` (discard the current recording). `viska --status` prints one JSON object with `state`, `language`, `engine`, and `version`. If no instance is running, it prints `{"state": "not_running"}` and exits with status 3; it never starts the application. Commands use D-Bus when available and the local socket otherwise.
 
 ## Linux status file and Waybar
 

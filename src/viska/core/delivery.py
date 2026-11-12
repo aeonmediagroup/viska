@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal, Slot
 
 from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
 from viska.core.textrules import apply_replacements, apply_spoken_punctuation
+from viska.core.translate import translation_prompt
 
 _ACTIVE_PROCESSES: set[QProcess] = set()
 
@@ -20,6 +21,7 @@ class _FinalizationRequest:
     context: object | None
     config: AutomaticProofreadConfig
     command: str = ""
+    translate: bool = False
 
 
 class FinalizationPipeline(QObject):
@@ -62,20 +64,26 @@ class FinalizationPipeline(QObject):
         context: object | None = None,
         proofread: bool | None = None,
         skip_local_proofread: bool = False,
+        translate: bool = False,
     ) -> None:
         """proofread is a per-recording override of the automatic switch
         (None follows the setting; True/False force it on/off)."""
         if self._closed or not raw_text:
             return
         config = self._proofread.automatic_config(
-            override=False if skip_local_proofread else proofread
+            override=False if skip_local_proofread else True if translate else proofread
         )
+        if translate and not skip_local_proofread:
+            config = replace(
+                config, level="intuitive",
+                custom_prompt=translation_prompt(self._settings.translate_to_value()),
+            )
         text = raw_text
         if self._settings.spoken_punctuation_value():
             text = apply_spoken_punctuation(text, config.prompt_language)
         text = apply_replacements(text, self._settings.replacements_value())
         self._queued.append(_FinalizationRequest(
-            text, context, config, self._settings.post_command_value()
+            text, context, config, self._settings.post_command_value(), translate
         ))
         self._start_next()
 
@@ -98,6 +106,8 @@ class FinalizationPipeline(QObject):
         ) and self._pending is request:
             self._pending = None
             self.statusChanged.emit(
+                self.tr("Translation was unavailable; delivered the original text.")
+                if request.translate else
                 self.tr("Automatic proofreading was unavailable; delivered original text.")
             )
             self._finish(request.raw_text, request)
@@ -171,7 +181,9 @@ class FinalizationPipeline(QObject):
         request = self._pending
         self._pending = None
         detail = message if not hint else f"{message} — {hint}"
-        status = self.tr("Automatic proofreading failed; delivered original text.")
+        status = (self.tr("Translation failed; delivered the original text.")
+                  if request.translate else
+                  self.tr("Automatic proofreading failed; delivered original text."))
         self.statusChanged.emit(status + " " + detail)
         self._finish(original, request)
         self._start_next()
@@ -195,6 +207,8 @@ class FinalizationPipeline(QObject):
         self._queued = []
         for request in requests:
             self.statusChanged.emit(
+                self.tr("Translation failed; delivered the original text.")
+                if request.translate else
                 self.tr("Automatic proofreading failed; delivered original text.")
             )
             self._deliver(request.raw_text, request.context)

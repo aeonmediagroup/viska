@@ -18,10 +18,11 @@ from pathlib import Path
 
 from viska import APP_ID, __version__
 
-VERBS = ("toggle", "start", "stop", "cancel", "status", "settings")
+VERBS = ("toggle", "translate", "start", "stop", "cancel", "status", "settings")
 
 _VERB_HELP = {
     "toggle": "start or stop dictation in the running instance",
+    "translate": "start or stop a dictation that is translated",
     "start": "start dictation in the running instance",
     "stop": "stop dictation in the running instance",
     "cancel": "discard the current recording in the running instance",
@@ -31,6 +32,7 @@ _VERB_HELP = {
 
 _DBUS_METHODS = {
     "toggle": "Toggle",
+    "translate": "Translate",
     "start": "StartListening",
     "stop": "StopListening",
     "cancel": "Cancel",

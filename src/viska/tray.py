@@ -95,6 +95,10 @@ class TrayIcon(QSystemTrayIcon):
             settings is not None and hasattr(self._actions, "toggleAlternate")
         )
         menu.addAction(self._alternate_action)
+        self._translate_action = QAction(menu)
+        self._translate_action.triggered.connect(self._toggle_translate)
+        self._translate_action.setVisible(hasattr(self._actions, "toggleTranslate"))
+        menu.addAction(self._translate_action)
         self._language_action = QAction(menu)
         self._language_action.triggered.connect(self._toggle_language)
         self._language_action.setVisible(settings is not None)
@@ -207,6 +211,11 @@ class TrayIcon(QSystemTrayIcon):
         if toggle_alternate is not None:
             toggle_alternate()
 
+    def _toggle_translate(self) -> None:
+        toggle_translate = getattr(self._actions, "toggleTranslate", None)
+        if toggle_translate is not None:
+            toggle_translate()
+
     def _set_proofread_auto(self, enabled: bool) -> None:
         if self._settings is not None and self._settings.proofread_auto_value() != enabled:
             self._settings.setProperty("proofreadAuto", enabled)
@@ -261,6 +270,8 @@ class TrayIcon(QSystemTrayIcon):
             else self.tr("Record with proofreading")
         )
         self._alternate_action.setEnabled(idle)
+        self._translate_action.setText(self.tr("Dictate and translate"))
+        self._translate_action.setEnabled(idle)
 
     def _pulse_tick(self) -> None:
         self._pulse_phase = 1 - self._pulse_phase

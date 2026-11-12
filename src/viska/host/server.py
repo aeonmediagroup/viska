@@ -267,7 +267,9 @@ def create_app(
             "proofread": bool(cfg.allow_proofread and available),
             "version": __version__,
             "max_audio_seconds": int(cfg.max_audio_seconds),
-            "features": ["client_prompt"] + (["progressive"] if cfg.progressive else []),
+            # Advertised only when honoured, so a client knows its prompt will be used.
+            "features": (["client_prompt"] if cfg.allow_client_prompt else [])
+                        + (["progressive"] if cfg.progressive else []),
         }
         if not cfg.allow_proofread:
             result["proofread_reason"] = "disabled"

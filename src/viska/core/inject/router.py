@@ -55,6 +55,7 @@ class DeliveryContext:
     # the setting. Set by the app shell from DictationService.toggleAlternate()
     # (Shift double-tap / ctrl+alt+shift+d) when the recording started that way.
     proofread_override: bool | None = None
+    translate: bool = False  # Translate this recording instead of proofreading it.
 
 
 class OutputRouter(QObject):

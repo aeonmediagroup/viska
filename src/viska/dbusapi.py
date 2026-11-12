@@ -66,6 +66,10 @@ class ViskaDBusService(QObject):  # type: ignore[operator]
         self._actions.toggle()
 
     @Slot()
+    def Translate(self) -> None:
+        self._actions.toggleTranslate()
+
+    @Slot()
     def Cancel(self) -> None:
         self._actions.cancel()
 

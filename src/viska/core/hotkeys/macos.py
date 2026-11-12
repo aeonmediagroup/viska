@@ -294,6 +294,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
         double_tap_enabled: bool = True,
         alt_combo: str = "cmd+alt+shift+d",
         language_combo: str = "ctrl+alt+shift+l",
+        translate_combo: str = "",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -301,9 +302,11 @@ class MacOSHotkeyBackend(HotkeyBackend):
         self._double_tap_enabled = double_tap_enabled
         self._alt_combo = alt_combo
         self._language_combo = language_combo
+        self._translate_combo = translate_combo
         self._detector = _MacOSGestureDetector(fallback_combo, double_tap_enabled)
         self._alt_detector = _MacOSComboDetector(alt_combo)
         self._language_detector = _MacOSComboDetector(language_combo)
+        self._translate_detector = _MacOSComboDetector(translate_combo)
         self._stop_event = threading.Event()
         self._ready_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -324,6 +327,10 @@ class MacOSHotkeyBackend(HotkeyBackend):
         elif _parse_fallback_combo(self._alt_combo) is None:
             status = BackendStatus(
                 "unavailable", f"unsupported alt combo: {self._alt_combo}"
+            )
+        elif self._translate_combo.strip() and _parse_fallback_combo(self._translate_combo) is None:
+            status = BackendStatus(
+                "unavailable", f"unsupported translate combo: {self._translate_combo}"
             )
         elif _parse_fallback_combo(self._language_combo) is None:
             status = BackendStatus(
@@ -397,6 +404,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
             )
             self._alt_detector = _MacOSComboDetector(self._alt_combo)
             self._language_detector = _MacOSComboDetector(self._language_combo)
+            self._translate_detector = _MacOSComboDetector(self._translate_combo)
             self._thread = threading.Thread(
                 target=self._run_event_loop,
                 name="viska-macos-hotkeys",
@@ -441,6 +449,8 @@ class MacOSHotkeyBackend(HotkeyBackend):
             self.toggleAltRequested.emit()
         if self._language_detector.feed(event_type, keycode, flags):
             self.languageRequested.emit()
+        if self._translate_detector.feed(event_type, keycode, flags):
+            self.translateRequested.emit()
 
     # -- Quartz callback and its dedicated CFRunLoop ----------------------
 
@@ -461,6 +471,7 @@ class MacOSHotkeyBackend(HotkeyBackend):
                 )
                 self._alt_detector = _MacOSComboDetector(self._alt_combo)
                 self._language_detector = _MacOSComboDetector(self._language_combo)
+                self._translate_detector = _MacOSComboDetector(self._translate_combo)
                 if not self._stop_event.is_set() and self._tap is not None:
                     try:
                         quartz.CGEventTapEnable(self._tap, True)

@@ -34,6 +34,7 @@ class X11HotkeyBackend(HotkeyBackend):
         ptt_combo: str = "ctrl+alt+space",
         language_combo: str = "ctrl+alt+shift+l",
         toggle_alt_combo: str = "ctrl+alt+shift+d",
+        translate_combo: str = "",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -41,6 +42,7 @@ class X11HotkeyBackend(HotkeyBackend):
         self._ptt = parse_combo(ptt_combo)
         self._language = parse_combo(language_combo)
         self._toggle_alt = parse_combo(toggle_alt_combo)
+        self._translate = parse_combo(translate_combo) if translate_combo.strip() else None
         self._listener: Any = None
         self._pressed_mods: set[str] = set()
         self._ptt_down = False
@@ -107,7 +109,10 @@ class X11HotkeyBackend(HotkeyBackend):
         # toggle-alt is checked first and matched exactly: it shares its key
         # with toggle plus one modifier (Shift), so toggle must not swallow
         # it via a loose superset match.
-        if name == self._toggle_alt[1] and self._pressed_mods == self._toggle_alt[0]:
+        if (self._translate is not None and self._translate[1]
+                and name == self._translate[1] and self._pressed_mods == self._translate[0]):
+            self.translateRequested.emit()
+        elif name == self._toggle_alt[1] and self._pressed_mods == self._toggle_alt[0]:
             self.toggleAltRequested.emit()
         elif name == self._toggle[1] and self._pressed_mods == self._toggle[0]:
             self.toggleRequested.emit()
