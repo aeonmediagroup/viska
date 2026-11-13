@@ -228,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 22
+    assert Settings().schema_version == 23
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
@@ -499,3 +499,43 @@ def test_voice_submit_defaults_off_and_round_trips(qapp, tmp_path) -> None:
     assert service(tmp_path).voiceSubmit is True
     settings.voiceSubmit = False
     assert service(tmp_path).voiceSubmit is False
+
+
+def test_app_modes_validate_and_persist(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"app_modes": [
+        {"app": "  SLACK  ", "style": "email", "prompt": "x" * 4001},
+        {"app": "bad", "style": "other", "prompt": 7},
+        {"app": " ", "style": "off"}, {"app": 42, "style": "off"},
+        {"app": "a" * 201, "style": "chat"},
+    ]}))
+    settings = SettingsService(path)
+    assert settings.app_modes_value() == [
+        {"app": "SLACK", "style": "email", "prompt": "x" * 4000},
+        {"app": "bad", "style": "chat", "prompt": ""},
+    ]
+    assert Settings().schema_version == 23
+    settings.app_modes_value()[0]["app"] = "changed"
+    assert settings.app_modes_value()[0]["app"] == "SLACK"
+
+
+def test_app_modes_slots(qapp, qtbot, tmp_path) -> None:
+    settings = service(tmp_path)
+    with qtbot.waitSignal(settings.appModesChanged):
+        assert settings.addAppMode(" Slack ")
+    assert not settings.addAppMode("SLACK")
+    assert not settings.addAppMode(" ")
+    with qtbot.waitSignal(settings.appModesChanged):
+        settings.setAppModeApp(0, " Outlook ")
+    with qtbot.waitSignal(settings.appModesChanged):
+        settings.setAppModeStyle(0, "off")
+    settings.setAppModeStyle(0, "not-a-style")
+    with qtbot.waitSignal(settings.appModesChanged):
+        settings.setAppModePrompt(0, "p" * 4001)
+    assert settings.app_modes_value() == [
+        {"app": "Outlook", "style": "off", "prompt": "p" * 4000}
+    ]
+    assert service(tmp_path).app_modes_value() == settings.app_modes_value()
+    with qtbot.waitSignal(settings.appModesChanged):
+        settings.removeAppMode(0)
+    assert settings.app_modes_value() == []

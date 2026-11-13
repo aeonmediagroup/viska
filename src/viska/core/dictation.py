@@ -25,6 +25,8 @@ from typing import Any, cast
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
+from viska.core.appident import ActiveAppProbe, supported
+from viska.core.appmodes import disables_proofreading, match_app_mode, style_prompt
 from viska.core.audio import TARGET_RATE
 from viska.core.engines.base import (
     EngineUnavailable,
@@ -155,6 +157,7 @@ class DictationService(QObject):
     latestRecordingChanged = Signal()
     preparingDelivery = Signal()  # capture an external macOS paste target
     recordingProofreadChoiceChanged = Signal()  # per-recording override armed/changed at start
+    lastAppIdChanged = Signal(str)  # the app the latest recording started in
 
     _workDone = Signal(int, str, str, str, bool, str)  # job, text, error, hint, host, warning
 
@@ -165,6 +168,8 @@ class DictationService(QObject):
         tracker: Any = None,  # UsageTracker; writes only when the user opted in
         parent: QObject | None = None,
         engines: EngineManager | None = None,
+        app_probe: ActiveAppProbe | None = None,
+        prompt_language: Callable[[], str] | None = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
@@ -221,6 +226,17 @@ class DictationService(QObject):
         self._recording_host_owns_proofread = False
         self._recording_engine_id = ""
         self._recording_host_prompt = ""
+        self.app_probe = app_probe if app_probe is not None else ActiveAppProbe(self)
+        self._app_prompt_language = prompt_language or self._settings.proofread_prompt_language
+        self.app_probe.detected.connect(self._on_app_detected)
+        self._app_request_id = 0
+        self._app_requesting = False
+        self._early_app_result: tuple[int, str] | None = None
+        self._recording_app = ""
+        self._last_app_id = ""
+        self._host_request_started = False
+        self._recording_context_captured = False
+        self._recording_epoch = 0
         self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
@@ -380,6 +396,43 @@ class DictationService(QObject):
         bool, translate_for_recording, notify=recordingProofreadChoiceChanged
     )
 
+    lastAppId = Property(str, lambda self: self._last_app_id, notify=lastAppIdChanged)
+    appModesSupported = Property(bool, lambda self: supported(), constant=True)
+
+    def set_app_prompt_language(self, language: Callable[[], str]) -> None:
+        """Use the proofreader's prompt language for per-app host prompts."""
+        self._app_prompt_language = language
+
+    def app_for_recording(self) -> str:
+        return self._recording_app
+
+    def _on_app_detected(self, request_id: int, app_id: str) -> None:
+        if self._app_requesting:
+            self._early_app_result = (request_id, app_id)
+            return
+        if request_id != self._app_request_id or self._recording_context_captured:
+            return
+        self._recording_app = app_id
+        if app_id and self._last_app_id != app_id:
+            self._last_app_id = app_id
+            self.lastAppIdChanged.emit(app_id)
+        if self._translate_recording:
+            return
+        mode = match_app_mode(self._settings.app_modes_value(), app_id)
+        if mode is None:
+            return
+        with self._remote_lock:
+            if self._host_request_started:
+                return
+            if disables_proofreading(mode):
+                self._recording_host_proofreads = False
+            else:
+                prompt = style_prompt(mode, self._settings.proofread_level_value(),
+                                      self._settings.proofread_custom_prompt_value(),
+                                      self._app_prompt_language())
+                if prompt is not None:
+                    self._recording_host_prompt = prompt
+
     @Slot()
     def refreshModelStatus(self) -> None:
         self.modelStatusChanged.emit()
@@ -491,6 +544,12 @@ class DictationService(QObject):
             return
         self._proofread_override = proofread_override
         self._translate_recording = translate
+        self._recording_epoch += 1
+        self._recording_app = ""
+        self._host_request_started = False
+        self._recording_context_captured = False
+        self._app_request_id = 0
+        self._early_app_result = None
         self._recording_engine_id = self._settings.engine_value()
         self._recording_host_proofreads = host_proofreads_for_job(
             self._settings.engine_value(), self._settings.remote_proofread_where_value(),
@@ -504,6 +563,16 @@ class DictationService(QObject):
             translation_prompt(self._settings.translate_to_value())
             if translate and self._recording_host_proofreads else self._host_proofread_prompt()
         )
+        self._app_requesting = True
+        try:
+            self._app_request_id = self.app_probe.request()
+        except Exception:
+            self._app_request_id = 0
+        finally:
+            self._app_requesting = False
+        if self._early_app_result is not None:
+            self._on_app_detected(*self._early_app_result)
+            self._early_app_result = None
         self.recordingProofreadChoiceChanged.emit()
         model = self.current_model() if self._settings.engine_value() == "local" else None
         if self._settings.engine_value() == "local" and model is None:
@@ -543,8 +612,9 @@ class DictationService(QObject):
                 self._remote_frames.clear()
                 self._remote_fed_samples = 0
             self._remote_ready.clear()
+            epoch = self._recording_epoch
             self._remote_thread = threading.Thread(target=self._start_remote_stream,
-                                                   daemon=True)
+                                                   args=(epoch,), daemon=True)
             self._remote_thread.start()
         # Loading a local model can take several seconds for medium/large
         # variants. Do it only after audio capture is live, on a worker, so
@@ -614,19 +684,24 @@ class DictationService(QObject):
                 self._progressive_chunks.append(cut)
         self._progressive_fed_samples += len(block)
 
-    def _start_remote_stream(self) -> None:
+    def _start_remote_stream(self, epoch: int | None = None) -> None:
         engine = None
         stream = None
         with self._remote_lock:
             recording = self._remote_recording
         try:
             engine = self._new_remote_host_engine()
+            with self._remote_lock:
+                proofread = self._recording_host_proofreads
+                prompt = self._recording_host_prompt
+                if epoch is None or epoch == self._recording_epoch:
+                    self._host_request_started = True
             stream = engine.open_stream(
                 lambda text: self.partialText.emit(text)
                 if self._controller.app_state is AppState.LISTENING else None,
                 self.transcription_language(),
-                proofread=self._recording_host_proofreads,
-                prompt=self._recording_host_prompt,
+                proofread=proofread,
+                prompt=prompt,
             )
             if stream is None:
                 return
@@ -777,6 +852,8 @@ class DictationService(QObject):
         if job is None:
             self._controller.reset()
             return
+        self._recording_context_captured = True
+        self._host_request_started = True
         self.preparingDelivery.emit()
         self._controller.startTranscribing()
         target = (self._transcribe_progressive if self._progressive_job is not None

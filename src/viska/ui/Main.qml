@@ -3967,6 +3967,145 @@ ApplicationWindow {
                 }
 
                 Label {
+                    objectName: "appModesHeading"
+                    Layout.topMargin: 4
+                    font.bold: true
+                    color: pal.text
+                    text: qsTr("App modes")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -8
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Proofread differently depending on the app you dictate in. Viska looks at which app is active when you start recording. Chat, Email and Notes adjust the Intuitive level; No proofreading and Own prompt work with every level.")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.dictation !== null && !root.dictation.appModesSupported
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.warning
+                    text: qsTr("Viska can't see which app is active in this desktop session, so app modes are not used here.")
+                }
+
+                ColumnLayout {
+                    objectName: "appModeList"
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: settingsService ? settingsService.appModes : []
+                        delegate: ColumnLayout {
+                            id: appModeRow
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                TextField {
+                                    id: appField
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("App")
+                                    Accessible.name: qsTr("App name or ID")
+                                    text: appModeRow.modelData.app
+                                    onEditingFinished: if (settingsService && text.trim().length > 0
+                                                           && text !== appModeRow.modelData.app)
+                                        settingsService.setAppModeApp(appModeRow.index, text)
+                                    WheelHandler {
+                                        target: null
+                                        onWheel: event => {
+                                            root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                            event.accepted = true
+                                        }
+                                    }
+                                }
+                                ComboBox {
+                                    id: styleBox
+                                    Layout.preferredWidth: 200
+                                    textRole: "name"
+                                    valueRole: "code"
+                                    model: [
+                                        { code: "chat", name: qsTr("Chat") },
+                                        { code: "email", name: qsTr("Email") },
+                                        { code: "notes", name: qsTr("Notes") },
+                                        { code: "off", name: qsTr("No proofreading") },
+                                        { code: "custom", name: qsTr("Own prompt") }
+                                    ]
+                                    Accessible.name: qsTr("Style for %1").arg(appField.text)
+                                    Component.onCompleted: currentIndex = Math.max(
+                                                               0, indexOfValue(appModeRow.modelData.style))
+                                    onActivated: if (settingsService)
+                                        settingsService.setAppModeStyle(appModeRow.index, currentValue)
+                                }
+                                Button {
+                                    text: qsTr("Remove")
+                                    Accessible.description: appField.text
+                                    onClicked: if (settingsService)
+                                        settingsService.removeAppMode(appModeRow.index)
+                                }
+                            }
+
+                            TextArea {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 90
+                                visible: appModeRow.modelData.style === "custom"
+                                wrapMode: TextEdit.Wrap
+                                font.pixelSize: 12
+                                placeholderText: qsTr("Your proofreading prompt for this app")
+                                Accessible.name: qsTr("Your proofreading prompt for this app")
+                                text: appModeRow.modelData.prompt
+                                onEditingFinished: if (settingsService
+                                                       && text !== appModeRow.modelData.prompt)
+                                    settingsService.setAppModePrompt(appModeRow.index, text)
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: root.dictation !== null && root.dictation.lastAppId.length > 0
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: root.dictation ? qsTr("Last app you dictated in: %1").arg(root.dictation.lastAppId) : ""
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Button {
+                            objectName: "addLastAppButton"
+                            visible: root.dictation !== null && root.dictation.lastAppId.length > 0
+                            text: root.dictation ? qsTr("Add “%1”").arg(root.dictation.lastAppId) : ""
+                            onClicked: if (settingsService)
+                                settingsService.addAppMode(root.dictation.lastAppId)
+                        }
+                        TextField {
+                            id: newAppField
+                            objectName: "newAppField"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("App name, for example slack")
+                            Accessible.name: qsTr("App name or ID")
+                            onAccepted: addAppButton.clicked()
+                        }
+                        Button {
+                            id: addAppButton
+                            text: qsTr("Add app")
+                            enabled: newAppField.text.trim().length > 0
+                            onClicked: if (settingsService && settingsService.addAppMode(newAppField.text))
+                                newAppField.text = ""
+                        }
+                    }
+                }
+
+                Label {
                     id: wordsHeading
                     objectName: "wordsHeading"
                     font.bold: true

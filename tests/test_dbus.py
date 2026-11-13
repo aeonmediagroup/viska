@@ -85,3 +85,13 @@ class TestRegistration:
             assert status.available
             bus.unregisterObject("/se/idealvision/viska")
             bus.unregisterService(APP_ID)
+
+
+def test_report_active_app_forwards_to_probe(qapp) -> None:
+    from types import SimpleNamespace
+
+    calls = []
+    probe = SimpleNamespace(report_active_app=lambda *args: calls.append(args))
+    service = ViskaDBusService(AppController(), app_probe=probe)
+    service.ReportActiveApp("nonce", "Slack")
+    assert calls == [("nonce", "Slack")]

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **App modes.** Proofreading can follow the app you dictate in: Chat keeps it short and
+  without greetings, Email writes complete sentences and paragraphs, Notes keeps it brief,
+  No proofreading leaves terminals and code editors alone, and Own prompt uses your own
+  instruction. Viska looks at the active app when recording starts (bundle ID on macOS, program
+  name on Windows; window class on X11, Hyprland, Sway and KDE Plasma Wayland). Add apps under
+  Settings → Proofreading → App modes, including with one click for the app you last dictated
+  in. With a Remote GPU that proofreads on the host, the app's style is sent to the host.
 - **Say "send" to press Enter.** With the new switch under Settings → Words and punctuation on, ending a
   dictation with "send" (or "skicka" when dictating Swedish) removes the word, types the text
   into the other app and then presses Enter, for example to send a chat message. Off by default,

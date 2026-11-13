@@ -923,3 +923,80 @@ class TestOutput:
     def test_model_name_property(self, service) -> None:
         svc, _, _ = service
         assert svc.modelName == "Fake Model"
+
+
+class FakeAppProbe(QObject):
+    detected = Signal(int, str)
+
+    def __init__(self, app: str = "") -> None:
+        super().__init__()
+        self.app = app
+        self.request_id = 0
+
+    def request(self) -> int:
+        self.request_id += 1
+        if self.app:
+            self.detected.emit(self.request_id, self.app)
+        return self.request_id
+
+
+def test_recording_app_mode_host_prompt_and_late_detection(service) -> None:
+    from viska.core.proofread.base import load_style_hint
+
+    svc, controller, settings = service
+    probe = FakeAppProbe("Slack")
+    svc.app_probe.detected.disconnect(svc._on_app_detected)
+    svc.app_probe = probe
+    probe.detected.connect(svc._on_app_detected)
+    settings.addAppMode("slack")
+    settings.proofreadLevel = "intuitive"
+    settings.engine = "remote-host"
+    settings.remoteProofreadWhere = "host"
+    settings.proofreadAuto = True
+    svc._start_listening(None)
+    assert svc.app_for_recording() == "Slack"
+    assert svc.lastAppId == "Slack"
+    assert svc._recording_host_prompt.endswith(load_style_hint("chat", "sv"))
+    assert svc._recording_host_proofreads is True
+    svc.cancel()
+    settings.setAppModeStyle(0, "off")
+    probe.app = ""
+    svc._start_listening(None)
+    assert svc.app_for_recording() == ""
+    assert svc._recording_host_proofreads is True
+    probe.detected.emit(probe.request_id, "Slack")
+    assert svc.app_for_recording() == "Slack"
+    assert svc._recording_host_proofreads is False
+    svc.cancel()
+
+
+def test_app_probe_stale_result_cannot_change_next_recording(service) -> None:
+    svc, _, settings = service
+    probe = FakeAppProbe()
+    svc.app_probe.detected.disconnect(svc._on_app_detected)
+    svc.app_probe = probe
+    probe.detected.connect(svc._on_app_detected)
+    settings.addAppMode("slack")
+    svc._start_listening(None)
+    first_request = probe.request_id
+    svc.cancel()
+    svc._start_listening(None)
+    probe.detected.emit(first_request, "Slack")
+    assert svc.app_for_recording() == ""
+    probe.detected.emit(probe.request_id, "Outlook")
+    assert svc.app_for_recording() == "Outlook"
+    svc.cancel()
+
+
+def test_app_probe_ignores_result_after_context_snapshot(service) -> None:
+    svc, _, settings = service
+    probe = FakeAppProbe()
+    svc.app_probe.detected.disconnect(svc._on_app_detected)
+    svc.app_probe = probe
+    probe.detected.connect(svc._on_app_detected)
+    settings.addAppMode("slack")
+    svc._start_listening(None)
+    svc._recording_context_captured = True
+    probe.detected.emit(probe.request_id, "Slack")
+    assert svc.app_for_recording() == ""
+    svc.cancel()

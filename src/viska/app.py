@@ -239,6 +239,7 @@ class ViskaShell:
             parent=app,
         )
         context.setContextProperty("proofreadController", self.proofread)
+        self.dictation.set_app_prompt_language(self.proofread._prompt_language)
         self.finalization = FinalizationPipeline(self.settings, self.proofread, parent=app)
         self.dictation.finalTextForDelivery.connect(self._finalizeDictationText)
         self.finalization.finalTextWithContext.connect(self._deliverFinalText)
@@ -294,6 +295,7 @@ class ViskaShell:
                 actions=self.dictation,
                 show_settings=self.focusWindow,
                 status_provider=self.statusJson,
+                app_probe=self.dictation.app_probe,
                 parent=app,
             )
             self.dbus_status = register_dbus(self.dbus)
@@ -343,6 +345,7 @@ class ViskaShell:
         context = dataclasses.replace(
             context, proofread_override=self.dictation.proofread_override_for_recording(),
             translate=self.dictation.translate_for_recording(),
+            app_id=self.dictation.app_for_recording(),
         )
         self._delivery_contexts.append(context)
 

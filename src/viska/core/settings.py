@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import platformdirs
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from viska.core.appmodes import APP_MODE_STYLES
 from viska.core.proofread.base import LEGACY_LEVELS, LEVELS
 from viska.core.translate import normalize_translation_language
 
@@ -50,7 +51,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 22
+    schema_version: int = 23
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -100,6 +101,7 @@ class Settings:
     proofread_model: str = ""  # cloud model; "" = the provider's default
     proofread_local_model: str = ""  # Ollama tag; "" = best installed model
     replacements: list[dict[str, str]] = field(default_factory=list)
+    app_modes: list[dict[str, str]] = field(default_factory=list)
     vocabulary: list[str] = field(default_factory=list)
     spoken_punctuation: bool = False
     voice_submit: bool = False
@@ -196,6 +198,18 @@ def _valid_replacement(source: object, target: object) -> dict[str, str] | None:
     return {"from": source, "to": target}
 
 
+def _valid_app_mode(item: object) -> dict[str, str] | None:
+    if not isinstance(item, dict):
+        return None
+    app = item.get("app")
+    if not isinstance(app, str) or not 1 <= len(app := app.strip()) <= 200:
+        return None
+    style = item.get("style")
+    prompt = item.get("prompt")
+    return {"app": app, "style": style if style in APP_MODE_STYLES else "chat",
+            "prompt": prompt[:4000] if isinstance(prompt, str) else ""}
+
+
 def _clean_vocabulary(values: object) -> list[str]:
     if not isinstance(values, list):
         return []
@@ -222,6 +236,10 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.replacements = [entry for item in entries if isinstance(item, dict)
                                  if (entry := _valid_replacement(
                                      item.get("from"), item.get("to"))) is not None][:200]
+    modes = raw.get("app_modes")
+    if isinstance(modes, list):
+        settings.app_modes = [app_mode for item in modes
+                              if (app_mode := _valid_app_mode(item)) is not None][:50]
     settings.vocabulary = _clean_vocabulary(raw.get("vocabulary"))
     settings.post_command = settings.post_command[:500]
     settings.hotkey_translate = settings.hotkey_translate.strip()
@@ -433,6 +451,7 @@ class SettingsService(QObject):
     settingsWindowWidthChanged = Signal(int)
     settingsWindowHeightChanged = Signal(int)
     replacementsChanged = Signal()
+    appModesChanged = Signal()
     vocabularyChanged = Signal()
     spokenPunctuationChanged = Signal(bool)
     voiceSubmitChanged = Signal(bool)
@@ -585,6 +604,9 @@ class SettingsService(QObject):
     def replacements_value(self) -> list[dict[str, str]]:
         return [dict(entry) for entry in self._settings.replacements]
 
+    def app_modes_value(self) -> list[dict[str, str]]:
+        return [dict(entry) for entry in self._settings.app_modes]
+
     def vocabulary_value(self) -> list[str]:
         return self._settings.vocabulary.copy()
 
@@ -626,6 +648,52 @@ class SettingsService(QObject):
             del self._settings.replacements[index]
             self.save()
             self.replacementsChanged.emit()
+
+    @Slot(str, result=bool)
+    def addAppMode(self, app: str) -> bool:
+        name = app.strip()[:200]
+        if (not name or len(self._settings.app_modes) >= 50 or
+                any(row["app"].casefold() == name.casefold()
+                    for row in self._settings.app_modes)):
+            return False
+        self._settings.app_modes.append({"app": name, "style": "chat", "prompt": ""})
+        self.save()
+        self.appModesChanged.emit()
+        return True
+
+    @Slot(int, str)
+    def setAppModeApp(self, index: int, app: str) -> None:
+        name = app.strip()[:200]
+        if (not name or not 0 <= index < len(self._settings.app_modes) or
+                any(i != index and row["app"].casefold() == name.casefold()
+                    for i, row in enumerate(self._settings.app_modes))):
+            return
+        self._settings.app_modes[index]["app"] = name
+        self.save()
+        self.appModesChanged.emit()
+
+    @Slot(int, str)
+    def setAppModeStyle(self, index: int, style: str) -> None:
+        if style not in APP_MODE_STYLES or not 0 <= index < len(self._settings.app_modes):
+            return
+        self._settings.app_modes[index]["style"] = style
+        self.save()
+        self.appModesChanged.emit()
+
+    @Slot(int, str)
+    def setAppModePrompt(self, index: int, prompt: str) -> None:
+        if not 0 <= index < len(self._settings.app_modes):
+            return
+        self._settings.app_modes[index]["prompt"] = prompt[:4000]
+        self.save()
+        self.appModesChanged.emit()
+
+    @Slot(int)
+    def removeAppMode(self, index: int) -> None:
+        if 0 <= index < len(self._settings.app_modes):
+            del self._settings.app_modes[index]
+            self.save()
+            self.appModesChanged.emit()
 
     def _get_vocabulary_text(self) -> str:
         return "\n".join(self._settings.vocabulary)
@@ -676,6 +744,9 @@ class SettingsService(QObject):
 
     replacements = Property(
         "QVariantList", replacements_value, notify=replacementsChanged  # type: ignore[arg-type]
+    )
+    appModes = Property(
+        "QVariantList", app_modes_value, notify=appModesChanged  # type: ignore[arg-type]
     )
     vocabularyText = Property(
         str, _get_vocabulary_text, _set_vocabulary_text, notify=vocabularyChanged
@@ -818,6 +889,8 @@ class SettingsService(QObject):
         self._settings = self._load()
         if previous.replacements != self._settings.replacements:
             self.replacementsChanged.emit()
+        if previous.app_modes != self._settings.app_modes:
+            self.appModesChanged.emit()
         if previous.vocabulary != self._settings.vocabulary:
             self.vocabularyChanged.emit()
         for name, signal in (

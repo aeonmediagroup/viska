@@ -85,6 +85,12 @@ def load_frame(language: str) -> str:
     return frame if isinstance(frame, str) else ""
 
 
+def load_style_hint(style: str, language: str) -> str:
+    """Return a bundled optional style instruction."""
+    hint = _prompt_data(language).get(f"style_{style}")
+    return hint if isinstance(hint, str) else ""
+
+
 def vocabulary_prompt(language: str, terms: list[str]) -> str:
     """Append locally configured spellings after all other prompt instructions."""
     if not terms:

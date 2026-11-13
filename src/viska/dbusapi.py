@@ -42,15 +42,22 @@ class ViskaDBusService(QObject):  # type: ignore[operator]
         show_settings: Callable[[], None] | None = None,
         status_provider: Callable[[], str] | None = None,
         parent: QObject | None = None,
+        app_probe: Any = None,
     ) -> None:
         super().__init__(parent)
         self._controller = controller
+        self._app_probe = app_probe
         # The action target (DictationService in the app; the bare controller
         # in tests) provides toggle/startListening/stopListening.
         self._actions: Any = actions if actions is not None else controller
         self._show_settings = show_settings
         self._status_provider = status_provider
         controller.stateChanged.connect(self.StateChanged)
+
+    @Slot(str, str)
+    def ReportActiveApp(self, nonce: str, app_id: str) -> None:
+        if self._app_probe is not None:
+            self._app_probe.report_active_app(nonce, app_id)
 
     @Slot(str)
     def StartListening(self, mode: str = "toggle") -> None:

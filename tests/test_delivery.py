@@ -386,3 +386,32 @@ def test_voice_submit_survives_shutdown(qapp, tmp_path) -> None:
     pipeline.shutdown()
     assert delivered[0][0] == "Hello"
     assert delivered[0][1].submit is True
+
+
+def test_app_mode_chat_changes_local_prompt(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+    from viska.core.proofread.base import load_style_hint
+
+    pipeline, reader = make_pipeline(qapp, tmp_path, mode="local")
+    pipeline._settings.proofreadLevel = "intuitive"
+    pipeline._settings.addAppMode("slack")
+    pipeline.finalize("text", context=DeliveryContext(external=True, app_id="com.Slack"))
+    assert len(reader.configs) == 1
+    assert reader.configs[0].custom_prompt.endswith(load_style_hint("chat", "en"))
+
+
+def test_app_mode_off_translate_and_no_app(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, reader = make_pipeline(qapp, tmp_path, mode="local")
+    pipeline._settings.addAppMode("slack")
+    pipeline._settings.setAppModeStyle(0, "off")
+    pipeline.finalize("off", context=DeliveryContext(external=True, app_id="Slack"))
+    assert reader.calls == []
+    pipeline.finalize("no app", context=DeliveryContext(external=True))
+    assert reader.calls == [("no app", "grammar", "ollama")]
+    reader.busy = False
+    reader.automaticReady.emit("no app", "finished")
+    pipeline.finalize("translate", context=DeliveryContext(external=True, app_id="Slack"),
+                      translate=True)
+    assert reader.calls[-1][0] == "translate"

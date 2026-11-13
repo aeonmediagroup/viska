@@ -613,3 +613,29 @@ def test_translate_shortcut_is_optional_and_clearable() -> None:
     # The other shortcut fields refuse a combination the translate action uses.
     assert source.count('combo: s ? s.hotkeyTranslate : ""') == 2
     assert 'settingsService.translateTo = currentValue' in source
+
+
+def test_app_modes_sit_under_proofreading_and_use_the_settings_slots() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    settings = text.split("id: settingsDialog", 1)[1].split("id: modelsDialog", 1)[0]
+    proofreading = settings.index('text: qsTr("Proofreading")')
+    modes = settings.index('text: qsTr("App modes")')
+    words = settings.index('text: qsTr("Words and punctuation")')
+    assert proofreading < modes < words
+    section = settings[modes:words]
+    for needle in (
+        "settingsService.appModes", "settingsService.setAppModeApp(",
+        "settingsService.setAppModeStyle(", "settingsService.setAppModePrompt(",
+        "settingsService.removeAppMode(", "settingsService.addAppMode(root.dictation.lastAppId)",
+        "settingsService.addAppMode(newAppField.text)", "root.dictation.appModesSupported",
+        '{ code: "off", name: qsTr("No proofreading") }',
+        '{ code: "custom", name: qsTr("Own prompt") }',
+    ):
+        assert needle in section, needle
+
+
+def test_voice_submit_switch_is_bound() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    block = text[text.index('objectName: "voiceSubmitSwitch"'):]
+    block = block[:block.index("Label {")]
+    assert "settingsService.voiceSubmit = checked" in block

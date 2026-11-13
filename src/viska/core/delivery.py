@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal, Slot
 
+from viska.core.appmodes import disables_proofreading, match_app_mode, style_prompt
 from viska.core.inject.router import DeliveryContext
 from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
@@ -80,6 +81,16 @@ class FinalizationPipeline(QObject):
                 config, level="intuitive",
                 custom_prompt=translation_prompt(self._settings.translate_to_value()),
             )
+        if not translate and not skip_local_proofread and isinstance(context, DeliveryContext):
+            mode = match_app_mode(self._settings.app_modes_value(), context.app_id)
+            if mode is not None:
+                if disables_proofreading(mode):
+                    config = replace(config, mode="off")
+                else:
+                    prompt = style_prompt(mode, config.level, config.custom_prompt,
+                                          config.prompt_language)
+                    if prompt is not None:
+                        config = replace(config, custom_prompt=prompt)
         text = raw_text
         if self._settings.spoken_punctuation_value():
             text = apply_spoken_punctuation(text, config.prompt_language)
