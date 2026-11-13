@@ -61,3 +61,26 @@ def test_replacements_unicode_word_boundaries_and_case():
 ])
 def test_spoken_punctuation_leaves_other_punctuation_alone(language, spoken, expected) -> None:
     assert apply_spoken_punctuation(spoken, language) == expected
+
+
+@pytest.mark.parametrize(("text", "language", "expected"), [
+    ("Tack för senast. Skicka.", "sv", ("Tack för senast.", True)),
+    ("Vi ses i morgon, skicka", "sv-SE", ("Vi ses i morgon", True)),
+    ("See you tomorrow send.", "en", ("See you tomorrow", True)),
+    ("See you tomorrow; SEND!? ", "en-US", ("See you tomorrow", True)),
+    ("Jag ska skicka den sen.", "sv", ("Jag ska skicka den sen.", False)),
+    ("Kan du skickas", "sv", ("Kan du skickas", False)),
+    ("Skicka.", "sv", ("Skicka.", False)),
+    ("send!", "en", ("send!", False)),
+    ("Hej send", "sv", ("Hej send", False)),
+    ("Hello skicka", "en", ("Hello skicka", False)),
+    ("Hej skicka", "auto", ("Hej", True)),
+    ("Hello send", "", ("Hello", True)),
+    ("Bonjour send", "fr", ("Bonjour", True)),
+    ("Hello—send…", "en", ("Hello", True)),
+    ("Hello! send", "en", ("Hello!", True)),
+])
+def test_split_submit_word(text, language, expected):
+    from viska.core.textrules import split_submit_word
+
+    assert split_submit_word(text, language) == expected

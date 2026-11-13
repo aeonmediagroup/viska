@@ -56,6 +56,7 @@ class DeliveryContext:
     # (Shift double-tap / ctrl+alt+shift+d) when the recording started that way.
     proofread_override: bool | None = None
     translate: bool = False  # Translate this recording instead of proofreading it.
+    submit: bool = False  # Press Enter after this recording's text was typed into another app.
 
 
 class OutputRouter(QObject):
@@ -234,6 +235,11 @@ class OutputRouter(QObject):
         )
         return result
 
+    def _voice_submit(self, context: DeliveryContext | None, backend_id: str) -> None:
+        if context is not None and context.submit:
+            ok = self._ladder.press_enter(backend_id)
+            log.info("Voice submit backend=%s ok=%s", backend_id, ok)
+
     def _deliver_final(
         self,
         text: str,
@@ -316,6 +322,7 @@ class OutputRouter(QObject):
                 return DeliveryResult("clipboard", external=True, clipboard_ready=True)
             ok, backend_id = self._ladder.inject(text, clipboard_prepared=True)
             if ok and backend_id != "clipboard":
+                self._voice_submit(context, backend_id)
                 self.delivered.emit("type", backend_id)
                 return DeliveryResult("type", backend_id, external=True, clipboard_ready=True)
             elif ok:
@@ -339,6 +346,8 @@ class OutputRouter(QObject):
         if mode in ("type", "both"):
             ok, backend_id = self._ladder.inject(text, clipboard_prepared=True)
             if ok:
+                if backend_id != "clipboard":
+                    self._voice_submit(context, backend_id)
                 self.fallbackNotified = backend_id == "clipboard"
                 self.delivered.emit("type", backend_id)
                 return DeliveryResult(

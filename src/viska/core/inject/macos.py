@@ -116,6 +116,17 @@ class MacOSPasteBackend(InjectorBackend):
         except Exception:
             return False
 
+    def press_enter(self) -> bool:
+        try:
+            quartz = _load_quartz()
+            for pressed in (True, False):
+                event = quartz.CGEventCreateKeyboardEvent(None, 36, pressed)
+                quartz.CGEventSetFlags(event, 0)
+                quartz.CGEventPost(quartz.kCGHIDEventTap, event)
+            return True
+        except Exception:
+            return False
+
     def should_demote_on_failure(self) -> bool:
         # Focus changes and secure fields are expected per-delivery safeguards.
         return False

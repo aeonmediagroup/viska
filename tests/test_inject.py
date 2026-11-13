@@ -803,3 +803,134 @@ class TestMultilineTyping:
         monkeypatch.setattr(backends_mod, "prepare_clipboard_for_paste", lambda _t: False)
         assert not backend_cls().inject("a\nb")
         assert commands == []
+
+
+def test_voice_submit_only_on_successful_external_type(router_env, monkeypatch) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    settings, rung, router, _ = router_env
+    enters = []
+    monkeypatch.setattr(router_mod, "prepare_clipboard_for_paste", lambda text: True)
+    monkeypatch.setattr(
+        router._ladder, "press_enter", lambda backend: enters.append(backend) or True
+    )
+    external = DeliveryContext(external=True, submit=True)
+    settings.outputMode = "type"
+    assert router._deliver_final("hello", context=external).mode == "type"
+    assert enters == ["rung"]
+    settings.outputMode = "in_app"
+    router._deliver_final("hello", context=external)
+    settings.outputMode = "clipboard"
+    router._deliver_final("hello", context=external)
+    settings.outputMode = "type"
+    router._deliver_final("hello", context=DeliveryContext(external=False, submit=True))
+    assert enters == ["rung"]
+    rung.succeed = False
+    assert router._deliver_final("hello", context=external).fallback
+    assert enters == ["rung"]
+
+
+def test_voice_submit_clipboard_fallback_never_enters(router_env, monkeypatch) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    settings, _, router, _ = router_env
+    settings.outputMode = "type"
+    monkeypatch.setattr(router_mod, "prepare_clipboard_for_paste", lambda text: True)
+    monkeypatch.setattr(router._ladder, "inject", lambda text, **kwargs: (True, "clipboard"))
+    monkeypatch.setattr(router._ladder, "press_enter", lambda backend: pytest.fail("Enter pressed"))
+    result = router._deliver_final("hello", context=DeliveryContext(external=True, submit=True))
+    assert result.fallback
+
+
+def test_voice_submit_native_type_branch(router_env, monkeypatch) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    settings, _, router, _ = router_env
+    settings.outputMode = "type"
+    settings.autoPaste = True
+    monkeypatch.setattr(router_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(router, "_has_native_paste_backend", lambda: True)
+    monkeypatch.setattr(router_mod, "prepare_clipboard_for_paste", lambda text: True)
+    monkeypatch.setattr(router._ladder, "inject", lambda text, **kwargs: (True, "macos-paste"))
+    enters = []
+    monkeypatch.setattr(
+        router._ladder, "press_enter", lambda backend: enters.append(backend) or True
+    )
+    result = router._deliver_final("hello", context=DeliveryContext(external=True, submit=True))
+    assert result.mode == "type"
+    assert enters == ["macos-paste"]
+
+
+def test_ladder_press_enter_waits_and_catches_errors(qapp, monkeypatch, caplog) -> None:
+    backend = FakeInjector("test")
+    ladder = InjectionLadder([backend])
+    waits = []
+    monkeypatch.setattr("viska.core.inject.base.time.sleep", waits.append)
+    monkeypatch.setattr(backend, "press_enter", lambda: True)
+    assert ladder.press_enter("missing") is False
+    assert waits == []
+    assert ladder.press_enter("test") is True
+    assert waits == [0.08]
+
+    def broken():
+        raise ValueError("private message")
+
+    monkeypatch.setattr(backend, "press_enter", broken)
+    assert ladder.press_enter("test") is False
+    assert "ValueError" in caplog.text
+    assert "private message" not in caplog.text
+
+
+@pytest.mark.parametrize(("backend_class", "command"), [
+    (YdotoolBackend, ["ydotool", "key", "28:1", "28:0"]),
+    (WtypeBackend, ["wtype", "-k", "Return"]),
+    (XdotoolBackend, ["xdotool", "key", "--clearmodifiers", "Return"]),
+])
+def test_linux_press_enter_commands(backend_class, command, monkeypatch) -> None:
+    commands = []
+    monkeypatch.setattr(backends_mod.modifier_guard, "wait_for_modifiers_released", lambda: None)
+    monkeypatch.setattr(backends_mod, "_run", lambda cmd: commands.append(cmd) or True)
+    assert backend_class().press_enter() is True
+    assert commands == [command]
+
+
+def test_macos_press_enter_posts_unmodified_key(monkeypatch) -> None:
+    from viska.core.inject import macos
+
+    events = []
+
+    class Quartz:
+        kCGHIDEventTap = 1
+
+        @staticmethod
+        def CGEventCreateKeyboardEvent(_source, key, down):
+            events.append((key, down))
+            return object()
+
+        @staticmethod
+        def CGEventSetFlags(_event, flags):
+            assert flags == 0
+
+        @staticmethod
+        def CGEventPost(_tap, _event):
+            pass
+
+    monkeypatch.setattr(macos, "_load_quartz", lambda: Quartz)
+    assert MacOSPasteBackend().press_enter()
+    assert events == [(36, True), (36, False)]
+
+
+def test_windows_press_enter_posts_key_pair(monkeypatch) -> None:
+    from viska.core.inject.windows import WindowsPasteBackend
+
+    captured = []
+
+    class User32:
+        @staticmethod
+        def SendInput(count, events, size):
+            captured.extend((event.union.ki.wVk, event.union.ki.dwFlags) for event in events)
+            return count
+
+    monkeypatch.setattr(WindowsPasteBackend, "_user32", staticmethod(lambda: User32))
+    assert WindowsPasteBackend().press_enter()
+    assert captured == [(0x0D, 0), (0x0D, 2)]

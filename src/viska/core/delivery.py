@@ -7,9 +7,10 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal, Slot
 
+from viska.core.inject.router import DeliveryContext
 from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
-from viska.core.textrules import apply_replacements, apply_spoken_punctuation
+from viska.core.textrules import apply_replacements, apply_spoken_punctuation, split_submit_word
 from viska.core.translate import translation_prompt
 
 _ACTIVE_PROCESSES: set[QProcess] = set()
@@ -22,6 +23,7 @@ class _FinalizationRequest:
     config: AutomaticProofreadConfig
     command: str = ""
     translate: bool = False
+    submit: bool = False
 
 
 class FinalizationPipeline(QObject):
@@ -52,7 +54,7 @@ class FinalizationPipeline(QObject):
         self._queued: list[_FinalizationRequest] = []
         self._closed = False
         self.command_timeout_ms = 5000
-        self._commands: dict[QProcess, tuple[str, object | None, QTimer]] = {}
+        self._commands: dict[QProcess, tuple[str, object | None, QTimer, bool]] = {}
         proofread.automaticReady.connect(self._on_automatic_ready)
         proofread.automaticFailed.connect(self._on_automatic_failed)
         proofread.busyChanged.connect(self._on_busy_changed)
@@ -82,8 +84,12 @@ class FinalizationPipeline(QObject):
         if self._settings.spoken_punctuation_value():
             text = apply_spoken_punctuation(text, config.prompt_language)
         text = apply_replacements(text, self._settings.replacements_value())
+        text, submit = (
+            split_submit_word(text, config.prompt_language)
+            if self._settings.voice_submit_value() else (text, False)
+        )
         self._queued.append(_FinalizationRequest(
-            text, context, config, self._settings.post_command_value(), translate
+            text, context, config, self._settings.post_command_value(), translate, submit
         ))
         self._start_next()
 
@@ -115,19 +121,19 @@ class FinalizationPipeline(QObject):
 
     def _finish(self, text: str, request: _FinalizationRequest) -> None:
         if not request.command or self._closed:
-            self._deliver(text, request.context)
+            self._deliver(text, request.context, request.submit)
             return
         process = QProcess(self)
         _ACTIVE_PROCESSES.add(process)
         timer = QTimer(process)
         timer.setSingleShot(True)
-        self._commands[process] = (text, request.context, timer)
+        self._commands[process] = (text, request.context, timer, request.submit)
 
         def complete(success: bool) -> None:
             original = self._commands.pop(process, None)
             if original is None:
                 return
-            source, context, clock = original
+            source, context, clock, submit = original
             clock.stop()
             output = bytes(process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
             if not success or not output.strip():
@@ -137,7 +143,7 @@ class FinalizationPipeline(QObject):
                 output = source
             else:
                 output = output.rstrip("\r\n")
-            self._deliver(output, context)
+            self._deliver(output, context, submit)
             if process.state() == QProcess.ProcessState.NotRunning:
                 _ACTIVE_PROCESSES.discard(process)
 
@@ -160,7 +166,9 @@ class FinalizationPipeline(QObject):
         process.write(text.encode("utf-8"))
         process.closeWriteChannel()
 
-    def _deliver(self, text: str, context: object | None) -> None:
+    def _deliver(self, text: str, context: object | None, submit: bool = False) -> None:
+        if submit and isinstance(context, DeliveryContext):
+            context = replace(context, submit=True)
         self.finalText.emit(text)
         self.finalTextWithContext.emit(text, context)
 
@@ -197,10 +205,10 @@ class FinalizationPipeline(QObject):
         if self._closed:
             return
         self._closed = True
-        for process, (text, context, timer) in list(self._commands.items()):
+        for process, (text, context, timer, submit) in list(self._commands.items()):
             timer.stop()
             process.kill()
-            self._deliver(text, context)
+            self._deliver(text, context, submit)
         self._commands.clear()
         requests = ([self._pending] if self._pending is not None else []) + self._queued
         self._pending = None
@@ -211,4 +219,4 @@ class FinalizationPipeline(QObject):
                 if request.translate else
                 self.tr("Automatic proofreading failed; delivered original text.")
             )
-            self._deliver(request.raw_text, request.context)
+            self._deliver(request.raw_text, request.context, request.submit)

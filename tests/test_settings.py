@@ -228,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 21
+    assert Settings().schema_version == 22
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
@@ -488,3 +488,14 @@ def test_other_deepseek_choices_are_kept(qapp, tmp_path) -> None:
         path = tmp_path / "config.json"
         path.write_text(json.dumps(raw))
         assert SettingsService(path=path).proofreadModel == raw["proofread_model"]
+
+
+def test_voice_submit_defaults_off_and_round_trips(qapp, tmp_path) -> None:
+    settings = service(tmp_path)
+    assert settings.voiceSubmit is False
+    assert settings.voice_submit_value() is False
+    settings.voiceSubmit = True
+    assert settings.voice_submit_value() is True
+    assert service(tmp_path).voiceSubmit is True
+    settings.voiceSubmit = False
+    assert service(tmp_path).voiceSubmit is False

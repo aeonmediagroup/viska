@@ -376,3 +376,19 @@ def test_keycode_fallback_when_keysyms_are_rejected(portal_env, qtbot):
     assert codes == [(29, 1), (47, 1), (47, 0), (29, 0)]
     bus.reject = {"NotifyKeyboardKeysym", "NotifyKeyboardKeycode"}
     assert not p.inject_prepared("text")
+
+
+def test_portal_press_enter_keysym_and_keycode_fallback(portal_env, qtbot):
+    bus, settings = portal_env
+    p = portal.PortalRemoteDesktopBackend(settings)
+    assert p.start()
+    finish(qtbot, p)
+    assert p.press_enter()
+    symbols = [call[2][2:] for call in bus.calls if call[0] == "NotifyKeyboardKeysym"]
+    assert symbols == [(0xFF0D, 1), (0xFF0D, 0)]
+    bus.reject.add("NotifyKeyboardKeysym")
+    assert p.press_enter()
+    codes = [call[2][2:] for call in bus.calls if call[0] == "NotifyKeyboardKeycode"]
+    assert codes == [(28, 1), (28, 0)]
+    bus.reject.add("NotifyKeyboardKeycode")
+    assert not p.press_enter()

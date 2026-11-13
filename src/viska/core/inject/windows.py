@@ -16,6 +16,7 @@ _INPUT_KEYBOARD = 1
 _KEYEVENTF_KEYUP = 0x0002
 _VK_CONTROL = 0x11
 _VK_V = 0x56
+_VK_RETURN = 0x0D
 _DWORD = ctypes.c_uint32
 _WORD = ctypes.c_uint16
 _LONG = ctypes.c_int32
@@ -114,6 +115,13 @@ class WindowsPasteBackend(InjectorBackend):
             # Passing the array itself lets ctypes decay it to LP_INPUT. A
             # pointer to the array is a different type once argtypes is set.
             return self._user32().SendInput(4, events, ctypes.sizeof(_Input)) == 4
+        except Exception:
+            return False
+
+    def press_enter(self) -> bool:
+        try:
+            events = (_Input * 2)(self._key(_VK_RETURN, False), self._key(_VK_RETURN, True))
+            return self._user32().SendInput(2, events, ctypes.sizeof(_Input)) == 2
         except Exception:
             return False
 

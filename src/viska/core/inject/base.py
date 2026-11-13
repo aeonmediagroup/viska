@@ -48,6 +48,10 @@ class InjectorBackend:
         """
         return self.inject(text)
 
+    def press_enter(self) -> bool:
+        """Submit text in the target application when supported."""
+        return False
+
     def should_demote_on_failure(self) -> bool:
         """Whether a failed delivery means this backend is technically unavailable."""
         return True
@@ -119,6 +123,17 @@ class InjectionLadder(QObject):
         finally:
             if changed:
                 self.statusesChanged.emit()
+
+    def press_enter(self, backend_id: str) -> bool:
+        for backend in self._backends:
+            if backend.id == backend_id:
+                try:
+                    time.sleep(0.08)
+                    return backend.press_enter()
+                except Exception as exc:
+                    log.warning("Voice submit backend=%s error=%s", backend_id, type(exc).__name__)
+                    return False
+        return False
 
     def resume_portal_if_saved(self) -> None:
         for backend in self._backends:

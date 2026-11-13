@@ -29,6 +29,25 @@ def apply_replacements(text: str, replacements: list[dict[str, str]]) -> str:
     return pattern.sub(lambda match: lookup[match.group().casefold()], text)
 
 
+_SUBMIT_WORDS = {"sv": ("skicka",), "en": ("send",)}
+
+
+def split_submit_word(text: str, language: str) -> tuple[str, bool]:
+    """Remove a final spoken submit command, leaving nonempty text to deliver."""
+    normalized = language.casefold().split("-", 1)[0].split("_", 1)[0]
+    words = _SUBMIT_WORDS.get(normalized, ("skicka", "send"))
+    match = re.search(
+        r"(?<!\w)(?:" + "|".join(words) + r")[.!?,;:…]*\s*$",
+        text, re.IGNORECASE,
+    )
+    if match is None:
+        return text, False
+    remainder = re.sub(r"[\s,;:\-–—]+$", "", text[:match.start()])
+    if not remainder.strip():
+        return text, False
+    return remainder, True
+
+
 def apply_spoken_punctuation(text: str, language: str) -> str:
     """Interpret explicit spoken punctuation without converting ordinary period words."""
     words = _PUNCTUATION.get(language)

@@ -50,7 +50,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 21
+    schema_version: int = 22
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -102,6 +102,7 @@ class Settings:
     replacements: list[dict[str, str]] = field(default_factory=list)
     vocabulary: list[str] = field(default_factory=list)
     spoken_punctuation: bool = False
+    voice_submit: bool = False
     post_command: str = ""
     pause_media: bool = False
     proofread_auto: bool = False  # proofread automatically after recording
@@ -434,6 +435,7 @@ class SettingsService(QObject):
     replacementsChanged = Signal()
     vocabularyChanged = Signal()
     spokenPunctuationChanged = Signal(bool)
+    voiceSubmitChanged = Signal(bool)
     postCommandChanged = Signal(str)
     pauseMediaChanged = Signal(bool)
 
@@ -589,6 +591,9 @@ class SettingsService(QObject):
     def spoken_punctuation_value(self) -> bool:
         return self._settings.spoken_punctuation
 
+    def voice_submit_value(self) -> bool:
+        return self._settings.voice_submit
+
     def post_command_value(self) -> str:
         return self._settings.post_command
 
@@ -641,6 +646,15 @@ class SettingsService(QObject):
             self.save()
             self.spokenPunctuationChanged.emit(value)
 
+    def _get_voice_submit(self) -> bool:
+        return self._settings.voice_submit
+
+    def _set_voice_submit(self, value: bool) -> None:
+        if value != self._settings.voice_submit:
+            self._settings.voice_submit = value
+            self.save()
+            self.voiceSubmitChanged.emit(value)
+
     def _get_post_command(self) -> str:
         return self._settings.post_command
 
@@ -670,6 +684,7 @@ class SettingsService(QObject):
         bool, _get_spoken_punctuation, _set_spoken_punctuation,
         notify=spokenPunctuationChanged,
     )
+    voiceSubmit = Property(bool, _get_voice_submit, _set_voice_submit, notify=voiceSubmitChanged)
     postCommand = Property(str, _get_post_command, _set_post_command, notify=postCommandChanged)
     pauseMedia = Property(bool, _get_pause_media, _set_pause_media, notify=pauseMediaChanged)
     pauseMediaSupported = Property(bool, lambda self: sys.platform == "linux", constant=True)
@@ -807,6 +822,7 @@ class SettingsService(QObject):
             self.vocabularyChanged.emit()
         for name, signal in (
             ("spoken_punctuation", self.spokenPunctuationChanged),
+            ("voice_submit", self.voiceSubmitChanged),
             ("post_command", self.postCommandChanged),
             ("pause_media", self.pauseMediaChanged),
         ):

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Say "send" to press Enter.** With the new switch under Settings → Words and punctuation on, ending a
+  dictation with "send" (or "skicka" when dictating Swedish) removes the word, types the text
+  into the other app and then presses Enter, for example to send a chat message. Off by default,
+  and never when the text only reaches the clipboard or Viska's own editor.
 - **Dictate and translate.** A new, optional action records as usual and then writes the
   text in another language (English by default; twelve languages to choose from under
   Settings → Hotkeys). Bind a shortcut there, use "Dictate and translate" in the tray menu,

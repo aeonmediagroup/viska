@@ -316,6 +316,10 @@ class YdotoolBackend(InjectorBackend):
         ]
         return _run(["ydotool", "key", *chord])
 
+    def press_enter(self) -> bool:
+        modifier_guard.wait_for_modifiers_released()
+        return _run(["ydotool", "key", "28:1", "28:0"])
+
 
 class IBusBackend(InjectorBackend):
     """Unicode-correct path on KDE Wayland via an IBus commit_text engine.
@@ -384,6 +388,10 @@ class WtypeBackend(InjectorBackend):
             return _run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"])
         return _run(["wtype", "--", text])
 
+    def press_enter(self) -> bool:
+        modifier_guard.wait_for_modifiers_released()
+        return _run(["wtype", "-k", "Return"])
+
 
 class XdotoolBackend(InjectorBackend):
     id = "xdotool"
@@ -413,6 +421,10 @@ class XdotoolBackend(InjectorBackend):
         if "\n" in text:
             return _run(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
         return _run(["xdotool", "type", "--clearmodifiers", "--", text])
+
+    def press_enter(self) -> bool:
+        modifier_guard.wait_for_modifiers_released()
+        return _run(["xdotool", "key", "--clearmodifiers", "Return"])
 
 
 class ClipboardBackend(InjectorBackend):

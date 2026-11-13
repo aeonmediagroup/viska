@@ -306,7 +306,7 @@ class TestUrlAndSettings:
 
     def test_defaults(self) -> None:
         defaults = Settings()
-        assert defaults.schema_version == 21
+        assert defaults.schema_version == 22
         assert defaults.remote_host_url == ""
         assert defaults.remote_host_fallback_local is True
         assert defaults.remote_proofread_where == "host"

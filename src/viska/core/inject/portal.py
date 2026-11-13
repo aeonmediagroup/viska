@@ -13,6 +13,7 @@ from typing import Any
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from viska.core.hotkeys.base import session_type
+from viska.core.inject import modifier_guard
 from viska.core.inject.backends import prepare_clipboard_for_paste
 from viska.core.inject.base import InjectorBackend
 from viska.core.settings import SettingsService
@@ -310,6 +311,30 @@ class PortalRemoteDesktopBackend(QObject, InjectorBackend):
             if self._keysym_rejected:
                 return self._send_chord(session, "NotifyKeyboardKeycode", (29, 47))
         return False
+
+    def press_enter(self) -> bool:
+        self._drain_closed()
+        if not self._session or self._bus is None:
+            return False
+        modifier_guard.wait_for_modifiers_released()
+        with self._lock:
+            method = "NotifyKeyboardKeycode" if self._keysym_rejected else "NotifyKeyboardKeysym"
+            key = 28 if self._keysym_rejected else 0xFF0D
+            session = self._session
+            try:
+                self._call(IFACE, method, "oa{sv}iu", (session, {}, key, 1), timeout=0.5)
+            except Exception:
+                if method != "NotifyKeyboardKeysym":
+                    return False
+                self._keysym_rejected = True
+                return self.press_enter()
+            try:
+                self._call(IFACE, method, "oa{sv}iu", (session, {}, key, 0), timeout=0.5)
+                return True
+            except Exception:
+                with contextlib.suppress(Exception):
+                    self._call(IFACE, method, "oa{sv}iu", (session, {}, key, 0), timeout=0.5)
+                return False
 
     def _send_chord(self, session: str, method: str, keys: tuple[int, int]) -> bool:
         """Press and release Ctrl+V; release anything pressed if a step fails."""

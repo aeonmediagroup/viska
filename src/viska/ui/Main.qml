@@ -4154,6 +4154,23 @@ ApplicationWindow {
                 }
 
                 Switch {
+                    objectName: "voiceSubmitSwitch"
+                    Layout.fillWidth: true
+                    text: qsTr("Say “send” to press Enter")
+                    checked: settingsService ? settingsService.voiceSubmit : false
+                    onToggled: if (settingsService) settingsService.voiceSubmit = checked
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -8
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("End a dictation with “send” (or “skicka” in Swedish) and Viska types the text and then presses Enter, for example to send a chat message. Only when the text is typed into another app.")
+                }
+
+                Switch {
                     Layout.fillWidth: true
                     visible: settingsService !== null && settingsService.pauseMediaSupported
                     text: qsTr("Pause music and video while recording")

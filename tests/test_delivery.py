@@ -318,3 +318,71 @@ def test_skip_host_owned_proofread_never_requests_local(qapp, tmp_path) -> None:
     pipeline.finalize("local text")
     assert proofreader.calls == [("local text", "grammar", "ollama")]
     assert statuses and "unavailable" in statuses[-1]
+
+
+def test_voice_submit_off_preserves_the_word(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, _ = make_pipeline(qapp, tmp_path, mode="off")
+    delivered = []
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    pipeline.finalize("Hello send.", DeliveryContext(external=True))
+    assert delivered[0][0] == "Hello send."
+    assert delivered[0][1].submit is False
+
+
+def test_voice_submit_without_proofreading(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.voiceSubmit = True
+    delivered = []
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    pipeline.finalize("Hello send.", DeliveryContext(external=True))
+    assert delivered[0][0] == "Hello"
+    assert delivered[0][1].submit is True
+
+
+def test_voice_submit_after_proofreading_and_failure(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    proofreader.settings.voiceSubmit = True
+    delivered = []
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    pipeline.finalize("First send", DeliveryContext(external=True))
+    proofreader.automaticReady.emit("First", "First corrected")
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+    pipeline.finalize("Second send", DeliveryContext(external=True))
+    proofreader.automaticFailed.emit("Second", "offline", "")
+    assert [(text, ctx.submit) for text, ctx in delivered] == [
+        ("First corrected", True), ("Second", True),
+    ]
+
+
+def test_voice_submit_survives_post_command(qapp, qtbot, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.voiceSubmit = True
+    proofreader.settings.postCommand = "cat"
+    delivered = []
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    with qtbot.waitSignal(pipeline.finalTextWithContext, timeout=3000):
+        pipeline.finalize("Hello send", DeliveryContext(external=True))
+    assert delivered[0][0] == "Hello"
+    assert delivered[0][1].submit is True
+
+
+def test_voice_submit_survives_shutdown(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    proofreader.settings.voiceSubmit = True
+    delivered = []
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    pipeline.finalize("Hello send", DeliveryContext(external=True))
+    pipeline.shutdown()
+    assert delivered[0][0] == "Hello"
+    assert delivered[0][1].submit is True
