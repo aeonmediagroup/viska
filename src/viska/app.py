@@ -159,6 +159,7 @@ class ViskaShell:
         self.hotkeys.toggleRequested.connect(self.dictation.toggle)
         self.hotkeys.toggleAltRequested.connect(self.dictation.toggleAlternate)
         self.hotkeys.translateRequested.connect(self.dictation.toggleTranslate)
+        self.hotkeys.commandRequested.connect(self.dictation.toggleCommand)
         self.hotkeys.languageRequested.connect(self.languages.cycle)
         self.hotkeys.pttPressed.connect(self.dictation.startListening)
         self.hotkeys.pttReleased.connect(self.dictation.stopListening)
@@ -170,6 +171,7 @@ class ViskaShell:
         self.settings.hotkeyToggleChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyToggleAltChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyTranslateChanged.connect(lambda _c: self.hotkeys.restart())
+        self.settings.hotkeyCommandChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyPttChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.hotkeyLanguageChanged.connect(lambda _c: self.hotkeys.restart())
         self.settings.macosDoubleTapEnabledChanged.connect(lambda _on: self.hotkeys.restart())
@@ -345,6 +347,7 @@ class ViskaShell:
         context = dataclasses.replace(
             context, proofread_override=self.dictation.proofread_override_for_recording(),
             translate=self.dictation.translate_for_recording(),
+            command_selection=self.dictation.command_for_recording(),
             app_id=self.dictation.app_for_recording(),
         )
         self._delivery_contexts.append(context)
@@ -431,6 +434,8 @@ class ViskaShell:
             self.dictation.toggle()
         elif verb == "translate":
             self.dictation.toggleTranslate()
+        elif verb == "command":
+            self.dictation.toggleCommand()
         elif verb == "start":
             self.dictation.startListening()
         elif verb == "stop":

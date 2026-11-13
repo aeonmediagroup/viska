@@ -639,3 +639,13 @@ def test_voice_submit_switch_is_bound() -> None:
     block = text[text.index('objectName: "voiceSubmitSwitch"'):]
     block = block[:block.index("Label {")]
     assert "settingsService.voiceSubmit = checked" in block
+
+
+def test_rewrite_selection_shortcut_is_optional_and_checked_for_conflicts() -> None:
+    source = MAIN_QML.read_text(encoding="utf-8")
+    block = source[source.index('objectName: "commandShortcut"'):]
+    block = block[:block.index("Label {")]
+    assert "clearable: true" in block
+    assert "settingsService.hotkeyCommand = value" in block
+    assert source.count('combo: s ? s.hotkeyCommand : ""') == 2
+    assert "root.dictation.recordingCommands" in source

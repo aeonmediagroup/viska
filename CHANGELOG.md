@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Rewrite selection.** Select text in another app, press the new shortcut (Settings → Hotkeys),
+  say what to do, such as "make it shorter" or "more polite", and press it again. The model
+  chosen under Proofreading rewrites the text and Viska pastes it over the selection. If the
+  model is unavailable or fails, nothing is pasted. On macOS and Windows Viska copies the
+  selection; on Linux it reads the primary selection and never sends Ctrl+C, which would stop a
+  program in a terminal (Wayland needs wl-clipboard). Also in the tray menu and as
+  `viska --command`.
+- Proofreading models get more room for their answer, so a translation into a wordier language
+  is not cut short.
 - **App modes.** Proofreading can follow the app you dictate in: Chat keeps it short and
   without greetings, Email writes complete sentences and paragraphs, Notes keeps it brief,
   No proofreading leaves terminals and code editors alone, and Own prompt uses your own

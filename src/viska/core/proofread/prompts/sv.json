@@ -5,5 +5,6 @@
   "vocabulary": "Stava följande namn och termer exakt så här: {terms}.",
   "style_chat": "Sammanhang: texten skickas som ett chattmeddelande. Håll den kort och samtalsmässig, som talaren sa den. Lägg inte till hälsning, avslutning eller signatur, och gör den inte till ett mejl.",
   "style_email": "Sammanhang: texten ska in i ett mejl. Skriv hela meningar med naturliga stycken. Behåll hälsning och avslutning om talaren sa dem, men lägg inte till några som talaren inte sa.",
-  "style_notes": "Sammanhang: texten är en anteckning för talarens eget bruk. Håll den kort och saklig. Korta meningar och listor går bra; lägg inte till hälsning, avslutning eller artighetsfraser."
+  "style_notes": "Sammanhang: texten är en anteckning för talarens eget bruk. Håll den kort och saklig. Korta meningar och listor går bra; lägg inte till hälsning, avslutning eller artighetsfraser.",
+  "command": "Du redigerar en text enligt användarens instruktion. Användaren markerade texten och sa sedan instruktionen högt; instruktionen har skrivits ut med taligenkänning och kan innehålla små fel.\n\nInstruktion: {instruction}\n\nTillämpa instruktionen på den markerade texten och svara bara med hela den nya texten, utan citattecken, förklaringar eller kommentarer. Behåll den markerade textens språk om inte instruktionen ber om ett annat språk. Behåll namn, siffror, länkar och kod exakt som de är om inte instruktionen säger något annat. Om instruktionen inte går att tillämpa på texten, returnera texten oförändrad."
 }

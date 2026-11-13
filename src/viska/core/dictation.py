@@ -66,6 +66,7 @@ from viska.core.mediapause import MediaPause
 from viska.core.models.catalog import CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, models_dir, select_model
 from viska.core.progressive import ProgressiveSegmenter, initial_prompt
+from viska.core.selection import SelectionGrabber
 from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
 from viska.core.startup import no_console_subprocess_kwargs as _no_console_subprocess_kwargs
@@ -222,6 +223,11 @@ class DictationService(QObject):
         # recording by toggleAlternate(), and read back at delivery time.
         self._proofread_override: bool | None = None
         self._translate_recording = False
+        self._command_selection = ""
+        self._pending_command_request = 0
+        self._early_command_result: tuple[int, str, str] | None = None
+        self.selection_grabber = SelectionGrabber(self)
+        self.selection_grabber.finished.connect(self._on_selection_grabbed)
         self._recording_host_proofreads = False
         self._recording_host_owns_proofread = False
         self._recording_engine_id = ""
@@ -375,6 +381,9 @@ class DictationService(QObject):
     def translate_for_recording(self) -> bool:
         return self._translate_recording
 
+    def command_for_recording(self) -> str:
+        return self._command_selection
+
     def _get_recording_overrides_proofread(self) -> bool:
         return self._proofread_override is not None
 
@@ -394,6 +403,10 @@ class DictationService(QObject):
     )
     recordingTranslates = Property(
         bool, translate_for_recording, notify=recordingProofreadChoiceChanged
+    )
+    recordingCommands = Property(
+        bool, lambda self: bool(self._command_selection),
+        notify=recordingProofreadChoiceChanged,
     )
 
     lastAppId = Property(str, lambda self: self._last_app_id, notify=lastAppIdChanged)
@@ -416,7 +429,7 @@ class DictationService(QObject):
         if app_id and self._last_app_id != app_id:
             self._last_app_id = app_id
             self.lastAppIdChanged.emit(app_id)
-        if self._translate_recording:
+        if self._translate_recording or self._command_selection:
             return
         mode = match_app_mode(self._settings.app_modes_value(), app_id)
         if mode is None:
@@ -533,10 +546,67 @@ class DictationService(QObject):
             self._start_listening(None, translate=True)
 
     @Slot()
+    def toggleCommand(self) -> None:
+        if self._controller.app_state is AppState.LISTENING:
+            self.stopListening()
+        elif not self._pending_command_request and not self._has_active_job():
+            self._pending_command_request = -1
+            self._early_command_result = None
+            try:
+                self._pending_command_request = self.selection_grabber.request()
+            except Exception:
+                self._pending_command_request = 0
+                self._selection_error("unsupported")
+                return
+            if self._early_command_result is not None:
+                self._on_selection_grabbed(*self._early_command_result)
+                self._early_command_result = None
+
+    def _selection_error(self, code: str) -> None:
+        if code == "empty":
+            self.errorOccurred.emit(
+                self.tr("No text was selected"),
+                self.tr("Select the text you want to change, then press the shortcut again."),
+            )
+        elif code == "self":
+            self.errorOccurred.emit(
+                self.tr("Select text in another app"),
+                self.tr("Rewrite selection works on text in other apps."),
+            )
+        else:
+            self.errorOccurred.emit(
+                self.tr("Viska could not read the selected text"),
+                self.tr("Install wl-clipboard (wl-paste) to rewrite selected text. "
+                        "GNOME on Wayland does not allow it.")
+                if os.environ.get("WAYLAND_DISPLAY") else
+                self.tr("Allow Viska under System Settings → Privacy & Security → "
+                        "Accessibility, then try again.")
+                if sys.platform == "darwin" else
+                self.tr("Keep the text selected and try again."),
+            )
+
+    def _on_selection_grabbed(self, request_id: int, text: str, error: str) -> None:
+        if self._pending_command_request == -1:
+            self._early_command_result = (request_id, text, error)
+            return
+        if request_id != self._pending_command_request:
+            return
+        self._pending_command_request = 0
+        if error or not text:
+            self._selection_error(error or "empty")
+            return
+        if self._has_active_job() or self._controller.app_state in (
+            AppState.LISTENING, AppState.TRANSCRIBING
+        ):
+            return
+        self._start_listening(None, command=True, command_selection=text)
+
+    @Slot()
     def startListening(self) -> None:
         self._start_listening(None)
 
-    def _start_listening(self, proofread_override: bool | None, translate: bool = False) -> None:
+    def _start_listening(self, proofread_override: bool | None, translate: bool = False,
+                         command: bool = False, command_selection: str = "") -> None:
         if self._has_active_job() or self._controller.app_state in (
             AppState.LISTENING,
             AppState.TRANSCRIBING,
@@ -544,6 +614,8 @@ class DictationService(QObject):
             return
         self._proofread_override = proofread_override
         self._translate_recording = translate
+        self._command_selection = command_selection if command else ""
+        self._pending_command_request = 0
         self._recording_epoch += 1
         self._recording_app = ""
         self._host_request_started = False
@@ -551,17 +623,21 @@ class DictationService(QObject):
         self._app_request_id = 0
         self._early_app_result = None
         self._recording_engine_id = self._settings.engine_value()
-        self._recording_host_proofreads = host_proofreads_for_job(
-            self._settings.engine_value(), self._settings.remote_proofread_where_value(),
-            self._settings.proofread_auto_value(), True if translate else proofread_override,
+        self._recording_host_proofreads = (
+            not command and host_proofreads_for_job(
+                self._settings.engine_value(), self._settings.remote_proofread_where_value(),
+                self._settings.proofread_auto_value(), True if translate else proofread_override,
+            )
         )
         self._recording_host_owns_proofread = (
-            self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
+            not command and self._settings.engine_value() == REMOTE_HOST_ENGINE_ID
             and self._settings.remote_proofread_where_value() == "host"
         )
         self._recording_host_prompt = (
-            translation_prompt(self._settings.translate_to_value())
-            if translate and self._recording_host_proofreads else self._host_proofread_prompt()
+            "" if command else (
+                translation_prompt(self._settings.translate_to_value())
+                if translate and self._recording_host_proofreads else self._host_proofread_prompt()
+            )
         )
         self._app_requesting = True
         try:
@@ -838,6 +914,8 @@ class DictationService(QObject):
                 self._remote_stream.cancel()
                 self._remote_stream = None
             self._controller.reset()  # too short to mean anything
+            if self._command_selection:
+                self.errorOccurred.emit(self.tr("Rewrite failed; nothing was changed."), "")
             return
         self._last_recording = utterance.copy()
         self.latestRecordingChanged.emit()
@@ -1733,6 +1811,8 @@ class DictationService(QObject):
                         "The host could not proofread (%1). The text was inserted without proofreading."  # noqa: E501
                     ).replace("%1", reasons.get(warning, warning)), "")
         else:
+            if is_live_recording and self._command_selection:
+                self.errorOccurred.emit(self.tr("Rewrite failed; nothing was changed."), "")
             # A successful engine run can still produce no speech.  Its
             # captured target must never leak into the next dictation/import.
             self.deliveryAborted.emit(is_live_recording)

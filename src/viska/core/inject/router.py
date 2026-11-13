@@ -56,6 +56,7 @@ class DeliveryContext:
     # (Shift double-tap / ctrl+alt+shift+d) when the recording started that way.
     proofread_override: bool | None = None
     translate: bool = False  # Translate this recording instead of proofreading it.
+    command_selection: str = ""  # Selected text to rewrite for this recording.
     app_id: str = ""
     submit: bool = False  # Press Enter after this recording's text was typed into another app.
 

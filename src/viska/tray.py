@@ -99,6 +99,10 @@ class TrayIcon(QSystemTrayIcon):
         self._translate_action.triggered.connect(self._toggle_translate)
         self._translate_action.setVisible(hasattr(self._actions, "toggleTranslate"))
         menu.addAction(self._translate_action)
+        self._command_action = QAction(menu)
+        self._command_action.triggered.connect(self._toggle_command)
+        self._command_action.setVisible(hasattr(self._actions, "toggleCommand"))
+        menu.addAction(self._command_action)
         self._language_action = QAction(menu)
         self._language_action.triggered.connect(self._toggle_language)
         self._language_action.setVisible(settings is not None)
@@ -211,6 +215,11 @@ class TrayIcon(QSystemTrayIcon):
         if toggle_alternate is not None:
             toggle_alternate()
 
+    def _toggle_command(self) -> None:
+        toggle_command = getattr(self._actions, "toggleCommand", None)
+        if toggle_command is not None:
+            toggle_command()
+
     def _toggle_translate(self) -> None:
         toggle_translate = getattr(self._actions, "toggleTranslate", None)
         if toggle_translate is not None:
@@ -272,6 +281,8 @@ class TrayIcon(QSystemTrayIcon):
         self._alternate_action.setEnabled(idle)
         self._translate_action.setText(self.tr("Dictate and translate"))
         self._translate_action.setEnabled(idle)
+        self._command_action.setText(self.tr("Rewrite selection"))
+        self._command_action.setEnabled(idle)
 
     def _pulse_tick(self) -> None:
         self._pulse_phase = 1 - self._pulse_phase

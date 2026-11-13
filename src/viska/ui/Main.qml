@@ -1450,7 +1450,9 @@ ApplicationWindow {
             { id: "language", label: qsTr("Switch dictation language"),
               combo: s ? s.hotkeyLanguage : "" },
             { id: "translate", label: qsTr("Dictate and translate"),
-              combo: s ? s.hotkeyTranslate : "" }
+              combo: s ? s.hotkeyTranslate : "" },
+            { id: "command", label: qsTr("Rewrite selection"),
+              combo: s ? s.hotkeyCommand : "" }
         ]
         return all.filter(e => e.id !== except && (e.id !== "ptt" || root.isLinux))
     }
@@ -1464,7 +1466,9 @@ ApplicationWindow {
             { id: "language", label: qsTr("Switch dictation language"),
               combo: s ? s.macosLanguageHotkey : "" },
             { id: "translate", label: qsTr("Dictate and translate"),
-              combo: s ? s.hotkeyTranslate : "" }
+              combo: s ? s.hotkeyTranslate : "" },
+            { id: "command", label: qsTr("Rewrite selection"),
+              combo: s ? s.hotkeyCommand : "" }
         ]
         return all.filter(e => e.id !== except)
     }
@@ -1640,6 +1644,9 @@ ApplicationWindow {
             if (s && s.hotkeyTranslate.length > 0)
                 rows.push({ keys: formatCombo(s.hotkeyTranslate),
                             action: qsTr("Dictate and translate") })
+            if (s && s.hotkeyCommand.length > 0)
+                rows.push({ keys: formatCombo(s.hotkeyCommand),
+                            action: qsTr("Rewrite selection") })
             return rows
         }
         rows.push(
@@ -1652,6 +1659,9 @@ ApplicationWindow {
         if (s && s.hotkeyTranslate.length > 0)
             rows.push({ keys: formatCombo(s.hotkeyTranslate),
                         action: qsTr("Dictate and translate") })
+        if (s && s.hotkeyCommand.length > 0)
+            rows.push({ keys: formatCombo(s.hotkeyCommand),
+                        action: qsTr("Rewrite selection") })
         if (root.isWindows && s && s.windowsDoubleTapEnabled)
             rows.push(
                 { keys: qsTr("Double-press left Ctrl"), action: qsTr("Start or stop recording") },
@@ -1931,6 +1941,8 @@ ApplicationWindow {
                     case "listening":
                         // Say when this recording will be proofread, so the
                         // second hotkey's effect is visible while speaking.
+                        if (root.dictation && root.dictation.recordingCommands)
+                            return qsTr("Listening… say how to change the selected text")
                         if (root.dictation && root.dictation.recordingTranslates)
                             return qsTr("Listening… (translating after)")
                         return root.dictation && root.dictation.recordingProofreads
@@ -3433,6 +3445,37 @@ ApplicationWindow {
                     font.pixelSize: 12
                     color: pal.textMuted
                     text: qsTr("Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.")
+                }
+
+                // Optional action on every platform: say how the selected text
+                // in another app should change, and Viska rewrites it.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Label { color: pal.textMuted; text: qsTr("Rewrite selection") }
+                    ShortcutField {
+                        objectName: "commandShortcut"
+                        Layout.fillWidth: true
+                        clearable: true
+                        emptyText: qsTr("No shortcut")
+                        placeholder: root.isMacOS ? "cmd+alt+shift+r" : "ctrl+alt+shift+r"
+                        combo: settingsService ? settingsService.hotkeyCommand : ""
+                        others: root.isMacOS ? root.macShortcutList("command")
+                                             : root.linuxShortcutList("command")
+                        onComboEdited: value => {
+                            if (settingsService) settingsService.hotkeyCommand = value
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: root.isLinux
+                              ? qsTr("Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. On Wayland this needs wl-clipboard. You can also start it from the tray menu or with “viska --command”.")
+                              : qsTr("Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. You can also start it from the tray menu or with “viska --command”.")
+                    }
                 }
 
                 // Optional action on every platform: record, then write the

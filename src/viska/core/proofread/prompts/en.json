@@ -5,5 +5,6 @@
   "vocabulary": "Spell these names and terms exactly as written: {terms}.",
   "style_chat": "Context: the text will be sent as a chat message. Keep it short and conversational, as the speaker said it. Do not add a greeting, a sign-off or a signature, and do not turn it into an email.",
   "style_email": "Context: the text will go into an email. Write complete sentences with natural paragraphs. Keep a greeting and a sign-off if the speaker said them, but do not add any the speaker did not say.",
-  "style_notes": "Context: the text is a note for the speaker's own use. Keep it brief and factual. Short sentences and lists are fine; do not add a greeting, a sign-off or polite phrases."
+  "style_notes": "Context: the text is a note for the speaker's own use. Keep it brief and factual. Short sentences and lists are fine; do not add a greeting, a sign-off or polite phrases.",
+  "command": "You edit a piece of text according to the user's instruction. The user selected the text and then said the instruction aloud; the instruction was transcribed by speech recognition and can contain small recognition errors.\n\nInstruction: {instruction}\n\nApply the instruction to the selected text and reply with the complete new text only, without quotation marks, explanations or comments. Keep the language of the selected text unless the instruction asks for another language. Keep names, numbers, links and code exactly as they are unless the instruction says otherwise. If the instruction cannot be applied to the text, return the text unchanged."
 }

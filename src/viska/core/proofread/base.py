@@ -79,6 +79,14 @@ def load_prompt(level: str, language: str) -> str:
     return prompt
 
 
+def command_prompt(instruction: str, language: str) -> str:
+    """Build the selected-text editing prompt without formatting spoken braces."""
+    prompt = _prompt_data(language).get("command")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ProofreadError("Bundled proofreading prompts are invalid.")
+    return prompt.replace("{instruction}", instruction)
+
+
 def load_frame(language: str) -> str:
     """The instruction that explains the <dictation> delimiters to the model."""
     frame = _prompt_data(language).get("frame")
@@ -179,9 +187,13 @@ class ProofreadProvider:
         raise NotImplementedError
 
     def _max_output_tokens(self, text: str) -> int:
-        """Proofreading output should stay close to input length."""
+        """Cap runaway answers while leaving room for rewrites and translations.
+
+        Proofreading stays close to the input length, but "make it longer" in
+        Rewrite selection or a wordier target language must not be cut short.
+        """
         estimated_input_tokens = max(64, len(text) // 3)
-        return min(8192, estimated_input_tokens + 256)
+        return min(8192, estimated_input_tokens * 2 + 256)
 
     def test_connection(self) -> tuple[bool, str]:
         raise NotImplementedError

@@ -54,9 +54,9 @@ _KEYS = {
 
 # One RegisterHotKey id per action; a single wrong/conflicting combo must not
 # stop the other two from registering.
-_HOTKEY_ACTIONS = ("toggle", "alt", "language", "translate")
+_HOTKEY_ACTIONS = ("toggle", "alt", "language", "translate", "command")
 _HOTKEY_IDS = {"toggle": 0x5649, "alt": 0x564A, "language": 0x564B,
-               "translate": 0x564C}
+               "translate": 0x564C, "command": 0x564D}
 
 # -- low-level keyboard hook constants (Windows-only at runtime; the ctypes
 # structures below are plain memory layouts and import fine everywhere so
@@ -254,12 +254,14 @@ class WindowsHotkeyBackend(HotkeyBackend):
         alt_combo: str = "ctrl+alt+shift+d",
         language_combo: str = "ctrl+alt+shift+l",
         translate_combo: str = "",
+        command_combo: str = "",
         double_tap_enabled: bool = False,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._combos = {"toggle": toggle_combo, "alt": alt_combo,
-                        "language": language_combo, "translate": translate_combo}
+                        "language": language_combo, "translate": translate_combo,
+                        "command": command_combo}
         self._parsed = {action: parse_windows_combo(c) for action, c in self._combos.items()}
         self._double_tap_enabled = double_tap_enabled
         self._thread: threading.Thread | None = None
@@ -280,7 +282,8 @@ class WindowsHotkeyBackend(HotkeyBackend):
             invalid = [
                 f"{action}={self._combos[action]}"
                 for action in _HOTKEY_ACTIONS
-                if self._parsed[action] is None and (action != "translate" or self._combos[action])
+                if self._parsed[action] is None
+                and (action not in ("translate", "command") or self._combos[action])
             ]
             if invalid:
                 status = BackendStatus(
@@ -351,7 +354,7 @@ class WindowsHotkeyBackend(HotkeyBackend):
             user32.PeekMessageW(ctypes.byref(message), None, 0, 0, _PM_NOREMOVE)
             failed: list[str] = []
             for action in _HOTKEY_ACTIONS:
-                if action == "translate" and not self._combos[action]:
+                if action in ("translate", "command") and not self._combos[action]:
                     continue
                 parsed = self._parsed[action]
                 if parsed is None:
@@ -401,6 +404,8 @@ class WindowsHotkeyBackend(HotkeyBackend):
             self.languageRequested.emit()
         elif action == "translate":
             self.translateRequested.emit()
+        elif action == "command":
+            self.commandRequested.emit()
 
     # -- opt-in double-tap keyboard hook ------------------------------------
 

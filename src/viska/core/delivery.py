@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, QProcess, QTimer, Signal, Slot
 
 from viska.core.appmodes import disables_proofreading, match_app_mode, style_prompt
 from viska.core.inject.router import DeliveryContext
+from viska.core.proofread.base import ProofreadError, command_prompt
 from viska.core.proofread.controller import AutomaticProofreadConfig, ProofreadController
 from viska.core.settings import SettingsService
 from viska.core.textrules import apply_replacements, apply_spoken_punctuation, split_submit_word
@@ -25,6 +26,7 @@ class _FinalizationRequest:
     command: str = ""
     translate: bool = False
     submit: bool = False
+    rewrite: bool = False
 
 
 class FinalizationPipeline(QObject):
@@ -71,11 +73,38 @@ class FinalizationPipeline(QObject):
     ) -> None:
         """proofread is a per-recording override of the automatic switch
         (None follows the setting; True/False force it on/off)."""
-        if self._closed or not raw_text:
+        if self._closed:
+            return
+        selection = context.command_selection if isinstance(context, DeliveryContext) else ""
+        rewrite = bool(selection)
+        if rewrite and not raw_text.strip():
+            self.statusChanged.emit(self.tr("Rewrite failed; nothing was changed."))
+            return
+        if not raw_text:
             return
         config = self._proofread.automatic_config(
-            override=False if skip_local_proofread else True if translate else proofread
+            override=True if rewrite else False if skip_local_proofread else
+            True if translate else proofread
         )
+        if rewrite:
+            if config.mode == "off":
+                self.statusChanged.emit(self.tr(
+                    "Rewrite needs a proofreading model. Choose one under Proofreading."
+                ))
+                return
+            try:
+                config = replace(
+                    config, level="intuitive",
+                    custom_prompt=command_prompt(raw_text.strip(), config.prompt_language),
+                )
+            except ProofreadError:
+                self.statusChanged.emit(self.tr("Rewrite failed; nothing was changed."))
+                return
+            self._queued.append(_FinalizationRequest(
+                selection, context, config, rewrite=True
+            ))
+            self._start_next()
+            return
         if translate and not skip_local_proofread:
             config = replace(
                 config, level="intuitive",
@@ -108,6 +137,12 @@ class FinalizationPipeline(QObject):
         if self._closed or self._pending is not None or not self._queued or self._proofread.busy:
             return
         request = self._queued.pop(0)
+        if request.config.mode == "off" and request.rewrite:
+            self.statusChanged.emit(self.tr(
+                "Rewrite needs a proofreading model. Choose one under Proofreading."
+            ))
+            self._start_next()
+            return
         if request.config.mode == "off":
             self._finish(request.raw_text, request)
             self._start_next()
@@ -123,11 +158,14 @@ class FinalizationPipeline(QObject):
         ) and self._pending is request:
             self._pending = None
             self.statusChanged.emit(
+                self.tr("Rewrite failed; nothing was changed.")
+                if request.rewrite else
                 self.tr("Translation was unavailable; delivered the original text.")
                 if request.translate else
                 self.tr("Automatic proofreading was unavailable; delivered original text.")
             )
-            self._finish(request.raw_text, request)
+            if not request.rewrite:
+                self._finish(request.raw_text, request)
             self._start_next()
 
     def _finish(self, text: str, request: _FinalizationRequest) -> None:
@@ -188,6 +226,13 @@ class FinalizationPipeline(QObject):
             return
         request = self._pending
         self._pending = None
+        if request.rewrite:
+            if corrected and corrected.strip():
+                self._finish(corrected, request)
+            else:
+                self.statusChanged.emit(self.tr("Rewrite failed; nothing was changed."))
+            self._start_next()
+            return
         text = corrected or original
         # A model may "correct" a replaced term back; apply the user's spelling again.
         text = apply_replacements(text, self._settings.replacements_value())
@@ -200,11 +245,14 @@ class FinalizationPipeline(QObject):
         request = self._pending
         self._pending = None
         detail = message if not hint else f"{message} — {hint}"
-        status = (self.tr("Translation failed; delivered the original text.")
+        status = (self.tr("Rewrite failed; nothing was changed.")
+                  if request.rewrite else
+                  self.tr("Translation failed; delivered the original text.")
                   if request.translate else
                   self.tr("Automatic proofreading failed; delivered original text."))
         self.statusChanged.emit(status + " " + detail)
-        self._finish(original, request)
+        if not request.rewrite:
+            self._finish(original, request)
         self._start_next()
 
     def _on_busy_changed(self, busy: bool) -> None:
@@ -225,6 +273,9 @@ class FinalizationPipeline(QObject):
         self._pending = None
         self._queued = []
         for request in requests:
+            if request.rewrite:
+                self.statusChanged.emit(self.tr("Rewrite failed; nothing was changed."))
+                continue
             self.statusChanged.emit(
                 self.tr("Translation failed; delivered the original text.")
                 if request.translate else
