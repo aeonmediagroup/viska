@@ -3,6 +3,11 @@ post_install() {
     update-desktop-database -q /usr/share/applications || true
   command -v gtk-update-icon-cache >/dev/null 2>&1 && \
     gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+  # Apply the packaged /dev/uinput rule to the running session (ydotool paste).
+  if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules 2>/dev/null || true
+    udevadm trigger --action=change --sysname-match=uinput 2>/dev/null || true
+  fi
 }
 
 post_upgrade() {

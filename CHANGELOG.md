@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Pasting on Wayland without the input group.** The Debian/Ubuntu and Arch packages ship a
+  udev rule that lets the signed-in user create a virtual keyboard (`/dev/uinput`) for ydotool,
+  applied at install without a new login. It replaces the advice to join the `input` group,
+  which also let programs read the keyboard. The setup guide shows the same rule for other
+  installs, and ydotool's service is still started with one button.
 - Proofreading models get more room for their answer, so a translation into a wordier language
   is not cut short.
 - A Viska host only advertises that it accepts the client's proofreading prompt when

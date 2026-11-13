@@ -1587,6 +1587,11 @@ Teknisk information: %1</translation>
         <translation>Viska behöver några behörigheter för att höra dig och för att lägga texten där markören står.</translation>
     </message>
     <message>
+        <location filename="../../ui/Main.qml" line="6979"/>
+        <source>Run these commands in a terminal, one at a time, then click Re-check. They install ydotool and let it create a virtual keyboard for pasting; Viska does not get to read your keyboard.</source>
+        <translation>Kör kommandona i en terminal, ett i taget, och klicka sedan på Kontrollera igen. De installerar ydotool och låter det skapa ett virtuellt tangentbord för inklistring; Viska får inte läsa ditt tangentbord.</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="7064"/>
         <source>Output mode</source>
         <translation>Utmatningsläge</translation>
@@ -2973,11 +2978,6 @@ Teknisk information: %1</translation>
         <location filename="../../ui/Main.qml" line="6947"/>
         <source>Or set up ydotool instead</source>
         <translation>Eller ställ in ydotool i stället</translation>
-    </message>
-    <message>
-        <location filename="../../ui/Main.qml" line="6979"/>
-        <source>Run these commands in a terminal, one at a time. If you were not already in the input group, restart the computer before the last command. Then click Re-check.</source>
-        <translation>Kör kommandona i en terminal, ett i taget. Om du inte redan var med i gruppen input, starta om datorn före det sista kommandot. Klicka sedan på Kontrollera igen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6981"/>

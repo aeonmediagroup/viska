@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,8 @@ import viska.core.inject.setup as setup
 from viska.core.inject.base import InjectionLadder
 from viska.core.settings import SettingsService
 from viska.core.status import BackendStatus
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 class FakeFilter:
@@ -270,7 +273,7 @@ def test_ladder_statuses_and_order(portal_env, monkeypatch):
             False,
             False,
             "install",
-            ["sudo apt install ydotool", setup.GROUP, setup.ENABLE],
+            ["sudo apt install ydotool", setup.UDEV, setup.ENABLE],
         ),
         ("debian", "13", False, False, False, False, False, "unsupported", []),
         (
@@ -282,7 +285,7 @@ def test_ladder_statuses_and_order(portal_env, monkeypatch):
             False,
             False,
             "install",
-            ["sudo pacman -S ydotool", setup.UDEV, setup.GROUP, setup.ENABLE],
+            ["sudo pacman -S ydotool", setup.UDEV, setup.ENABLE],
         ),
         (
             "fedora",
@@ -293,7 +296,7 @@ def test_ladder_statuses_and_order(portal_env, monkeypatch):
             False,
             False,
             "install",
-            ["sudo dnf install ydotool", setup.UDEV, setup.GROUP, setup.ENABLE],
+            ["sudo dnf install ydotool", setup.UDEV, setup.ENABLE],
         ),
         ("unknown", "", False, False, False, False, False, "unsupported", []),
         ("ubuntu", "26.04", True, False, False, False, False, "too-old", []),
@@ -306,7 +309,7 @@ def test_ladder_statuses_and_order(portal_env, monkeypatch):
             False,
             False,
             "enable-service",
-            [setup.GROUP, setup.ENABLE],
+            [setup.UDEV, setup.ENABLE],
         ),
         ("ubuntu", "26.04", True, True, True, False, True, "enable-service", [setup.ENABLE]),
         ("ubuntu", "26.04", True, True, True, True, True, "ready", []),
@@ -338,12 +341,35 @@ def test_setup_guide(
         setup.YdotoolBackend, "socket_path", lambda self: SimpleNamespace(exists=lambda: socket)
     )
     monkeypatch.setattr(setup.os, "access", lambda *_args: writable)
+    monkeypatch.setattr(setup, "PACKAGED_RULE", SimpleNamespace(exists=lambda: False))
     guide = setup.setup_guide()
     assert guide == {
         "state": expected,
         "commands": commands,
         "canEnableService": daemon and unit and not socket,
     }
+
+
+def test_setup_guide_uses_the_packaged_rule(monkeypatch, tmp_path):
+    release = tmp_path / "os-release"
+    release.write_text('ID="ubuntu"\nVERSION_ID="26.04"\n')
+    monkeypatch.setattr(setup, "OS_RELEASE", release)
+    monkeypatch.setattr(setup.shutil, "which", lambda binary: binary)
+    monkeypatch.setattr(setup, "UNIT", SimpleNamespace(exists=lambda: True))
+    monkeypatch.setattr(
+        setup.YdotoolBackend, "socket_path", lambda self: SimpleNamespace(exists=lambda: False)
+    )
+    monkeypatch.setattr(setup.os, "access", lambda *_args: False)
+    monkeypatch.setattr(setup, "PACKAGED_RULE", SimpleNamespace(exists=lambda: True))
+    assert setup.setup_guide()["commands"] == [setup.TRIGGER, setup.ENABLE]
+
+
+def test_uinput_rule_never_grants_keyboard_reading():
+    rule = (REPO_ROOT / "packaging/linux/60-viska-uinput.rules").read_text()
+    lines = [line for line in rule.splitlines() if line and not line.startswith("#")]
+    assert lines == [setup.UINPUT_RULE]
+    assert "input" not in setup.UDEV.replace("uinput", "")
+    assert "usermod" not in setup.UDEV
 
 
 def test_service_and_too_old(qapp, monkeypatch):

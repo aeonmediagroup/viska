@@ -83,5 +83,7 @@ EOF
     "${pkgdir}/usr/share/metainfo/se.idealvision.viska.metainfo.xml"
   install -Dm644 "${startdir}/../icons/se.idealvision.viska.png" \
     "${pkgdir}/usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png"
+  install -Dm644 "${startdir}/../linux/60-viska-uinput.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/60-viska-uinput.rules"
   install -Dm644 "${startdir}/../../LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

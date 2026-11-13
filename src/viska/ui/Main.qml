@@ -6976,7 +6976,7 @@ ApplicationWindow {
                             text: {
                                 switch (systemDialog.guideState) {
                                 case "install":
-                                    return qsTr("Run these commands in a terminal, one at a time. If you were not already in the input group, restart the computer before the last command. Then click Re-check.")
+                                    return qsTr("Run these commands in a terminal, one at a time, then click Re-check. They install ydotool and let it create a virtual keyboard for pasting; Viska does not get to read your keyboard.")
                                 case "enable-service":
                                     return qsTr("ydotool is installed, but its background service is not running.")
                                 case "too-old":

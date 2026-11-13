@@ -11,11 +11,19 @@ from viska.core.inject.backends import YdotoolBackend
 UNIT = Path("/usr/lib/systemd/user/ydotool.service")
 UINPUT = Path("/dev/uinput")
 OS_RELEASE = Path("/etc/os-release")
-GROUP = "sudo usermod -aG input $USER"
 ENABLE = "systemctl --user enable --now ydotool.service"
+# The Viska packages ship this rule. It gives the user at the local seat write
+# access to /dev/uinput (create a virtual keyboard for pasting) through
+# logind's uaccess ACL. Unlike the input group it never allows reading a
+# keyboard, and it needs no new login.
+UINPUT_RULE = (
+    'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"'
+)
+PACKAGED_RULE = Path("/usr/lib/udev/rules.d/60-viska-uinput.rules")
+TRIGGER = "sudo udevadm trigger --action=change --sysname-match=uinput"
 UDEV = (
-    'echo \'KERNEL=="uinput", GROUP="input", MODE="0660", '
-    'OPTIONS+="static_node=uinput"\' | sudo tee /etc/udev/rules.d/80-uinput.rules'
+    f"echo '{UINPUT_RULE}' | sudo tee /etc/udev/rules.d/60-viska-uinput.rules"
+    f" && sudo udevadm control --reload-rules && {TRIGGER}"
 )
 
 
@@ -43,13 +51,15 @@ def setup_guide() -> dict[str, object]:
     info = _os_release()
     identity = {info.get("ID", ""), *info.get("ID_LIKE", "").split()}
     commands: list[str] = []
+    # Without write access to /dev/uinput, apply the packaged rule or add it.
+    access = [] if writable else [TRIGGER] if PACKAGED_RULE.exists() else [UDEV]
     if found and not daemon:
         state = "too-old"
     elif found and socket and writable:
         state = "ready"
     elif can_enable:
         state = "enable-service"
-        commands = ([] if writable else [GROUP]) + [ENABLE]
+        commands = [*access, ENABLE]
     elif found or info.get("ID") == "debian":
         state = "unsupported"
     elif "ubuntu" in identity:
@@ -60,13 +70,13 @@ def setup_guide() -> dict[str, object]:
             supported = False
         state = "install" if supported else "too-old"
         if state == "install":
-            commands = ["sudo apt install ydotool", GROUP, ENABLE]
+            commands = ["sudo apt install ydotool", *access, ENABLE]
     elif "arch" in identity:
         state = "install"
-        commands = ["sudo pacman -S ydotool", UDEV, GROUP, ENABLE]
+        commands = ["sudo pacman -S ydotool", *access, ENABLE]
     elif "fedora" in identity:
         state = "install"
-        commands = ["sudo dnf install ydotool", UDEV, GROUP, ENABLE]
+        commands = ["sudo dnf install ydotool", *access, ENABLE]
     else:
         state = "unsupported"
     return {"state": state, "commands": commands, "canEnableService": can_enable}

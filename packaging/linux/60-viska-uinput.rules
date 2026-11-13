@@ -1,0 +1,6 @@
+# Viska: let the user at the local seat create virtual input devices, so
+# ydotool can paste dictated text on Wayland without a terminal or a new
+# login. logind applies the uaccess tag as an ACL on /dev/uinput for the
+# active session only. It grants write access to /dev/uinput and never
+# allows reading a keyboard (unlike membership of the input group).
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

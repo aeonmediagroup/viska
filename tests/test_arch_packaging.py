@@ -34,6 +34,7 @@ def test_arch_package_metadata_and_payload_contract() -> None:
     assert "usr/bin/viska" in pkgbuild
     assert "usr/share/applications/se.idealvision.viska.desktop" in pkgbuild
     assert "usr/share/metainfo/se.idealvision.viska.metainfo.xml" in pkgbuild
+    assert "usr/lib/udev/rules.d/60-viska-uinput.rules" in pkgbuild
     assert "usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png" in pkgbuild
     assert "viska-gpu-setup" not in pkgbuild
     # makepkg defines srcdir only while running build/package functions. A

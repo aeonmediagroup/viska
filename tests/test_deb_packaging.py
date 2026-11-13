@@ -164,6 +164,7 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
         "se.idealvision.viska.desktop",
         "se.idealvision.viska.metainfo.xml",
         "icons/se.idealvision.viska.png",
+        "linux/60-viska-uinput.rules",
     ):
         source = ROOT / "packaging" / relative
         target = packaging / relative
@@ -218,7 +219,10 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
         "usr/share/metainfo/se.idealvision.viska.metainfo.xml",
         "usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png",
         "usr/share/doc/viska/copyright",
+        "usr/lib/udev/rules.d/60-viska-uinput.rules",
     }
+    assert b'TAG+="uaccess"' in data["usr/lib/udev/rules.d/60-viska-uinput.rules"]
+    assert b"udevadm trigger --action=change --sysname-match=uinput" in control["postinst"]
 
     with zipfile.ZipFile(io.BytesIO(data["opt/viska/viska-0.5.52-py3-none-any.whl"])) as archive:
         assert set(archive.namelist()) >= {

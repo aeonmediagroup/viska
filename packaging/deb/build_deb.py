@@ -135,6 +135,12 @@ PY
     then
       echo "Viska: translation compilation failed — falling back to source language"
     fi
+    # Apply the packaged /dev/uinput rule to the running session, so ydotool
+    # can paste without a new login. Never fatal (containers have no udev).
+    if command -v udevadm >/dev/null 2>&1; then
+      udevadm control --reload-rules 2>/dev/null || true
+      udevadm trigger --action=change --sysname-match=uinput 2>/dev/null || true
+    fi
     echo "Viska: installed. Start it with 'viska' or from the application menu."
     ;;
 esac
@@ -148,6 +154,9 @@ case "$1" in
   remove|purge)
     rm -rf /opt/viska/venv
     rmdir /opt/viska 2>/dev/null || true
+    if command -v udevadm >/dev/null 2>&1; then
+      udevadm control --reload-rules 2>/dev/null || true
+    fi
     ;;
 esac
 exit 0
@@ -381,6 +390,11 @@ def main() -> int:
             0o644,
         ),
         ("./usr/share/doc/viska/copyright", COPYRIGHT.encode(), 0o644),
+        (
+            "./usr/lib/udev/rules.d/60-viska-uinput.rules",
+            (REPO / "packaging/linux/60-viska-uinput.rules").read_bytes(),
+            0o644,
+        ),
     ]
     for vulkan_wheel in vulkan_wheels:
         data_members.append((f"./opt/viska/{vulkan_wheel.name}", vulkan_wheel.read_bytes(), 0o644))

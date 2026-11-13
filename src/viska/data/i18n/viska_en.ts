@@ -2428,11 +2428,6 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="6979"/>
-        <source>Run these commands in a terminal, one at a time. If you were not already in the input group, restart the computer before the last command. Then click Re-check.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../ui/Main.qml" line="6981"/>
         <source>ydotool is installed, but its background service is not running.</source>
         <translation type="unfinished"></translation>
@@ -3089,6 +3084,11 @@ Technical details: %1</source>
         <location filename="../../ui/Main.qml" line="6929"/>
         <location filename="../../ui/Main.qml" line="7594"/>
         <source>Viska needs a few permissions to hear you and to put text where your cursor is.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="6979"/>
+        <source>Run these commands in a terminal, one at a time, then click Re-check. They install ydotool and let it create a virtual keyboard for pasting; Viska does not get to read your keyboard.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
