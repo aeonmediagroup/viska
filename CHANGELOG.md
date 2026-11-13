@@ -16,8 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selection; on Linux it reads the primary selection and never sends Ctrl+C, which would stop a
   program in a terminal (Wayland needs wl-clipboard). Also in the tray menu and as
   `viska --command`.
-- Proofreading models get more room for their answer, so a translation into a wordier language
-  is not cut short.
 - **App modes.** Proofreading can follow the app you dictate in: Chat keeps it short and
   without greetings, Email writes complete sentences and paragraphs, Notes keeps it brief,
   No proofreading leaves terminals and code editors alone, and Own prompt uses your own
@@ -53,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Proofreading models get more room for their answer, so a translation into a wordier language
+  is not cut short.
 - A Viska host only advertises that it accepts the client's proofreading prompt when
   "allow client prompt" is on, and the client notices when a host used its own prompt.
 
