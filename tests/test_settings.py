@@ -228,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 24
+    assert Settings().schema_version == 25
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
@@ -514,7 +514,7 @@ def test_app_modes_validate_and_persist(qapp, tmp_path) -> None:
         {"app": "SLACK", "style": "email", "prompt": "x" * 4000},
         {"app": "bad", "style": "chat", "prompt": ""},
     ]
-    assert Settings().schema_version == 24
+    assert Settings().schema_version == 25
     settings.app_modes_value()[0]["app"] = "changed"
     assert settings.app_modes_value()[0]["app"] == "SLACK"
 
@@ -539,3 +539,16 @@ def test_app_modes_slots(qapp, qtbot, tmp_path) -> None:
     with qtbot.waitSignal(settings.appModesChanged):
         settings.removeAppMode(0)
     assert settings.app_modes_value() == []
+
+
+def test_transcribe_while_speaking_becomes_the_default_once(qapp, tmp_path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"schema_version": 24, "progressive_transcription": False,
+                                "host_progressive": False}))
+    service = SettingsService(path)
+    assert service.progressive_transcription_value()
+    assert service.host_progressive_value()
+
+    # Turning it off afterwards sticks: the migration runs only for older files.
+    path.write_text(json.dumps({"schema_version": 25, "progressive_transcription": False}))
+    assert not SettingsService(path).progressive_transcription_value()

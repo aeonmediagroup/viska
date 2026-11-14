@@ -52,7 +52,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 24
+    schema_version: int = 25
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -61,7 +61,9 @@ class Settings:
     # ("Tack för att du tittade", "Textning: …") which Whisper invents from noise.
     filter_subtitle_phrases: bool = True
     silence_autostop_seconds: float = 0.0  # 0 = stop only when the user stops recording
-    progressive_transcription: bool = False  # segment audio while recording
+    # Transcribe pause-cut pieces while recording (measured 2026-11-14 on FLEURS sv:
+    # lower WER than one pass and about a second's wait after stop instead of ~6 s).
+    progressive_transcription: bool = True
     transcription_mode: str = "streaming"  # streaming preview after stop | batch result only
     model_id: str = ""  # selected catalog model; "" = best installed/recommended
     models_dir: str = ""  # storage override; "" = XDG data dir
@@ -129,7 +131,7 @@ class Settings:
     host_port: int = 8765
     host_public_port: int = 8443  # tailscale serve HTTPS port: 443 | 8443 | 10000
     host_allow_client_prompt: bool = True
-    host_progressive: bool = False
+    host_progressive: bool = True
     host_allow_proofread: bool = True  # honour proofread requests from clients
     host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
     host_proofread_provider: str = "auto"  # auto | ollama_cloud | local (host proofreading)
@@ -368,6 +370,11 @@ def _coerced(raw: dict[str, object]) -> Settings:
     ):
         # The untagged name is the September build; 0.7.2 recommends the 1017 build.
         settings.proofread_model = "deepseek-v4.1-flash:1017"
+    if isinstance(raw_schema, int) and raw_schema < 25:
+        # Transcribe-while-speaking was opt-in before 0.8.1; it is now the default
+        # for everyone, also when this machine serves other devices as a host.
+        settings.progressive_transcription = True
+        settings.host_progressive = True
     # New fields use dataclass defaults for older files.
     settings.schema_version = defaults.schema_version
     return settings

@@ -306,7 +306,7 @@ class TestUrlAndSettings:
 
     def test_defaults(self) -> None:
         defaults = Settings()
-        assert defaults.schema_version == 24
+        assert defaults.schema_version == 25
         assert defaults.remote_host_url == ""
         assert defaults.remote_host_fallback_local is True
         assert defaults.remote_proofread_where == "host"
@@ -589,8 +589,12 @@ class TestDictationIntegration:
         assert dictate(svc, qtbot) == "Hej världen"
         assert "token" in notices[0].lower()
 
-    def test_long_recording_uses_local_without_backoff(self, remote_service, qtbot) -> None:
+    def test_long_recording_uses_local_without_backoff(
+        self, remote_service, qtbot, monkeypatch
+    ) -> None:
         svc, _, _, _ = remote_service
+        # A Whisper-like id would split 601 s into long-form chunks, each echoing the fake text.
+        monkeypatch.setattr(FakeEngine, "id", "fake")
         svc._recorder.utterance = np.zeros(601 * 16_000, dtype=np.float32)
         notices: list[str] = []
         svc.noticeOccurred.connect(lambda message, detail: notices.append(message))

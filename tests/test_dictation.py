@@ -93,6 +93,7 @@ class FakeRecorder(QObject):
 
 
 class FakeEngine:
+    id = "whispercpp"
     instances: list["FakeEngine"] = []
     fail_with: Exception | None = None
     load_started = threading.Event()

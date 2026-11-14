@@ -184,6 +184,7 @@ class DictationService(QObject):
         self._engines.set_idle_unload_seconds(settings.engine_idle_unload_minutes_value() * 60)
         self._gui_key: EngineKey | None = None
         self._remote_host_down_until = 0.0  # time.monotonic() deadline of the host backoff
+        self._remote_host_last_error: Exception | None = None  # its hint explains a backoff
         # A LocalHostDetector (host.local_service), set by the app: while a background
         # host service of this machine is healthy, "local" dictation uses it.
         self.local_host: Any = None
@@ -830,6 +831,7 @@ class DictationService(QObject):
             with self._remote_lock:
                 if self._remote_recording == recording:
                     if getattr(exc, "kind", "error") not in ("auth", "config"):
+                        self._remote_host_last_error = exc
                         self._remote_host_down_until = (
                             time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
                         )
@@ -1053,6 +1055,7 @@ class DictationService(QObject):
             segmenter = self._progressive
             if segmenter is None:
                 return
+            stopped = time.perf_counter()
             tail = segmenter.tail()
             if len(tail):
                 speech = self._progressive_speech(tail, job)
@@ -1064,15 +1067,29 @@ class DictationService(QObject):
                     directory=job.model_directory,
                     cancelled=lambda: not self._is_active_job(job),
                 )
+            inference_seconds = 0.0
             if len(tail) and self._is_active_job(job):
                 engine = self._progressive_lease.engine
+                earlier = self._progressive_prompt
+                heard: list[str] = []
+
+                def preview(segment: Segment) -> None:
+                    # The pieces before the tail are already shown; extend them.
+                    heard.append(segment.text)
+                    if self._is_active_job(job):
+                        self.partialText.emit(
+                            strip_non_speech(" ".join(filter(None, (earlier, *heard)))))
+
+                inference_started = time.perf_counter()
                 with self._progressive_lease.inference(
                         cancelled=lambda: not self._is_active_job(job)):
                     if engine.id in ("fasterwhisper", "whispercpp"):
                         context = initial_prompt(self._progressive_prompt, self._progressive_reset)
                         vocabulary = ", ".join(self._settings.vocabulary_value())[:600]
                         engine.initial_prompt = ", ".join(filter(None, (vocabulary, context)))[:600]
-                    result = engine.transcribe(tail, language=job.language)
+                    result = engine.transcribe(tail, language=job.language,
+                                               on_segment=preview if job.preview else None)
+                inference_seconds = time.perf_counter() - inference_started
                 self._progressive_parts.append(result.text)
                 self._progressive_segments.extend(result.segments)
             segments = self._progressive_segments
@@ -1082,7 +1099,22 @@ class DictationService(QObject):
             if job.filter_subtitle_phrases and segments != self._progressive_segments:
                 text = TranscribeResult(segments=segments).text
             if self._is_active_job(job):
-                self._record_usage(self._progressive_lease.engine, job.model, audio)
+                lease = self._progressive_lease
+                log.info(
+                    "transcription_complete engine=%s mode=progressive model=%s "
+                    "audio_seconds=%.2f model_load_seconds=%.2f inference_seconds=%.2f "
+                    "pipeline_seconds=%.2f tail_seconds=%.2f",
+                    getattr(lease.engine, "id", "unknown"),
+                    job.model.id if job.model is not None else "unknown",
+                    getattr(audio, "size", 0) / TARGET_RATE,
+                    lease.load_seconds,
+                    inference_seconds,
+                    time.perf_counter() - stopped,
+                    len(tail) / TARGET_RATE,
+                )
+                if job.preview and text:
+                    self.partialText.emit(strip_non_speech(text))
+                self._record_usage(lease.engine, job.model, audio)
                 self._workDone.emit(job.id, strip_non_speech(text), "", "", False, "")
         except Exception as exc:
             if self._is_active_job(job):
@@ -1546,6 +1578,7 @@ class DictationService(QObject):
             self.local_host.mark_failed()
             log.info("local_host_fallback kind=%s", kind)
         elif kind not in ("too_long", "auth", "config"):
+            self._remote_host_last_error = error
             self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
         if not loopback:
             log.info("remote_host_fallback kind=%s", kind)
@@ -1639,8 +1672,12 @@ class DictationService(QObject):
                     raise _JobCancelled
                 remote_error: EngineUnavailable | None = None
                 if self._remote_host_backed_off():
+                    # Keep the hint of the failure behind the backoff ("Is Tailscale
+                    # connected?"), e.g. when the transcribe-while-speaking stream failed.
                     remote_error = RemoteHostError(
-                        "the Viska host failed recently", kind="unreachable"
+                        "the Viska host failed recently",
+                        hint=getattr(self._remote_host_last_error, "hint", ""),
+                        kind="unreachable",
                     )
                 else:
                     try:
@@ -1860,4 +1897,4 @@ class DictationService(QObject):
         self._invalidate_engine()
         if self._owns_engines:
             self._engines.shutdown()
-        self._cues.shutdown()  # QtMultimedia must die before the app does
+        self._cues.shutdown()  # stop fallback cue playback before the app exits

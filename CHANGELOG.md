@@ -51,6 +51,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Transcribe while speaking is on by default**, also for existing settings (once) and when
+  this machine serves other devices as a host. Viska transcribes each pause-cut piece while
+  you talk, so only the last few seconds remain after you stop. Measured on Swedish FLEURS
+  recordings of about two minutes with KB-Whisper Small on the CPU: about one second of
+  waiting after stop instead of six, and fewer word errors (8.4 % instead of 10.8 %),
+  because Whisper no longer loses its place in long passages. It can be turned off in
+  the settings. The final piece now updates the live preview too.
+- When the transcribe-while-speaking stream to a Remote GPU host fails, the notice about
+  using the local model keeps the reason and hint ("Is Tailscale connected?").
+
 - Viska now requires only PySide6-Essentials, saving roughly 160 MB on Linux installs.
   Cues use system players on Linux, afplay on macOS and winsound on Windows, with
   sounddevice as a fallback on every platform.
