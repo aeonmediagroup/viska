@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import threading
 from pathlib import Path
@@ -22,6 +23,8 @@ from viska.core.models.registry import models_dir
 from viska.core.settings import SettingsService
 
 RATE = 16_000
+
+log = logging.getLogger(__name__)
 
 
 class _Cancelled(Exception):
@@ -261,7 +264,10 @@ class MeetingService(QObject):
         except (_Cancelled, EngineCancelled):
             self._finished.emit(generation, [], identify, "")
         except Exception as exc:
-            # Do not expose request headers, URL, audio, or transcript in logs/UI.
+            # Do not expose request headers, URL, audio, or transcript in logs/UI: the log
+            # gets the exception type and the stack, which name code, never content.
+            log.error("meeting_failed type=%s", type(exc).__name__,
+                      exc_info=(type(exc), exc, exc.__traceback__))
             message = (
                 str(exc)
                 if isinstance(exc, RuntimeError)

@@ -147,7 +147,7 @@ def verify_bundle(bundle: Path) -> None:
         ("**/libportaudio*.dll", "PortAudio runtime"),
         ("**/ctranslate2/*.pyd", "CTranslate2 native module"),
         ("**/av/*.pyd", "PyAV native module"),
-        ("**/sherpa_onnx/*sherpa*.pyd", "sherpa-onnx native module"),
+        ("**/sherpa_onnx/**/*sherpa*.pyd", "sherpa-onnx native module"),
     ):
         if not any(bundle.glob(pattern)):
             missing.append(description)

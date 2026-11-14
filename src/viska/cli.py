@@ -146,6 +146,9 @@ def run_meeting(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     if not 0 <= args.speakers <= 10:
         parser.error("--speakers must be between 0 and 10")
+    from viska.core.startup import initialize_logging
+
+    initialize_logging()
     application = QCoreApplication.instance() or QCoreApplication(["viska meeting"])
     settings = SettingsService()
     engines = EngineManager()
