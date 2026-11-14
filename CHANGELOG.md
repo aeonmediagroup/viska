@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-14
+
+Meetings with speakers, rewriting selected text, dictating and translating, and text that
+arrives sooner because Viska transcribes while you speak.
+
 ### Added
 
 - **Meetings and interviews with speakers.** Menu → "Meeting or interview…" transcribes a

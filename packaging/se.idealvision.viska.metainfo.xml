@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.1" date="2026-11-14">
+      <description>
+        <p>Meetings and interviews with speaker labels, rewriting selected text by voice,
+        dictate and translate, app-specific proofreading styles, and transcription while you
+        speak by default, which shortens the wait and lowers word errors. Proofreading now
+        handles false starts, and invented subtitle lines at the end are removed.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-11-12">
       <description>
         <p>A three-step introduction with a real test dictation, replacements and a list of
