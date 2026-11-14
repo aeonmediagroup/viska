@@ -83,6 +83,7 @@ analysis = Analysis(
         "evdev",
         "pynput",
         "PySide6.QtDBus",
+        "PySide6.QtMultimedia",
     ],
     noarchive=False,
     optimize=0,

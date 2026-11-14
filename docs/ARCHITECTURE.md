@@ -4,7 +4,7 @@
 
 | # | Decision | Rationale |
 |---|---|---|
-| D1 | Python ≥3.11 + PySide6 (Qt 6.8+) with QML UI | Fastest path to a comprehensive app; Qt-native look on KDE Plasma; direct access to the Python STT ecosystem. Speech Note proves Qt is right for this domain; VocaLinux proves Python is fast to iterate. |
+| D1 | Python ≥3.11 + PySide6-Essentials (Qt 6.8+) with QML UI | Fastest path to a comprehensive app; Qt-native look on KDE Plasma; direct access to the Python STT ecosystem. Speech Note proves Qt is right for this domain; VocaLinux proves Python is fast to iterate. |
 | D2 | Default local engine: whisper.cpp via pywhispercpp | Single pip dependency, Vulkan-capable, small models (GGML q5_0). faster-whisper (CTranslate2) is an optional `[ct2]` extra — avoids Speech Note's 1.2 GiB everything-bundled trap. |
 | D3 | Platform-native hotkey backends | Linux uses portal-first plus opt-in evdev; macOS uses a passive Quartz event tap behind Input Monitoring. Bare-modifier double-tap stays isolated from application logic and always has a conventional shortcut fallback. |
 | D4 | Injection: probed ladder, never one mechanism | No single method works everywhere on Wayland. Order: ydotool → IBus commit_text → wtype → xdotool → clipboard+notify. wtype is dead on KWin/Mutter — never rely on it for KDE. |
@@ -38,7 +38,7 @@ src/viska/
     vad.py          Silero ONNX VAD + amplitude fallback, frame buffer, silence auto-stop
     settings.py     dataclass schema ↔ JSON, change signals
     dictation.py    pipeline orchestration: recorder → VAD → engine lease → text signals
-    sounds.py       start/stop/error cues via QtMultimedia (optional, degrades silent)
+    sounds.py       start/stop/error cues via system players or sounddevice (optional, degrades silent)
     onboarding.py   first-run wizard: RAM+language → model recommendation → download
     sysinfo.py      system probes (RAM) for recommendations
     secrets.py      keyring wrapper (get/set/delete per provider; host token D14, remote-host token D15)

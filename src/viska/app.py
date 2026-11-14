@@ -639,9 +639,8 @@ def main(argv: list[str] | None = None, *, log_path: Path | None = None) -> int:
     code = app.exec()
     shell.shutdown()
 
-    # Tear the application down NOW, while Python is fully alive. Leaving
-    # it to the interpreter-exit cleanup crashed in QtMultimedia/PipeWire
-    # on Kubuntu (segfault inside the QApplication destructor).
+    # Tear the application down while Python and Qt are still alive, rather
+    # than relying on interpreter-exit cleanup for the QApplication.
     del shell, guard, app
     gc.collect()
     return code

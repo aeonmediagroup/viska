@@ -45,7 +45,7 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["evdev"],
+    excludes=["evdev", "PySide6.QtMultimedia"],
     noarchive=False,
     optimize=0,
 )

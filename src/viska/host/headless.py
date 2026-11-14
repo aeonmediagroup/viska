@@ -1,7 +1,7 @@
 """``viska --host``: run the host server without any GUI (B3b).
 
 Builds only what serving needs: a QCoreApplication (no display, no
-QtMultimedia cue player, no dictation service), the settings, an
+audio cue player, no dictation service), the settings, an
 EngineManager and a HostServer. Host mode is forced on for this process
 without touching ``host_enabled`` in the settings file. Runs until SIGINT or
 SIGTERM, then shuts the server and the engines down cleanly.

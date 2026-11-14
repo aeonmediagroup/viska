@@ -74,9 +74,7 @@ class TestHotkeyCrashResilience:
 
     def test_exploding_start_does_not_stop_the_ladder(self, qapp, tmp_path) -> None:
         settings = SettingsService(tmp_path / "config.json")
-        manager = HotkeyManager(
-            settings, backends=[ExplodingBackend("start"), WorkingBackend()]
-        )
+        manager = HotkeyManager(settings, backends=[ExplodingBackend("start"), WorkingBackend()])
         assert manager.start()
 
     def test_all_exploding_means_no_hotkeys_but_no_crash(self, qapp, tmp_path) -> None:
@@ -98,9 +96,7 @@ class TestReadOnlyInstallTranslations:
         src.mkdir()
         (src / "viska_sv.ts").write_text(MINI_TS)
         cache = tmp_path / "cache"
-        monkeypatch.setattr(
-            i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache)
-        )
+        monkeypatch.setattr(i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache))
         src.chmod(stat.S_IRUSR | stat.S_IXUSR)  # read-only, like /opt/viska
         # Root inside a CI container can write through mode bits, so chmod is
         # not by itself a hermetic simulation of a root-owned installation.
@@ -119,9 +115,7 @@ class TestReadOnlyInstallTranslations:
         src.mkdir()
         (src / "viska_sv.ts").write_text(MINI_TS)
         cache = tmp_path / "cache"
-        monkeypatch.setattr(
-            i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache)
-        )
+        monkeypatch.setattr(i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache))
         src.chmod(stat.S_IRUSR | stat.S_IXUSR)
         try:
             settings = SettingsService(tmp_path / "config.json")
@@ -169,9 +163,9 @@ class TestProgressThrottle:
         controller.rowsChanged.connect(lambda: row_emits.append(1))
 
         total = fake.size_bytes
-        controller._on_progress("m", 1, total)          # 0 %
-        controller._on_progress("m", 2, total)          # still 0 % → no emit
-        controller._on_progress("m", total // 2, total) # 50 %
+        controller._on_progress("m", 1, total)  # 0 %
+        controller._on_progress("m", 2, total)  # still 0 % → no emit
+        controller._on_progress("m", total // 2, total)  # 50 %
         controller._on_progress("m", total // 2 + 1, total)  # still 50 %
         assert progress_emits == ["m", "m"]
         assert row_emits == []
@@ -240,9 +234,7 @@ class TestProgressThrottle:
 def test_logging_setup_is_idempotent(tmp_path, monkeypatch) -> None:
     import viska.core.log as log_mod
 
-    monkeypatch.setattr(
-        log_mod.platformdirs, "user_state_dir", lambda app: str(tmp_path / "state")
-    )
+    monkeypatch.setattr(log_mod.platformdirs, "user_state_dir", lambda app: str(tmp_path / "state"))
     path1 = log_mod.setup_logging()
     path2 = log_mod.setup_logging()
     assert path1 == path2
@@ -257,13 +249,14 @@ def test_app_icon_is_bundled() -> None:
 
 
 class TestCuePlayerTeardown:
-    """QtMultimedia/PipeWire segfaulted when effects died at interpreter exit."""
+    """Audio cues prefer native players and never interrupt dictation."""
 
     def test_system_player_is_preferred(self, qapp, monkeypatch) -> None:
         import viska.core.sounds as sounds_mod
         from viska.core.sounds import CuePlayer
 
         calls: list[list[str]] = []
+        monkeypatch.setattr(sounds_mod.sys, "platform", "linux")
         monkeypatch.setattr(
             sounds_mod.shutil,
             "which",
@@ -278,6 +271,97 @@ class TestCuePlayerTeardown:
         player.play("start")
         assert calls == [["/usr/bin/pw-play", str(sounds_mod.SOUNDS_DIR / "start.wav")]]
 
+    def test_mac_uses_afplay(self, qapp, monkeypatch) -> None:
+        import viska.core.sounds as sounds_mod
+
+        calls = []
+        monkeypatch.setattr(sounds_mod.sys, "platform", "darwin")
+        monkeypatch.setattr(
+            sounds_mod.shutil,
+            "which",
+            lambda cmd: "/usr/bin/afplay" if cmd == "afplay" else None,
+        )
+        monkeypatch.setattr(sounds_mod.subprocess, "Popen", lambda args, **kw: calls.append(args))
+        player = sounds_mod.CuePlayer()
+        for cue in sounds_mod.CUES:
+            player.play(cue)
+        assert [call[0] for call in calls] == ["/usr/bin/afplay"] * 3
+
+    def test_windows_uses_winsound(self, qapp, monkeypatch) -> None:
+        import sys
+        from types import SimpleNamespace
+
+        import viska.core.sounds as sounds_mod
+
+        calls = []
+        monkeypatch.setattr(sounds_mod.sys, "platform", "win32")
+        monkeypatch.setattr(sounds_mod.shutil, "which", lambda cmd: None)
+        winsound = SimpleNamespace(
+            SND_FILENAME=1,
+            SND_ASYNC=2,
+            SND_NODEFAULT=4,
+            PlaySound=lambda path, flags: calls.append((path, flags)),
+        )
+        monkeypatch.setitem(sys.modules, "winsound", winsound)
+        player = sounds_mod.CuePlayer()
+        player.play("stop")
+        assert calls == [(str(sounds_mod.SOUNDS_DIR / "stop.wav"), 7)]
+        assert player._used_sounddevice is False
+
+    def test_sounddevice_fallback_caches_samples_and_stops(self, qapp, monkeypatch) -> None:
+        import sys
+        from types import SimpleNamespace
+
+        import numpy as np
+
+        import viska.core.sounds as sounds_mod
+
+        calls = []
+        stopped = []
+        monkeypatch.setattr(sounds_mod.sys, "platform", "linux")
+        monkeypatch.setattr(sounds_mod.shutil, "which", lambda cmd: None)
+        fake = SimpleNamespace(
+            play=lambda data, rate: calls.append((data, rate)), stop=lambda: stopped.append(True)
+        )
+        monkeypatch.setitem(sys.modules, "sounddevice", fake)
+        player = sounds_mod.CuePlayer()
+        player.play("error")
+        player.play("error")
+        assert len(calls) == 2 and calls[0][0] is calls[1][0]
+        assert calls[0][1] == 22050
+        assert calls[0][0].dtype == np.float32
+        assert 0 < np.max(np.abs(calls[0][0])) <= 0.65
+        player.shutdown()
+        assert stopped == [True] and player._samples == {}
+
+    def test_failed_backends_degrade_to_silence(self, qapp, monkeypatch) -> None:
+        import sys
+        from types import SimpleNamespace
+
+        import viska.core.sounds as sounds_mod
+
+        monkeypatch.setattr(sounds_mod.sys, "platform", "win32")
+        monkeypatch.setitem(
+            sys.modules,
+            "winsound",
+            SimpleNamespace(
+                SND_FILENAME=1,
+                SND_ASYNC=2,
+                SND_NODEFAULT=4,
+                PlaySound=lambda *args: (_ for _ in ()).throw(OSError("no device")),
+            ),
+        )
+        monkeypatch.setitem(
+            sys.modules,
+            "sounddevice",
+            SimpleNamespace(play=lambda *args: (_ for _ in ()).throw(OSError("no output"))),
+        )
+        player = sounds_mod.CuePlayer()
+        player.play("start")
+        assert player._broken is True
+        player.play("stop")  # silent, no repeated error
+        player.shutdown()  # no attempted sounddevice.stop after failed play
+
     def test_recording_cues_are_audible_length(self) -> None:
         from viska.core.sounds import SOUNDS_DIR
 
@@ -285,10 +369,13 @@ class TestCuePlayerTeardown:
             with wave.open(str(SOUNDS_DIR / name), "rb") as cue:
                 duration = cue.getnframes() / cue.getframerate()
                 frames = cue.readframes(cue.getnframes())
-                peak = max(
-                    abs(int.from_bytes(frames[i:i + 2], "little", signed=True))
-                    for i in range(0, len(frames), 2)
-                ) / 32767
+                peak = (
+                    max(
+                        abs(int.from_bytes(frames[i : i + 2], "little", signed=True))
+                        for i in range(0, len(frames), 2)
+                    )
+                    / 32767
+                )
                 assert 0.35 <= duration <= 0.7
                 assert 0.08 <= peak <= 0.25
 
@@ -297,10 +384,10 @@ class TestCuePlayerTeardown:
 
         player = CuePlayer()
         player.shutdown()
-        assert player._effects == {}
+        assert player._samples == {}
         assert player._broken is True
-        player.play("start")  # must be a silent no-op after shutdown
-        assert player._effects == {}
+        player.play("start")
+        assert player._samples == {}
 
     def test_dictation_shutdown_kills_the_cues(self, qapp, tmp_path) -> None:
         from viska.core.dictation import DictationService
@@ -540,9 +627,16 @@ class TestDialogsOpenCleanly:
         shell = make_shell(qapp, tmp_path)
         window = shell.window
         assert window is not None
-        for name in ("settingsDialog", "systemDialog", "modelsDialog",
-                     "micDialog", "evdevConsent", "welcomeDialog",
-                     "helpDialog", "aboutDialog"):
+        for name in (
+            "settingsDialog",
+            "systemDialog",
+            "modelsDialog",
+            "micDialog",
+            "evdevConsent",
+            "welcomeDialog",
+            "helpDialog",
+            "aboutDialog",
+        ):
             dialog = window.findChild(QObject, name)
             if dialog is None:
                 continue
@@ -575,9 +669,7 @@ class TestReplacementEditor:
         qapp.processEvents()
 
         def call(name, *args):
-            QMetaObject.invokeMethod(
-                dialog, name, *[Q_ARG("QVariant", value) for value in args]
-            )
+            QMetaObject.invokeMethod(dialog, name, *[Q_ARG("QVariant", value) for value in args])
             qapp.processEvents()
 
         call("addReplacementRow")

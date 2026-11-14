@@ -1,7 +1,8 @@
 # Flatpak manifest for Viska.
 #
-# This build is intentionally CPU/local-first: PySide6/Qt come from
-# io.qt.PySide.BaseApp, while pywhispercpp, onnxruntime, evdev/pynput and
+# This build is intentionally CPU/local-first: Qt bindings come from
+# io.qt.PySide.BaseApp, not from pip. Check the base runtime for unused
+# Addons separately; pywhispercpp, onnxruntime, evdev/pynput and
 # sounddevice are vendored as Python modules. PortAudio is built as the native
 # library required by sounddevice. CUDA/NVIDIA extras are not included in the
 # first Flatpak artifact.

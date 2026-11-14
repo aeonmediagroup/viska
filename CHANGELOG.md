@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Viska now requires only PySide6-Essentials, saving roughly 160 MB on Linux installs.
+  Cues use system players on Linux, afplay on macOS and winsound on Windows, with
+  sounddevice as a fallback on every platform.
+
 - **Pasting on Wayland without the input group.** The Debian/Ubuntu and Arch packages ship a
   udev rule that lets the signed-in user create a virtual keyboard (`/dev/uinput`) for ydotool,
   applied at install without a new login. It replaces the advice to join the `input` group,

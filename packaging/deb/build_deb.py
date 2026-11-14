@@ -20,7 +20,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXTRAS = "stt,vad"  # required; [linux] remains best-effort in postinst
-DEPS_MARKER = "stt-vad-linux-host-v8-jeepney"
+DEPS_MARKER = "stt-vad-linux-host-v9-essentials"
 VULKAN_WHEEL_RE = re.compile(
     r"^pywhispercpp-[0-9][A-Za-z0-9_.+]*-"
     r"(?P<python>cp\d+)-(?P<abi>cp\d+)-(?P<platform>linux_x86_64)\.whl$"
@@ -105,7 +105,8 @@ PY
       fi
     else
       echo "Viska: creating /opt/viska/venv and installing Python dependencies"
-      echo "Viska: (PySide6 etc. — a few hundred MB from PyPI, this takes a while)"
+      echo "Viska: PySide6-Essentials and speech runtimes from PyPI"
+      echo "Viska: about 160 MB less than before; this takes a while"
       python3 -m venv /opt/viska/venv
       "$venv_python" -m pip install --upgrade pip
       select_matching_vulkan_wheel

@@ -13,7 +13,7 @@ uv pip install --python .venv/bin/python "pyinstaller>=6.14"
 open "dist/macos/Viska.app"
 ```
 
-The app bundle includes Viska's QML, data files, proofreading prompt JSON files, PySide6
+The app bundle includes Viska's QML, data files, proofreading prompt JSON files, PySide6-Essentials
 runtime, Quartz bridge, and local STT runtime from the active virtual environment. Rebuild
 it after source or dependency changes.
 
