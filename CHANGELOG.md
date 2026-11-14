@@ -51,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Proofreading handles false starts.** When you start a sentence, break off ("…") and
+  rephrase, the intuitive prompt keeps only the wording you settled on instead of gluing the
+  abandoned start onto it, and it handles self-corrections ("two, no, three days") and
+  fillers more reliably while keeping a deliberate trailing ellipsis. Measured on 41 Swedish
+  and English cases with DeepSeek V4.1 Flash, three runs each: correct in all runs for 40
+  cases instead of 29.
 - **Transcribe while speaking is on by default**, also for existing settings (once) and when
   this machine serves other devices as a host. Viska transcribes each pause-cut piece while
   you talk, so only the last few seconds remain after you stop. Measured on Swedish FLEURS
