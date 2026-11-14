@@ -98,6 +98,9 @@ class TestEdgeHallucinations:
             "Svensktextning.nu",
             "Thanks for watching.",
             "Subtitles by the Amara.org community",
+            "Uppdrag granskning.",
+            "www.sdimedia.se",
+            "<|nospeech|> Applåder",
         ):
             assert is_edge_hallucination(text), text
         for text in (
@@ -126,6 +129,42 @@ class TestEdgeHallucinations:
             "Tack för att du tittade.",
             "Sedan fortsätter vi.",
         ]
+
+    def test_glued_edge_sentence_is_dropped(self) -> None:
+        from viska.core.engines.base import Segment, drop_edge_hallucinations
+
+        segments = [
+            Segment("Svensktextning.nu Hej Anna.", 0, 900),
+            Segment("Vi ses vid lunch. Uppdrag granskning.", 1000, 3000),
+        ]
+
+        kept = drop_edge_hallucinations(segments)
+
+        assert [s.text for s in kept] == ["Svensktextning.nu Hej Anna.", "Vi ses vid lunch."]
+
+    def test_blank_edge_segments_do_not_shield_a_line(self) -> None:
+        from viska.core.engines.base import Segment, TranscribeResult, drop_edge_hallucinations
+
+        segments = [
+            Segment("<|nospeech|>", 0, 400),
+            Segment("Kom ihåg mjölken.", 500, 2000),
+            Segment("www.sdimedia.se", 2100, 2600),
+            Segment("<|nospeech|>", 2700, 4000),
+        ]
+
+        kept = drop_edge_hallucinations(segments)
+
+        assert TranscribeResult(segments=kept).text == "Kom ihåg mjölken."
+
+    def test_real_sentences_are_kept(self) -> None:
+        from viska.core.engines.base import Segment, drop_edge_hallucinations
+
+        segments = [
+            Segment("Jag såg Uppdrag granskning i går.", 0, 2000),
+            Segment("Tack så mycket. Läs mer på svt.se om du vill.", 2100, 5000),
+        ]
+
+        assert drop_edge_hallucinations(segments) == segments
 
     def test_all_junk_yields_no_segments(self) -> None:
         from viska.core.engines.base import Segment, drop_edge_hallucinations

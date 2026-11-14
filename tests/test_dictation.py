@@ -225,6 +225,40 @@ def test_progressive_stop_feeds_remaining_samples(service, qtbot, monkeypatch) -
     assert fed == [1000, len(svc._recorder.utterance) - 1000]
 
 
+def test_progressive_pieces_without_speech_never_reach_the_model(service, monkeypatch) -> None:
+    import viska.core.vad as vad_mod
+
+    svc, _, settings = service
+    settings.vadEnabled = True
+    job = svc._begin_job(True, "local", FAKE_MODEL)
+    assert job is not None
+
+    class Quiet(vad_mod.VadBackend):
+        name = "silero"
+
+        def prob(self, frame):
+            return 0.0
+
+    class Loud(Quiet):
+        def prob(self, frame):
+            return 1.0 if np.abs(frame).max() > 0.05 else 0.0
+
+    monkeypatch.setattr(vad_mod, "create_silero_vad", lambda: Quiet())
+    room = np.full(16000, 0.01, np.float32)
+    # Silence before the stop key: skipped, so Whisper cannot invent an outro.
+    assert svc._progressive_speech(room, job) is None
+
+    svc._progressive_trim_vad = Loud()
+    piece = np.concatenate([room, np.full(8000, 0.2, np.float32), room, room])
+    trimmed = svc._progressive_speech(piece, job)
+    assert trimmed is not None
+    # Speech plus 0.3 s padding on each side (to the 512-sample VAD frame);
+    # the long silent tail is gone.
+    assert abs(trimmed.size - (8000 + 2 * 4800)) <= 512
+    # VAD off: the piece is passed through untouched.
+    assert svc._progressive_speech(room, replace(job, vad_enabled=False)) is room
+
+
 class TestFlow:
     def test_edge_guard_uses_immutable_live_local_whisper_snapshot(self, service) -> None:
         svc, _, settings = service

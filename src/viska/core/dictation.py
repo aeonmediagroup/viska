@@ -209,6 +209,7 @@ class DictationService(QObject):
         self._remote_ready = threading.Event()
         self._progressive_prompt = ""
         self._progressive_reset = False
+        self._progressive_trim_vad: Any = None
         self._vad: Any = None
         self._frames: Any = None
         self._autostop: Any = None
@@ -515,6 +516,28 @@ class DictationService(QObject):
             # Cloud STT: trimming silent edges also shortens the paid upload.
             return True
         return job.model is not None and job.model.engine in ("whispercpp", "fasterwhisper")
+
+    def _progressive_speech(self, audio: Any, job: _TranscriptionJob) -> Any | None:
+        """Trim the outer silence of one progressive piece; None if it holds no speech.
+
+        Pieces end inside a pause and the last one usually ends in the silence
+        before the stop key. With the earlier text as prompt, Whisper fills such
+        silence with invented outro lines, so it never reaches the model.
+        """
+        if not self._uses_edge_vad(job):
+            return audio
+        from viska.core.vad import create_silero_vad, trim_silence_edges
+
+        if self._progressive_trim_vad is None:
+            self._progressive_trim_vad = create_silero_vad()
+        trimmed, detector = trim_silence_edges(audio, self._progressive_trim_vad)
+        log.info(
+            "progressive_vad_trimmed original_seconds=%.2f retained_seconds=%.2f detector=%s",
+            audio.size / TARGET_RATE,
+            trimmed.size / TARGET_RATE if trimmed is not None else 0.0,
+            detector,
+        )
+        return trimmed
 
     # -- recording -------------------------------------------------------
 
@@ -849,6 +872,10 @@ class DictationService(QObject):
                     cut = self._progressive_chunks.pop(0)
                 if not self._is_active_job(job):
                     break
+                speech = self._progressive_speech(cut.audio, job)
+                if speech is None:
+                    self._progressive_reset = cut.reset_prompt
+                    continue
                 engine = self._progressive_lease.engine
                 with self._progressive_lease.inference(
                         cancelled=lambda: not self._is_active_job(job)):
@@ -856,7 +883,7 @@ class DictationService(QObject):
                         context = initial_prompt(self._progressive_prompt, self._progressive_reset)
                         vocabulary = ", ".join(self._settings.vocabulary_value())[:600]
                         engine.initial_prompt = ", ".join(filter(None, (vocabulary, context)))[:600]
-                    result = engine.transcribe(cut.audio, language=job.language)
+                    result = engine.transcribe(speech, language=job.language)
                 if not self._is_active_job(job):
                     break
                 self._progressive_parts.append(result.text)
@@ -1027,6 +1054,9 @@ class DictationService(QObject):
             if segmenter is None:
                 return
             tail = segmenter.tail()
+            if len(tail):
+                speech = self._progressive_speech(tail, job)
+                tail = tail[:0] if speech is None else speech
             if self._progressive_lease is None:
                 assert job.model is not None
                 self._progressive_lease = self._acquire_local_engine(
@@ -1049,7 +1079,7 @@ class DictationService(QObject):
             if job.filter_subtitle_phrases:
                 segments = drop_edge_hallucinations(segments)
             text = " ".join(part.strip() for part in self._progressive_parts if part.strip())
-            if job.filter_subtitle_phrases and len(segments) != len(self._progressive_segments):
+            if job.filter_subtitle_phrases and segments != self._progressive_segments:
                 text = TranscribeResult(segments=segments).text
             if self._is_active_job(job):
                 self._record_usage(self._progressive_lease.engine, job.model, audio)
@@ -1575,14 +1605,13 @@ class DictationService(QObject):
                     if self._is_active_job(job):
                         self._workDone.emit(job.id, "", "", "", False, "")
                     return
-                if retained_seconds < original_seconds:
-                    log.info(
-                        "edge_vad_trimmed original_seconds=%.2f retained_seconds=%.2f "
-                        "detector=%s",
-                        original_seconds,
-                        retained_seconds,
-                        detector,
-                    )
+                log.info(
+                    "edge_vad_trimmed original_seconds=%.2f retained_seconds=%.2f "
+                    "detector=%s",
+                    original_seconds,
+                    retained_seconds,
+                    detector,
+                )
             def cancelled() -> bool:
                 return not self._is_active_job(job)
 
@@ -1692,10 +1721,10 @@ class DictationService(QObject):
                 )
             if job.filter_subtitle_phrases:
                 kept = drop_edge_hallucinations(result.segments)
-                if len(kept) != len(result.segments):
+                if kept != result.segments:
                     log.info(
-                        "edge_hallucinations_dropped count=%d",
-                        len(result.segments) - len(kept),
+                        "edge_hallucinations_dropped segments_before=%d segments_after=%d",
+                        len(result.segments), len(kept),
                     )
                     result = TranscribeResult(segments=kept, language=result.language)
             inference_seconds = time.perf_counter() - inference_started

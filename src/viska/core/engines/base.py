@@ -11,7 +11,7 @@ import json
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -49,23 +49,55 @@ def _hallucination_patterns() -> tuple[re.Pattern[str], ...]:
 
 def is_edge_hallucination(text: str) -> bool:
     """True if a whole segment is a known subtitle/outro line Whisper invents."""
-    stripped = text.strip(_EDGE_PUNCTUATION)
+    stripped = strip_non_speech(text).strip(_EDGE_PUNCTUATION)
     if not stripped:
         return False
     return any(pattern.fullmatch(stripped) for pattern in _hallucination_patterns())
 
 
-def drop_edge_hallucinations(segments: list[Segment]) -> list[Segment]:
-    """Remove known subtitle lines only when they form whole leading/trailing segments.
+def _is_blank(text: str) -> bool:
+    return not strip_non_speech(text).strip(_EDGE_PUNCTUATION)
 
+
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?…])\s+")
+
+
+def strip_edge_sentences(text: str, *, leading: bool) -> str:
+    """Drop a known subtitle line Whisper glued onto real text as its first/last sentence."""
+    parts = _SENTENCE_BREAK.split(text.strip())
+    if len(parts) < 2:
+        return text
+    index = 0 if leading else -1
+    changed = False
+    while len(parts) > 1 and is_edge_hallucination(parts[index]):
+        parts.pop(index)
+        changed = True
+    return " ".join(parts) if changed else text
+
+
+def drop_edge_hallucinations(segments: list[Segment]) -> list[Segment]:
+    """Remove known subtitle lines at the very start or end of a transcript.
+
+    Whole edge segments go, and so does a first/last sentence glued onto real
+    text ("… vi ses. Uppdrag granskning."). Blank edge segments such as
+    ``<|nospeech|>`` are skipped so they cannot shield a line behind them.
     Phrases in the middle of real dictation are never touched.
     """
+    def junk(segment: Segment) -> bool:
+        return _is_blank(segment.text) or is_edge_hallucination(segment.text)
+
     start, end = 0, len(segments)
-    while start < end and is_edge_hallucination(segments[start].text):
+    while start < end and junk(segments[start]):
         start += 1
-    while end > start and is_edge_hallucination(segments[end - 1].text):
+    while end > start and junk(segments[end - 1]):
         end -= 1
-    return segments[start:end]
+    kept = list(segments[start:end])
+    if kept:
+        kept[0] = replace(kept[0], text=strip_edge_sentences(kept[0].text, leading=True))
+        kept[-1] = replace(kept[-1], text=strip_edge_sentences(kept[-1].text, leading=False))
+    if kept == segments:
+        return segments
+    return kept
 
 
 @dataclass(frozen=True)

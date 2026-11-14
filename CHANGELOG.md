@@ -72,6 +72,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   delivery is unchanged.
 - The history window's retention controls wrap under the switch in narrow windows instead
   of running past the edge.
+- Fewer invented closing lines such as "Uppdrag granskning" after the last sentence:
+  - With transcribe-while-speaking on, every piece and the final tail are trimmed to the
+    speech they hold, and a piece with no speech is skipped instead of being sent to
+    Whisper with the earlier text as prompt. That combination made the model fill the
+    silence before the stop key with subtitle and outro lines.
+  - The subtitle filter also removes such a line when Whisper glues it onto real text as
+    the first or last sentence, and an empty `<|nospeech|>` segment at the edge no longer
+    shields a line behind it. "Uppdrag granskning" and bare subtitle web addresses
+    (www.sdimedia.se, www.svt.se) are on the list.
+  - The log always names the voice detector used for edge trimming, so a missing Silero
+    model shows up.
 
 ## [0.8.0] - 2026-11-12
 
