@@ -61,6 +61,7 @@ def test_complete_bundle_accepts_the_actual_json_prompt_format(tmp_path):
         "_internal/ggml-cpu.dll", "_internal/libportaudio64bit.dll",
         "_internal/ctranslate2/_ext.cp311-win_amd64.pyd",
         "_internal/av/_core.cp311-win_amd64.pyd",
+        "_internal/sherpa_onnx/_sherpa_onnx.cp311-win_amd64.pyd",
         "_internal/viska/core/proofread/prompts/en.json",
         "_internal/viska/core/proofread/prompts/sv.json",
     ]

@@ -1313,37 +1313,68 @@ class DictationService(QObject):
             if output_path is not None:
                 output_path.unlink(missing_ok=True)
 
-    def _decode_audio_file(self, path: Path) -> Any:
+    def _decode_audio_file(self, path: Path, cancelled: Callable[[], bool] | None = None) -> Any:
         ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
             raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
         try:
-            proc = subprocess.run(
-                [
-                    ffmpeg,
-                    "-nostdin",
-                    "-hide_banner",
-                    "-loglevel",
-                    "error",
-                    "-protocol_whitelist",
-                    "file,pipe",
-                    "-i",
-                    str(path.resolve()),
-                    "-f",
-                    "f32le",
-                    "-acodec",
-                    "pcm_f32le",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "pipe:1",
-                ],
-                check=False,
-                capture_output=True,
-                timeout=FFMPEG_DECODE_TIMEOUT_SECONDS,
-                **_no_console_subprocess_kwargs(),
-            )
+            command = [
+                ffmpeg,
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-i",
+                str(path.resolve()),
+                "-f",
+                "f32le",
+                "-acodec",
+                "pcm_f32le",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "pipe:1",
+            ]
+            if cancelled is None:
+                proc = subprocess.run(
+                    command,
+                    check=False,
+                    capture_output=True,
+                    timeout=FFMPEG_DECODE_TIMEOUT_SECONDS,
+                    **_no_console_subprocess_kwargs(),
+                )
+            else:
+                process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    **_no_console_subprocess_kwargs(),
+                )
+                try:
+                    deadline = time.monotonic() + FFMPEG_DECODE_TIMEOUT_SECONDS
+                    while True:
+                        if cancelled():
+                            process.kill()
+                            process.communicate()
+                            raise _JobCancelled
+                        try:
+                            stdout, stderr = process.communicate(
+                                timeout=min(1, max(0.01, deadline - time.monotonic()))
+                            )
+                            proc = subprocess.CompletedProcess(
+                                command, process.returncode, stdout, stderr
+                            )
+                            break
+                        except subprocess.TimeoutExpired:
+                            if time.monotonic() >= deadline:
+                                raise
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.communicate()
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(self.tr("Could not decode the audio file.")) from exc
         if proc.returncode != 0:

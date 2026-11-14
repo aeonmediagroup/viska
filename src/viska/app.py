@@ -32,6 +32,7 @@ from viska.core.inject.backends import default_ladder_backends, set_clipboard
 from viska.core.inject.base import InjectionLadder
 from viska.core.inject.router import DeliveryContext, OutputRouter
 from viska.core.ipc import SingleInstance
+from viska.core.meeting import MeetingService
 from viska.core.mictest import MicTester
 from viska.core.models.controller import ModelsController
 from viska.core.models.downloader import DownloadManager
@@ -127,6 +128,7 @@ class ViskaShell:
             parent=app,
             engines=self.engines,
         )
+        self.meeting = MeetingService(self.settings, self.engines, self.dictation, parent=app)
         self.dictation.notifier = self._notify
         # Host mode shares the engines above; it follows the host_enabled setting.
         self.host = HostController(self.settings, self.engines, parent=app)
@@ -209,6 +211,7 @@ class ViskaShell:
         context.setContextProperty("theme", self.theme)
         context.setContextProperty("micTester", self.micTester)
         context.setContextProperty("dictationService", self.dictation)
+        context.setContextProperty("meetingService", self.meeting)
         context.setContextProperty("onboarding", self.onboarding)
         context.setContextProperty("modelsController", self.models)
         context.setContextProperty("hotkeyManager", self.hotkeys)
@@ -451,6 +454,7 @@ class ViskaShell:
             ("hotkeys", "stop"),
             ("finalization", "shutdown"),
             ("proofread", "shutdown"),
+            ("meeting", "shutdown"),
             ("dictation", "shutdown"),
             ("host", "shutdown"),
             ("engines", "shutdown"),
@@ -511,6 +515,7 @@ class ViskaShell:
         # Invalidate queued work before deleting QML or closing its stores.
         self.finalization.shutdown()
         self.proofread.shutdown()
+        self.meeting.shutdown()
         self.dictation.shutdown()
         self.host.shutdown()
         self.engines.shutdown()

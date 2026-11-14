@@ -73,6 +73,48 @@ class NativeAudioFileChooser(QObject):
         return selected
 
 
+class NativeSaveFileChooser(QObject):
+    """Ask where to save a file through the desktop's own picker when possible.
+
+    Returns the chosen path, or "" when the user cancelled.
+    """
+
+    def save(self, title: str, suggested: str, name_filter: str) -> str:
+        """``name_filter`` is "Label (*.ext)"; ``suggested`` is a full path."""
+        for saver in (self._save_kdialog, self._save_zenity):
+            selected = saver(title, suggested, name_filter)
+            if selected is not None:
+                return selected
+        from PySide6.QtWidgets import QFileDialog
+
+        selected, _filter = QFileDialog.getSaveFileName(None, title, suggested, name_filter)
+        return selected
+
+    def _save_kdialog(self, title: str, suggested: str, name_filter: str) -> str | None:
+        if shutil.which("kdialog") is None:
+            return None
+        result = subprocess.run(
+            ["kdialog", "--title", title, "--getsavefilename", suggested, name_filter],
+            check=False, capture_output=True, text=True,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+        return None if result.stderr.strip() else ""
+
+    def _save_zenity(self, title: str, suggested: str, name_filter: str) -> str | None:
+        if shutil.which("zenity") is None:
+            return None
+        label, _, pattern = name_filter.partition("(")
+        result = subprocess.run(
+            ["zenity", "--file-selection", "--save", "--confirm-overwrite", f"--title={title}",
+             f"--filename={suggested}", f"--file-filter={label.strip()} | {pattern.rstrip(')')}"],
+            check=False, capture_output=True, text=True,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+        return None if result.stderr.strip() else ""
+
+
 def _folder_path(folder: str) -> str:
     cleaned = (folder or "").strip()
     if cleaned.startswith("file:"):

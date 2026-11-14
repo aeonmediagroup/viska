@@ -37,6 +37,7 @@ analysis = Analysis(
     binaries=[
         *collect_dynamic_libs("sounddevice"),
         *collect_dynamic_libs("onnxruntime"),
+        *collect_dynamic_libs("sherpa_onnx"),
         *collect_dynamic_libs("pywhispercpp"),
         *collect_dynamic_libs("ctranslate2"),
         *collect_dynamic_libs("av"),
@@ -71,6 +72,7 @@ analysis = Analysis(
         "segno",  # pairing QR code (host mode)
         "_pywhispercpp",
         "onnxruntime",
+        *collect_submodules("sherpa_onnx"),
         "sounddevice",
     ],
     hookspath=[],

@@ -4,7 +4,7 @@
 from pathlib import Path
 import tomllib
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 
 ROOT = Path(SPECPATH).parents[1]
@@ -18,6 +18,7 @@ hidden_imports = [
     "AppKit",
     "Quartz",
     "onnxruntime",
+    *collect_submodules("sherpa_onnx"),
     *collect_submodules("keyring.backends"),
     *collect_submodules("pywhispercpp"),
     # Host mode: uvicorn selects its protocol/loop modules by name at runtime.
@@ -32,7 +33,7 @@ hidden_imports = [
 analysis = Analysis(
     [str(ROOT / "packaging" / "macos" / "launcher.py")],
     pathex=[str(ROOT / "src")],
-    binaries=[],
+    binaries=collect_dynamic_libs("sherpa_onnx"),
     datas=[
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),

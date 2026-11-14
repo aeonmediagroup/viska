@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Meetings and interviews with speakers.** Menu → "Meeting or interview…" transcribes a
+  recording and labels who speaks ("Speaker 1: …"), detecting the speakers automatically. The
+  transcript can be copied or saved as text with timestamps, SRT or WebVTT. It runs locally
+  (sherpa-onnx speaker diarization on the CPU; the speaker models are downloaded the first
+  time) or, with a Viska Server as Remote GPU, on the server. Dictation keeps working
+  meanwhile and goes first. Also on the command line:
+  `viska meeting FILE [--no-speakers] [--format txt|srt|vtt] [-o OUT]`.
+
 - **Rewrite selection.** Select text in another app, press the new shortcut (Settings → Hotkeys),
   say what to do, such as "make it shorter" or "more polite", and press it again. The model
   chosen under Proofreading rewrites the text and Viska pastes it over the selection. If the

@@ -45,8 +45,8 @@ cuda = [
     "nvidia-cublas-cu12; platform_system == 'Linux'",
     "nvidia-cudnn-cu12==9.*; platform_system == 'Linux'",
 ]
-vad = ["onnxruntime>=1.18"]
-nemotron = ["sherpa-onnx>=1.13.3"]
+vad = ["onnxruntime>=1.18", "sherpa-onnx==2.0.1"]
+nemotron = ["sherpa-onnx==2.0.1"]
 linux = ["evdev>=1.7", "pynput>=1.7"]
 macos = [
     "pyobjc-framework-ApplicationServices>=10.3; platform_system == 'Darwin'",
@@ -98,7 +98,7 @@ no_implicit_optional = true
 [[tool.mypy.overrides]]
 module = [
     "sounddevice", "pywhispercpp.*", "onnxruntime", "pynput", "pynput.*", "evdev",
-    "faster_whisper", "jeepney", "jeepney.*",
+    "faster_whisper", "jeepney", "jeepney.*", "sherpa_onnx",
 ]
 ignore_missing_imports = true
 

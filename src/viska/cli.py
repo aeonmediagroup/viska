@@ -123,6 +123,62 @@ def deliver_verb(verb: str, socket_name: str | None = None) -> bool:
     return SingleInstance(socket_name).send(verb)
 
 
+def run_meeting(argv: list[str]) -> int:
+    """Run the same meeting service headlessly, without depending on a GUI instance."""
+    import threading
+
+    from PySide6.QtCore import QCoreApplication
+
+    from viska.core.dictation import DictationService
+    from viska.core.engines.manager import EngineManager
+    from viska.core.meeting import MeetingService
+    from viska.core.settings import SettingsService
+    from viska.core.state import AppController
+
+    parser = argparse.ArgumentParser(prog="viska meeting")
+    parser.add_argument("file", type=Path)
+    parser.add_argument(
+        "--speakers", type=int, default=0,
+        help="number of speakers (0 = detect, the default and usually the more accurate)")
+    parser.add_argument("--no-speakers", action="store_true", help="no speaker labels")
+    parser.add_argument("--format", choices=("txt", "srt", "vtt"), default="txt")
+    parser.add_argument("-o", "--output", type=Path)
+    args = parser.parse_args(argv)
+    if not 0 <= args.speakers <= 10:
+        parser.error("--speakers must be between 0 and 10")
+    application = QCoreApplication.instance() or QCoreApplication(["viska meeting"])
+    settings = SettingsService()
+    engines = EngineManager()
+    dictation = DictationService(AppController(), settings, engines=engines)
+    meeting = MeetingService(settings, engines, dictation)
+    done = threading.Event()
+    meeting.statusChanged.connect(
+        lambda: done.set() if meeting.status in ("done", "error", "cancelled") else None
+    )
+    try:
+        if not meeting.start(str(args.file), args.speakers, not args.no_speakers):
+            print(meeting.errorText, file=sys.stderr)
+            return 1
+        while not done.wait(0.05):
+            application.processEvents()
+        application.processEvents()
+        if meeting.status != "done":
+            print(meeting.errorText or meeting.statusText, file=sys.stderr)
+            return 1
+        output = args.output or args.file.with_suffix(f".{args.format}")
+        if not meeting.saveResult(str(output), args.format):
+            print(meeting.errorText, file=sys.stderr)
+            return 1
+        print(output)
+        return 0
+    except KeyboardInterrupt:
+        meeting.cancel()
+        return 130
+    finally:
+        meeting.shutdown()
+        engines.shutdown()
+
+
 def main(argv: list[str] | None = None) -> int:
     from viska.core.startup import (
         configure_windowed_stdio,
@@ -132,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     configure_windowed_stdio()
+    if (argv if argv is not None else sys.argv[1:])[:1] == ["meeting"]:
+        return run_meeting((argv if argv is not None else sys.argv[1:])[1:])
     parser = build_parser()
     args = parser.parse_args(argv)
     raw_args = sys.argv[1:] if argv is None else argv

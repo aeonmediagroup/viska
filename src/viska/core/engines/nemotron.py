@@ -44,7 +44,7 @@ class NemotronAsrEngine(STTEngine):
         if self._recognizer is not None:
             return
         try:
-            from sherpa_onnx import OnlineRecognizer  # type: ignore[import-not-found]
+            from sherpa_onnx import OnlineRecognizer
         except ImportError as exc:
             raise EngineUnavailable(
                 f"sherpa-onnx is not installed: {exc}",

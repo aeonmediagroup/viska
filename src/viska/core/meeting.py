@@ -1,0 +1,517 @@
+"""Meeting transcription, independent of dictation delivery and history."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import threading
+from pathlib import Path
+from typing import Any, cast
+
+import httpx
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication
+
+from viska.core import diarize, secrets
+from viska.core.dictation import DictationService
+from viska.core.engines.base import drop_edge_hallucinations
+from viska.core.engines.longform import _plan_long_form_chunks
+from viska.core.engines.manager import EngineCancelled, EngineManager, Priority
+from viska.core.filechooser import NativeAudioFileChooser
+from viska.core.models.registry import models_dir
+from viska.core.settings import SettingsService
+
+RATE = 16_000
+
+
+class _Cancelled(Exception):
+    pass
+
+
+class _Upload:
+    """Iterate over a file without buffering it in memory."""
+
+    def __init__(self, file: Any, cancelled: threading.Event) -> None:
+        self.file = file
+        self.cancelled = cancelled
+
+    def __iter__(self) -> Any:
+        while True:
+            if self.cancelled.is_set():
+                raise _Cancelled
+            chunk = self.file.read(65536)
+            if not chunk:
+                return
+            yield chunk
+
+
+class MeetingService(QObject):
+    statusChanged = Signal()
+    progressChanged = Signal()
+    statusTextChanged = Signal()
+    resultTextChanged = Signal()
+    speakerCountChanged = Signal()
+    fileNameChanged = Signal()
+    errorTextChanged = Signal()
+    remoteAvailableChanged = Signal()
+    savedToChanged = Signal()
+    fileChosen = Signal(str)
+    _update = Signal(int, str, float)
+    _finished = Signal(int, object, bool, str)
+    _availability = Signal(bool)
+
+    def __init__(
+        self,
+        settings: SettingsService,
+        engines: EngineManager,
+        dictation: DictationService,
+        parent: QObject | None = None,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._settings = settings
+        self._engines = engines
+        self._dictation = dictation
+        self._transport = transport
+        self._chooser = NativeAudioFileChooser(self)
+        self._status = "idle"
+        self._progress = 0.0
+        self._segments: list[diarize.Segment] = []
+        self._with_speakers = True
+        self._speaker_count = 0
+        self._path: Path | None = None
+        self._error = ""
+        self._saved_to = ""
+        self._remote_available = False
+        self._worker: threading.Thread | None = None
+        self._cancel = threading.Event()
+        self._generation = 0
+        self._update.connect(self._on_update)
+        self._finished.connect(self._on_finished)
+        self._availability.connect(self._set_availability)
+        settings.engineChanged.connect(lambda _value: self.refreshRemoteAvailability())
+        settings.remoteHostUrlChanged.connect(lambda _value: self.refreshRemoteAvailability())
+        self.refreshRemoteAvailability()
+
+    def _set_status(self, value: str) -> None:
+        if self._status != value:
+            self._status = value
+            self.statusChanged.emit()
+            self.statusTextChanged.emit()
+
+    def _set_progress(self, value: float) -> None:
+        value = max(0.0, min(1.0, value))
+        if self._progress != value:
+            self._progress = value
+            self.progressChanged.emit()
+
+    @Property(str, notify=statusChanged)
+    def status(self) -> str:
+        return self._status
+
+    @Property(float, notify=progressChanged)
+    def progress(self) -> float:
+        return self._progress
+
+    @Property(str, notify=statusTextChanged)
+    def statusText(self) -> str:
+        return {
+            "idle": self.tr("Ready"),
+            "preparing": self.tr("Preparing meeting…"),
+            "transcribing": self.tr("Transcribing meeting…"),
+            "diarizing": self.tr("Identifying speakers…"),
+            "done": self.tr("Meeting transcription ready"),
+            "error": self.tr("Meeting transcription failed"),
+            "cancelled": self.tr("Meeting transcription cancelled"),
+        }[self._status]
+
+    def _get_result_text(self) -> str:
+        return diarize.to_text(
+            self._segments, self.tr("Speaker"), show_speakers=self._with_speakers
+        )
+
+    resultText = Property(str, _get_result_text, notify=resultTextChanged)
+
+    @Property(int, notify=speakerCountChanged)
+    def speakerCount(self) -> int:
+        return self._speaker_count
+
+    @Property(str, notify=fileNameChanged)
+    def fileName(self) -> str:
+        return self._path.name if self._path else ""
+
+    @Property(str, notify=errorTextChanged)
+    def errorText(self) -> str:
+        return self._error
+
+    @Property(bool, notify=remoteAvailableChanged)
+    def remoteAvailable(self) -> bool:
+        return self._remote_available
+
+    @Slot()
+    def refreshRemoteAvailability(self) -> None:
+        if self._settings.engine_value() != "remote-host":
+            self._set_availability(False)
+            return
+        url = self._settings.remote_host_url_value()
+        if not url:
+            self._set_availability(False)
+            return
+
+        def probe() -> None:
+            try:
+                with httpx.Client(
+                    base_url=url, transport=self._transport, timeout=httpx.Timeout(5.0, connect=3.0)
+                ) as client:
+                    response = client.get("/health")
+                    response.raise_for_status()
+                    ready = "meetings" in response.json().get("features", [])
+            except (httpx.HTTPError, ValueError, TypeError):
+                ready = False
+            if (
+                self._settings.engine_value() == "remote-host"
+                and self._settings.remote_host_url_value() == url
+            ):
+                self._availability.emit(ready)
+
+        threading.Thread(target=probe, daemon=True).start()
+
+    @Slot(bool)
+    def _set_availability(self, value: bool) -> None:
+        if self._remote_available != value:
+            self._remote_available = value
+            self.remoteAvailableChanged.emit()
+
+    @Slot(str, str, result=bool)
+    def chooseFile(self, folder: str, title: str) -> bool:
+        selected = self._chooser.open(title, folder)
+        if not selected:
+            return False
+        path = self._path_from_url(selected)
+        if path is None or not path.is_file():
+            return False
+        self._path = path
+        self.fileNameChanged.emit()
+        self.fileChosen.emit(str(path))
+        return True
+
+    @staticmethod
+    def _path_from_url(value: str) -> Path | None:
+        text = value.strip()
+        if text.startswith("file:"):
+            text = QUrl(text).toLocalFile()
+        return Path(text).expanduser() if text else None
+
+    @Slot(str, int, bool, result=bool)
+    def start(self, path: str, numSpeakers: int, identifySpeakers: bool) -> bool:
+        if self._worker is not None and self._worker.is_alive():
+            return False
+        source = self._path_from_url(path)
+        if source is None or not source.is_file() or not 0 <= numSpeakers <= 10:
+            self._error = self.tr("Choose a valid audio file and speaker count (0–10).")
+            self.errorTextChanged.emit()
+            self._set_status("error")
+            return False
+        self._generation += 1
+        generation = self._generation
+        self._cancel = threading.Event()
+        self._path = source
+        self.fileNameChanged.emit()
+        self._segments = []
+        self.resultTextChanged.emit()
+        self._with_speakers = identifySpeakers
+        self._speaker_count = 0
+        self.speakerCountChanged.emit()
+        self._error = ""
+        self._saved_to = ""
+        self.errorTextChanged.emit()
+        self.savedToChanged.emit()
+        self._set_progress(0)
+        self._set_status("preparing")
+        self._worker = threading.Thread(
+            target=self._run,
+            args=(generation, source, numSpeakers, identifySpeakers, self._cancel),
+            name="viska-meeting",
+            daemon=True,
+        )
+        self._worker.start()
+        return True
+
+    def _emit(self, generation: int, status: str, fraction: float) -> None:
+        self._update.emit(generation, status, fraction)
+
+    @Slot(int, str, float)
+    def _on_update(self, generation: int, status: str, fraction: float) -> None:
+        if generation == self._generation and not self._cancel.is_set():
+            self._set_status(status)
+            self._set_progress(fraction)
+
+    def _run(
+        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+    ) -> None:
+        try:
+            remote = self._settings.engine_value() == "remote-host" and self._check_remote()
+            if remote:
+                segments = self._run_remote(generation, path, count, identify, cancelled)
+            else:
+                segments = self._run_local(generation, path, count, identify, cancelled)
+            if cancelled.is_set():
+                raise _Cancelled
+            self._finished.emit(generation, segments, identify, "")
+        except (_Cancelled, EngineCancelled):
+            self._finished.emit(generation, [], identify, "")
+        except Exception as exc:
+            # Do not expose request headers, URL, audio, or transcript in logs/UI.
+            message = (
+                str(exc)
+                if isinstance(exc, RuntimeError)
+                else self.tr("Could not transcribe the meeting. Check the file and model.")
+            )
+            self._finished.emit(generation, [], identify, message)
+
+    def _check_remote(self) -> bool:
+        url = self._settings.remote_host_url_value()
+        if not url:
+            return False
+        try:
+            with httpx.Client(
+                base_url=url, transport=self._transport, timeout=httpx.Timeout(5.0, connect=3.0)
+            ) as client:
+                response = client.get("/health")
+                response.raise_for_status()
+                available = "meetings" in response.json().get("features", [])
+        except (httpx.HTTPError, ValueError, TypeError):
+            available = False
+        self._availability.emit(available)
+        return available
+
+    def _run_local(
+        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+    ) -> list[diarize.Segment]:
+        model = self._dictation.current_model()
+        if model is None or model.engine not in ("fasterwhisper", "whispercpp"):
+            raise RuntimeError(
+                self.tr("Meeting transcription needs a local speech model or a Viska Server.")
+            )
+        audio = self._dictation._decode_audio_file(path, cancelled.is_set)
+        if cancelled.is_set():
+            raise _Cancelled
+        directory = models_dir(self._settings.models_dir_value())
+        self._emit(generation, "transcribing", 0.05)
+        lease = self._engines.acquire(
+            model,
+            threads=self._settings.stt_threads_value(),
+            device=self._settings.stt_device_value(),
+            models_dir=directory,
+            priority=Priority.REMOTE,
+            cancelled=cancelled.is_set,
+        )
+        segments: list[tuple[float, float, str]] = []
+        try:
+            # Always chunk, even for files shorter than two minutes: a live
+            # dictation can acquire the inference lock between meeting chunks.
+            bounds = _plan_long_form_chunks(audio)
+            for start, end in bounds:
+                if cancelled.is_set():
+                    raise _Cancelled
+                with lease.inference(cancelled=cancelled.is_set):
+                    result = lease.engine.transcribe(
+                        audio[start:end], language=self._dictation.transcription_language()
+                    )
+                for part in drop_edge_hallucinations(result.segments):
+                    if part.text.strip():
+                        segments.append(
+                            (
+                                (start / RATE) + part.t0_ms / 1000,
+                                (start / RATE) + part.t1_ms / 1000,
+                                part.text.strip(),
+                            )
+                        )
+                self._emit(generation, "transcribing", 0.05 + 0.65 * end / len(audio))
+        finally:
+            lease.release()
+        if cancelled.is_set():
+            raise _Cancelled
+        if not identify or not segments:
+            return [(start, end, 0, text) for start, end, text in segments]
+        self._emit(generation, "diarizing", 0.7)
+        turns = diarize.diarize(
+            audio,
+            count or None,
+            threads=min(4, os.cpu_count() or 1),
+            models_dir=directory / "diarize",
+            model_progress=lambda value: self._emit(generation, "diarizing", 0.7 + 0.05 * value),
+            progress=lambda value: self._emit(generation, "diarizing", 0.75 + 0.25 * value),
+            cancelled=cancelled.is_set,
+        )
+        if cancelled.is_set():
+            raise _Cancelled
+        return diarize.merge_consecutive(diarize.assign_speakers(segments, turns))
+
+    def _run_remote(
+        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+    ) -> list[diarize.Segment]:
+        url = self._settings.remote_host_url_value()
+        token = secrets.get_remote_host_token(url)
+        if not token:
+            raise RuntimeError(self.tr("Configure the Viska Server token in Remote GPU settings."))
+        meeting_id: str | None = None
+        try:
+            with httpx.Client(
+                base_url=url,
+                transport=self._transport,
+                timeout=httpx.Timeout(120.0, connect=3.0),
+                headers={"Authorization": f"Bearer {token}"},
+            ) as client:
+                try:
+                    params: dict[str, str] = {
+                        "language": self._dictation.transcription_language(),
+                        "diarize": str(identify).lower(),
+                    }
+                    if count:
+                        params["num_speakers"] = str(count)
+                    with path.open("rb") as source:
+                        response = client.post(
+                            "/v1/meetings",
+                            params=params,
+                            content=_Upload(source, cancelled),
+                            headers={"Content-Type": "application/octet-stream"},
+                        )
+                    response.raise_for_status()
+                    meeting_id = str(response.json()["id"])
+                    while not cancelled.is_set():
+                        response = client.get(f"/v1/meetings/{meeting_id}")
+                        response.raise_for_status()
+                        job = response.json()
+                        status = job.get("status", "transcribing")
+                        if status == "done":
+                            rows = job["result"]["segments"]
+                            return [
+                                (
+                                    float(row["start"]),
+                                    float(row["end"]),
+                                    int(row["speaker"]),
+                                    str(row["text"]),
+                                )
+                                for row in rows
+                            ]
+                        if status in ("error", "cancelled"):
+                            raise RuntimeError(
+                                self.tr("The Viska Server could not transcribe the meeting.")
+                            )
+                        self._emit(
+                            generation,
+                            "diarizing" if status == "diarizing" else "transcribing",
+                            float(job.get("progress", 0)),
+                        )
+                        cancelled.wait(2)
+                    raise _Cancelled
+                finally:
+                    if cancelled.is_set() and meeting_id is not None:
+                        with contextlib.suppress(httpx.HTTPError):
+                            client.delete(f"/v1/meetings/{meeting_id}")
+        except httpx.HTTPError as exc:
+            raise RuntimeError(
+                self.tr("The Viska Server is unavailable. Check its connection.")
+            ) from exc
+
+    @Slot(int, object, bool, str)
+    def _on_finished(self, generation: int, segments: object, identify: bool, error: str) -> None:
+        if generation != self._generation:
+            return
+        if self._cancel.is_set():
+            self._set_status("cancelled")
+            return
+        if error:
+            self._error = error
+            self.errorTextChanged.emit()
+            self._set_status("error")
+            return
+        self._segments = list(cast("list[diarize.Segment]", segments))
+        self._with_speakers = identify
+        self._speaker_count = len({row[2] for row in self._segments}) if identify else 0
+        self.speakerCountChanged.emit()
+        self.resultTextChanged.emit()
+        self._set_progress(1)
+        self._set_status("done")
+
+    @Slot()
+    def cancel(self) -> None:
+        if self._worker is not None and self._worker.is_alive():
+            self._cancel.set()
+            self._set_status("cancelled")
+
+    @Slot()
+    def copyResult(self) -> None:
+        if self._status == "done" and isinstance(QGuiApplication.instance(), QGuiApplication):
+            clipboard = QGuiApplication.clipboard()
+            if clipboard is not None:
+                clipboard.setText(self._get_result_text())
+
+    @Slot(str, result=str)
+    def defaultSaveUrl(self, fmt: str) -> str:
+        if fmt not in ("txt", "srt", "vtt") or self._path is None:
+            return ""
+        return QUrl.fromLocalFile(str(self._path.with_suffix(f".{fmt}"))).toString()
+
+    @Slot(str, result=bool)
+    def chooseAndSave(self, fmt: str) -> bool:
+        """Ask where to save the transcript in ``fmt`` (txt, srt or vtt), then save it."""
+        if self._status != "done" or fmt not in ("txt", "srt", "vtt"):
+            return False
+        from viska.core.filechooser import NativeSaveFileChooser
+
+        suggested = (QUrl(self.defaultSaveUrl(fmt)).toLocalFile()
+                     or str(Path.home() / f"meeting.{fmt}"))
+        name_filter = {
+            "txt": self.tr("Text (*.txt)"),
+            "srt": self.tr("SRT subtitles (*.srt)"),
+            "vtt": self.tr("WebVTT subtitles (*.vtt)"),
+        }[fmt]
+        chosen = NativeSaveFileChooser(self).save(
+            self.tr("Save meeting transcript"), suggested, name_filter)
+        if not chosen:
+            return False
+        if self.saveResult(QUrl.fromLocalFile(chosen).toString(), fmt):
+            target = Path(chosen)
+            if target.suffix.lower() != f".{fmt}":
+                target = target.with_suffix(f".{fmt}")
+            self._saved_to = str(target)
+            self.savedToChanged.emit()
+            return True
+        return False
+
+    def _get_saved_to(self) -> str:
+        return self._saved_to
+
+    savedTo = Property(str, _get_saved_to, notify=savedToChanged)
+
+    @Slot(str, str, result=bool)
+    def saveResult(self, url: str, fmt: str) -> bool:
+        if self._status != "done" or fmt not in ("txt", "srt", "vtt"):
+            return False
+        target = self._path_from_url(url)
+        if target is None:
+            return False
+        if target.suffix.lower() != f".{fmt}":
+            target = target.with_suffix(f".{fmt}")
+        label = self.tr("Speaker")
+        content = {
+            "txt": lambda: diarize.to_text(
+                self._segments, label, show_speakers=self._with_speakers
+            ),
+            "srt": lambda: diarize.to_srt(self._segments, label, show_speakers=self._with_speakers),
+            "vtt": lambda: diarize.to_vtt(self._segments, label, show_speakers=self._with_speakers),
+        }[fmt]()
+        try:
+            target.write_text(content + "\n", encoding="utf-8")
+        except OSError:
+            self._error = self.tr("Could not save the meeting transcript.")
+            self.errorTextChanged.emit()
+            return False
+        return True
+
+    def shutdown(self) -> None:
+        self.cancel()
+        if self._worker is not None:
+            self._worker.join(timeout=3)

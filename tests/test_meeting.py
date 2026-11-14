@@ -1,0 +1,281 @@
+"""Meeting service, diarization formatting, CLI and remote protocol."""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import numpy as np
+from PySide6.QtCore import QCoreApplication
+
+from viska.core import diarize
+from viska.core.engines.base import Segment, TranscribeResult
+from viska.core.engines.manager import EngineManager, Priority
+from viska.core.meeting import MeetingService
+
+
+def await_status(qtbot: Any, service: MeetingService, status: str) -> None:
+    qtbot.waitUntil(lambda: service.status == status, timeout=5000)
+
+
+def test_formatting_and_assigning() -> None:
+    turns = [diarize.Turn(0, 3, 1), diarize.Turn(4, 8, 2)]
+    assigned = diarize.assign_speakers([(1, 2, "one"), (3.2, 3.8, "two"), (5, 6, "three")], turns)
+    assert [item[2] for item in assigned] == [1, 1, 2]
+    merged = diarize.merge_consecutive(assigned)
+    assert merged == [(1, 3.8, 1, "one two"), (5, 6, 2, "three")]
+    assert (
+        diarize.to_text(merged, "Talare")
+        == "[00:00:01] Talare 1: one two\n[00:00:05] Talare 2: three"
+    )
+    assert "00:00:01,000 --> 00:00:03,800\nTalare 1: one two" in diarize.to_srt(merged, "Talare")
+    assert "WEBVTT\n\n00:00:01.000 --> 00:00:03.800" in diarize.to_vtt(merged, "Talare")
+    assert diarize.to_text(merged, show_speakers=False).startswith("[00:00:01] one two")
+    assert "Speaker" not in diarize.to_srt(merged, show_speakers=False)
+
+
+def make_service(
+    monkeypatch: Any, tmp_path: Path, transport: httpx.MockTransport | None = None
+) -> tuple[MeetingService, Any, EngineManager, Path]:
+    path = tmp_path / "interview.wav"
+    path.write_bytes(b"fake audio")
+    settings = SimpleNamespace(
+        engine_value=lambda: "local",
+        remote_host_url_value=lambda: "https://host.example",
+        models_dir_value=lambda: str(tmp_path),
+        stt_threads_value=lambda: 2,
+        stt_device_value=lambda: "cpu",
+        engineChanged=SimpleNamespace(connect=lambda callback: None),
+        remoteHostUrlChanged=SimpleNamespace(connect=lambda callback: None),
+    )
+    model = SimpleNamespace(engine="fasterwhisper")
+    dictation = SimpleNamespace(
+        current_model=lambda: model,
+        transcription_language=lambda: "auto",
+        _decode_audio_file=lambda path, cancelled: np.zeros(16000, dtype=np.float32),
+    )
+    manager = EngineManager()
+    service = MeetingService(settings, manager, dictation, transport=transport)
+    monkeypatch.setattr(service, "tr", lambda text: "Talare" if text == "Speaker" else text)
+    return service, settings, manager, path
+
+
+def test_local_lifecycle_save_and_priority(monkeypatch: Any, qtbot: Any, tmp_path: Path) -> None:
+    service, _settings, manager, path = make_service(monkeypatch, tmp_path)
+    engine = SimpleNamespace(
+        transcribe=lambda audio, language: TranscribeResult(
+            segments=[Segment("spoken", 1000, 2000)]
+        )
+    )
+
+    class Lease:
+        priority = Priority.REMOTE
+
+        def inference(self, cancelled: Any = None) -> Any:
+            from contextlib import nullcontext
+
+            return nullcontext()
+
+        def release(self) -> None:
+            pass
+
+    seen: list[Priority] = []
+
+    def acquire(*args: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs["priority"])
+        lease = Lease()
+        lease.engine = engine
+        return lease
+
+    monkeypatch.setattr(manager, "acquire", acquire)
+    monkeypatch.setattr(diarize, "diarize", lambda *args, **kwargs: [diarize.Turn(0, 3, 1)])
+    assert service.start(str(path), 0, True)
+    await_status(qtbot, service, "done")
+    assert service.progress == 1
+    assert service.resultText == "[00:00:01] Talare 1: spoken"
+    assert service.speakerCount == 1
+    assert seen == [Priority.REMOTE]
+    for fmt in ("txt", "srt", "vtt"):
+        assert service.defaultSaveUrl(fmt).endswith(f"interview.{fmt}")
+        target = tmp_path / f"saved.{fmt}"
+        assert service.saveResult(str(target), fmt)
+        assert "Talare 1: spoken" in target.read_text()
+    assert service.start(str(path), 0, False)
+    await_status(qtbot, service, "done")
+    assert service.resultText == "[00:00:01] spoken"
+    assert service.speakerCount == 0
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_cancel_local_does_not_hold_inference(monkeypatch: Any, qtbot: Any, tmp_path: Path) -> None:
+    service, _settings, manager, path = make_service(monkeypatch, tmp_path)
+    entered = threading.Event()
+
+    def decode(path: Path, cancelled: Any) -> Any:
+        entered.set()
+        while not cancelled():
+            time.sleep(0.01)
+        raise RuntimeError("cancelled")
+
+    service._dictation._decode_audio_file = decode
+    assert service.start(str(path), 0, True)
+    assert entered.wait(2)
+    service.cancel()
+    await_status(qtbot, service, "cancelled")
+    service._worker.join(2)
+    assert not service._worker.is_alive()
+    assert manager._engines == {}
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_remote_raw_upload_poll_and_cancel(monkeypatch: Any, qtbot: Any, tmp_path: Path) -> None:
+    sent: list[tuple[str, str, bytes]] = []
+    poll = threading.Event()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.read() if request.method == "POST" else b""
+        sent.append((request.method, request.url.path, body))
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"features": ["meetings", "diarize"]})
+        if request.method == "POST":
+            assert request.url.params["num_speakers"] == "2"
+            assert request.url.params["diarize"] == "true"
+            assert request.headers["authorization"] == "Bearer secret"
+            assert request.headers["content-type"] == "application/octet-stream"
+            return httpx.Response(202, json={"id": "abc"})
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        poll.set()
+        return httpx.Response(200, json={"status": "transcribing", "progress": 0.3})
+
+    service, settings, manager, path = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings.engine_value = lambda: "remote-host"
+    monkeypatch.setattr("viska.core.meeting.secrets.get_remote_host_token", lambda url: "secret")
+    assert service.start(str(path), 2, True)
+    assert poll.wait(2)
+    service.cancel()
+    service._worker.join(3)
+    QCoreApplication.processEvents()
+    assert ("POST", "/v1/meetings", b"fake audio") in sent
+    assert any(method == "DELETE" and url == "/v1/meetings/abc" for method, url, _ in sent)
+    assert service.status == "cancelled"
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_cli_uses_service(monkeypatch: Any, tmp_path: Path, capsys: Any) -> None:
+    from viska import cli
+
+    source = tmp_path / "source.wav"
+    source.write_bytes(b"audio")
+
+    def start(self: Any, path: str, count: int, identify: bool) -> bool:
+        assert (path, count, identify) == (str(source), 2, False)
+        self._set_status("done")
+        return True
+
+    monkeypatch.setattr(MeetingService, "start", start)
+    monkeypatch.setattr(
+        MeetingService, "saveResult", lambda self, path, fmt: Path(path).write_text("ok") or True
+    )
+    assert (
+        cli.run_meeting([str(source), "--speakers", "2", "--no-speakers", "--format", "srt"]) == 0
+    )
+    assert (tmp_path / "source.srt").read_text() == "ok"
+    assert "source.srt" in capsys.readouterr().out
+
+
+def test_remote_completed_transcript(monkeypatch: Any, qtbot: Any, tmp_path: Path) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"features": ["meetings"]})
+        if request.method == "POST":
+            assert request.read() == b"fake audio"
+            assert request.url.params["diarize"] == "false"
+            assert "num_speakers" not in request.url.params
+            return httpx.Response(202, json={"id": "xyz"})
+        return httpx.Response(
+            200,
+            json={
+                "status": "done",
+                "result": {"segments": [{"start": 83.2, "end": 85, "speaker": 1, "text": "Hello"}]},
+            },
+        )
+
+    service, settings, manager, path = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings.engine_value = lambda: "remote-host"
+    monkeypatch.setattr("viska.core.meeting.secrets.get_remote_host_token", lambda url: "secret")
+    assert service.start(str(path), 0, False)
+    await_status(qtbot, service, "done")
+    assert service.resultText == "[00:01:23] Hello"
+    assert service.speakerCount == 0
+    assert [request.method for request in requests].count("DELETE") == 0
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_meeting_lease_releases_lock_for_dictation(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    """A live LOCAL-priority request can infer while a meeting holds its lease."""
+    service, _settings, manager, path = make_service(monkeypatch, tmp_path)
+    first = threading.Event()
+    resume = threading.Event()
+    calls = 0
+
+    def transcribe(audio: Any, language: str) -> TranscribeResult:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            first.set()
+            assert resume.wait(2)
+        return TranscribeResult(segments=[Segment("yes", 0, 1000)])
+
+    model = service._dictation.current_model()
+    monkeypatch.setattr(
+        "viska.core.meeting._plan_long_form_chunks", lambda audio: [(0, 8000), (8000, 16000)]
+    )
+    key = ("meeting-test",)
+    monkeypatch.setattr(
+        manager,
+        "acquire",
+        lambda *args, **kwargs: manager.acquire_engine(
+            key,
+            lambda: SimpleNamespace(transcribe=transcribe),
+            priority=kwargs["priority"],
+            cancelled=kwargs["cancelled"],
+        ),
+    )
+    assert model.engine == "fasterwhisper"
+    assert service.start(str(path), 0, False)
+    assert first.wait(2)
+    live_finished = threading.Event()
+
+    def dictate() -> None:
+        with (
+            manager.acquire_engine(key, lambda: None, priority=Priority.LOCAL) as lease,
+            lease.inference(),
+        ):
+            live_finished.set()
+
+    thread = threading.Thread(target=dictate)
+    thread.start()
+    resume.set()
+    assert live_finished.wait(2)
+    thread.join(2)
+    await_status(qtbot, service, "done")
+    service.shutdown()
+    manager.shutdown()
