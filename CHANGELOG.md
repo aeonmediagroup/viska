@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Transcribe while speaking now works on a computer that runs the Viska host service.** Its
+  own dictation goes to the local host service (so that only one model copy is loaded), and on
+  that route the transcription only started when you stopped. The audio now streams to the
+  service while you speak: on 110 seconds of Swedish with KB-Whisper Medium on a Mac, the wait
+  after stop went from 6.8 seconds to 0.2 seconds. If the stream fails, the dictation is
+  transcribed as before.
+
 ## [0.8.1] - 2026-11-14
 
 Meetings with speakers, rewriting selected text, dictating and translating, and text that
