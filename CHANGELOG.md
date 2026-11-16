@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-11-16
+
+Released for Debian/Ubuntu and Arch; macOS and Windows stay at 0.8.1.
+
 ### Fixed
 
 - **Transcribe while speaking now works on a computer that runs the Viska host service.** Its

@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.2" date="2026-11-16">
+      <description>
+        <p>Transcription while you speak now also works on a computer that runs the Viska host
+        service, so the text arrives about a second after you stop instead of after the whole
+        recording has been transcribed.</p>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-11-14">
       <description>
         <p>Meetings and interviews with speaker labels, rewriting selected text by voice,
