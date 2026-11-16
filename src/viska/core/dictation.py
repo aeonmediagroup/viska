@@ -185,6 +185,7 @@ class DictationService(QObject):
         self._gui_key: EngineKey | None = None
         self._remote_host_down_until = 0.0  # time.monotonic() deadline of the host backoff
         self._remote_host_last_error: Exception | None = None  # its hint explains a backoff
+        self._remote_loopback = False  # the current stream goes to this machine's host service
         # A LocalHostDetector (host.local_service), set by the app: while a background
         # host service of this machine is healthy, "local" dictation uses it.
         self.local_host: Any = None
@@ -704,9 +705,18 @@ class DictationService(QObject):
         if self._settings.pause_media_value():
             self._media_pause.pause()
         log.info("capture_started")
+        # Transcribe while speaking through a host: the Remote GPU, or this machine's own
+        # background host service, to which local dictation is routed (loopback). Without
+        # the second case, a workstation running the host service never transcribed while
+        # the user was speaking.
+        loopback_stream = (self._settings.progressive_transcription_value()
+                           and self._recording_engine_id == "local" and model is not None
+                           and model.engine in ("fasterwhisper", "whispercpp")
+                           and bool(self._local_host_likely(model)))
+        self._remote_loopback = loopback_stream
         if (self._settings.progressive_transcription_value()
                 and self._recording_engine_id == REMOTE_HOST_ENGINE_ID
-                and not self._remote_host_backed_off()):
+                and not self._remote_host_backed_off()) or loopback_stream:
             with self._remote_lock:
                 self._remote_recording += 1
                 self._remote_frames.clear()
@@ -714,7 +724,7 @@ class DictationService(QObject):
             self._remote_ready.clear()
             epoch = self._recording_epoch
             self._remote_thread = threading.Thread(target=self._start_remote_stream,
-                                                   args=(epoch,), daemon=True)
+                                                   args=(epoch, loopback_stream), daemon=True)
             self._remote_thread.start()
         # Loading a local model can take several seconds for medium/large
         # variants. Do it only after audio capture is live, on a worker, so
@@ -784,16 +794,23 @@ class DictationService(QObject):
                 self._progressive_chunks.append(cut)
         self._progressive_fed_samples += len(block)
 
-    def _start_remote_stream(self, epoch: int | None = None) -> None:
+    def _start_remote_stream(self, epoch: int | None = None, loopback: bool = False) -> None:
         engine = None
         stream = None
         with self._remote_lock:
             recording = self._remote_recording
         try:
-            engine = self._new_remote_host_engine()
+            if loopback:
+                target = self.local_host.target()
+                if target is None:
+                    return  # no host service after all: stop transcribes locally
+                engine = self._new_remote_host_engine(target)
+            else:
+                engine = self._new_remote_host_engine()
             with self._remote_lock:
-                proofread = self._recording_host_proofreads
-                prompt = self._recording_host_prompt
+                # This machine's host service never proofreads; the local pipeline does.
+                proofread = False if loopback else self._recording_host_proofreads
+                prompt = None if loopback else self._recording_host_prompt
                 if epoch is None or epoch == self._recording_epoch:
                     self._host_request_started = True
             stream = engine.open_stream(
@@ -830,7 +847,9 @@ class DictationService(QObject):
             # The ordinary POST path remains the fallback if the stream fails.
             with self._remote_lock:
                 if self._remote_recording == recording:
-                    if getattr(exc, "kind", "error") not in ("auth", "config"):
+                    if loopback:
+                        self.local_host.mark_failed()
+                    elif getattr(exc, "kind", "error") not in ("auth", "config"):
                         self._remote_host_last_error = exc
                         self._remote_host_down_until = (
                             time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
@@ -973,7 +992,8 @@ class DictationService(QObject):
 
     def _transcribe_remote_stream(self, audio: Any, job: _TranscriptionJob,
                                   prewarm: LoadHandle | None = None) -> None:
-        if self._remote_host_backed_off():
+        loopback = self._remote_loopback
+        if not loopback and self._remote_host_backed_off():
             with self._remote_lock:
                 self._remote_recording += 1
                 self._remote_stream = None
@@ -1006,7 +1026,9 @@ class DictationService(QObject):
                                     getattr(getattr(stream, "engine", None),
                                             "last_proofread_warning", None) or "")
         except Exception as exc:
-            if getattr(exc, "kind", "error") not in ("auth", "config"):
+            if loopback:
+                self.local_host.mark_failed()  # the local model takes this one
+            elif getattr(exc, "kind", "error") not in ("auth", "config"):
                 self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
             if self._is_active_job(job):
                 self._transcribe(audio, job, prewarm)  # POST/fallback to local
@@ -1535,6 +1557,7 @@ class DictationService(QObject):
             from viska.core.engines.remote import RemoteHostEngine
 
             engine = RemoteHostEngine(target[0], target[1], proofread=False)
+            engine._progressive = self._settings.progressive_transcription_value()
             engine.load()
             return engine
         url = self._settings.remote_host_url_value()

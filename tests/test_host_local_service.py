@@ -247,7 +247,8 @@ class TestRouting:
         svc, _, _ = routed
         host.down = True
         assert dictate(svc, qtbot) == "Hej världen"
-        assert svc.local_host.failed == 1
+        # The transcribe-while-speaking stream and the upload may both find it down.
+        assert svc.local_host.failed >= 1
 
     def test_only_whisper_models_are_routed(self, routed) -> None:
         svc, _, _ = routed
@@ -293,3 +294,65 @@ def test_port_owner_is_other_for_our_host_and_unknown_programs(monkeypatch):
     assert ls.probe_port_owner(8765) == "other"
     _serve_health(monkeypatch, exc=httpx.ConnectError("refused"))
     assert ls.probe_port_owner(8765) == "other"
+
+
+class TestLoopbackStreaming:
+    def test_transcribe_while_speaking_goes_through_the_host_service(
+        self, routed, qtbot, monkeypatch
+    ) -> None:
+        svc, settings, _ = routed
+        settings.progressiveTranscription = True
+        calls: list[tuple] = []
+
+        def start(epoch=None, loopback=False):
+            calls.append((epoch, loopback))
+            svc._remote_ready.set()  # no stream: stop falls back to the POST path
+
+        monkeypatch.setattr(svc, "_start_remote_stream", start)
+        svc.startListening()
+        assert svc._progressive_job is None  # the host does the work, not a local copy
+        with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+            svc.stopListening()
+        assert calls and calls[0][1] is True
+        assert blocker.args == ["hej från värden"]
+
+    def test_without_progressive_there_is_no_stream(self, routed, qtbot, monkeypatch) -> None:
+        svc, settings, _ = routed
+        settings.progressiveTranscription = False
+        calls: list[tuple] = []
+        monkeypatch.setattr(svc, "_start_remote_stream", lambda *a: calls.append(a))
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert calls == []
+
+    def test_a_failed_loopback_stream_marks_the_host_down_and_still_delivers(
+        self, routed, qtbot, monkeypatch
+    ) -> None:
+        svc, settings, _ = routed
+        settings.progressiveTranscription = True
+
+        class BrokenStream:
+            def feed(self, frame):
+                pass
+
+            def poll(self):
+                pass
+
+            def finish(self, language):
+                raise RuntimeError("stream broke")
+
+            def cancel(self):
+                pass
+
+        def start(epoch=None, loopback=False):
+            with svc._remote_lock:
+                svc._remote_stream = BrokenStream()
+            svc._remote_ready.set()
+
+        monkeypatch.setattr(svc, "_start_remote_stream", start)
+        svc.startListening()
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            svc.stopListening()
+        assert svc.local_host.failed == 1
+        assert not svc._remote_host_backed_off()  # the Remote GPU backoff is not touched
