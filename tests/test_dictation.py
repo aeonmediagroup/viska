@@ -22,6 +22,7 @@ from viska.core.engines.base import (  # noqa: E402
     TranscribeResult,
 )
 from viska.core.models.catalog import CatalogModel, ModelLicense  # noqa: E402
+from viska.core.progressive import ProgressiveSegmenter  # noqa: E402
 from viska.core.settings import SettingsService  # noqa: E402
 from viska.core.state import AppController, AppState  # noqa: E402
 
@@ -224,6 +225,38 @@ def test_progressive_stop_feeds_remaining_samples(service, qtbot, monkeypatch) -
     with qtbot.waitSignal(svc.finalText, timeout=5000):
         svc.stopListening()
     assert fed == [1000, len(svc._recorder.utterance) - 1000]
+
+
+def test_progressive_delivers_the_whole_transcript_once_for_proofreading(
+    service, qtbot, monkeypatch
+) -> None:
+    # Pieces are transcribed while the user speaks, but proofreading (in the
+    # FinalizationPipeline behind finalTextForDelivery) must get the whole dictation at
+    # once: the intuitive prompt relies on the larger context.
+    svc, _, settings = service
+    settings.progressiveTranscription = True
+    monkeypatch.setattr(dictation_mod, "ProgressiveSegmenter",
+                        lambda: ProgressiveSegmenter(FakeEdgeVad()))
+    calls: list[int] = []
+    original = FakeEngine.transcribe
+
+    def counting(self, audio, language=None, on_segment=None):
+        calls.append(int(audio.size))
+        return original(self, audio, language, on_segment)
+
+    monkeypatch.setattr(FakeEngine, "transcribe", counting)
+    svc._recorder.utterance = np.full(40 * 16_000, 0.2, dtype=np.float32)
+    delivered: list[str] = []
+    svc.finalTextForDelivery.connect(lambda text, *_: delivered.append(text))
+    svc.startListening()
+    svc._on_frame(svc._recorder.utterance[: 35 * 16_000])
+    qtbot.waitUntil(lambda: len(calls) >= 1, timeout=5000)
+    assert delivered == []  # nothing is proofread or delivered while recording
+    with qtbot.waitSignal(svc.finalText, timeout=5000):
+        svc.stopListening()
+    qtbot.waitUntil(lambda: len(delivered) == 1, timeout=5000)
+    assert len(calls) >= 2
+    assert delivered == ["Hej världen Hej världen"]
 
 
 def test_progressive_pieces_without_speech_never_reach_the_model(service, monkeypatch) -> None:

@@ -890,6 +890,34 @@ def test_progressive_grant_and_partial_order(backend, cfg, token, proof, auth, m
             assert len(backend.calls) == 2  # first cut, then tail
 
 
+def test_progressive_proofreads_once_with_the_whole_transcript(backend, cfg, token, proof, auth,
+                                                                monkeypatch):
+    # Segments are transcribed while the user speaks, but proofreading must see the
+    # whole dictation at once: the intuitive prompt relies on the larger context.
+    import viska.host.server as host_server
+    from viska.core.progressive import ProgressiveSegmenter
+    from viska.core.vad import AmplitudeVad
+
+    monkeypatch.setattr(host_server, "ProgressiveSegmenter",
+                        lambda: ProgressiveSegmenter(AmplitudeVad()))
+    with (
+        TestClient(make_app(backend, replace(cfg, progressive=True), token, proof)) as c,
+        c.websocket_connect("/v1/dictate", headers=auth) as ws,
+    ):
+        start(ws, proofread="intuitive", progressive=True)
+        assert json.loads(ws.receive_text())["progressive"] is True
+        ws.send_bytes(pcm(16))
+        ws.send_bytes(bytes(2 * 16000 * 2))
+        ws.send_text('{"type":"end"}')
+        messages = [json.loads(ws.receive_text())]
+        while messages[-1]["type"] != "result":
+            messages.append(json.loads(ws.receive_text()))
+    assert len(backend.calls) == 2
+    assert [text for text, _, _ in proof.calls] == [f"{backend.text} {backend.text}"]
+    assert messages[-1]["raw"] == f"{backend.text} {backend.text}"
+    assert messages[-1]["proofread_applied"] is True
+
+
 def test_progressive_denied(backend, cfg, token, proof, auth):
     with TestClient(make_app(backend, cfg, token, proof)) as c:
         assert c.get("/health").json()["features"] == ["client_prompt"]
