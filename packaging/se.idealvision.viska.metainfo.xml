@@ -24,6 +24,12 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.1" date="2026-11-26">
+      <description>
+        <p>The local network now also works when the Viska host runs as a background service:
+        the service is restarted when you switch it on, and the pairing code can be shown.</p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-11-26">
       <description>
         <p>Your Viska host can now also be reached directly on your own network, without

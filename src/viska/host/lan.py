@@ -70,6 +70,25 @@ def effective_lan_address(override: str = "") -> str | None:
     return override.strip() or detect_lan_address()
 
 
+def probe_certificate(port: int, host: str = "127.0.0.1", timeout: float = 0.5) -> bytes | None:
+    """The DER certificate a TLS listener on ``host:port`` presents, or None.
+
+    Used to see whether a background host service serves the local network. Nothing is
+    sent after the handshake, and the certificate is only compared, never trusted.
+    """
+    import ssl
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as raw, \
+                context.wrap_socket(raw) as wrapped:
+            return wrapped.getpeercert(binary_form=True)
+    except (OSError, ValueError):
+        return None
+
+
 def lan_url(address: str | None, port: int) -> str:
     """``https://<address>:<port>``; "" without an address."""
     return f"https://{address}:{port}" if address else ""

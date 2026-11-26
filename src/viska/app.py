@@ -131,7 +131,8 @@ class ViskaShell:
         self.meeting = MeetingService(self.settings, self.engines, self.dictation, parent=app)
         self.dictation.notifier = self._notify
         # Host mode shares the engines above; it follows the host_enabled setting.
-        self.host = HostController(self.settings, self.engines, parent=app)
+        self.host = HostController(self.settings, self.engines, parent=app,
+                                   restart_service_on_lan_change=True)
         # While a background host service of this machine is healthy, the GUI's own
         # (local) dictation uses it instead of loading a second model copy.
         self.dictation.local_host = LocalHostDetector(

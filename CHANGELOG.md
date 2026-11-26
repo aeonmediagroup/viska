@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-26
+
+### Fixed
+
+- **The local network with the host as a background service.** When the host runs as a
+  background service, "Show pairing code" and "Copy pairing link" stayed greyed out, because
+  the window only looked at a listener of its own, and switching the local network on did not
+  restart the service, which reads the setting when it starts. The window now asks the
+  service's own listener whether it presents this computer's certificate, restarts the service
+  when the local network is switched on or off or its port changes, and never takes over the
+  host port while the service restarts. "Switch on host mode" is shown when the local network
+  is on but host mode is not.
+
 ## [0.9.0] - 2026-11-26
 
 Released for macOS, Windows, Debian/Ubuntu and Arch. Also brings the 0.8.2 fixes to macOS

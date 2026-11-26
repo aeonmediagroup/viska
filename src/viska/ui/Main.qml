@@ -6360,6 +6360,10 @@ ApplicationWindow {
                 return qsTr("The certificate could not be created or read. Renew the certificate.")
             if (status === "error")
                 return qsTr("The local network could not be started. Try switching it off and on again.")
+            if (status === "host_off")
+                return qsTr("Switch on host mode at the top of this window first.")
+            if (status === "service_restart")
+                return qsTr("The background service is being restarted so that it serves the local network. If this stays, restart the service below.")
             return ""
         }
 
@@ -6838,7 +6842,8 @@ ApplicationWindow {
                     font.pixelSize: 12
                     color: pal.textMuted
                     visible: hostDialog.inService && hostDialog.hc && hostDialog.hc.lanEnabled
-                    text: qsTr("The background service runs the host. Restart the service so that it uses this setting.")
+                             && hostDialog.hc.lanStatus === "running"
+                    text: qsTr("The background service serves the local network.")
                 }
                 GridLayout {
                     Layout.fillWidth: true
@@ -6900,7 +6905,9 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    color: pal.danger
+                    color: hostDialog.hc && (hostDialog.hc.lanStatus === "host_off"
+                                             || hostDialog.hc.lanStatus === "service_restart")
+                           ? pal.warning : pal.danger
                     visible: text.length > 0
                     text: hostDialog.hc && hostDialog.hc.lanEnabled
                           ? hostDialog.lanStatusText(hostDialog.hc.lanStatus) : ""

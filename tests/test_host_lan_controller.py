@@ -97,7 +97,7 @@ def test_changing_lan_settings_while_stopped_does_nothing(env) -> None:
     c = controller(env)
     c.lanEnabled = True
     c.lanPort = 9100
-    assert FakeServer.instances == [] and c.lanStatus == "off"
+    assert FakeServer.instances == [] and c.lanStatus == "host_off"  # host mode is not on
 
 
 def test_status_codes_from_the_server_are_passed_through(env, qtbot) -> None:
@@ -196,3 +196,73 @@ def test_renew_while_stopped_works_on_an_existing_certificate_only(
     assert c.lanPin == before
     assert c.renewCertificate() is True
     assert tls.cert_pin(cert) != before and c.lanPin == tls.cert_pin(cert)
+
+
+def service_controller(env, tmp_path, monkeypatch, presented, alive=lambda: True):
+    """A controller that sees a background service on the host port."""
+    import hashlib
+
+    from viska.host.controller import HostController
+
+    cert_der = b"the service certificate"
+    pin = tls.pin_of(cert_der)
+    settings, engines = env
+    c = HostController(
+        settings, engines,
+        server_factory=lambda e, s: LanServer(e, s),
+        service_probe=lambda port: ({"app": "viska"} if alive() else None),
+        port_owner_probe=lambda port: "viska",
+    )
+    monkeypatch.setattr(c, "_get_lan_pin", lambda: pin)
+    c._lan_prober = lambda port: presented()
+    restarts: list[int] = []
+    c._restart_service = lambda: restarts.append(1)
+    assert hashlib.sha256(cert_der).digest() == tls.parse_pin(pin)
+    return c, cert_der, restarts
+
+
+def test_a_background_service_that_serves_the_lan_enables_pairing(env, tmp_path, monkeypatch, qtbot):
+    settings, _ = env
+    der = b"the service certificate"
+    c, _, _ = service_controller(env, tmp_path, monkeypatch, presented=lambda: der)
+    settings.hostEnabled = True
+    assert c.externalService and FakeServer.instances == []
+    settings.set_host_lan_enabled(True)
+    with qtbot.waitSignal(c.lanChanged):
+        c.refresh()
+    assert c.lanStatus == "running"
+
+
+def test_a_background_service_without_the_lan_is_restarted(env, tmp_path, monkeypatch, qtbot):
+    settings, _ = env
+    served: list[bytes | None] = [None]
+    c, der, restarts = service_controller(env, tmp_path, monkeypatch, presented=lambda: served[0])
+    settings.hostEnabled = True
+    c.lanEnabled = True  # the service only reads the setting at start
+    assert restarts == [1] and c.lanStatus == "service_restart"
+    c.refresh()
+    assert c.lanStatus == "service_restart"
+    served[0] = der  # the restarted service serves the local network
+    c.refresh()
+    assert c.lanStatus == "running"
+    served[0] = b"another certificate"  # not this computer's certificate
+    c.refresh()
+    assert c.lanStatus == "service_restart"
+
+
+def test_a_service_being_restarted_is_never_replaced_by_the_app(env, tmp_path, monkeypatch):
+    import time
+
+    settings, _ = env
+    alive = [True]
+    c, der, _ = service_controller(env, tmp_path, monkeypatch, presented=lambda: der_ref[0],
+                                   alive=lambda: alive[0])
+    der_ref = [der]
+    settings.hostEnabled = True
+    c._service_restart_until = time.monotonic() + 20
+    alive[0] = False  # briefly gone while it restarts
+    c.refresh()
+    assert c.externalService and FakeServer.instances == []
+    c._service_restart_until = 0.0
+    c.refresh()  # really gone: the app serves the host itself again
+    assert not c.externalService and len(FakeServer.instances) == 1

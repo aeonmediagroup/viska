@@ -20,9 +20,13 @@ The bearer token reaches QML only through the explicit ``revealToken``,
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import os
 import sys
+import threading
+import time
 from collections.abc import Callable
 from importlib.util import find_spec
 from typing import Any
@@ -67,8 +71,14 @@ class HostController(QObject):
         service_probe: Callable[[int], Any] | None = None,
         clipboard: Callable[[str], bool] | None = None,
         port_owner_probe: Callable[[int], str] | None = None,
+        restart_service_on_lan_change: bool = False,
     ) -> None:
         super().__init__(parent)
+        # The app restarts the background service when the local-network setting changes;
+        # tests leave it off so that no real service is touched.
+        self._restart_service: Callable[[], None] | None = (
+            self._restart_service_for_lan if restart_service_on_lan_change else None
+        )
         self._settings = settings
         self._engines = engines
         self._factory = server_factory
@@ -98,6 +108,10 @@ class HostController(QObject):
         settings.hostLanPortChanged.connect(self._on_lan_settings_changed)
         settings.hostLanAddressChanged.connect(lambda _address: self.lanChanged.emit())
         self._lan_status_seen = "off"
+        self._service_lan = "off"  # the background service's listener, as last probed
+        # While we restart the background service it is briefly gone; never take its port then.
+        self._service_restart_until = 0.0
+        self._lan_prober = lan_mod.probe_certificate
 
     # -- properties ------------------------------------------------------------
 
@@ -185,13 +199,18 @@ class HostController(QObject):
         return lan_mod.effective_lan_address(self._settings.host_lan_address_value()) or ""
 
     def _get_lan_status(self) -> str:
-        """``off`` | ``running`` | ``port_busy`` | ``cert_error`` | ``error``.
+        """``off`` | ``running`` | ``port_busy`` | ``cert_error`` | ``error`` |
+        ``host_off`` | ``service_restart``.
 
-        Only the listener of this app is reported: a background service that owns the
-        port serves the local network by itself (and is not asked from here).
+        With a background service the service's own listener is probed (see refresh):
+        ``running`` when it presents this computer's certificate, ``service_restart`` when
+        it does not serve the local network yet. ``host_off``: the local network is on but
+        host mode is not running.
         """
+        if self._external:
+            return self._service_lan if self._settings.host_lan_enabled_value() else "off"
         if self._server is None or not self._running:
-            return "off"
+            return "host_off" if self._settings.host_lan_enabled_value() else "off"
         status = getattr(self._server, "lan_status", "off")
         return status if isinstance(status, str) else "off"
 
@@ -217,8 +236,39 @@ class HostController(QObject):
     lanUrl = Property(str, _get_lan_url, notify=lanChanged)
     lanPin = Property(str, _get_lan_pin, notify=lanChanged)
 
+    def _probe_service_lan(self) -> None:
+        """Ask the background service's listener for its certificate (localhost, fast)."""
+        status = "off"
+        if self._settings.host_lan_enabled_value():
+            der = self._lan_prober(self._settings.host_lan_port_value())
+            pin = tls.parse_pin(self._get_lan_pin())
+            if der and pin and hmac.compare_digest(hashlib.sha256(der).digest(), pin):
+                status = "running"
+            else:
+                status = "service_restart"
+        self._service_lan = status
+
+    def _restart_service_for_lan(self) -> None:
+        """The background service reads the setting at start: restart it, then look again."""
+        def work() -> None:
+            from viska.host.service import restart_service
+
+            result = restart_service()
+            log.info("host_service_restart_for_lan code=%s", getattr(result, "code", ""))
+
+        self._service_restart_until = time.monotonic() + 20
+        threading.Thread(target=work, name="viska-lan-service-restart", daemon=True).start()
+        for delay in (3000, 8000):
+            QTimer.singleShot(delay, self.refresh)
+
     def _on_lan_settings_changed(self, _value: object) -> None:
         """Turning the listener on or off, or changing its port, restarts only the listener."""
+        if self._external:
+            self._service_lan = "service_restart" if self._settings.host_lan_enabled_value() else "off"
+            if self._restart_service is not None:
+                self._restart_service()
+            self.lanChanged.emit()
+            return
         if self._running and self._server is not None:
             sync = getattr(self._server, "sync_lan", None)
             if sync is not None:
@@ -248,7 +298,10 @@ class HostController(QObject):
                 from viska.host.service import SYSTEMD_UNIT, _checked, _unit_path
 
                 if _unit_path().exists():  # the background service reads the new files
+                    self._service_restart_until = time.monotonic() + 20
                     _checked(["systemctl", "--user", "try-restart", SYSTEMD_UNIT])
+            elif ok and self._external and self._restart_service is not None:
+                self._restart_service()
         else:
             ok = False
         self.lanChanged.emit()
@@ -415,10 +468,15 @@ class HostController(QObject):
         """Pull the loaded-model list and the request counters."""
         if self._external:
             if self._probe(self._settings.host_port_value()) is None:  # the service went away
+                if time.monotonic() < self._service_restart_until:
+                    return  # we are restarting it ourselves
                 self._set_external(False)
                 self._timer.stop()
                 if self._settings.host_enabled_value():
                     self.start()
+                return
+            self._probe_service_lan()
+            self._note_lan_status()
             return
         if self._server is None:
             return
