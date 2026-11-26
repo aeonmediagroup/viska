@@ -5,6 +5,11 @@ own machine on a private network (Tailscale), so nothing is counted as cloud
 use: no cloud badge and no usage or cost recording. The host picks its model
 per language itself; the client always sends the language and never a model.
 
+A host on the local network is reached over HTTPS and identified by a pin (the SHA-256
+of its self-signed certificate, from the pairing link): see ``hostclient``. A changed
+certificate is the error kind ``pin_mismatch``, a host that does not answer on the
+local network ``lan_timeout``.
+
 Protocol: docs of the voice project (PROTOCOL.md) — OpenAI-compatible
 POST /v1/audio/transcriptions, unauthenticated GET /health, optional
 authenticated GET /v1/models, Bearer token. The token is passed in by the
@@ -20,6 +25,7 @@ from typing import Any
 
 import httpx
 import numpy as np
+import websocket
 from PySide6.QtCore import QCoreApplication
 
 from viska.core.engines.base import (
@@ -31,11 +37,14 @@ from viska.core.engines.base import (
     TranscribeResult,
 )
 from viska.core.engines.cloud.base import to_wav_bytes
+from viska.core.hostclient import find_pin_mismatch, host_http_client, host_ws_connect
 from viska.core.settings import ACTIVE_LANGUAGES
 
 log = logging.getLogger("viska.remote")
 
 REMOTE_HOST_ENGINE_ID = "remote-host"
+PIN_MISMATCH = "pin_mismatch"  # RemoteHostError.kind: the host's certificate is not the pinned one
+LAN_TIMEOUT = "lan_timeout"  # RemoteHostError.kind: a pinned host does not answer in time
 MAX_AUDIO_SECONDS = 600  # the host's limit (10 minutes)
 # Warning for a recording whose own prompt the host would not take.
 PROMPT_NOT_SENT = "client_prompt_unsupported"
@@ -76,7 +85,8 @@ def served_languages(payload: object) -> tuple[set[str], dict[str, str]] | None:
 class RemoteHostError(EngineUnavailable):
     """The host could not serve the request.
 
-    ``kind`` is one of config, unreachable, auth, not_ready, too_long, error.
+    ``kind`` is one of config, unreachable, auth, not_ready, too_long, pin_mismatch,
+    lan_timeout, error.
     """
 
     def __init__(self, message: str, hint: str = "", kind: str = "error") -> None:
@@ -96,8 +106,11 @@ class RemoteHostEngine(STTEngine):
         transport: httpx.BaseTransport | None = None,
         prompt: str = "",
         progressive: bool = False,
+        pin: str | None = None,
     ) -> None:
         self._url = url.rstrip("/")
+        self._pin = pin or None
+        self.last_error_kind = ""  # kind of the failure behind the last False test_connection
         self._token = token
         self._proofread = proofread
         self._transport = transport
@@ -113,13 +126,52 @@ class RemoteHostEngine(STTEngine):
     def is_loaded(self) -> bool:
         return self._client is not None
 
+    @property
+    def pinned(self) -> bool:
+        return self._pin is not None
+
     def _new_client(self) -> httpx.Client:
-        return httpx.Client(
-            base_url=self._url,
-            headers={"Authorization": f"Bearer {self._token}"},
-            timeout=REQUEST_TIMEOUT,
-            transport=self._transport,
+        try:
+            return host_http_client(
+                self._url, self._token, self._pin, REQUEST_TIMEOUT, transport=self._transport
+            )
+        except ValueError as exc:  # a pin without an https address, or a malformed pin
+            raise RemoteHostError(
+                "the pinned host address is not valid",
+                hint=QCoreApplication.translate("RemoteHostEngine", "Check the host address."),
+                kind="config",
+            ) from exc
+
+    def _pin_error(self) -> RemoteHostError:
+        return RemoteHostError(
+            "the host certificate does not match the pin",
+            hint=QCoreApplication.translate(
+                "RemoteHostEngine",
+                "This host's certificate has changed. Scan its QR code again.",
+            ),
+            kind=PIN_MISMATCH,
         )
+
+    def _lan_timeout_error(self) -> RemoteHostError:
+        return RemoteHostError(
+            "the host does not answer on the local network",
+            hint=QCoreApplication.translate(
+                "RemoteHostEngine",
+                "The host does not answer on the local network. Check that both computers "
+                "are on the same network and that the host's firewall allows port 8766.",
+            ),
+            kind=LAN_TIMEOUT,
+        )
+
+    def _transport_error(self, exc: BaseException) -> RemoteHostError | None:
+        """The pin errors behind a transport failure (httpx or websocket), else None."""
+        if find_pin_mismatch(exc) is not None:
+            return self._pin_error()
+        if self._pin and isinstance(
+            exc, (httpx.TimeoutException, TimeoutError, websocket.WebSocketTimeoutException)
+        ):
+            return self._lan_timeout_error()
+        return None
 
     def load(self) -> None:
         """Create the client and check /health (short timeout)."""
@@ -145,9 +197,12 @@ class RemoteHostEngine(STTEngine):
             response = client.request(method, path, **kwargs)
         except httpx.TransportError as exc:
             log.info("remote_host_transport_error type=%s", type(exc).__name__)
+            pin_error = self._transport_error(exc)
+            if pin_error is not None:
+                raise pin_error from exc
             raise RemoteHostError(
                 "the Viska host is unreachable",
-                hint=QCoreApplication.translate(
+                hint=self._lan_timeout_error().hint if self._pin else QCoreApplication.translate(
                     "RemoteHostEngine",
                     "Is Tailscale connected? Check that the host is on and the address is right.",
                 ),
@@ -296,14 +351,15 @@ class RemoteHostEngine(STTEngine):
         custom_prompt = self._prompt if prompt is None else prompt
         if not self._progressive or "progressive" not in self.health.get("features", ()):
             return None
-        import websocket
-
         address = self._url.replace("https://", "wss://", 1).replace(
             "http://", "ws://", 1) + "/v1/dictate"
-        socket = websocket.create_connection(
-            address, header=[f"Authorization: Bearer {self._token}"],
-            timeout=RESULT_TIMEOUT_S,
-        )
+        try:
+            socket = host_ws_connect(address, self._token, self._pin, RESULT_TIMEOUT_S)
+        except (OSError, websocket.WebSocketException) as exc:
+            pin_error = self._transport_error(exc)
+            if pin_error is not None:
+                raise pin_error from exc
+            raise
         start: dict[str, Any] = {"type": "start", "lang": language or "auto",
                                  "sample_rate": _RATE,
                                  "proofread": "intuitive" if requested else "off",
@@ -372,6 +428,9 @@ class RemoteHostEngine(STTEngine):
                 )
             return True, message
         except RemoteHostError as exc:
+            self.last_error_kind = exc.kind
+            if exc.kind in (PIN_MISMATCH, LAN_TIMEOUT):
+                return False, exc.hint  # the hint is the whole message for these
             return False, f"{exc} — {exc.hint}" if exc.hint else str(exc)
         finally:
             if client is not self._client:
@@ -444,8 +503,6 @@ class RemoteStream:
         self.proofread = proofread
 
     def feed(self, audio: np.ndarray) -> None:
-        import websocket
-
         pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
         self.socket.send(pcm, opcode=websocket.ABNF.OPCODE_BINARY)
 
@@ -479,8 +536,6 @@ class RemoteStream:
             raise RemoteHostError("the host could not transcribe", kind="error")
 
     def _receive(self) -> dict[str, Any]:
-        import websocket
-
         try:
             raw = self.socket.recv()
         except websocket.WebSocketTimeoutException as exc:

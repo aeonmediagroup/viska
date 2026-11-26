@@ -66,3 +66,16 @@ def test_bundle_contains_neural_vad_and_pinned_model() -> None:
     assert hashlib.sha256((data / "silero_vad.onnx").read_bytes()).hexdigest() == (
         "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
     )
+
+
+def test_bundle_explains_why_it_uses_the_local_network() -> None:
+    spec = (MACOS / "viska.spec").read_text(encoding="utf-8")
+    assert '"NSLocalNetworkUsageDescription"' in spec
+    assert "Viska connects to your own Viska host on the local network." in spec
+
+
+def test_host_extra_carries_cryptography_for_the_local_network_certificate() -> None:
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+    assert any(name.startswith("cryptography") for name in project["optional-dependencies"]["host"])
+    core = project["dependencies"]
+    assert not any(name.startswith("cryptography") for name in core)  # the client never needs it

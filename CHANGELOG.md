@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Reach your Viska host on the local network, without Tailscale.** In host mode a new
+  option (off by default) also serves the host on your own network over HTTPS, on port 8766.
+  The host creates its own certificate, and the pairing link and QR code carry a pin of it, so
+  Remote GPU on another computer connects to exactly that host and to nothing else; the
+  certificate is checked before the token is sent. Only computers on private addresses are
+  served, and "Renew certificate" cancels every local-network pairing. A host that no longer
+  matches its pin, or that does not answer on the network, gets its own message instead of a
+  silent fallback. Tailscale and Caddy keep working as before. Needs `cryptography` (part of
+  the `host` extra). macOS asks once for permission to use the local network.
+
 ## [0.8.2] - 2026-11-16
 
 Released for Debian/Ubuntu and Arch; macOS and Windows stay at 0.8.1.

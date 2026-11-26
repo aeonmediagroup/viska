@@ -117,19 +117,29 @@ def ensure_host_token() -> str | None:
 REMOTE_HOST_ACCOUNT = "viska-remote-host"
 
 
-def _remote_account(url: str) -> str | None:
+def _remote_account(url: str, pin: str | None = None) -> str | None:
+    """Keyring account of a remote host's token.
+
+    A pinned host (local network, docs/HOST_PROTOCOL.md) is identified by its pin, so the
+    token survives a new address: ``viska-remote-host:pin:<pin>``. Without a pin the
+    account is per address. A pin that is not valid gives no account.
+    """
+    if pin:
+        from viska.host.tls import parse_pin
+
+        return f"{REMOTE_HOST_ACCOUNT}:pin:{pin}" if parse_pin(pin) is not None else None
     from viska.core.settings import normalize_remote_host_url
 
     normalized = normalize_remote_host_url(url)
     return f"{REMOTE_HOST_ACCOUNT}:{normalized}" if normalized else None
 
 
-def get_remote_host_token(url: str) -> str | None:
-    account = _remote_account(url)
+def get_remote_host_token(url: str, pin: str | None = None) -> str | None:
+    account = _remote_account(url, pin)
     if account is None:
         return None
     token = get_key_guarded(account)
-    if token is not None:
+    if token is not None or pin:
         return token
     from viska.core.keyring_guard import last_failure_reason
 
@@ -143,11 +153,11 @@ def get_remote_host_token(url: str) -> str | None:
     return legacy
 
 
-def set_remote_host_token(url: str, token: str) -> bool:
-    account = _remote_account(url)
+def set_remote_host_token(url: str, token: str, pin: str | None = None) -> bool:
+    account = _remote_account(url, pin)
     return bool(account and set_key(account, token))
 
 
-def delete_remote_host_token(url: str) -> bool:
-    account = _remote_account(url)
+def delete_remote_host_token(url: str, pin: str | None = None) -> bool:
+    account = _remote_account(url, pin)
     return bool(account and delete_key(account))

@@ -107,6 +107,24 @@ def run_headless(port: int | None = None) -> int:
     wake.setInterval(SIGNAL_POLL_MS)
     wake.timeout.connect(lambda: None)
     wake.start()
+    lan_reported: list[str | None] = [None]
+
+    def report_lan(status: str) -> None:
+        """Print the local-network address when the listener runs (never token or link)."""
+        if status == lan_reported[0]:
+            return
+        lan_reported[0] = status
+        if status == "running":
+            from viska.host.lan import effective_lan_address, lan_url
+
+            address = effective_lan_address(settings.host_lan_address_value())
+            url = lan_url(address, server.lan_port) if address else ""
+            print(f"Viska host listening on the local network: "
+                  f"{url or f'https://<this computer>:{server.lan_port}'}", flush=True)
+        elif status != "off":
+            print(f"viska: the local-network listener is not running ({status})",
+                  file=sys.stderr, flush=True)
+
     last_mtime = [settings.path.stat().st_mtime_ns if settings.path.exists() else None]
 
     def reload_settings() -> None:
@@ -116,6 +134,7 @@ def run_headless(port: int | None = None) -> int:
             settings.reload_from_disk()
             engines.set_idle_unload_seconds(settings.engine_idle_unload_minutes_value() * 60)
             server.refresh_proofread()
+            report_lan(server.sync_lan())
 
     poll = QTimer(app)
     poll.setInterval(10_000)
@@ -123,6 +142,7 @@ def run_headless(port: int | None = None) -> int:
     poll.start()
     print(f"Viska host listening on http://127.0.0.1:{server.port}", flush=True)
     log.info("host_headless_ready port=%d", server.port)
+    report_lan(server.lan_status)
     try:
         code = int(app.exec())
     finally:

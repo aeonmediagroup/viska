@@ -19,6 +19,7 @@ from viska.core.engines.base import drop_edge_hallucinations
 from viska.core.engines.longform import _plan_long_form_chunks
 from viska.core.engines.manager import EngineCancelled, EngineManager, Priority
 from viska.core.filechooser import NativeAudioFileChooser
+from viska.core.hostclient import host_http_client
 from viska.core.models.registry import models_dir
 from viska.core.settings import SettingsService
 
@@ -94,6 +95,7 @@ class MeetingService(QObject):
         self._availability.connect(self._set_availability)
         settings.engineChanged.connect(lambda _value: self.refreshRemoteAvailability())
         settings.remoteHostUrlChanged.connect(lambda _value: self.refreshRemoteAvailability())
+        settings.remoteHostPinChanged.connect(lambda _value: self.refreshRemoteAvailability())
         self.refreshRemoteAvailability()
 
     def _set_status(self, value: str) -> None:
@@ -157,14 +159,15 @@ class MeetingService(QObject):
             self._set_availability(False)
             return
         url = self._settings.remote_host_url_value()
+        pin = self._settings.remote_host_pin_value() or None
         if not url:
             self._set_availability(False)
             return
 
         def probe() -> None:
             try:
-                with httpx.Client(
-                    base_url=url, transport=self._transport, timeout=httpx.Timeout(5.0, connect=3.0)
+                with host_http_client(
+                    url, "", pin, httpx.Timeout(5.0, connect=3.0), transport=self._transport
                 ) as client:
                     response = client.get("/health")
                     response.raise_for_status()
@@ -277,11 +280,12 @@ class MeetingService(QObject):
 
     def _check_remote(self) -> bool:
         url = self._settings.remote_host_url_value()
+        pin = self._settings.remote_host_pin_value() or None
         if not url:
             return False
         try:
-            with httpx.Client(
-                base_url=url, transport=self._transport, timeout=httpx.Timeout(5.0, connect=3.0)
+            with host_http_client(
+                url, "", pin, httpx.Timeout(5.0, connect=3.0), transport=self._transport
             ) as client:
                 response = client.get("/health")
                 response.raise_for_status()
@@ -358,16 +362,14 @@ class MeetingService(QObject):
         self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
     ) -> list[diarize.Segment]:
         url = self._settings.remote_host_url_value()
-        token = secrets.get_remote_host_token(url)
+        pin = self._settings.remote_host_pin_value() or None
+        token = secrets.get_remote_host_token(url, pin)
         if not token:
             raise RuntimeError(self.tr("Configure the Viska Server token in Remote GPU settings."))
         meeting_id: str | None = None
         try:
-            with httpx.Client(
-                base_url=url,
-                transport=self._transport,
-                timeout=httpx.Timeout(120.0, connect=3.0),
-                headers={"Authorization": f"Bearer {token}"},
+            with host_http_client(
+                url, token, pin, httpx.Timeout(120.0, connect=3.0), transport=self._transport
             ) as client:
                 try:
                     params: dict[str, str] = {

@@ -70,6 +70,7 @@ analysis = Analysis(
         "h11",
         "python_multipart",
         "segno",  # pairing QR code (host mode)
+        "cryptography",  # certificate of the local-network listener (host mode)
         "_pywhispercpp",
         "onnxruntime",
         *collect_submodules("sherpa_onnx"),

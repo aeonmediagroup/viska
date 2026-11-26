@@ -28,6 +28,7 @@ hidden_imports = [
     "h11",
     "python_multipart",
     "segno",  # pairing QR code (host mode)
+    "cryptography",  # certificate of the local-network listener (host mode)
 ]
 
 analysis = Analysis(
@@ -105,6 +106,11 @@ app = BUNDLE(
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": (
             "Viska records microphone audio only when you start dictation."
+        ),
+        # macOS asks once before an app talks to devices on the local network (host mode
+        # with "reachable on the local network", and a Remote GPU on the same network).
+        "NSLocalNetworkUsageDescription": (
+            "Viska connects to your own Viska host on the local network."
         ),
     },
 )

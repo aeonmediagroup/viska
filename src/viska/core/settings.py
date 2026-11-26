@@ -9,6 +9,7 @@ the app from starting.
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
 import re
@@ -24,6 +25,7 @@ from viska.core.appmodes import APP_MODE_STYLES
 from viska.core.hotkeys.shortcut_capture import same_combo
 from viska.core.proofread.base import LEGACY_LEVELS, LEVELS
 from viska.core.translate import normalize_translation_language
+from viska.host.tls import parse_pin
 
 THEMES = ("system", "light", "dark")
 
@@ -52,7 +54,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 25
+    schema_version: int = 26
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -136,8 +138,14 @@ class Settings:
     host_models: dict[str, str] = field(default_factory=dict)  # lang → model id; {} = suggest
     host_proofread_provider: str = "auto"  # auto | ollama_cloud | local (host proofreading)
     use_local_host_service: bool = True  # route own dictation to a local background host
+    # Local-network listener (docs/HOST_PROTOCOL.md, 0.9.0): HTTPS with a self-signed
+    # certificate, off by default. "" address = the address of the default route.
+    host_lan_enabled: bool = False
+    host_lan_port: int = 8766
+    host_lan_address: str = ""
     # -- remote GPU client mode (host mode B4) -----------------------------
     remote_host_url: str = ""  # https://host[:port]; the token lives in the keyring
+    remote_host_pin: str = ""  # cert-sha256:... of a host on the local network; "" = none
     remote_host_fallback_local: bool = True  # use the local model when the host fails
     remote_proofread_where: str = "host"  # one of REMOTE_PROOFREAD_WHERE
     models_window_width: int = 900
@@ -168,6 +176,14 @@ def normalize_remote_host_url(value: str) -> str:
     if ":" in host:  # IPv6 literal
         host = f"[{host}]"
     return f"{scheme}://{host}" + (f":{port}" if port else "")
+
+
+def normalize_lan_address(value: str) -> str:
+    """A usable override of the local-network address: a private IPv4 literal, else ""."""
+    from viska.host.lan import is_advertisable
+
+    text = value.strip()
+    return text if is_advertisable(text) and str(ipaddress.IPv4Address(text)) == text else ""
 
 
 def _accepted(default: object, value: object) -> object | None:
@@ -272,6 +288,12 @@ def _coerced(raw: dict[str, object]) -> Settings:
     if settings.host_proofread_provider not in HOST_PROOFREAD_PROVIDERS:
         settings.host_proofread_provider = defaults.host_proofread_provider
     settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
+    if not 1 <= settings.host_lan_port <= 65535:
+        settings.host_lan_port = defaults.host_lan_port
+    settings.host_lan_address = normalize_lan_address(settings.host_lan_address)
+    if (parse_pin(settings.remote_host_pin) is None
+            or not settings.remote_host_url.startswith("https://")):
+        settings.remote_host_pin = defaults.remote_host_pin  # a pin needs an https address
     if settings.remote_proofread_where not in REMOTE_PROOFREAD_WHERE:
         settings.remote_proofread_where = defaults.remote_proofread_where
     if not 0 <= settings.engine_idle_unload_minutes <= 1440:
@@ -375,6 +397,7 @@ def _coerced(raw: dict[str, object]) -> Settings:
         # for everyone, also when this machine serves other devices as a host.
         settings.progressive_transcription = True
         settings.host_progressive = True
+    # 26 (0.9.0) added host_lan_* and remote_host_pin; older files take their defaults.
     # New fields use dataclass defaults for older files.
     settings.schema_version = defaults.schema_version
     return settings
@@ -439,6 +462,10 @@ class SettingsService(QObject):
     hotkeysEnabledChanged = Signal(bool)
     hostEnabledChanged = Signal(bool)
     hostPortChanged = Signal(int)
+    hostLanEnabledChanged = Signal(bool)
+    hostLanPortChanged = Signal(int)
+    hostLanAddressChanged = Signal(str)
+    remoteHostPinChanged = Signal(str)
     hostPublicPortChanged = Signal(int)
     hostAllowProofreadChanged = Signal(bool)
     hostAllowClientPromptChanged = Signal(bool)
@@ -510,6 +537,18 @@ class SettingsService(QObject):
 
     def host_port_value(self) -> int:
         return self._settings.host_port
+
+    def host_lan_enabled_value(self) -> bool:
+        return self._settings.host_lan_enabled
+
+    def host_lan_port_value(self) -> int:
+        return self._settings.host_lan_port
+
+    def host_lan_address_value(self) -> str:
+        return self._settings.host_lan_address
+
+    def remote_host_pin_value(self) -> str:
+        return self._settings.remote_host_pin
 
     def host_public_port_value(self) -> int:
         return self._settings.host_public_port
@@ -922,6 +961,10 @@ class SettingsService(QObject):
         for setting_name, signal in (
             ("host_allow_client_prompt", self.hostAllowClientPromptChanged),
             ("host_progressive", self.hostProgressiveChanged),
+            ("host_lan_enabled", self.hostLanEnabledChanged),
+            ("host_lan_port", self.hostLanPortChanged),
+            ("host_lan_address", self.hostLanAddressChanged),
+            ("remote_host_pin", self.remoteHostPinChanged),
             ("progressive_transcription", self.progressiveTranscriptionChanged),
         ):
             if getattr(previous, setting_name) != getattr(self._settings, setting_name):
@@ -1115,6 +1158,9 @@ class SettingsService(QObject):
         "windows_double_tap_enabled", "windowsDoubleTapEnabledChanged"
     )
     _get_host_enabled, _set_host_enabled = _make_bool("host_enabled", "hostEnabledChanged")
+    _get_host_lan_enabled, _set_host_lan_enabled = _make_bool(
+        "host_lan_enabled", "hostLanEnabledChanged"
+    )
     _get_host_allow_client_prompt, _set_host_allow_client_prompt = _make_bool(
         "host_allow_client_prompt", "hostAllowClientPromptChanged"
     )
@@ -1186,8 +1232,25 @@ class SettingsService(QObject):
         if normalized == self._settings.remote_host_url:
             return
         self._settings.remote_host_url = normalized
+        # A pin needs an https address; an emptied or http address cannot keep one.
+        pin_dropped = bool(self._settings.remote_host_pin) and not normalized.startswith("https://")
+        if pin_dropped:
+            self._settings.remote_host_pin = ""
         self.save()
+        if pin_dropped:
+            self.remoteHostPinChanged.emit("")
         self.remoteHostUrlChanged.emit(normalized)
+
+    def set_remote_host_pin(self, value: str) -> None:
+        """Store a valid pin (or "" for none); an invalid pin is ignored."""
+        pin = value.strip()
+        if pin and parse_pin(pin) is None:
+            return
+        if pin == self._settings.remote_host_pin:
+            return
+        self._settings.remote_host_pin = pin
+        self.save()
+        self.remoteHostPinChanged.emit(pin)
     _get_proofread_cloud, _set_proofread_cloud = _make_str(
         "proofread_cloud_provider", "proofreadProviderChanged"
     )
@@ -1417,6 +1480,29 @@ class SettingsService(QObject):
         self.save()
         self.hostPublicPortChanged.emit(value)
 
+    def _get_host_lan_port(self) -> int:
+        return self._settings.host_lan_port
+
+    def _set_host_lan_port(self, value: int) -> None:
+        if type(value) is not int or not 1 <= value <= 65535:
+            return
+        if value == self._settings.host_lan_port:
+            return
+        self._settings.host_lan_port = value
+        self.save()
+        self.hostLanPortChanged.emit(value)
+
+    def _get_host_lan_address(self) -> str:
+        return self._settings.host_lan_address
+
+    def _set_host_lan_address(self, value: str) -> None:
+        normalized = normalize_lan_address(value)
+        if (value.strip() and not normalized) or normalized == self._settings.host_lan_address:
+            return  # an address that is not private IPv4 is ignored; "" clears the override
+        self._settings.host_lan_address = normalized
+        self.save()
+        self.hostLanAddressChanged.emit(normalized)
+
     def _get_host_port(self) -> int:
         return self._settings.host_port
 
@@ -1635,6 +1721,18 @@ class SettingsService(QObject):
     )
     hostEnabled = Property(bool, _get_host_enabled, _set_host_enabled, notify=hostEnabledChanged)
     hostPort = Property(int, _get_host_port, _set_host_port, notify=hostPortChanged)
+    set_host_lan_enabled = _set_host_lan_enabled
+    set_host_lan_port = _set_host_lan_port
+    set_host_lan_address = _set_host_lan_address
+    hostLanEnabled = Property(
+        bool, _get_host_lan_enabled, _set_host_lan_enabled, notify=hostLanEnabledChanged
+    )
+    hostLanPort = Property(int, _get_host_lan_port, _set_host_lan_port, notify=hostLanPortChanged)
+    hostLanAddress = Property(
+        str, _get_host_lan_address, _set_host_lan_address, notify=hostLanAddressChanged
+    )
+    remoteHostPin = Property(str, lambda self: self._settings.remote_host_pin,
+                             notify=remoteHostPinChanged)
     hostPublicPort = Property(
         int, _get_host_public_port, _set_host_public_port, notify=hostPublicPortChanged
     )

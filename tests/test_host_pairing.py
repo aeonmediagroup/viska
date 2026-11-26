@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from viska.host.pairing import build_pair_link, parse_pair_link, qr_png_data_url
+from viska.host.pairing import PairLink, build_pair_link, parse_pair_link, qr_png_data_url
 
 URL = "https://my-pc.tail1234.ts.net:8765"
 TOKEN = "abc-DEF_123"
@@ -27,13 +27,13 @@ def test_link_has_the_documented_shape() -> None:
 def test_values_are_url_encoded() -> None:
     link = build_pair_link("https://h.ts.net:8765/a b?x=1&y=2", "t&k=1 +/")
     assert "&y=2" not in link and " " not in link
-    assert parse_pair_link(link) == ("https://h.ts.net:8765/a b?x=1&y=2", "t&k=1 +/")
+    assert parse_pair_link(link) == PairLink("https://h.ts.net:8765/a b?x=1&y=2", "t&k=1 +/")
 
 
 @pytest.mark.parametrize("scheme", ["viska-voice", "viska", "VISKA-VOICE"])
 def test_parse_accepts_both_schemes(scheme: str) -> None:
     link = build_pair_link(URL, TOKEN).replace("viska-voice", scheme, 1)
-    assert parse_pair_link(f"  {link}\n") == (URL, TOKEN)
+    assert parse_pair_link(f"  {link}\n") == PairLink(URL, TOKEN, None)
 
 
 @pytest.mark.parametrize(

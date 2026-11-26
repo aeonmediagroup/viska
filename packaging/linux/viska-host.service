@@ -9,6 +9,8 @@
 #
 # The server listens on 127.0.0.1 only; expose it on your tailnet with
 #   tailscale serve --bg 8765
+# Unless the user turns on "reachable on the local network" (host_lan_enabled, off by
+# default): then a second, TLS-only listener serves port 8766 to private addresses.
 # The GUI installer writes a token-only ~/.config/viska/host.env with mode 0600.
 # Set up a token in the GUI before installing this unit manually.
 # Use a drop-in for a different port: ExecStart= then ExecStart=viska --host --port N

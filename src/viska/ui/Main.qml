@@ -6176,7 +6176,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
                 color: pal.textMuted
-                text: qsTr("Send your speech to your own Viska host or Viska Server, over Tailscale or your own HTTPS address. The token is stored in the system keyring, separately for each address.")
+                text: qsTr("Send your speech to your own Viska host or Viska Server, over Tailscale, your own HTTPS address or your local network. Paste the host's pairing link to connect. The token is stored in the system keyring.")
             }
 
             Label {
@@ -6207,6 +6207,15 @@ ApplicationWindow {
                 font.pixelSize: 12
                 color: pal.warning
                 text: remoteHostDialog.rc ? remoteHostDialog.rc.addressError : ""
+            }
+            Label {
+                objectName: "hostPinnedNote"
+                Layout.fillWidth: true
+                visible: remoteHostDialog.rc && remoteHostDialog.rc.pinned
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pal.accent
+                text: qsTr("Local network: the connection is encrypted, and only this host's own certificate is accepted.")
             }
 
             Label {
@@ -6333,12 +6342,25 @@ ApplicationWindow {
         readonly property bool inService: hc ? hc.externalService : false
         property string tokenShown: ""      // the secret is only held while it is shown
         property string qrSource: ""        // ditto: the pairing code contains the token
+        property string lanQrSource: ""     // the local-network pairing code (also holds the token)
         property string copyNotice: ""
         property bool tokenRenewed: false   // a running service still uses the old token
 
         function hideSecrets() {
             tokenShown = ""
             qrSource = ""
+            lanQrSource = ""
+        }
+
+        function lanStatusText(status) {
+            if (status === "port_busy")
+                return qsTr("Port %1 is already in use by another program. Choose another port.")
+                       .arg(hc ? hc.lanPort : 8766)
+            if (status === "cert_error")
+                return qsTr("The certificate could not be created or read. Renew the certificate.")
+            if (status === "error")
+                return qsTr("The local network could not be started. Try switching it off and on again.")
+            return ""
         }
 
         function idleText(seconds, busy) {
@@ -6791,8 +6813,166 @@ ApplicationWindow {
                     onClicked: Qt.openUrlExternally(hostDialog.hs.tailscaleHelpUrl)
                 }
 
+                // -- local network (pinned HTTPS, no Tailscale) ------------------------------------
+                Label { font.bold: true; color: pal.accent; text: qsTr("Local network") }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: qsTr("Devices on the same network as this computer can connect directly, without Tailscale. The connection is encrypted with a certificate that this computer creates, and each paired device accepts only this computer's own certificate. It works only on your local network.")
+                }
+                Switch {
+                    objectName: "hostLanSwitch"
+                    text: qsTr("Reachable on the local network (HTTPS)")
+                    enabled: hostDialog.hc !== null
+                    checked: hostDialog.hc ? hostDialog.hc.lanEnabled : false
+                    onToggled: if (hostDialog.hc) {
+                        hostDialog.lanQrSource = ""
+                        hostDialog.hc.lanEnabled = checked
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    visible: hostDialog.inService && hostDialog.hc && hostDialog.hc.lanEnabled
+                    text: qsTr("The background service runs the host. Restart the service so that it uses this setting.")
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 6
+                    visible: hostDialog.hc && hostDialog.hc.lanEnabled
+                    Label { color: pal.text; text: qsTr("Port") }
+                    SpinBox {
+                        objectName: "hostLanPortSpin"
+                        from: 1024; to: 65535
+                        editable: true
+                        textFromValue: function(value) { return String(value) }
+                        valueFromText: function(text) { return parseInt(text, 10) }
+                        value: hostDialog.hc ? hostDialog.hc.lanPort : 8766
+                        onValueModified: if (hostDialog.hc) {
+                            hostDialog.lanQrSource = ""
+                            hostDialog.hc.lanPort = value
+                        }
+                    }
+                    Label { color: pal.text; text: qsTr("Address") }
+                    TextField {
+                        objectName: "hostLanAddressField"
+                        Layout.fillWidth: true
+                        placeholderText: hostDialog.hc && hostDialog.hc.lanAddress.length > 0
+                                         ? qsTr("Detected: %1").arg(hostDialog.hc.lanAddress)
+                                         : qsTr("For example 192.168.1.20")
+                        text: hostDialog.hc ? hostDialog.hc.lanAddressOverride : ""
+                        onEditingFinished: if (hostDialog.hc) {
+                            hostDialog.lanQrSource = ""
+                            hostDialog.hc.lanAddressOverride = text.trim()
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    visible: hostDialog.hc && hostDialog.hc.lanEnabled
+                    text: qsTr("Leave the address empty to use the detected one. Give this computer a fixed address in your router, so that paired devices keep finding it. The firewall may ask once whether Viska may accept connections: allow it for private networks only.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.hc && hostDialog.hc.lanStatus === "running"
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        color: pal.text
+                        text: qsTr("Local address: %1").arg(hostDialog.hc ? hostDialog.hc.lanUrl : "")
+                    }
+                    Button {
+                        text: qsTr("Copy")
+                        enabled: hostDialog.hs !== null
+                        onClicked: hostDialog.hs.copyText(hostDialog.hc.lanUrl)
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.danger
+                    visible: text.length > 0
+                    text: hostDialog.hc && hostDialog.hc.lanEnabled
+                          ? hostDialog.lanStatusText(hostDialog.hc.lanStatus) : ""
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: pal.warning
+                    visible: hostDialog.hc && hostDialog.hc.lanStatus === "running"
+                             && hostDialog.hc.lanUrl.length === 0
+                    text: qsTr("No address on the local network was found. Enter this computer's address above.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    visible: hostDialog.hc && hostDialog.hc.lanEnabled
+                    Button {
+                        objectName: "hostLanShowPairingButton"
+                        text: hostDialog.lanQrSource.length > 0
+                              ? qsTr("Hide pairing code") : qsTr("Show pairing code")
+                        enabled: hostDialog.hc && hostDialog.hc.lanStatus === "running"
+                                 && hostDialog.hc.lanUrl.length > 0
+                        onClicked: hostDialog.lanQrSource = hostDialog.lanQrSource.length > 0
+                                   ? "" : hostDialog.hc.lanPairingQr()
+                    }
+                    Button {
+                        text: qsTr("Copy pairing link")
+                        enabled: hostDialog.hc && hostDialog.hc.lanStatus === "running"
+                                 && hostDialog.hc.lanUrl.length > 0
+                        onClicked: hostDialog.copyNotice = hostDialog.hc.copyLanPairingLink()
+                                   ? qsTr("Pairing link copied to the clipboard (it contains the token)")
+                                   : qsTr("Could not copy")
+                    }
+                    Button {
+                        objectName: "hostRenewCertificateButton"
+                        text: qsTr("Renew certificate")
+                        onClicked: {
+                            hostCertDialog.ownerWindow = hostDialog.ownerWindow
+                            hostCertDialog.open()
+                        }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: hostDialog.lanQrSource.length > 0
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: pal.danger
+                        text: qsTr("This code contains the secret token. Anyone who scans it can use your GPU. Show it only to your own devices.")
+                    }
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: 236
+                        implicitHeight: 236
+                        color: "#ffffff"
+                        radius: 6
+                        Image {
+                            objectName: "hostLanPairingQr"
+                            anchors.centerIn: parent
+                            width: 220
+                            height: 220
+                            fillMode: Image.PreserveAspectFit
+                            smooth: false
+                            source: hostDialog.lanQrSource
+                        }
+                    }
+                }
+
                 // -- pairing ------------------------------------------------------------------------
-                Label { font.bold: true; color: pal.accent; text: qsTr("Pair a device") }
+                Label { font.bold: true; color: pal.accent; text: qsTr("Pair a device over Tailscale") }
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
@@ -6962,6 +7142,45 @@ ApplicationWindow {
                             ? qsTr("A new token was created. Pair your devices again.")
                             : qsTr("The token could not be renewed.")
                         hostRenewDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    ViskaDialog {
+        id: hostCertDialog
+        objectName: "hostCertDialog"
+        width: Math.min(parent.width - 48, 460)
+        title: qsTr("Renew the certificate?")
+        standardButtons: Dialog.NoButton
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.text
+                text: qsTr("A new certificate is created. Every device paired over the local network stops connecting and must scan the new pairing code. Devices that connect through Tailscale are not affected.")
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 8
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: hostCertDialog.close()
+                }
+                Button {
+                    objectName: "hostCertConfirmButton"
+                    text: qsTr("Renew certificate")
+                    onClicked: {
+                        hostDialog.hideSecrets()
+                        var renewed = hostDialog.hc && hostDialog.hc.renewCertificate()
+                        hostDialog.copyNotice = renewed
+                            ? qsTr("A new certificate was created. Pair your local-network devices again.")
+                            : qsTr("The certificate could not be renewed.")
+                        hostCertDialog.close()
                     }
                 }
             }

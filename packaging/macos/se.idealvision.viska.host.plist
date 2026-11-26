@@ -6,6 +6,8 @@
             launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/se.idealvision.viska.host.plist
   (or let Viska do it through host/service.py install_service).
   The server listens on 127.0.0.1 only; expose it with: tailscale serve, background mode, port 8765.
+  (Unless host_lan_enabled is turned on: then a TLS-only listener also serves port 8766 on the
+  local network to private addresses.)
   The bearer token comes from the login keychain.
 -->
 <plist version="1.0">

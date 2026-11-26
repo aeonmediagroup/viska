@@ -306,7 +306,7 @@ class TestUrlAndSettings:
 
     def test_defaults(self) -> None:
         defaults = Settings()
-        assert defaults.schema_version == 25
+        assert defaults.schema_version == 26
         assert defaults.remote_host_url == ""
         assert defaults.remote_host_fallback_local is True
         assert defaults.remote_proofread_where == "host"
@@ -481,8 +481,8 @@ def remote_service(qapp, tmp_path, monkeypatch, fake_keyring, host):
 
     original_init = remote_mod.RemoteHostEngine.__init__
 
-    def patched_init(self, url, token, proofread=False, transport=None):
-        original_init(self, url, token, proofread, transport=httpx.MockTransport(host))
+    def patched_init(self, url, token, proofread=False, transport=None, **kwargs):
+        original_init(self, url, token, proofread, transport=httpx.MockTransport(host), **kwargs)
 
     monkeypatch.setattr(remote_mod.RemoteHostEngine, "__init__", patched_init)
 

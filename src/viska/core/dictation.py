@@ -78,6 +78,9 @@ PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
 # After the remote host failed, use the local model for this long before
 # trying the host again (never one failed request per dictation).
 REMOTE_HOST_BACKOFF_SECONDS = 60.0
+# Failures that are not "the host is down": a backoff would hide them behind the local model.
+# A changed certificate (pin_mismatch) must be reported on every attempt.
+_NO_BACKOFF_KINDS = ("auth", "config", "pin_mismatch")
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
 FFMPEG_DECODE_TIMEOUT_SECONDS = 300
 
@@ -255,6 +258,7 @@ class DictationService(QObject):
         settings.languageModelsChanged.connect(self._on_local_engine_setting_changed)
         settings.sttDeviceChanged.connect(self._on_local_engine_setting_changed)
         settings.remoteHostUrlChanged.connect(self._on_remote_host_setting_changed)
+        settings.remoteHostPinChanged.connect(self._on_remote_host_setting_changed)
         settings.engineIdleUnloadMinutesChanged.connect(
             lambda minutes: self._engines.set_idle_unload_seconds(minutes * 60)
         )
@@ -849,7 +853,7 @@ class DictationService(QObject):
                 if self._remote_recording == recording:
                     if loopback:
                         self.local_host.mark_failed()
-                    elif getattr(exc, "kind", "error") not in ("auth", "config"):
+                    elif getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS:
                         self._remote_host_last_error = exc
                         self._remote_host_down_until = (
                             time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
@@ -1028,7 +1032,7 @@ class DictationService(QObject):
         except Exception as exc:
             if loopback:
                 self.local_host.mark_failed()  # the local model takes this one
-            elif getattr(exc, "kind", "error") not in ("auth", "config"):
+            elif getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS:
                 self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
             if self._is_active_job(job):
                 self._transcribe(audio, job, prewarm)  # POST/fallback to local
@@ -1567,7 +1571,8 @@ class DictationService(QObject):
                 hint=self.tr("Enter the host address under Remote GPU settings."),
                 kind="config",
             )
-        token = secrets.get_remote_host_token(url)
+        pin = self._settings.remote_host_pin_value() or None
+        token = secrets.get_remote_host_token(url, pin)
         if not token:
             raise RemoteHostError(
                 "no Viska host token stored",
@@ -1576,7 +1581,7 @@ class DictationService(QObject):
             )
         from viska.core.engines.remote import RemoteHostEngine
 
-        engine = RemoteHostEngine(url, token)
+        engine = RemoteHostEngine(url, token, pin=pin)
         engine._progressive = self._settings.progressive_transcription_value()
         engine.load()
         return engine
@@ -1595,6 +1600,7 @@ class DictationService(QObject):
                 REMOTE_HOST_ENGINE_ID,
                 self._settings.remote_host_url_value(),
                 "remote",
+                *((pin,) if (pin := self._settings.remote_host_pin_value()) else ()),
             )
         )
         self._engines.withdraw(Priority.LOCAL, keep={key})
@@ -1631,7 +1637,7 @@ class DictationService(QObject):
         if loopback:  # automatic routing: quietly local, and stop trying for a while
             self.local_host.mark_failed()
             log.info("local_host_fallback kind=%s", kind)
-        elif kind not in ("too_long", "auth", "config"):
+        elif kind not in ("too_long", *_NO_BACKOFF_KINDS):
             self._remote_host_last_error = error
             self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
         if not loopback:
@@ -1641,10 +1647,13 @@ class DictationService(QObject):
                 message = self.tr("Recording too long for the host — using the local model")
             elif kind == "auth":
                 message = self.tr("The host rejected the token.")
+            elif kind == "pin_mismatch":
+                message = self.tr("This host's certificate has changed. Scan its QR code again.")
             else:
                 message = self.tr("Host unreachable — using the local model")
             hint = (self.tr("Enter the current token under Remote GPU settings.")
-                    if kind == "auth" else getattr(error, "hint", ""))
+                    if kind == "auth" else "" if kind == "pin_mismatch"
+                    else getattr(error, "hint", ""))
             self.noticeOccurred.emit(message, hint)
         return self._acquire_local_engine(
             job.model,

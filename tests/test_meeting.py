@@ -46,11 +46,13 @@ def make_service(
     settings = SimpleNamespace(
         engine_value=lambda: "local",
         remote_host_url_value=lambda: "https://host.example",
+        remote_host_pin_value=lambda: "",
         models_dir_value=lambda: str(tmp_path),
         stt_threads_value=lambda: 2,
         stt_device_value=lambda: "cpu",
         engineChanged=SimpleNamespace(connect=lambda callback: None),
         remoteHostUrlChanged=SimpleNamespace(connect=lambda callback: None),
+        remoteHostPinChanged=SimpleNamespace(connect=lambda callback: None),
     )
     model = SimpleNamespace(engine="fasterwhisper")
     dictation = SimpleNamespace(
@@ -158,7 +160,9 @@ def test_remote_raw_upload_poll_and_cancel(monkeypatch: Any, qtbot: Any, tmp_pat
         monkeypatch, tmp_path, httpx.MockTransport(handler)
     )
     settings.engine_value = lambda: "remote-host"
-    monkeypatch.setattr("viska.core.meeting.secrets.get_remote_host_token", lambda url: "secret")
+    monkeypatch.setattr(
+        "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
+    )
     assert service.start(str(path), 2, True)
     assert poll.wait(2)
     service.cancel()
@@ -217,7 +221,9 @@ def test_remote_completed_transcript(monkeypatch: Any, qtbot: Any, tmp_path: Pat
         monkeypatch, tmp_path, httpx.MockTransport(handler)
     )
     settings.engine_value = lambda: "remote-host"
-    monkeypatch.setattr("viska.core.meeting.secrets.get_remote_host_token", lambda url: "secret")
+    monkeypatch.setattr(
+        "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
+    )
     assert service.start(str(path), 0, False)
     await_status(qtbot, service, "done")
     assert service.resultText == "[00:01:23] Hello"

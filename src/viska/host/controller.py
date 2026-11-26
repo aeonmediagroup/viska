@@ -4,9 +4,14 @@ Owns the ``HostServer`` of a running GUI. It follows the ``host_enabled`` and
 ``host_port`` settings, surfaces start failures (busy port, missing token,
 missing extra) as ``lastError`` instead of raising, and exposes plain status
 for the settings view: ``running``, ``url``, ``lastError``, ``loadedModels``
-and the ``requests``/``errors`` counters. A Viska host of this version that
-already answers on the port (the background service) is reported as
-``externalService`` and no second server is started.
+and the ``requests``/``errors`` counters. The optional local-network listener
+(HTTPS, pinned certificate) is exposed as ``lanEnabled``, ``lanPort``,
+``lanAddress``, ``lanAddressOverride``, ``lanStatus`` (a code, never text),
+``lanUrl`` and ``lanPin``; its pairing link and QR code, which contain the
+token, come only from the explicit ``lanPairingLink``/``lanPairingQr`` slots.
+
+A Viska host of this version that already answers on the port (the background service)
+is reported as ``externalService`` and no second server is started.
 
 The bearer token reaches QML only through the explicit ``revealToken``,
 ``copyToken`` and pairing slots; it is never logged. Registered as
@@ -29,6 +34,8 @@ from viska.core.engines.manager import EngineManager
 from viska.core.models.catalog import load_catalog
 from viska.core.models.controller import display_name
 from viska.core.settings import SettingsService
+from viska.host import lan as lan_mod
+from viska.host import tls
 from viska.host.local_service import probe_host_service, probe_port_owner
 from viska.host.pairing import build_pair_link, qr_png_data_url
 
@@ -49,6 +56,7 @@ class HostController(QObject):
     externalServiceChanged = Signal()
     loadedModelsInfoChanged = Signal()
     tokenChanged = Signal()
+    lanChanged = Signal()
 
     def __init__(
         self,
@@ -86,6 +94,10 @@ class HostController(QObject):
         self._timer.timeout.connect(self.refresh)
         settings.hostEnabledChanged.connect(self._on_enabled_changed)
         settings.hostPortChanged.connect(self._on_port_changed)
+        settings.hostLanEnabledChanged.connect(self._on_lan_settings_changed)
+        settings.hostLanPortChanged.connect(self._on_lan_settings_changed)
+        settings.hostLanAddressChanged.connect(lambda _address: self.lanChanged.emit())
+        self._lan_status_seen = "off"
 
     # -- properties ------------------------------------------------------------
 
@@ -148,6 +160,122 @@ class HostController(QObject):
     )
     requests = Property(int, _get_requests, notify=requestsChanged)
     errors = Property(int, _get_errors, notify=requestsChanged)
+
+    # -- the local-network listener ------------------------------------------------
+
+    def _get_lan_enabled(self) -> bool:
+        return self._settings.host_lan_enabled_value()
+
+    def _set_lan_enabled(self, value: bool) -> None:
+        self._settings.set_host_lan_enabled(bool(value))
+
+    def _get_lan_port(self) -> int:
+        return self._settings.host_lan_port_value()
+
+    def _set_lan_port(self, value: int) -> None:
+        self._settings.set_host_lan_port(value)
+
+    def _get_lan_address_override(self) -> str:
+        return self._settings.host_lan_address_value()
+
+    def _set_lan_address_override(self, value: str) -> None:
+        self._settings.set_host_lan_address(value)
+
+    def _get_lan_address(self) -> str:
+        return lan_mod.effective_lan_address(self._settings.host_lan_address_value()) or ""
+
+    def _get_lan_status(self) -> str:
+        """``off`` | ``running`` | ``port_busy`` | ``cert_error`` | ``error``.
+
+        Only the listener of this app is reported: a background service that owns the
+        port serves the local network by itself (and is not asked from here).
+        """
+        if self._server is None or not self._running:
+            return "off"
+        status = getattr(self._server, "lan_status", "off")
+        return status if isinstance(status, str) else "off"
+
+    def _get_lan_url(self) -> str:
+        if not self._settings.host_lan_enabled_value():
+            return ""
+        port = self._settings.host_lan_port_value()
+        return lan_mod.lan_url(self._get_lan_address() or None, port)
+
+    def _get_lan_pin(self) -> str:
+        pinner = getattr(self._server, "lan_pin", None)
+        if self._running and pinner is not None:
+            return str(pinner())
+        return tls.cert_pin(tls.tls_directory() / tls.CERT_NAME) or ""
+
+    lanEnabled = Property(bool, _get_lan_enabled, _set_lan_enabled, notify=lanChanged)
+    lanPort = Property(int, _get_lan_port, _set_lan_port, notify=lanChanged)
+    lanAddress = Property(str, _get_lan_address, notify=lanChanged)
+    lanAddressOverride = Property(
+        str, _get_lan_address_override, _set_lan_address_override, notify=lanChanged
+    )
+    lanStatus = Property(str, _get_lan_status, notify=lanChanged)
+    lanUrl = Property(str, _get_lan_url, notify=lanChanged)
+    lanPin = Property(str, _get_lan_pin, notify=lanChanged)
+
+    def _on_lan_settings_changed(self, _value: object) -> None:
+        """Turning the listener on or off, or changing its port, restarts only the listener."""
+        if self._running and self._server is not None:
+            sync = getattr(self._server, "sync_lan", None)
+            if sync is not None:
+                sync()
+            else:  # a server without a separate listener: the whole host, as for the port
+                self.stop()
+                self.start()
+        self.lanChanged.emit()
+
+    @Slot(result=bool)
+    def renewCertificate(self) -> bool:
+        """New local-network certificate; every client paired over it must pair again.
+
+        QML asks the user to confirm first. Python only does the work.
+        """
+        renew = getattr(self._server, "renew_certificate", None)
+        if self._running and renew is not None:
+            ok = bool(renew())
+        elif (tls.tls_directory() / tls.CERT_NAME).is_file():
+            try:
+                tls.renew()
+                ok = True
+            except (OSError, ImportError):
+                log.error("lan_cert_error")
+                ok = False
+            if ok and self._external and sys.platform.startswith("linux"):
+                from viska.host.service import SYSTEMD_UNIT, _checked, _unit_path
+
+                if _unit_path().exists():  # the background service reads the new files
+                    _checked(["systemctl", "--user", "try-restart", SYSTEMD_UNIT])
+        else:
+            ok = False
+        self.lanChanged.emit()
+        return ok
+
+    @Slot(result=str)
+    def lanPairingLink(self) -> str:
+        """The local-network pairing link, pin included; contains the token. "" until the
+        listener has a certificate and an address."""
+        token, pin, url = self._token(), self._get_lan_pin(), self._get_lan_url()
+        return build_pair_link(url, token, pin) if token and pin and url else ""
+
+    @Slot(result=str)
+    def lanPairingQr(self) -> str:
+        link = self.lanPairingLink()
+        if not link:
+            return ""
+        try:
+            return qr_png_data_url(link)
+        except ImportError:
+            log.warning("pairing_qr_unavailable")
+            return ""
+
+    @Slot(result=bool)
+    def copyLanPairingLink(self) -> bool:
+        link = self.lanPairingLink()
+        return bool(link) and self._copy(link)
 
     # -- lifecycle ---------------------------------------------------------------
 
@@ -234,6 +362,7 @@ class HostController(QObject):
         self.urlChanged.emit()
         self._timer.start()
         self.refresh()
+        self._note_lan_status()
 
     def _set_busy_port_error(self, port: int) -> None:
         if self._port_owner(port) == "legacy_remote":
@@ -273,6 +402,13 @@ class HostController(QObject):
         self.urlChanged.emit()
         self._loaded = []
         self.loadedModelsChanged.emit()
+        self._note_lan_status()
+
+    def _note_lan_status(self) -> None:
+        status = self._get_lan_status()
+        if status != self._lan_status_seen:
+            self._lan_status_seen = status
+            self.lanChanged.emit()
 
     @Slot()
     def refresh(self) -> None:
@@ -309,6 +445,7 @@ class HostController(QObject):
         if rows != self._loaded_info:
             self._loaded_info = rows
             self.loadedModelsInfoChanged.emit()
+        self._note_lan_status()
         stats = self._server.stats
         if (stats.requests, stats.errors) != (self._requests, self._errors):
             self._requests, self._errors = stats.requests, stats.errors
@@ -388,4 +525,6 @@ class HostController(QObject):
         """Stop the server for good (app exit); ignores further setting changes."""
         self._settings.hostEnabledChanged.disconnect(self._on_enabled_changed)
         self._settings.hostPortChanged.disconnect(self._on_port_changed)
+        self._settings.hostLanEnabledChanged.disconnect(self._on_lan_settings_changed)
+        self._settings.hostLanPortChanged.disconnect(self._on_lan_settings_changed)
         self.stop()

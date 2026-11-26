@@ -2,7 +2,10 @@
 
 ``create_app`` is the pure ASGI app (fake backend and proofreader in tests);
 ``HostServer`` runs it under uvicorn in a background thread with its own event
-loop, bound to 127.0.0.1 only (``tailscale serve`` adds TLS, D14).
+loop, bound to 127.0.0.1 only (``tailscale serve`` adds TLS, D14). When the user
+enables the local network, a second uvicorn server on the same loop listens on
+0.0.0.0 with TLS (a self-signed certificate, pinned by clients) for private
+peers only; its failure never stops the loopback listener.
 
 Privacy: neither audio nor text is ever logged, only durations, byte counts and
 status. ``?token=`` is masked in every uvicorn log line.
@@ -18,14 +21,17 @@ import json
 import logging
 import re
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route, WebSocketRoute
@@ -36,6 +42,8 @@ from viska.core import secrets
 from viska.core.engines.manager import EngineManager, Priority
 from viska.core.progressive import ProgressiveSegmenter, initial_prompt
 from viska.core.settings import SettingsService
+from viska.host import lan as lan_mod
+from viska.host import tls
 from viska.host.audio import SAMPLE_RATE, FfmpegMissing, decode_audio, pcm16_to_float32
 from viska.host.backend import (
     EngineManagerBackend,
@@ -59,6 +67,8 @@ log = logging.getLogger("viska.host")
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+LAN_BIND_HOST = "0.0.0.0"  # noqa: S104 - the local-network listener, TLS and private peers only
+LAN_STATUSES = ("off", "running", "port_busy", "cert_error", "error")
 MAX_UPLOAD_BYTES = 256 * 1024 * 1024
 _LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
 _MODEL_ID = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
@@ -163,7 +173,10 @@ def create_app(
     proofreader: Proofreader,
     stats: HostStats | None = None,
     proofread_cache: Callable[[], tuple[bool, str | None]] | None = None,
+    lan: bool = False,
 ) -> Starlette:
+    """The host ASGI app. ``lan=True`` is the local-network variant: no
+    ``/v1/local/proof`` route and a middleware that refuses non-private peers."""
     counters = stats or HostStats()
 
     def token_ok(candidate: str | None) -> bool:
@@ -598,14 +611,17 @@ def create_app(
         return JSONResponse({"error": "unauthorized"}, status_code=401,
                             headers={"WWW-Authenticate": "Bearer"})
 
+    routes = [
+        Route("/health", health, methods=["GET"]),
+        Route("/v1/models", models, methods=["GET"]),
+        Route("/v1/audio/transcriptions", transcriptions, methods=["POST"]),
+        WebSocketRoute("/v1/dictate", dictate),
+    ]
+    if not lan:  # the proof of local ownership is for loopback clients only
+        routes.insert(1, Route("/v1/local/proof", local_proof, methods=["GET"]))
     return Starlette(
-        routes=[
-            Route("/health", health, methods=["GET"]),
-            Route("/v1/local/proof", local_proof, methods=["GET"]),
-            Route("/v1/models", models, methods=["GET"]),
-            Route("/v1/audio/transcriptions", transcriptions, methods=["POST"]),
-            WebSocketRoute("/v1/dictate", dictate),
-        ],
+        routes=routes,
+        middleware=[Middleware(lan_mod.LanSourceFilter)] if lan else [],
     )
 
 
@@ -629,6 +645,7 @@ class HostServer:
         *,
         port: int | None = None,
         proofreader: Proofreader | None = None,
+        tls_directory: Path | None = None,
     ) -> None:
         self._engines = engines
         self._settings = settings
@@ -646,6 +663,14 @@ class HostServer:
         self._refresh_event: asyncio.Event | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._active_proofreader: Proofreader | None = None
+        self._tls_directory = tls_directory
+        self._lan_lock = threading.RLock()
+        self._lan_server: Any = None
+        self._lan_sock: socket.socket | None = None
+        self._lan_future: Any = None
+        self._lan_port = 0
+        self._lan_status = "off"
+        self._app_parts: tuple[Any, ...] | None = None
 
     @property
     def is_running(self) -> bool:
@@ -654,6 +679,25 @@ class HostServer:
     @property
     def port(self) -> int:
         return self._bound_port or self._requested_port or self._settings.host_port_value()
+
+    @property
+    def lan_status(self) -> str:
+        """One of ``LAN_STATUSES``: the state of the local-network listener."""
+        return self._lan_status
+
+    @property
+    def lan_port(self) -> int:
+        """The port the local-network listener is bound to (0 when it is not running)."""
+        return self._lan_port if self._lan_status == "running" else 0
+
+    def lan_certificate(self) -> tuple[Path, Path]:
+        """(certificate, key) paths of the local-network certificate (may not exist yet)."""
+        directory = self._tls_directory or tls.tls_directory()
+        return directory / tls.CERT_NAME, directory / tls.KEY_NAME
+
+    def lan_pin(self) -> str:
+        """The pin of the local-network certificate; "" while none has been created."""
+        return tls.cert_pin(self.lan_certificate()[0]) or ""
 
     def snapshot(self) -> HostSettings:
         return HostSettings(
@@ -696,14 +740,8 @@ class HostServer:
         backend = EngineManagerBackend(self._engines, self._settings)
         self._backend = backend
         self._active_proofreader = self._proofreader or ProviderProofreader(self._settings)
-        app = create_app(
-            backend,
-            self.snapshot,
-            lambda: self._token,
-            self._active_proofreader,
-            self.stats,
-            lambda: self._availability,
-        )
+        self._app_parts = (backend, self._active_proofreader)
+        app = self._build_app(lan=False)
         install_log_redaction()
         config = uvicorn.Config(
             app, log_config=None, access_log=False, ws="wsproto", lifespan="off",
@@ -727,6 +765,165 @@ class HostServer:
             raise RuntimeError("host server failed to start")
         sd_notify("READY=1")
         log.info("host_started port=%d", self._bound_port)
+        self.sync_lan(force=True)
+
+    def _build_app(self, lan: bool) -> Starlette:
+        assert self._app_parts is not None
+        backend, proofreader = self._app_parts
+        return create_app(
+            backend,
+            self.snapshot,
+            lambda: self._token,
+            proofreader,
+            self.stats,
+            lambda: self._availability,
+            lan=lan,
+        )
+
+    # -- the local-network listener -----------------------------------------------
+
+    def sync_lan(self, force: bool = False) -> str:
+        """Make the LAN listener match the settings; returns ``lan_status``.
+
+        Starts, stops or restarts only that listener (the loopback one is untouched).
+        Without a change in ``host_lan_enabled`` or ``host_lan_port`` a running listener
+        is left alone, unless ``force`` asks for a fresh attempt.
+        """
+        with self._lan_lock:
+            if self._loop is None or not self.is_running:
+                return self._lan_status
+            wanted = self._settings.host_lan_enabled_value()
+            port = self._settings.host_lan_port_value()
+            running = self._lan_server is not None
+            if running and wanted and port == self._lan_port and not force:
+                return self._lan_status
+            if not running and not wanted:
+                self._set_lan_status("off")
+                return self._lan_status
+            if running:
+                self._stop_lan()
+            if wanted:
+                try:
+                    self._start_lan(port)
+                except Exception as exc:  # the loopback listener must never be affected
+                    log.error("lan_error type=%s", type(exc).__name__)
+                    self._set_lan_status("error")
+            else:
+                self._set_lan_status("off")
+            return self._lan_status
+
+    def renew_certificate(self) -> bool:
+        """Replace the local-network certificate and key; the listener restarts with them.
+
+        Every client paired over the local network must pair again. False on failure.
+        """
+        with self._lan_lock:
+            directory = self._tls_directory
+            had_listener = self._lan_server is not None
+            if had_listener:
+                self._stop_lan()
+            try:
+                tls.renew(directory)
+            except (OSError, ImportError):
+                log.error("lan_cert_error")
+                self._set_lan_status("cert_error")
+                return False
+            if had_listener or self._settings.host_lan_enabled_value():
+                self.sync_lan(force=True)
+            return True
+
+    def _set_lan_status(self, status: str) -> None:
+        if status != self._lan_status:
+            self._lan_status = status
+
+    def _start_lan(self, port: int) -> None:
+        import uvicorn
+
+        class LanConfig(uvicorn.Config):
+            """TLS 1.2 and 1.3 only, whatever the interpreter's default is."""
+
+            def load(self) -> None:
+                super().load()
+                if self.ssl is not None:
+                    self.ssl.minimum_version = ssl.TLSVersion.TLSv1_2
+
+        directory = self._tls_directory
+        try:
+            cert_path, key_path = tls.ensure(directory)
+            ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(cert_path, key_path)
+        except (OSError, ImportError, ssl.SSLError, ValueError):
+            log.error("lan_cert_error")
+            self._set_lan_status("cert_error")
+            return
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            if port == self._bound_port:
+                raise OSError("same port as the loopback listener")
+            if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((LAN_BIND_HOST, port))
+        except OSError:
+            sock.close()
+            log.warning("lan_port_busy port=%d", port)
+            self._set_lan_status("port_busy")
+            return
+        try:
+            config = LanConfig(
+                self._build_app(lan=True), log_config=None, access_log=False, ws="wsproto",
+                lifespan="off", server_header=False, date_header=False,
+                timeout_graceful_shutdown=2, limit_concurrency=64, timeout_keep_alive=5,
+                ssl_certfile=str(cert_path), ssl_keyfile=str(key_path),
+            )
+            server = uvicorn.Server(config)
+            assert self._loop is not None
+            future = asyncio.run_coroutine_threadsafe(self._serve_lan(server, sock), self._loop)
+        except Exception as exc:
+            sock.close()
+            log.error("lan_error type=%s", type(exc).__name__)
+            self._set_lan_status("error")
+            return
+        deadline = time.monotonic() + 10
+        while not server.started and not future.done() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not server.started:
+            server.should_exit = True
+            server.force_exit = True
+            try:
+                future.result(timeout=2)
+            except Exception as exc:
+                log.error("lan_error type=%s", type(exc).__name__)
+            else:
+                log.error("lan_error type=NotStarted")
+            sock.close()
+            self._set_lan_status("error")
+            return
+        self._lan_server, self._lan_sock, self._lan_future = server, sock, future
+        self._lan_port = sock.getsockname()[1]
+        self._set_lan_status("running")
+        log.info("lan_started port=%d", self._lan_port)
+
+    @staticmethod
+    async def _serve_lan(server: Any, sock: socket.socket) -> None:
+        await server.serve(sockets=[sock])
+
+    def _stop_lan(self) -> None:
+        server, sock, future = self._lan_server, self._lan_sock, self._lan_future
+        self._lan_server = self._lan_sock = self._lan_future = None
+        self._lan_port = 0
+        if server is not None:
+            server.should_exit = True
+            if future is not None:
+                try:
+                    future.result(timeout=5)
+                except Exception:
+                    server.force_exit = True
+                    with contextlib.suppress(Exception):
+                        future.result(timeout=2)
+        if sock is not None:
+            sock.close()
+        if server is not None:
+            log.info("lan_stopped")
+        self._set_lan_status("off")
 
     async def _serve(self, server: Any, sock: socket.socket) -> None:
         self._loop = asyncio.get_running_loop()
@@ -781,6 +978,8 @@ class HostServer:
             self._loop.call_soon_threadsafe(self._refresh_event.set)
 
     def stop(self) -> None:
+        with self._lan_lock:
+            self._stop_lan()
         server, thread, sock, backend = self._server, self._thread, self._sock, self._backend
         self._server = self._thread = self._sock = self._backend = None
         if backend is not None:

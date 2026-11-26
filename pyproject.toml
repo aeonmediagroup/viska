@@ -57,13 +57,15 @@ windows = ["Pillow>=10; platform_system == 'Windows'"]
 # Host mode (docs/HOST_PROTOCOL.md): serve the local engines to other devices.
 # wsproto (pure Python, on top of h11) carries the WebSocket; python-multipart
 # parses the OpenAI-compatible upload endpoint; segno (pure Python, BSD-3-Clause)
-# draws the pairing QR code.
+# draws the pairing QR code; cryptography makes the self-signed certificate of the
+# optional local-network listener (the client side never needs it).
 host = [
     "starlette>=0.37",
     "uvicorn>=0.30",
     "wsproto>=1.2",
     "python-multipart>=0.0.9",
     "segno>=1.6",
+    "cryptography>=43",
 ]
 dev = [
     "pytest>=8",
