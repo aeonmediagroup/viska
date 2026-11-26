@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-26
+
+Released for macOS, Windows, Debian/Ubuntu and Arch. Also brings the 0.8.2 fixes to macOS
+and Windows.
+
 ### Added
 
 - **Reach your Viska host on the local network, without Tailscale.** In host mode a new

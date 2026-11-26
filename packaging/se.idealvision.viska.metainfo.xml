@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.0" date="2026-11-26">
+      <description>
+        <p>Your Viska host can now also be reached directly on your own network, without
+        Tailscale, over HTTPS with a certificate the host creates itself. Paired devices accept
+        only that host's own certificate.</p>
+      </description>
+    </release>
     <release version="0.8.2" date="2026-11-16">
       <description>
         <p>Transcription while you speak now also works on a computer that runs the Viska host
