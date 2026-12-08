@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depends on the text length, so nearly every proofread closed the provider and made a new
   TCP+TLS connection to Ollama. The provider is now kept until the provider, model or key
   changes; the deadline is still enforced on every call.
+- **A host that had just closed an idle connection looked unreachable.** The host closed idle
+  keep-alive connections after 5 seconds, and the next request on such a pooled connection
+  failed at once with "server disconnected", which counted as "unreachable" and switched
+  Remote GPU off for a minute. The host now keeps idle connections for 30 seconds, and the
+  client retries a request once on a fresh connection when the pooled one fails before any
+  answer. Timeouts and HTTP errors are not retried.
 
 ## [0.9.1] - 2026-11-26
 

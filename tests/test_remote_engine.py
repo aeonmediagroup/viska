@@ -48,12 +48,19 @@ class Host:
         self.down = False
         self.requests: list[httpx.Request] = []
         self.forms: list[dict[str, str]] = []
+        # path -> how many requests fail like a keep-alive connection the host just closed
+        self.stale: dict[str, int] = {}
+        self.stale_error: type[httpx.TransportError] = httpx.RemoteProtocolError
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.down:
             raise httpx.ConnectError("no route", request=request)
         path = request.url.path
+        if self.stale.get(path, 0) > 0:
+            self.stale[path] -= 1
+            raise self.stale_error("Server disconnected without sending a response.",
+                                   request=request)
         if path == "/health":
             return httpx.Response(200, json=self.health)
         if request.headers.get("authorization") != "Bearer secret":
@@ -727,6 +734,74 @@ def test_failed_stream_and_failed_post_fall_back_locally_with_backoff(
     host.transcribe_status = 503
     assert _fail_stream_mid_recording(svc, qtbot) == "Hej världen"  # the local FakeEngine
     assert svc._remote_host_backed_off()
+
+
+def _calls(host: Host, path: str) -> int:
+    return sum(1 for request in host.requests if request.url.path == path)
+
+
+class TestStaleConnectionRetry:
+    """A keep-alive connection the host just closed is retried once, never more."""
+
+    @pytest.mark.parametrize(
+        "error", [httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError]
+    )
+    @pytest.mark.parametrize("path", ["/health", "/v1/models", "/v1/audio/transcriptions"])
+    def test_one_stale_failure_is_retried(self, host, path, error) -> None:
+        host.stale_error = error
+        host.models = httpx.Response(200, json={"models": [], "effective": {}})
+        engine = make_engine(host)
+        if path != "/health":
+            engine.load()
+        host.stale[path] = 1
+        if path == "/health":
+            engine.load()
+        elif path == "/v1/models":
+            engine.fetch_languages()
+        else:
+            assert engine.transcribe(AUDIO).segments[0].text == "hej från värden"
+        assert _calls(host, path) == 2  # the failed attempt and its single retry
+        assert host.stale[path] == 0
+        engine.unload()
+
+    def test_two_failures_in_a_row_are_unreachable_as_before(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        host.stale["/v1/audio/transcriptions"] = 2
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "unreachable"
+        assert _calls(host, "/v1/audio/transcriptions") == 2  # one retry, no more
+        engine.unload()
+
+    def test_timeouts_and_http_answers_are_not_retried(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        host.stale_error = httpx.ReadTimeout
+        host.stale["/v1/audio/transcriptions"] = 1
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "unreachable"
+        assert _calls(host, "/v1/audio/transcriptions") == 1
+        host.transcribe_status = 503
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "not_ready"
+        assert _calls(host, "/v1/audio/transcriptions") == 2  # one more call, no retry
+        engine.unload()
+
+    def test_a_stale_connection_does_not_back_off_the_host(self, remote_service, host, qtbot):
+        svc, _, _, _ = remote_service
+        host.stale["/v1/audio/transcriptions"] = 1
+        assert dictate(svc, qtbot) == "hej från värden"
+        assert not svc._remote_host_backed_off()
+        assert FakeEngine.instances == []
+
+    def test_two_stale_failures_still_back_off_and_fall_back(self, remote_service, host, qtbot):
+        svc, _, _, _ = remote_service
+        host.stale["/v1/audio/transcriptions"] = 2
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert svc._remote_host_backed_off()
 
 
 def test_remote_extensions_require_feature_negotiation(host):

@@ -57,6 +57,8 @@ HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
 # Ten minutes of audio may take ten minutes to transcribe, plus 120 s of proofreading.
 RESULT_TIMEOUT_S = 750.0
 REQUEST_TIMEOUT = httpx.Timeout(RESULT_TIMEOUT_S, connect=CONNECT_TIMEOUT_S)
+# Errors of a keep-alive connection the host closed while it sat in our pool.
+_STALE_CONNECTION_ERRORS = (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError)
 
 
 def served_languages(payload: object) -> tuple[set[str], dict[str, str]] | None:
@@ -197,7 +199,15 @@ class RemoteHostEngine(STTEngine):
 
     def _send(self, client: httpx.Client, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
-            response = client.request(method, path, **kwargs)
+            try:
+                response = client.request(method, path, **kwargs)
+            except _STALE_CONNECTION_ERRORS as exc:
+                # A pooled keep-alive connection the host closed just as we reused it fails
+                # like this before any answer arrives. Retry exactly once on a fresh
+                # connection. That is safe for the audio POST too: the host never answered,
+                # so nothing was returned twice. Timeouts and HTTP answers are not retried.
+                log.info("remote_host_stale_connection type=%s", type(exc).__name__)
+                response = client.request(method, path, **kwargs)
         except httpx.TransportError as exc:
             log.info("remote_host_transport_error type=%s", type(exc).__name__)
             pin_error = self._transport_error(exc)
