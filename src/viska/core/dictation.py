@@ -113,6 +113,7 @@ class _TranscriptionJob:
     host_owns_proofread: bool = False
     host_prompt: str = ""
     translate: bool = False
+    started_at: float = 0.0  # time.monotonic() when the job was reserved
 
 
 def host_proofreads_for_job(engine_id: str, where: str, proofread_auto: bool,
@@ -162,6 +163,7 @@ class DictationService(QObject):
     preparingDelivery = Signal()  # capture an external macOS paste target
     recordingProofreadChoiceChanged = Signal()  # per-recording override armed/changed at start
     lastAppIdChanged = Signal(str)  # the app the latest recording started in
+    canCancelTranscriptionChanged = Signal()
 
     _workDone = Signal(int, str, str, str, bool, str)  # job, text, error, hint, host, warning
 
@@ -222,6 +224,7 @@ class DictationService(QObject):
         self._job_lock = threading.Lock()
         self._active_job: _TranscriptionJob | None = None
         self._next_job_id = 0
+        self._can_cancel = False
         self._shutting_down = False
         self._level = 0.0
         self._last_recording: Any = None
@@ -252,6 +255,7 @@ class DictationService(QObject):
         self._audio_file_chooser = NativeAudioFileChooser(self)
         self.notifier: Notifier | None = None
         self._workDone.connect(self._on_work_done)
+        controller.stateChanged.connect(lambda _state: self._refresh_can_cancel())
         settings.modelIdChanged.connect(self._on_local_engine_setting_changed)
         settings.engineChanged.connect(self._on_engine_setting_changed)
         settings.activeLanguageChanged.connect(self._on_local_engine_setting_changed)
@@ -492,6 +496,7 @@ class DictationService(QObject):
                 host_prompt=(self._recording_host_prompt if is_live_recording
                              else self._host_proofread_prompt()),
                 translate=self._translate_recording if is_live_recording else False,
+                started_at=time.monotonic(),
             )
             self._active_job = job
             return job
@@ -948,6 +953,43 @@ class DictationService(QObject):
             self._recorder.stop()
         self._recording_prewarm = None
         self._controller.reset()
+
+    def _get_can_cancel(self) -> bool:
+        with self._job_lock:
+            running = not self._shutting_down and self._active_job is not None
+        return running and self._controller.app_state is AppState.TRANSCRIBING
+
+    def _refresh_can_cancel(self) -> None:
+        value = self._get_can_cancel()
+        if value != self._can_cancel:
+            self._can_cancel = value
+            self.canCancelTranscriptionChanged.emit()
+
+    canCancelTranscription = Property(bool, _get_can_cancel, notify=canCancelTranscriptionChanged)
+
+    @Slot()
+    def cancelTranscription(self) -> None:
+        """Abandon the transcription in flight; nothing is delivered, no error is shown.
+
+        Dropping the active job is the cancel flag: every worker check goes through
+        ``_is_active_job``, a job never becomes active again (ids only grow), and a late
+        ``_workDone`` is ignored because it no longer matches the active job. A request
+        already posted to a host cannot be recalled; its result is simply discarded.
+        """
+        if self._controller.app_state is not AppState.TRANSCRIBING:
+            return
+        with self._job_lock:
+            job = self._active_job
+            if self._shutting_down or job is None:
+                return
+            self._active_job = None
+        log.info(
+            "transcription_cancelled job=%d seconds_done=%.1f",
+            job.id, max(0.0, time.monotonic() - job.started_at),
+        )
+        self._controller.reset()
+        self._refresh_can_cancel()
+        self.deliveryAborted.emit(job.is_live_recording)  # release the captured paste target
 
     @Slot()
     def stopListening(self) -> None:
@@ -1417,7 +1459,7 @@ class DictationService(QObject):
 
     def _transcribe_file(self, path: Path, job: _TranscriptionJob) -> None:
         try:
-            audio = self._decode_audio_file(path)
+            audio = self._decode_audio_file(path, lambda: not self._is_active_job(job))
             if not self._is_active_job(job):
                 return
             self._last_recording = audio.copy()
@@ -1631,6 +1673,8 @@ class DictationService(QObject):
         (when the user allows it) and the user gets a non-fatal notice.
         Re-raises ``error`` when no fallback is possible.
         """
+        if not self._is_active_job(job):
+            raise _JobCancelled  # cancelled while the host was failing: no local rerun
         if job.model is None:
             raise error
         kind = getattr(error, "kind", "error")

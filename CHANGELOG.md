@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Cancel a transcription in progress.** `DictationService.cancelTranscription()` abandons a
+  transcription that is running after a recording or a file import: the interface goes idle at
+  once, nothing is typed, no error is shown, and the audio decoding, the next long-form piece
+  and any local fallback after a failing host are skipped. A new job may start immediately, and
+  a late result of the old one is discarded. `canCancelTranscription` tells the interface when
+  the button should be shown.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed
