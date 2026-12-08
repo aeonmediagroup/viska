@@ -853,7 +853,12 @@ class DictationService(QObject):
                 if self._remote_recording == recording:
                     if loopback:
                         self.local_host.mark_failed()
-                    elif getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS:
+                    elif stream is None and (
+                        getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS
+                    ):
+                        # Only a host that could not be reached at all is backed off. A stream
+                        # that broke after it opened leaves the host to the HTTP POST reserve,
+                        # and _fallback_to_local backs off if that fails too.
                         self._remote_host_last_error = exc
                         self._remote_host_down_until = (
                             time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS

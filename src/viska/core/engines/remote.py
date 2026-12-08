@@ -59,6 +59,8 @@ RESULT_TIMEOUT_S = 750.0
 REQUEST_TIMEOUT = httpx.Timeout(RESULT_TIMEOUT_S, connect=CONNECT_TIMEOUT_S)
 # Errors of a keep-alive connection the host closed while it sat in our pool.
 _STALE_CONNECTION_ERRORS = (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError)
+# A stale pooled connection fails within moments; a later failure is a broken link.
+STALE_RETRY_WINDOW_S = 2.0
 
 
 def served_languages(payload: object) -> tuple[set[str], dict[str, str]] | None:
@@ -199,13 +201,17 @@ class RemoteHostEngine(STTEngine):
 
     def _send(self, client: httpx.Client, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
+            started = time.monotonic()
             try:
                 response = client.request(method, path, **kwargs)
             except _STALE_CONNECTION_ERRORS as exc:
                 # A pooled keep-alive connection the host closed just as we reused it fails
-                # like this before any answer arrives. Retry exactly once on a fresh
+                # like this at once, before any answer arrives. Retry exactly once on a fresh
                 # connection. That is safe for the audio POST too: the host never answered,
-                # so nothing was returned twice. Timeouts and HTTP answers are not retried.
+                # so nothing was returned twice. A link that broke during a long request is
+                # not retried (that would double the wait), nor are timeouts or HTTP answers.
+                if time.monotonic() - started > STALE_RETRY_WINDOW_S:
+                    raise
                 log.info("remote_host_stale_connection type=%s", type(exc).__name__)
                 response = client.request(method, path, **kwargs)
         except httpx.TransportError as exc:

@@ -736,6 +736,50 @@ def test_failed_stream_and_failed_post_fall_back_locally_with_backoff(
     assert svc._remote_host_backed_off()
 
 
+class _OpensThenBreaks:
+    def __init__(self) -> None:
+        self.cancelled = False
+
+    def feed(self, samples):
+        pass
+
+    def poll(self):
+        raise RemoteHostError("the stream dropped", kind="unreachable")
+
+    def cancel(self):
+        self.cancelled = True
+
+
+class _StreamEngine:
+    def __init__(self, stream=None, error=None) -> None:
+        self._stream, self._error = stream, error
+
+    def open_stream(self, *args, **kwargs):
+        if self._error is not None:
+            raise self._error
+        return self._stream
+
+    def unload(self):
+        pass
+
+
+@pytest.mark.parametrize("opened", [True, False])
+def test_feeder_backs_off_only_a_host_it_could_not_reach(
+    remote_service, monkeypatch, opened
+) -> None:
+    """A stream that broke after it opened leaves the host to the POST reserve."""
+    svc, _, _, _ = remote_service
+    engine = (_StreamEngine(stream=_OpensThenBreaks()) if opened else
+              _StreamEngine(error=RemoteHostError("no answer", kind="unreachable")))
+    monkeypatch.setattr(svc, "_new_remote_host_engine", lambda *a: engine)
+    svc._controller.startListening()
+    with svc._remote_lock:
+        svc._remote_thread = threading.current_thread()
+    svc._start_remote_stream()
+    assert svc._remote_host_backed_off() is (not opened)
+    svc._controller.reset()
+
+
 def _calls(host: Host, path: str) -> int:
     return sum(1 for request in host.requests if request.url.path == path)
 
@@ -772,6 +816,21 @@ class TestStaleConnectionRetry:
             engine.transcribe(AUDIO)
         assert caught.value.kind == "unreachable"
         assert _calls(host, "/v1/audio/transcriptions") == 2  # one retry, no more
+        engine.unload()
+
+    def test_a_link_that_breaks_late_is_not_retried(self, host, monkeypatch) -> None:
+        """Retrying a long request that broke midway would only double the wait."""
+        engine = make_engine(host)
+        engine.load()
+        clock = iter([100.0, 100.0 + remote_mod.STALE_RETRY_WINDOW_S + 1])
+        monkeypatch.setattr(remote_mod.time, "monotonic", lambda: next(clock))
+        host.stale_error = httpx.ReadError
+        host.stale["/v1/audio/transcriptions"] = 1
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "unreachable"
+        assert _calls(host, "/v1/audio/transcriptions") == 1
+        monkeypatch.undo()
         engine.unload()
 
     def test_timeouts_and_http_answers_are_not_retried(self, host) -> None:
