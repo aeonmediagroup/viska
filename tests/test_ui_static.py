@@ -22,7 +22,10 @@ def test_audio_import_uses_native_file_dialog() -> None:
     transcribe_fn = text.split("function transcribeAudioFile()", 1)[1].split(
         "function scrollSettingsBy", 1
     )[0]
-    assert "chooseAudioFileForTranscription" in transcribe_fn
+    # The native chooser only picks the file; the import dialog then asks
+    # whether it becomes editor text or a meeting transcript.
+    assert "root.dictation.chooseAudioFile(" in transcribe_fn
+    assert "importChoiceDialog.openFor(selected)" in transcribe_fn
     assert "fileDialog.openAudio" not in transcribe_fn
     assert "function openAudio" not in text
 
@@ -135,6 +138,7 @@ def test_macos_uses_native_arrow_instead_of_qml_pixmap_cursors() -> None:
     cursor_bindings = re.findall(r"^\s*cursorShape:\s*(.+)$", text, re.MULTILINE)
     assert cursor_bindings == [
         "root.dragCursorShape",
+        "root.pointingCursorShape",  # ChoiceCard
         "root.pointingCursorShape",  # ShortcutField's "Clear" link
         "root.pointingCursorShape",  # ShortcutField's "Type it instead" link
         "root.pointingCursorShape",
@@ -562,7 +566,8 @@ def test_record_button_is_keyboard_and_screen_reader_accessible() -> None:
     record = text.split("id: recordButton", 1)[1].split("id: ring", 1)[0]
     assert "activeFocusOnTab: true" in record
     assert "Accessible.role: Accessible.Button" in record
-    assert 'root.listening ? qsTr("Stop") : qsTr("Record")' in record
+    assert 'Accessible.name: root.listening ? qsTr("Stop")' in record
+    assert 'root.transcriptionCancellable ? qsTr("Cancel transcription")' in record
     assert "Keys.onSpacePressed" in record
     assert "Keys.onReturnPressed" in record
 
@@ -649,3 +654,48 @@ def test_rewrite_selection_shortcut_is_optional_and_checked_for_conflicts() -> N
     assert "settingsService.hotkeyCommand = value" in block
     assert source.count('combo: s ? s.hotkeyCommand : ""') == 2
     assert "root.dictation.recordingCommands" in source
+
+
+def test_import_dialog_offers_editor_text_or_a_meeting_transcript() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    dialog = text.split('objectName: "importChoiceDialog"', 1)[1].split(
+        'objectName: "meetingReplaceDialog"', 1
+    )[0]
+    assert 'qsTr("Insert text in the editor")' in dialog
+    assert 'qsTr("Create a meeting transcript")' in dialog
+    assert "root.dictation.transcribeAudioFile(chosenPath)" in dialog
+    assert "root.startMeeting(chosenPath, importIdentifySpeakers.checked" in dialog
+    assert "ms.languageOptions()" in dialog
+    # Dropping a file leads to the same choice.
+    drop = text.split('objectName: "audioDropArea"', 1)[1][:1200]
+    assert "importChoiceDialog.openFor(drop.urls[0])" in drop
+    # An unsaved transcript is never replaced without asking.
+    start = text.split("function startMeeting(", 1)[1].split("\n    }\n", 1)[0]
+    assert "ms.unsaved === true" in start
+    assert "meetingReplaceDialog.open()" in start
+
+
+def test_record_button_cancels_a_transcription_only_once_armed() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    assert "readonly property bool transcriptionCancellable: root.transcribing" in text
+    assert "root.transcriptionCancelArmed && root.dictation !== null" in text
+    assert "interval: 1500" in text.split("id: transcriptionCancelArmTimer", 1)[1][:200]
+    escape = text.split("function cancelTranscription()", 1)[1][:400]
+    assert 'sequence: "Escape"' in escape
+    assert "enabled: root.transcriptionCancellable" in escape
+    record = text.split("id: recordButton", 1)[1].split("id: rightTopControls", 1)[0]
+    assert "root.cancelTranscription()" in record
+    assert "(!root.transcribing || root.transcriptionCancellable)" in record
+    assert 'objectName: "transcriptionStopGlyph"' in record
+
+
+def test_meeting_window_shows_turns_and_saves_markdown() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    window = text.split('objectName: "meetingDialog"', 1)[1].split("id: modelsDialog", 1)[0]
+    assert "ms.turns" in window
+    assert "textFormat: html ? TextEdit.RichText : TextEdit.PlainText" in window
+    assert 'meetingDialog.ms.chooseAndSave("md")' in window
+    assert 'qsTr("Cancelling…")' in window
+    assert "root.meetingLanguage, meetingDialog)" in window
+    # Transcript text is escaped before it becomes rich text.
+    assert '.replace(/</g, "&lt;")' in window

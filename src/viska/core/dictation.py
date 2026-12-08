@@ -1242,8 +1242,7 @@ class DictationService(QObject):
         self._worker.start()
         return True
 
-    @Slot(str, str, result=bool)
-    def chooseAudioFileForTranscription(self, folder: str, title: str) -> bool:
+    def _reject_if_busy(self) -> bool:
         if self._has_active_job() or self._controller.app_state in (
             AppState.LISTENING,
             AppState.TRANSCRIBING,
@@ -1252,9 +1251,26 @@ class DictationService(QObject):
                 self.tr("Viska is busy"),
                 self.tr("Stop the current recording or wait for transcription to finish."),
             )
+            return True
+        return False
+
+    @Slot(str, str, result=bool)
+    def chooseAudioFileForTranscription(self, folder: str, title: str) -> bool:
+        if self._reject_if_busy():
             return False
         selected = self._audio_file_chooser.open(title, folder)
         return bool(selected and self.transcribeAudioFile(selected))
+
+    @Slot(str, str, result=str)
+    def chooseAudioFile(self, folder: str, title: str) -> str:
+        """Let the user pick an audio file without starting anything.
+
+        The import dialog uses this so the user can decide afterwards whether
+        the file becomes dictated text or a meeting transcript.
+        """
+        if self._reject_if_busy():
+            return ""
+        return self._audio_file_chooser.open(title, folder) or ""
 
     @Slot(str, str, result=bool)
     def saveLastRecording(self, target: str, fmt: str = "wav") -> bool:

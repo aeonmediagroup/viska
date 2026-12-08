@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import asks what to make of an audio file.** Importing (or dropping a file on the window)
+  opens a choice: insert the words in the editor, as before, or create a meeting transcript
+  with its language and "Tell speakers apart". The last choice is remembered, and an unsaved
+  meeting transcript is never replaced without asking. `DictationService.chooseAudioFile()`
+  picks the file without starting anything.
+
+- **Stop a long transcription from the record button.** While a transcription runs, the record
+  button turns into a stop button after 1.5 s (so a hurried double-click does not cancel), with
+  a stop square in the spinner and the tooltip "Cancel transcription (Esc)"; Escape does the
+  same.
+
+- **The meeting window reads like a document.** The transcript is titled with the file name and
+  shows each turn as a time and a coloured "Person 2" line above what was said, in colours that
+  read on both themes. The window has a language choice, shows "Cancelling…" while a cancel
+  completes, highlights Save while the transcript is unsaved, and saves as Markdown.
+
 - **Cancel a transcription in progress.** `DictationService.cancelTranscription()` abandons a
   transcription that is running after a recording or a file import: the interface goes idle at
   once, nothing is typed, no error is shown, and the audio decoding, the next long-form piece

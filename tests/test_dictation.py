@@ -856,6 +856,34 @@ class TestFlow:
 
         assert blocker.args[0] == "Viska is busy"
 
+    def test_choose_audio_file_only_picks_the_file(self, service, monkeypatch) -> None:
+        # The import dialog decides afterwards: editor text or a meeting transcript.
+        svc, controller, _ = service
+        opened: list[tuple[str, str]] = []
+
+        def fake_open(title: str, folder: str) -> str:
+            opened.append((title, folder))
+            return "/recordings/interview.m4a"
+
+        monkeypatch.setattr(svc._audio_file_chooser, "open", fake_open)
+        assert svc.chooseAudioFile("file:///recordings", "Import audio file") == (
+            "/recordings/interview.m4a"
+        )
+        assert opened == [("Import audio file", "file:///recordings")]
+        assert controller.app_state is AppState.IDLE
+        assert svc._active_job is None
+
+    def test_choose_audio_file_refuses_while_busy(self, service, monkeypatch, qtbot) -> None:
+        svc, controller, _ = service
+        monkeypatch.setattr(
+            svc._audio_file_chooser, "open",
+            lambda *_: pytest.fail("no chooser while busy"),
+        )
+        controller.startListening()
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert svc.chooseAudioFile("", "Import audio file") == ""
+        assert blocker.args[0] == "Viska is busy"
+
 
 class TestLongFormChunking:
     def test_long_local_whisper_audio_is_chunked_at_pauses_without_overlap(self) -> None:
