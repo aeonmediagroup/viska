@@ -24,6 +24,13 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.3" date="2026-12-08">
+      <description>
+        <p>Video files can be transcribed directly: Viska takes the sound from the film itself,
+        also for meeting transcripts with speakers. A meeting now uses the speech model for the
+        language chosen in the meeting window.</p>
+      </description>
+    </release>
     <release version="0.9.2" date="2026-12-08">
       <description>
         <p>Two new local speech models, Cohere Transcribe 2 and Cohere Transcribe 2 Nano, for

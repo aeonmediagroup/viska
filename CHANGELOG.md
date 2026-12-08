@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-08
+
 ### Added
 
 - **Transcribe video files.** The import dialog, the drop target and meetings accept `mp4`,
@@ -24,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language, so choosing German in the meeting window with Swedish as the dictation language
   transcribed the German sound with KB-Whisper. The meeting now picks the model for its own
   language (the language's assigned model, else the best installed model that supports it) and,
-  for automatic language detection, a multilingual Whisper model when the current model is a
-  Cohere model. A Cohere model whose runtime is missing is never chosen.
+  for automatic language detection, a multilingual Whisper model whenever one is installed (a
+  Cohere or one-language model cannot detect the language). A Cohere model whose runtime is
+  missing is never chosen. Texts about importing now say "audio or video file".
 
 ### Changed
 
