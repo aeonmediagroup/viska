@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per turn. `MeetingService.turns` lists the turns for the interface: `start`, `startSeconds`,
   `speaker`, `label` and `text` (speaker 0 and an empty label when speakers were not identified).
 
+- **Know when a meeting transcript is unsaved.** `MeetingService.unsaved` is true from the
+  moment a transcript is ready until it has been saved or copied, and is cleared when a new
+  transcription starts, so the interface can ask before the result is replaced.
+
 ### Changed
 
 - **Meeting cancel is honest about when it has stopped.** Cancelling a meeting transcription now

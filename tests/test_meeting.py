@@ -644,3 +644,65 @@ def test_service_exports_turns_and_subtitles_from_the_right_source(
         item.shutdown()
     manager.shutdown()
     manager2.shutdown()
+
+
+def test_unsaved_until_saved_or_copied_and_cleared_by_a_new_start(
+    monkeypatch: Any, qapp: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    from PySide6.QtGui import QGuiApplication
+
+    service, _settings, manager, path, _languages = _local_run(monkeypatch, tmp_path)
+    changes: list[bool] = []
+    service.unsavedChanged.connect(lambda: changes.append(service.unsaved))
+    assert not service.unsaved
+    assert service.start(str(path), 0, False, "")
+    assert not service.unsaved
+    await_status(qtbot, service, "done")
+    assert service.unsaved
+    # A failed save keeps it unsaved.
+    assert not service.saveResult(str(tmp_path / "missing-dir" / "out.txt"), "txt")
+    assert service.unsaved
+    assert service.saveResult(str(tmp_path / "out.txt"), "txt")
+    assert not service.unsaved
+
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "done")
+    assert service.unsaved
+    service.copyResult()
+    assert not service.unsaved
+    assert QGuiApplication.clipboard().text() == "00:00:01\nspoken"
+
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "done")
+    assert service.unsaved
+    monkeypatch.setattr(
+        "viska.core.filechooser.NativeSaveFileChooser.save",
+        lambda self, title, suggested, name_filter: str(tmp_path / "chosen.md"),
+    )
+    assert service.chooseAndSave("md")
+    assert not service.unsaved
+    assert (tmp_path / "chosen.md").read_text().startswith("# interview")
+
+    assert service.start(str(path), 0, False, "")  # a new run starts clean ...
+    assert not service.unsaved
+    await_status(qtbot, service, "done")
+    assert service.unsaved  # ... and its own result is unsaved again
+    assert changes == [True, False, True, False, True, False, True]
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_cancelled_or_failed_runs_are_never_unsaved(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, _settings, manager, path = make_service(monkeypatch, tmp_path)
+
+    def broken(path: Path, cancelled: Any) -> Any:
+        raise RuntimeError("no decoder")
+
+    service._dictation._decode_audio_file = broken
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "error")
+    assert not service.unsaved
+    service.shutdown()
+    manager.shutdown()

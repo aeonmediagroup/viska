@@ -62,6 +62,7 @@ class MeetingService(QObject):
     fileNameChanged = Signal()
     errorTextChanged = Signal()
     busyChanged = Signal()
+    unsavedChanged = Signal()
     remoteAvailableChanged = Signal()
     savedToChanged = Signal()
     fileChosen = Signal(str)
@@ -98,6 +99,7 @@ class MeetingService(QObject):
         self._remote_available = False
         self._worker: threading.Thread | None = None
         self._busy = False
+        self._unsaved = False
         self._cancel = threading.Event()
         self._generation = 0
         self._update.connect(self._on_update)
@@ -118,6 +120,11 @@ class MeetingService(QObject):
         if self._busy != value:
             self._busy = value
             self.busyChanged.emit()
+
+    def _set_unsaved(self, value: bool) -> None:
+        if self._unsaved != value:
+            self._unsaved = value
+            self.unsavedChanged.emit()
 
     def _set_progress(self, value: float) -> None:
         value = max(0.0, min(1.0, value))
@@ -195,6 +202,11 @@ class MeetingService(QObject):
     def busy(self) -> bool:
         """True from start() until the worker thread has finished, cancelling included."""
         return self._busy
+
+    @Property(bool, notify=unsavedChanged)
+    def unsaved(self) -> bool:
+        """A finished transcript that has been neither saved nor copied yet."""
+        return self._unsaved
 
     @Property(bool, notify=remoteAvailableChanged)
     def remoteAvailable(self) -> bool:
@@ -299,6 +311,7 @@ class MeetingService(QObject):
         self.errorTextChanged.emit()
         self.savedToChanged.emit()
         self._set_progress(0)
+        self._set_unsaved(False)
         self._set_busy(True)
         self._set_status("preparing")
         self._worker = threading.Thread(
@@ -535,6 +548,7 @@ class MeetingService(QObject):
         self.speakerCountChanged.emit()
         self.resultTextChanged.emit()
         self._set_progress(1)
+        self._set_unsaved(True)
         self._set_status("done")
 
     @Slot()
@@ -549,6 +563,7 @@ class MeetingService(QObject):
             clipboard = QGuiApplication.clipboard()
             if clipboard is not None:
                 clipboard.setText(self._render("txt"))
+                self._set_unsaved(False)
 
     @Slot(str, result=str)
     def defaultSaveUrl(self, fmt: str) -> str:
@@ -605,6 +620,7 @@ class MeetingService(QObject):
             self._error = self.tr("Could not save the meeting transcript.")
             self.errorTextChanged.emit()
             return False
+        self._set_unsaved(False)
         return True
 
     def shutdown(self) -> None:
