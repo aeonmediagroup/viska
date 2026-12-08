@@ -49,8 +49,12 @@ class TestRecommendation:
             (32, "whisper-large-v3-turbo-ggml-q5"),
         ],
     )
-    def test_english_tiers(self, ram, expected) -> None:
-        model = recommend_model(catalog(), ram, "en")
+    def test_english_tiers(self, ram, expected, monkeypatch) -> None:
+        # Where Cohere is not offered (e.g. Linux on ARM) English gets the Whisper tiers.
+        import viska.core.onboarding as onboarding_mod
+
+        monkeypatch.setattr(onboarding_mod, "current_platform", lambda: "linux-arm64")
+        model = recommend_model(load_catalog(platform="linux-arm64"), ram, "en")
         assert model is not None and model.id == expected
 
 

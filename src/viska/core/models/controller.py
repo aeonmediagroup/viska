@@ -7,6 +7,8 @@ no Hugging Face navigation required (S5-7).
 
 from __future__ import annotations
 
+import logging
+import os
 import re
 import shutil
 import sys
@@ -19,7 +21,8 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from viska.core.cuda_runtime import CudaRuntimeStatus, probe_cuda_runtime
 from viska.core.engines.nvidia import nvidia_setup_command
 from viska.core.gpu import detect_acceleration, detect_gpu
-from viska.core.models.catalog import CatalogModel, load_catalog
+from viska.core.languages import LANGUAGE_NAMES
+from viska.core.models.catalog import Catalog, CatalogModel, current_platform, load_catalog
 from viska.core.models.downloader import DownloadManager
 from viska.core.models.registry import (
     external_runtime_dir,
@@ -28,7 +31,17 @@ from viska.core.models.registry import (
     models_dir,
     sidecar_path,
 )
+from viska.core.onboarding import recommended_cohere_id
+from viska.core.runtimes import (
+    runtime_for_model,
+    runtime_installed,
+    runtime_model,
+    runtimes_dir,
+)
 from viska.core.settings import SettingsService
+from viska.core.sysinfo import system_ram_gb
+
+log = logging.getLogger("viska.models")
 
 
 def _group(model: CatalogModel) -> str:
@@ -37,8 +50,42 @@ def _group(model: CatalogModel) -> str:
     return model.languages[0] if len(model.languages) == 1 else "multi"
 
 
-def auto_assign_language(settings: SettingsService, model: CatalogModel) -> None:
+def _auto_assign_cohere(
+    settings: SettingsService, model: CatalogModel, catalog: Catalog | None
+) -> None:
+    """Cohere replaces Whisper for the favourite languages it speaks, nothing else.
+
+    A favourite language keeps a deliberate non-Whisper choice (another Cohere
+    model, a cloud-style external model); other languages are only filled when
+    empty. Swedish, Russian and auto are not Cohere languages and stay untouched.
+    """
+    catalog = catalog if catalog is not None else load_catalog()
+    favorites = settings.language_favorites_value()
+    assigned: list[str] = []
+    for code in model.languages:
+        if code in ("sv", "ru", "auto"):
+            continue
+        current = settings.language_model_for(code)
+        if current == model.id:
+            continue
+        replace = not current
+        if not replace and code in favorites:
+            existing = catalog.by_id(current)
+            replace = existing is None or existing.engine in ("whispercpp", "fasterwhisper")
+        if replace:
+            settings.set_language_model(code, model.id)
+            assigned.append(code)
+    if assigned:
+        log.info("cohere_assigned model=%s languages=%s", model.id, ",".join(assigned))
+
+
+def auto_assign_language(
+    settings: SettingsService, model: CatalogModel, catalog: Catalog | None = None
+) -> None:
     """Keep legacy assignments, though multilingual models work without them."""
+    if model.engine == "cohere":
+        _auto_assign_cohere(settings, model, catalog)
+        return
     codes = ("sv", "en", "auto") if "multi" in model.languages else model.languages
     for code in codes:
         if not settings.language_model_for(code):
@@ -78,6 +125,8 @@ def is_featured(
     """Whether a model belongs in the default, uncluttered list."""
     if installed or not model.downloadable:
         return True
+    if model.engine == "cohere":
+        return any(code in model.languages for code in favorites)
     group = _group(model)
     wants_multilingual = any(code not in ("sv", "en") for code in favorites)
     if model.engine == "fasterwhisper":
@@ -118,6 +167,10 @@ class ModelsController(QObject):
         self._ui_language = ui_language
         self._catalog = load_catalog()
         settings.languageFavoritesChanged.connect(self.refresh)
+        settings.languageModelsChanged.connect(self.refresh)
+        self._recommended_cohere_id = recommended_cohere_id(
+            system_ram_gb(), current_platform(), os.cpu_count() or 1
+        )
         self._progress: dict[str, float] = {}  # model id → 0..1 while downloading
         self._progress_bytes: dict[str, int] = {}
         self._progress_totals: dict[str, int] = {}
@@ -129,11 +182,22 @@ class ModelsController(QObject):
         downloads.stateChanged.connect(self._on_state)
         downloads.downloadFinished.connect(self._on_finished)
         downloads.downloadFailed.connect(lambda _id, _err: self.refresh())
+        self._ensure_cohere_runtimes()
+
+    def _ensure_cohere_runtimes(self) -> None:
+        """Fetch a missing runtime for an installed Cohere model (after a pin bump)."""
+        directory = self._dir()
+        for model in self._catalog.models:
+            if model.engine != "cohere" or not is_installed(model, directory):
+                continue
+            pin = runtime_for_model(model)
+            if pin is not None and not runtime_installed(pin, directory):
+                self._downloads.enqueue(runtime_model(pin))
 
     def _on_finished(self, model_id: str) -> None:
         model = self._catalog.by_id(model_id)
         if model is not None:
-            auto_assign_language(self._settings, model)
+            auto_assign_language(self._settings, model, self._catalog)
         self.refresh()
 
     def _dir(self):
@@ -218,7 +282,30 @@ class ModelsController(QObject):
             sidecar_path(model, self._dir()).unlink(missing_ok=True)
         except OSError:
             pass
+        if model.engine == "cohere":
+            self._remove_unused_runtimes()
         self.refresh()
+
+    def _remove_unused_runtimes(self) -> None:
+        """Delete the CrispASR runtimes once no installed Cohere model needs them."""
+        directory = self._dir()
+        if any(
+            m.engine == "cohere" and is_installed(m, directory) for m in self._catalog.models
+        ):
+            return
+        root = runtimes_dir(directory)
+        if not root.is_dir():
+            return
+        for entry in root.iterdir():
+            if not entry.name.startswith("crispasr-"):
+                continue
+            try:
+                if entry.is_dir():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     @Slot()
     def refresh(self) -> None:
@@ -327,6 +414,9 @@ class ModelsController(QObject):
                     "state": state_raw,
                     "failed": state_raw.startswith(("failed", "canceled")),
                     "dependencyHint": self._dependency_hint(model),
+                    # Cohere takes no vocabulary or prompt; the UI says so.
+                    "vocabulary": model.engine != "cohere",
+                    "recommendedHere": model.id == self._recommended_cohere_id,
                 }
             )
         # Group first so each section header appears exactly once (a
@@ -380,6 +470,29 @@ class ModelsController(QObject):
             self.refresh()
 
     rows = Property("QVariantList", _get_rows, notify=rowsChanged)  # type: ignore[arg-type]
+
+    def _get_recommended_cohere_id(self) -> str:
+        return self._recommended_cohere_id
+
+    recommendedCohereId = Property(str, _get_recommended_cohere_id, constant=True)
+
+    def _get_vocabulary_unsupported(self) -> list[str]:
+        """Favourite languages whose assigned model is an installed Cohere model."""
+        directory = self._dir()
+        names: list[str] = []
+        for code in self._settings.language_favorites_value():
+            assigned = self._catalog.by_id(self._settings.language_model_for(code))
+            if (
+                assigned is not None
+                and assigned.engine == "cohere"
+                and is_installed(assigned, directory)
+            ):
+                names.append(LANGUAGE_NAMES.get(code, code))
+        return names
+
+    vocabularyUnsupported = Property(
+        "QVariantList", _get_vocabulary_unsupported, notify=rowsChanged  # type: ignore[arg-type]
+    )
 
     def _get_gpu_summary(self) -> str:
         status = self._cuda_status

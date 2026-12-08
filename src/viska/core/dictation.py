@@ -526,7 +526,9 @@ class DictationService(QObject):
         if job.engine_id != "local":
             # Cloud STT: trimming silent edges also shortens the paid upload.
             return True
-        return job.model is not None and job.model.engine in ("whispercpp", "fasterwhisper")
+        return job.model is not None and job.model.engine in (
+            "whispercpp", "fasterwhisper", "cohere"
+        )
 
     def _progressive_speech(self, audio: Any, job: _TranscriptionJob) -> Any | None:
         """Trim the outer silence of one progressive piece; None if it holds no speech.
