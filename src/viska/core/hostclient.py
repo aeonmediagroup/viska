@@ -21,6 +21,20 @@ import httpx
 
 from viska.host.tls import parse_pin
 
+# Longest client proofreading prompt a host accepts. Hosts that do not advertise
+# `max_prompt_chars` in /health accept 4,000 characters and answer bad_request to
+# anything longer, so a longer prompt must not be sent to them.
+LEGACY_MAX_PROMPT_CHARS = 4_000
+MAX_PROMPT_CHARS = 16_000
+
+
+def host_prompt_limit(health: dict[str, Any]) -> int:
+    """The client prompt limit a host advertises, or the legacy limit."""
+    value = health.get("max_prompt_chars")
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return LEGACY_MAX_PROMPT_CHARS
+
 
 class PinMismatch(ssl.SSLCertVerificationError):
     """The host's certificate does not match the pin of the pairing."""
