@@ -37,226 +37,226 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="347"/>
+        <location filename="../../core/dictation.py" line="351"/>
         <source>Remote GPU (Viska host)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="597"/>
+        <location filename="../../core/dictation.py" line="602"/>
         <source>No text was selected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="598"/>
+        <location filename="../../core/dictation.py" line="603"/>
         <source>Select the text you want to change, then press the shortcut again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="602"/>
+        <location filename="../../core/dictation.py" line="607"/>
         <source>Select text in another app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="603"/>
+        <location filename="../../core/dictation.py" line="608"/>
         <source>Rewrite selection works on text in other apps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="607"/>
+        <location filename="../../core/dictation.py" line="612"/>
         <source>Viska could not read the selected text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="608"/>
+        <location filename="../../core/dictation.py" line="613"/>
         <source>Install wl-clipboard (wl-paste) to rewrite selected text. GNOME on Wayland does not allow it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="611"/>
+        <location filename="../../core/dictation.py" line="616"/>
         <source>Allow Viska under System Settings → Privacy &amp; Security → Accessibility, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="614"/>
+        <location filename="../../core/dictation.py" line="619"/>
         <source>Keep the text selected and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="686"/>
-        <location filename="../../core/dictation.py" line="1185"/>
+        <location filename="../../core/dictation.py" line="691"/>
+        <location filename="../../core/dictation.py" line="1227"/>
         <source>No speech model installed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="687"/>
-        <location filename="../../core/dictation.py" line="1186"/>
+        <location filename="../../core/dictation.py" line="692"/>
+        <location filename="../../core/dictation.py" line="1228"/>
         <source>Run the setup guide or download a model first.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="701"/>
+        <location filename="../../core/dictation.py" line="706"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="970"/>
-        <location filename="../../core/dictation.py" line="1944"/>
+        <location filename="../../core/dictation.py" line="1012"/>
+        <location filename="../../core/dictation.py" line="1988"/>
         <source>Rewrite failed; nothing was changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1169"/>
-        <location filename="../../core/dictation.py" line="1192"/>
-        <location filename="../../core/dictation.py" line="1210"/>
+        <location filename="../../core/dictation.py" line="1211"/>
+        <location filename="../../core/dictation.py" line="1234"/>
+        <location filename="../../core/dictation.py" line="1252"/>
         <source>Viska is busy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1170"/>
-        <location filename="../../core/dictation.py" line="1193"/>
-        <location filename="../../core/dictation.py" line="1211"/>
+        <location filename="../../core/dictation.py" line="1212"/>
+        <location filename="../../core/dictation.py" line="1235"/>
+        <location filename="../../core/dictation.py" line="1253"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1176"/>
+        <location filename="../../core/dictation.py" line="1218"/>
         <source>Audio file not found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1177"/>
+        <location filename="../../core/dictation.py" line="1219"/>
         <source>Choose an existing audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1221"/>
+        <location filename="../../core/dictation.py" line="1263"/>
         <source>No recording available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1222"/>
+        <location filename="../../core/dictation.py" line="1264"/>
         <source>Record something first, then save the latest recording.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1228"/>
+        <location filename="../../core/dictation.py" line="1270"/>
         <source>Unsupported recording format</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1229"/>
+        <location filename="../../core/dictation.py" line="1271"/>
         <source>Choose WAV or OGG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1234"/>
+        <location filename="../../core/dictation.py" line="1276"/>
         <source>Choose a file name for the recording.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1243"/>
+        <location filename="../../core/dictation.py" line="1285"/>
         <source>Pick another location and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1246"/>
+        <location filename="../../core/dictation.py" line="1288"/>
         <source>Recording saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1297"/>
+        <location filename="../../core/dictation.py" line="1339"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1333"/>
-        <location filename="../../core/dictation.py" line="1336"/>
+        <location filename="../../core/dictation.py" line="1375"/>
+        <location filename="../../core/dictation.py" line="1378"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1345"/>
+        <location filename="../../core/dictation.py" line="1387"/>
         <source>FFmpeg is required to import audio files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1405"/>
-        <location filename="../../core/dictation.py" line="1408"/>
+        <location filename="../../core/dictation.py" line="1447"/>
+        <location filename="../../core/dictation.py" line="1450"/>
         <source>Could not decode the audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1413"/>
+        <location filename="../../core/dictation.py" line="1455"/>
         <source>The audio file is too short to transcribe.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1427"/>
+        <location filename="../../core/dictation.py" line="1469"/>
         <source>Choose another audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1532"/>
+        <location filename="../../core/dictation.py" line="1574"/>
         <source>Pick an engine in the selector.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1538"/>
+        <location filename="../../core/dictation.py" line="1580"/>
         <source>Add one under Cloud providers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1571"/>
+        <location filename="../../core/dictation.py" line="1613"/>
         <source>Enter the host address under Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1579"/>
+        <location filename="../../core/dictation.py" line="1621"/>
         <source>Add the host token under Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1647"/>
+        <location filename="../../core/dictation.py" line="1691"/>
         <source>Recording too long for the host — using the local model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1649"/>
+        <location filename="../../core/dictation.py" line="1693"/>
         <source>The host rejected the token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1651"/>
+        <location filename="../../core/dictation.py" line="1695"/>
         <source>This host&apos;s certificate has changed. Scan its QR code again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1653"/>
+        <location filename="../../core/dictation.py" line="1697"/>
         <source>Host unreachable — using the local model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1654"/>
+        <location filename="../../core/dictation.py" line="1698"/>
         <source>Enter the current token under Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1934"/>
+        <location filename="../../core/dictation.py" line="1978"/>
         <source>no proofreading is set up on the host</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1935"/>
+        <location filename="../../core/dictation.py" line="1979"/>
         <source>proofreading failed on the host</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1936"/>
+        <location filename="../../core/dictation.py" line="1980"/>
         <source>proofreading timed out on the host</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1940"/>
+        <location filename="../../core/dictation.py" line="1984"/>
         <source>The host could not proofread (%1). The text was inserted without proofreading.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3612,98 +3612,103 @@ Technical details: %1</source>
 <context>
     <name>MeetingService</name>
     <message>
-        <location filename="../../core/meeting.py" line="124"/>
+        <location filename="../../core/meeting.py" line="131"/>
         <source>Ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="125"/>
+        <location filename="../../core/meeting.py" line="132"/>
         <source>Preparing meeting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="126"/>
+        <location filename="../../core/meeting.py" line="133"/>
         <source>Transcribing meeting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="127"/>
+        <location filename="../../core/meeting.py" line="134"/>
         <source>Identifying speakers…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="128"/>
+        <location filename="../../core/meeting.py" line="135"/>
         <source>Meeting transcription ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="129"/>
+        <location filename="../../core/meeting.py" line="136"/>
         <source>Meeting transcription failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="130"/>
+        <location filename="../../core/meeting.py" line="137"/>
+        <source>Cancelling…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="138"/>
         <source>Meeting transcription cancelled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="135"/>
-        <location filename="../../core/meeting.py" line="506"/>
+        <location filename="../../core/meeting.py" line="143"/>
+        <location filename="../../core/meeting.py" line="524"/>
         <source>Speaker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="217"/>
+        <location filename="../../core/meeting.py" line="230"/>
         <source>Choose a valid audio file and speaker count (0–10).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="277"/>
+        <location filename="../../core/meeting.py" line="291"/>
         <source>Could not transcribe the meeting. Check the file and model.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="304"/>
+        <location filename="../../core/meeting.py" line="318"/>
         <source>Meeting transcription needs a local speech model or a Viska Server.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="368"/>
+        <location filename="../../core/meeting.py" line="382"/>
         <source>Configure the Viska Server token in Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="408"/>
+        <location filename="../../core/meeting.py" line="422"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="423"/>
+        <location filename="../../core/meeting.py" line="437"/>
         <source>The Viska Server is unavailable. Check its connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="475"/>
+        <location filename="../../core/meeting.py" line="493"/>
         <source>Text (*.txt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="476"/>
+        <location filename="../../core/meeting.py" line="494"/>
         <source>SRT subtitles (*.srt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="477"/>
+        <location filename="../../core/meeting.py" line="495"/>
         <source>WebVTT subtitles (*.vtt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="480"/>
+        <location filename="../../core/meeting.py" line="498"/>
         <source>Save meeting transcript</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="517"/>
+        <location filename="../../core/meeting.py" line="535"/>
         <source>Could not save the meeting transcript.</source>
         <translation type="unfinished"></translation>
     </message>

@@ -136,6 +136,58 @@ def test_cancel_local_does_not_hold_inference(monkeypatch: Any, qtbot: Any, tmp_
     manager.shutdown()
 
 
+def test_cancel_reports_cancelling_until_the_thread_has_stopped(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, _settings, manager, path = make_service(monkeypatch, tmp_path)
+    entered = threading.Event()
+    release = threading.Event()
+    busy_changes: list[bool] = []
+    service.busyChanged.connect(lambda: busy_changes.append(service.busy))
+
+    def decode(path: Path, cancelled: Any) -> Any:
+        entered.set()
+        assert release.wait(5)  # a worker that is slow to notice the cancel
+        return np.zeros(16000, dtype=np.float32)
+
+    service._dictation._decode_audio_file = decode
+    assert not service.busy
+    assert service.start(str(path), 0, True)
+    assert service.busy
+    assert entered.wait(2)
+    service.cancel()
+    assert service.status == "cancelling"
+    assert service.statusText == "Cancelling…"
+    assert service.busy
+    assert not service.start(str(path), 0, True)  # refused while the thread lives
+    service.cancel()  # idempotent
+    assert service.status == "cancelling"
+    release.set()
+    await_status(qtbot, service, "cancelled")
+    assert not service.busy
+    assert busy_changes == [True, False]
+    assert service.start(str(path), 0, True)  # and allowed again afterwards
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_busy_clears_after_a_normal_run_and_after_an_error(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, _settings, manager, path = make_service(monkeypatch, tmp_path)
+
+    def broken(path: Path, cancelled: Any) -> Any:
+        raise RuntimeError("no decoder")
+
+    service._dictation._decode_audio_file = broken
+    assert service.start(str(path), 0, False)
+    assert service.busy
+    await_status(qtbot, service, "error")
+    assert not service.busy
+    service.shutdown()
+    manager.shutdown()
+
+
 def test_remote_raw_upload_poll_and_cancel(monkeypatch: Any, qtbot: Any, tmp_path: Path) -> None:
     sent: list[tuple[str, str, bytes]] = []
     poll = threading.Event()

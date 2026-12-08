@@ -57,6 +57,7 @@ class MeetingService(QObject):
     speakerCountChanged = Signal()
     fileNameChanged = Signal()
     errorTextChanged = Signal()
+    busyChanged = Signal()
     remoteAvailableChanged = Signal()
     savedToChanged = Signal()
     fileChosen = Signal(str)
@@ -88,6 +89,7 @@ class MeetingService(QObject):
         self._saved_to = ""
         self._remote_available = False
         self._worker: threading.Thread | None = None
+        self._busy = False
         self._cancel = threading.Event()
         self._generation = 0
         self._update.connect(self._on_update)
@@ -103,6 +105,11 @@ class MeetingService(QObject):
             self._status = value
             self.statusChanged.emit()
             self.statusTextChanged.emit()
+
+    def _set_busy(self, value: bool) -> None:
+        if self._busy != value:
+            self._busy = value
+            self.busyChanged.emit()
 
     def _set_progress(self, value: float) -> None:
         value = max(0.0, min(1.0, value))
@@ -127,6 +134,7 @@ class MeetingService(QObject):
             "diarizing": self.tr("Identifying speakers…"),
             "done": self.tr("Meeting transcription ready"),
             "error": self.tr("Meeting transcription failed"),
+            "cancelling": self.tr("Cancelling…"),
             "cancelled": self.tr("Meeting transcription cancelled"),
         }[self._status]
 
@@ -148,6 +156,11 @@ class MeetingService(QObject):
     @Property(str, notify=errorTextChanged)
     def errorText(self) -> str:
         return self._error
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        """True from start() until the worker thread has finished, cancelling included."""
+        return self._busy
 
     @Property(bool, notify=remoteAvailableChanged)
     def remoteAvailable(self) -> bool:
@@ -233,6 +246,7 @@ class MeetingService(QObject):
         self.errorTextChanged.emit()
         self.savedToChanged.emit()
         self._set_progress(0)
+        self._set_busy(True)
         self._set_status("preparing")
         self._worker = threading.Thread(
             target=self._run,
@@ -427,6 +441,10 @@ class MeetingService(QObject):
     def _on_finished(self, generation: int, segments: object, identify: bool, error: str) -> None:
         if generation != self._generation:
             return
+        worker = self._worker
+        if worker is not None and worker is not threading.current_thread():
+            worker.join(2)  # it emitted this signal as its last act
+        self._set_busy(False)
         if self._cancel.is_set():
             self._set_status("cancelled")
             return
@@ -445,9 +463,9 @@ class MeetingService(QObject):
 
     @Slot()
     def cancel(self) -> None:
-        if self._worker is not None and self._worker.is_alive():
+        if self._worker is not None and self._worker.is_alive() and not self._cancel.is_set():
             self._cancel.set()
-            self._set_status("cancelled")
+            self._set_status("cancelling")  # "cancelled" follows when the thread has stopped
 
     @Slot()
     def copyResult(self) -> None:

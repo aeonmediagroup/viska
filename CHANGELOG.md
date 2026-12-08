@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a late result of the old one is discarded. `canCancelTranscription` tells the interface when
   the button should be shown.
 
+### Changed
+
+- **Meeting cancel is honest about when it has stopped.** Cancelling a meeting transcription now
+  shows "Cancelling…" until the worker has really stopped, and only then "cancelled". The new
+  `busy` property is true from start until the worker has finished, so the dialog can keep
+  "Start" disabled in between.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed
