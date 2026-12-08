@@ -2,6 +2,88 @@
   "version": 1,
   "models": [
     {
+      "id": "cohere-transcribe-2-q8_0",
+      "name": "Cohere Transcribe 2",
+      "engine": "cohere",
+      "format": "gguf-q8_0",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "es",
+        "it",
+        "pt",
+        "nl",
+        "pl",
+        "el",
+        "ar",
+        "zh",
+        "ja",
+        "ko",
+        "vi"
+      ],
+      "tier": "large",
+      "recommended": false,
+      "url": "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/2965d8452a2b9f951439f66bc287ec469a4118af/cohere-transcribe-2-q8_0.gguf",
+      "sha256": "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+      "size_bytes": 2313732064,
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF"
+      },
+      "runtime": "crispasr",
+      "platforms": [
+        "darwin-arm64",
+        "linux-x86_64",
+        "windows-x86_64"
+      ],
+      "blurb": {
+        "en": "Most accurate for English and 13 more languages, with word timestamps for meetings. Best with 16 GB RAM or Apple Silicon. No Swedish.",
+        "sv": "Mest träffsäker för engelska och 13 andra språk, med ordtidsstämplar för möten. Bäst med 16 GB RAM eller Apple Silicon. Inte svenska."
+      }
+    },
+    {
+      "id": "cohere-transcribe-2-nano-q8_0",
+      "name": "Cohere Transcribe 2 Nano",
+      "engine": "cohere",
+      "format": "gguf-q8_0",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "es",
+        "it",
+        "pt",
+        "nl",
+        "pl",
+        "el",
+        "ar",
+        "zh",
+        "ja",
+        "ko",
+        "vi"
+      ],
+      "tier": "small",
+      "recommended": false,
+      "url": "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/9a191d6b52e9f34aeb69411cb801c0ec4931f857/cohere-transcribe-2-nano-q8_0.gguf",
+      "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+      "size_bytes": 504498240,
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF"
+      },
+      "runtime": "crispasr",
+      "platforms": [
+        "darwin-arm64",
+        "linux-x86_64",
+        "windows-x86_64"
+      ],
+      "blurb": {
+        "en": "Very fast and light, as accurate as Whisper Large for English and 13 more languages. No Swedish.",
+        "sv": "Mycket snabb och lätt, lika träffsäker som Whisper Large för engelska och 13 andra språk. Inte svenska."
+      }
+    },
+    {
       "id": "kb-whisper-tiny-ggml-q5",
       "name": "KB-Whisper Tiny (svenska)",
       "engine": "whispercpp",

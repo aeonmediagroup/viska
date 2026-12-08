@@ -10,7 +10,9 @@ skipped and reported, never fatal.
 from __future__ import annotations
 
 import json
+import platform
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +58,7 @@ class CatalogModel:
     downloadable: bool = True  # false = installed through an external runtime
     runtime: str = ""  # external runtime directory name, e.g. "parakeet"
     model_ref: str = ""  # provider model id, e.g. "nvidia/parakeet-tdt-0.6b-v3"
+    platforms: tuple[str, ...] = ()  # e.g. ("darwin-arm64",); empty = every platform
 
     def supports_language(self, code: str) -> bool:
         return "multi" in self.languages or code in self.languages
@@ -75,6 +78,26 @@ class Catalog:
 
     def for_language(self, code: str) -> tuple[CatalogModel, ...]:
         return tuple(m for m in self.models if m.supports_language(code))
+
+
+def current_platform() -> str:
+    """Platform id such as ``darwin-arm64`` or ``windows-x86_64``; "" if unknown."""
+    if sys.platform == "darwin":
+        system = "darwin"
+    elif sys.platform.startswith("linux"):
+        system = "linux"
+    elif sys.platform in ("win32", "cygwin"):
+        system = "windows"
+    else:
+        return ""
+    machine = platform.machine().lower()
+    if machine in ("amd64", "x86_64", "x64"):
+        arch = "x86_64"
+    elif machine in ("arm64", "aarch64"):
+        arch = "arm64"
+    else:
+        return ""
+    return f"{system}-{arch}"
 
 
 def user_catalog_path() -> Path:
@@ -135,6 +158,9 @@ def _parse_model(raw: object) -> CatalogModel | str:
             return f"{model_id}: languages must be a non-empty string list"
         if not (isinstance(lic, dict) and isinstance(lic.get("id"), str)):
             return f"{model_id}: license.id is required"
+        platforms = raw.get("platforms", [])
+        if not (isinstance(platforms, list) and all(isinstance(p, str) for p in platforms)):
+            return f"{model_id}: platforms must be a list of strings"
         return CatalogModel(
             id=model_id,
             name=str(raw.get("name", model_id)),
@@ -157,6 +183,7 @@ def _parse_model(raw: object) -> CatalogModel | str:
             downloadable=downloadable,
             runtime=str(raw.get("runtime", "")),
             model_ref=str(raw.get("model_ref", "")),
+            platforms=tuple(platforms),
         )
     except KeyError as exc:
         return f"{model_id}: missing required field {exc}"
@@ -183,12 +210,19 @@ def _load_file(path: Path) -> tuple[list[CatalogModel], list[str]]:
     return models, problems
 
 
-def load_catalog(user_path: Path | None = None) -> Catalog:
-    """Bundled catalog with user entries merged over it by id."""
+def load_catalog(user_path: Path | None = None, platform: str | None = None) -> Catalog:
+    """Bundled catalog with user entries merged over it by id.
+
+    Models whose ``platforms`` exclude ``platform`` (default: this computer) are
+    left out; that is not a problem, the model is just not offered here.
+    """
     bundled, problems = _load_file(BUNDLED_CATALOG)
     user, user_problems = _load_file(user_path or user_catalog_path())
     problems.extend(user_problems)
     merged = {m.id: m for m in bundled}
     for model in user:
         merged[model.id] = model
-    return Catalog(models=tuple(merged.values()), problems=tuple(problems))
+    here = current_platform() if platform is None else platform
+    # A model that does not run on this platform is simply not offered.
+    offered = tuple(m for m in merged.values() if not m.platforms or here in m.platforms)
+    return Catalog(models=offered, problems=tuple(problems))
