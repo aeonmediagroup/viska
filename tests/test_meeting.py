@@ -706,3 +706,42 @@ def test_cancelled_or_failed_runs_are_never_unsaved(
     assert not service.unsaved
     service.shutdown()
     manager.shutdown()
+
+
+def test_remote_cancel_accepts_202_from_delete_and_does_not_wait(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    """The server answers DELETE 202 "cancelling" at once; the client must not need more."""
+    sent: list[str] = []
+    polled = threading.Event()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(f"{request.method} {request.url.path}")
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"features": ["meetings", "diarize"]})
+        if request.method == "POST":
+            request.read()
+            return httpx.Response(202, json={"id": "abc", "status": "queued"})
+        if request.method == "DELETE":
+            return httpx.Response(202, json={"id": "abc", "status": "cancelling"})
+        polled.set()
+        return httpx.Response(200, json={"status": "transcribing", "progress": 0.3})
+
+    service, settings, manager, path = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings.engine_value = lambda: "remote-host"
+    monkeypatch.setattr(
+        "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
+    )
+    assert service.start(str(path), 0, True, "")
+    assert polled.wait(2)
+    service.cancel()
+    assert service.status == "cancelling"
+    await_status(qtbot, service, "cancelled")
+    assert "DELETE /v1/meetings/abc" in sent
+    assert sent[-1] == "DELETE /v1/meetings/abc"  # nothing is polled after the cancel
+    assert not service.busy
+    assert service.errorText == ""
+    service.shutdown()
+    manager.shutdown()
