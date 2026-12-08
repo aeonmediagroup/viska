@@ -51,15 +51,17 @@ def opt(name):
     return args[args.index(name) + 1] if name in args else None
 
 port = int(opt("--port"))
-key = opt("--api-keys")
+key = os.environ["CRISPASR_API_KEYS"]
 cache = opt("--cache-dir")
 home = os.path.dirname(cache)
 with open(os.path.join(home, "stub.pid"), "w") as fh:
     fh.write(str(os.getpid()))
 with open(os.path.join(home, "argv.json"), "w") as fh:
     json.dump(args, fh)
+with open(os.path.join(home, "key.txt"), "w") as fh:
+    fh.write(key)
 if os.environ.get("STUB_PRINT_ARGV"):
-    print("leaky banner", sys.argv, file=sys.stderr, flush=True)
+    print("leaky banner", sys.argv, key, file=sys.stderr, flush=True)
 if os.environ.get("STUB_EXIT_AT_START"):
     sys.exit(3)
 started = time.monotonic()
@@ -221,7 +223,10 @@ class TestLoad:
         assert argv[argv.index("-t") + 1] == "3"
         assert argv[argv.index("--transcript-mode") + 1] == "verbatim"
         assert argv[argv.index("--cache-dir") + 1] == str(install / "cache")
-        assert len(argv[argv.index("--api-keys") + 1]) >= 32
+        assert "--api-keys" not in argv
+        key = (install / "key.txt").read_text()
+        assert len(key) >= 32 and key == engine._api_key
+        assert key not in argv  # the key reaches the child only through its environment
         assert "-ng" not in argv
         assert argv[argv.index("--port") + 1] != "0"
 
@@ -239,12 +244,11 @@ class TestLoad:
     def test_fresh_port_and_key_at_every_start(self, engine, runtime) -> None:
         _pin, _models, _gguf, install = runtime
         engine.load()
-        first = json.loads((install / "argv.json").read_text())
+        first = (install / "key.txt").read_text()
         engine.unload()
         engine.load()
-        second = json.loads((install / "argv.json").read_text())
-        key = lambda argv: argv[argv.index("--api-keys") + 1]  # noqa: E731
-        assert key(first) != key(second)
+        second = (install / "key.txt").read_text()
+        assert first != second
 
     def test_load_is_idempotent(self, engine, runtime) -> None:
         _pin, _models, _gguf, install = runtime
@@ -284,6 +288,29 @@ class TestLoad:
         # The stub echoes the key in its error body; it is scrubbed from the hint.
         assert key not in caught.value.hint and key not in str(caught.value)
 
+    def test_key_is_in_the_child_environment_not_on_the_command_line(
+        self, runtime, monkeypatch
+    ) -> None:
+        _pin, models, gguf, _install = runtime
+        seen: dict = {}
+        real_popen = subprocess.Popen
+
+        def spy(command, **kwargs):
+            seen["command"], seen["env"] = list(command), kwargs.get("env") or {}
+            return real_popen(command, **kwargs)
+
+        monkeypatch.setattr(cohere_mod.subprocess, "Popen", spy)
+        monkeypatch.delenv("CRISPASR_API_KEYS", raising=False)
+        eng = CohereEngine(gguf, make_model(), models)
+        try:
+            eng.load()
+            assert seen["env"]["CRISPASR_API_KEYS"] == eng._api_key
+            assert all(eng._api_key not in part for part in seen["command"])
+            assert "--api-keys" not in seen["command"]
+            assert "CRISPASR_API_KEYS" not in os.environ  # Viska's own environment
+        finally:
+            eng.unload()
+
     def test_missing_gguf(self, runtime) -> None:
         _pin, models, gguf, _install = runtime
         eng = CohereEngine(gguf.with_name("gone.gguf"), make_model(), models)
@@ -319,7 +346,7 @@ class TestLoad:
             engine.load()
         assert str(caught.value) == "the Cohere runtime did not start"
         assert "leaky banner" in caught.value.hint
-        assert "--api-keys" in caught.value.hint  # the stub printed its argv ...
+        assert "--server" in caught.value.hint  # the stub printed its argv and its key ...
         assert engine._api_key not in caught.value.hint  # ... but the key is scrubbed
         assert not engine.is_loaded
 
@@ -473,11 +500,14 @@ class TestWindowsChild:
         monkeypatch.setenv("PATH", "/other/bin")
         before = dict(os.environ)
         monkeypatch.setattr(cohere_mod, "_create_kill_on_close_job", lambda: None)
+        engine._api_key = "test-key-123"
         engine._spawn(["crispasr.exe"], None)
         env = started["kwargs"]["env"]
         path_key = next(k for k in env if k.upper() == "PATH")
         assert env[path_key].split(os.pathsep) == [str(bundle), str(exe_dir), "/other/bin"]
         assert dict(os.environ) == before  # Viska's own environment is untouched
+        assert env["CRISPASR_API_KEYS"] == engine._api_key
+        assert engine._api_key not in " ".join(started["command"])
 
     def test_missing_and_duplicate_folders_are_left_out(self, win, monkeypatch) -> None:
         engine, started, _fake, bundle, exe_dir = win

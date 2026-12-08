@@ -3,7 +3,9 @@
 CrispASR is a separate, downloaded-on-demand runtime (see ``core/runtimes.py``).
 It never loads into the Viska process: ``crispasr --server`` listens on
 127.0.0.1 with a random port and a random API key, and Viska talks to it over
-HTTP. Audio is sent from memory as WAV bytes; nothing is written to disk.
+HTTP. The key travels in the child's ``CRISPASR_API_KEYS`` environment variable,
+never on the command line (where any local user could read it from the process list).
+Audio is sent from memory as WAV bytes; nothing is written to disk.
 
 Only the 14 languages the model supports are accepted: there is no automatic
 language detection here, and no vocabulary or prompt support.
@@ -294,7 +296,7 @@ class CohereEngine(STTEngine):
         command = [
             str(executable), "--server", "-m", str(self._model_path),
             "--host", "127.0.0.1", "--port", str(self._port),
-            "-t", str(threads), "--api-keys", self._api_key,
+            "-t", str(threads),
             "--transcript-mode", "verbatim", "--cache-dir", str(install_dir / "cache"),
         ]
         if cpu_only:
@@ -338,8 +340,10 @@ class CohereEngine(STTEngine):
             "stdin": subprocess.DEVNULL, "stdout": log_file, "stderr": subprocess.STDOUT,
         }
         if sys.platform == "win32":
+            env = _windows_child_env()
+            env["CRISPASR_API_KEYS"] = self._api_key
             proc = subprocess.Popen(
-                command, env=_windows_child_env(), **common, **no_console_subprocess_kwargs()
+                command, env=env, **common, **no_console_subprocess_kwargs()
             )
             # From here on the process handle is returned (and kept by the caller) no
             # matter what: a failing Job Object must never lose track of the child.
@@ -358,7 +362,9 @@ class CohereEngine(STTEngine):
                     with contextlib.suppress(Exception):
                         _close_job(job)
             return proc
-        env = dict(os.environ, VISKA_PARENT_PID=str(os.getpid()))
+        env = dict(
+            os.environ, VISKA_PARENT_PID=str(os.getpid()), CRISPASR_API_KEYS=self._api_key
+        )
         return subprocess.Popen(
             ["/bin/sh", "-c", _ORPHAN_GUARD, "viska-crispasr", *command],
             env=env, start_new_session=True, **common,
