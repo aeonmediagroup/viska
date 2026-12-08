@@ -55,10 +55,17 @@ MAX_AUDIO_SECONDS = 600  # the host's limit (10 minutes)
 PROMPT_NOT_SENT = "client_prompt_unsupported"
 _RATE = 16_000
 CONNECT_TIMEOUT_S = 3.0
+# The progressive websocket needs a TLS handshake too (slower over Tailscale), so it gets
+# a little more than a plain HTTP connect; the result timeout applies only once connected.
+STREAM_CONNECT_TIMEOUT_S = 5.0
 HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
 # Ten minutes of audio may take ten minutes to transcribe, plus 120 s of proofreading.
 RESULT_TIMEOUT_S = 750.0
 REQUEST_TIMEOUT = httpx.Timeout(RESULT_TIMEOUT_S, connect=CONNECT_TIMEOUT_S)
+# Errors of a keep-alive connection the host closed while it sat in our pool.
+_STALE_CONNECTION_ERRORS = (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError)
+# A stale pooled connection fails within moments; a later failure is a broken link.
+STALE_RETRY_WINDOW_S = 2.0
 
 
 def served_languages(payload: object) -> tuple[set[str], dict[str, str]] | None:
@@ -199,7 +206,19 @@ class RemoteHostEngine(STTEngine):
 
     def _send(self, client: httpx.Client, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
-            response = client.request(method, path, **kwargs)
+            started = time.monotonic()
+            try:
+                response = client.request(method, path, **kwargs)
+            except _STALE_CONNECTION_ERRORS as exc:
+                # A pooled keep-alive connection the host closed just as we reused it fails
+                # like this at once, before any answer arrives. Retry exactly once on a fresh
+                # connection. That is safe for the audio POST too: the host never answered,
+                # so nothing was returned twice. A link that broke during a long request is
+                # not retried (that would double the wait), nor are timeouts or HTTP answers.
+                if time.monotonic() - started > STALE_RETRY_WINDOW_S:
+                    raise
+                log.info("remote_host_stale_connection type=%s", type(exc).__name__)
+                response = client.request(method, path, **kwargs)
         except httpx.TransportError as exc:
             log.info("remote_host_transport_error type=%s", type(exc).__name__)
             pin_error = self._transport_error(exc)
@@ -369,7 +388,10 @@ class RemoteHostEngine(STTEngine):
         address = self._url.replace("https://", "wss://", 1).replace(
             "http://", "ws://", 1) + "/v1/dictate"
         try:
-            socket = host_ws_connect(address, self._token, self._pin, RESULT_TIMEOUT_S)
+            # Connect (and handshake) under a short timeout so a dropped link fails fast,
+            # then allow the long result timeout on the open socket.
+            socket = host_ws_connect(address, self._token, self._pin, STREAM_CONNECT_TIMEOUT_S)
+            socket.settimeout(RESULT_TIMEOUT_S)
         except (OSError, websocket.WebSocketException) as exc:
             pin_error = self._transport_error(exc)
             if pin_error is not None:

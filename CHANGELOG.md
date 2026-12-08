@@ -27,6 +27,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carried out (none carried out, was 10 of 21 with the 0.9.1 prompt), and paragraphs,
   numbers and addresses are formatted as before. A copy of the prompt also fits the
   4,000-character limit of older hosts.
+- **A dropped link hung the progressive Remote GPU connection for minutes.** The websocket to
+  the host was opened with the 750-second result timeout, which also applied to the
+  connection and the TLS handshake. It now connects with a 5-second timeout and switches to
+  the long result timeout once the socket is open.
+- **A failed progressive stream skipped the Remote GPU HTTP reserve.** When the websocket
+  failed mid-recording, the 60-second backoff was set before the ordinary HTTP upload had
+  been tried, so the recording went straight to the local model although the host was
+  reachable. The backoff is now set only if the HTTP upload fails too.
+- **The host opened a new connection for almost every proofread.** The host kept its
+  proofreading provider only while the per-call deadline stayed the same, and that deadline
+  depends on the text length, so nearly every proofread closed the provider and made a new
+  TCP+TLS connection to Ollama. The provider is now kept until the provider, model or key
+  changes; the deadline is still enforced on every call.
+- **A host that had just closed an idle connection looked unreachable.** The host closed idle
+  keep-alive connections after 5 seconds, and the next request on such a pooled connection
+  failed at once with "server disconnected", which counted as "unreachable" and switched
+  Remote GPU off for a minute. The host now keeps idle connections for 30 seconds, and the
+  client retries a request once on a fresh connection when the pooled one fails before any
+  answer. Timeouts and HTTP errors are not retried.
 
 ## [0.9.1] - 2026-11-26
 

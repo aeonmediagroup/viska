@@ -748,7 +748,7 @@ class HostServer:
         config = uvicorn.Config(
             app, log_config=None, access_log=False, ws="wsproto", lifespan="off",
             server_header=False, date_header=False, timeout_graceful_shutdown=2,
-            limit_concurrency=64, timeout_keep_alive=5,
+            limit_concurrency=64, timeout_keep_alive=30,
         )
         server = uvicorn.Server(config)
         self._server = server
@@ -873,7 +873,7 @@ class HostServer:
             config = LanConfig(
                 self._build_app(lan=True), log_config=None, access_log=False, ws="wsproto",
                 lifespan="off", server_header=False, date_header=False,
-                timeout_graceful_shutdown=2, limit_concurrency=64, timeout_keep_alive=5,
+                timeout_graceful_shutdown=2, limit_concurrency=64, timeout_keep_alive=30,
                 ssl_certfile=str(cert_path), ssl_keyfile=str(key_path),
             )
             server = uvicorn.Server(config)

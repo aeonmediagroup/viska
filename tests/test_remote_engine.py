@@ -49,12 +49,19 @@ class Host:
         self.down = False
         self.requests: list[httpx.Request] = []
         self.forms: list[dict[str, str]] = []
+        # path -> how many requests fail like a keep-alive connection the host just closed
+        self.stale: dict[str, int] = {}
+        self.stale_error: type[httpx.TransportError] = httpx.RemoteProtocolError
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.down:
             raise httpx.ConnectError("no route", request=request)
         path = request.url.path
+        if self.stale.get(path, 0) > 0:
+            self.stale[path] -= 1
+            raise self.stale_error("Server disconnected without sending a response.",
+                                   request=request)
         if path == "/health":
             return httpx.Response(200, json=self.health)
         if request.headers.get("authorization") != "Bearer secret":
@@ -690,6 +697,173 @@ def test_remote_stream_feeds_audio_after_last_frame(remote_service, qtbot) -> No
     assert received == [1000, 14000]
 
 
+class _FailingStream:
+    def feed(self, samples):
+        pass
+
+    def finish(self, language):
+        raise RemoteHostError("the stream dropped", kind="unreachable")
+
+
+def _fail_stream_mid_recording(svc, qtbot) -> str:
+    audio = np.zeros(16000, dtype=np.float32)
+    job = svc._begin_job(True, "remote-host", FAKE_MODEL)
+    assert job is not None
+    svc._remote_stream = _FailingStream()
+    svc._remote_frames = []
+    svc._remote_fed_samples = 0
+    svc._remote_ready.set()
+    with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+        svc._transcribe_remote_stream(audio, job)
+    return blocker.args[0]
+
+
+def test_failed_stream_tries_the_post_reserve_before_backing_off(
+    remote_service, host, qtbot
+) -> None:
+    svc, _, _, _ = remote_service
+    assert _fail_stream_mid_recording(svc, qtbot) == "hej från värden"  # POST served it
+    assert host.forms  # the host was asked over HTTP
+    assert FakeEngine.instances == []  # the local model was never loaded
+    assert not svc._remote_host_backed_off()
+
+
+def test_failed_stream_and_failed_post_fall_back_locally_with_backoff(
+    remote_service, host, qtbot
+) -> None:
+    svc, _, _, _ = remote_service
+    host.transcribe_status = 503
+    assert _fail_stream_mid_recording(svc, qtbot) == "Hej världen"  # the local FakeEngine
+    assert svc._remote_host_backed_off()
+
+
+class _OpensThenBreaks:
+    def __init__(self) -> None:
+        self.cancelled = False
+
+    def feed(self, samples):
+        pass
+
+    def poll(self):
+        raise RemoteHostError("the stream dropped", kind="unreachable")
+
+    def cancel(self):
+        self.cancelled = True
+
+
+class _StreamEngine:
+    def __init__(self, stream=None, error=None) -> None:
+        self._stream, self._error = stream, error
+
+    def open_stream(self, *args, **kwargs):
+        if self._error is not None:
+            raise self._error
+        return self._stream
+
+    def unload(self):
+        pass
+
+
+@pytest.mark.parametrize("opened", [True, False])
+def test_feeder_backs_off_only_a_host_it_could_not_reach(
+    remote_service, monkeypatch, opened
+) -> None:
+    """A stream that broke after it opened leaves the host to the POST reserve."""
+    svc, _, _, _ = remote_service
+    engine = (_StreamEngine(stream=_OpensThenBreaks()) if opened else
+              _StreamEngine(error=RemoteHostError("no answer", kind="unreachable")))
+    monkeypatch.setattr(svc, "_new_remote_host_engine", lambda *a: engine)
+    svc._controller.startListening()
+    with svc._remote_lock:
+        svc._remote_thread = threading.current_thread()
+    svc._start_remote_stream()
+    assert svc._remote_host_backed_off() is (not opened)
+    svc._controller.reset()
+
+
+def _calls(host: Host, path: str) -> int:
+    return sum(1 for request in host.requests if request.url.path == path)
+
+
+class TestStaleConnectionRetry:
+    """A keep-alive connection the host just closed is retried once, never more."""
+
+    @pytest.mark.parametrize(
+        "error", [httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError]
+    )
+    @pytest.mark.parametrize("path", ["/health", "/v1/models", "/v1/audio/transcriptions"])
+    def test_one_stale_failure_is_retried(self, host, path, error) -> None:
+        host.stale_error = error
+        host.models = httpx.Response(200, json={"models": [], "effective": {}})
+        engine = make_engine(host)
+        if path != "/health":
+            engine.load()
+        host.stale[path] = 1
+        if path == "/health":
+            engine.load()
+        elif path == "/v1/models":
+            engine.fetch_languages()
+        else:
+            assert engine.transcribe(AUDIO).segments[0].text == "hej från värden"
+        assert _calls(host, path) == 2  # the failed attempt and its single retry
+        assert host.stale[path] == 0
+        engine.unload()
+
+    def test_two_failures_in_a_row_are_unreachable_as_before(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        host.stale["/v1/audio/transcriptions"] = 2
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "unreachable"
+        assert _calls(host, "/v1/audio/transcriptions") == 2  # one retry, no more
+        engine.unload()
+
+    def test_a_link_that_breaks_late_is_not_retried(self, host, monkeypatch) -> None:
+        """Retrying a long request that broke midway would only double the wait."""
+        engine = make_engine(host)
+        engine.load()
+        clock = iter([100.0, 100.0 + remote_mod.STALE_RETRY_WINDOW_S + 1])
+        monkeypatch.setattr(remote_mod.time, "monotonic", lambda: next(clock))
+        host.stale_error = httpx.ReadError
+        host.stale["/v1/audio/transcriptions"] = 1
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "unreachable"
+        assert _calls(host, "/v1/audio/transcriptions") == 1
+        monkeypatch.undo()
+        engine.unload()
+
+    def test_timeouts_and_http_answers_are_not_retried(self, host) -> None:
+        engine = make_engine(host)
+        engine.load()
+        host.stale_error = httpx.ReadTimeout
+        host.stale["/v1/audio/transcriptions"] = 1
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "unreachable"
+        assert _calls(host, "/v1/audio/transcriptions") == 1
+        host.transcribe_status = 503
+        with pytest.raises(RemoteHostError) as caught:
+            engine.transcribe(AUDIO)
+        assert caught.value.kind == "not_ready"
+        assert _calls(host, "/v1/audio/transcriptions") == 2  # one more call, no retry
+        engine.unload()
+
+    def test_a_stale_connection_does_not_back_off_the_host(self, remote_service, host, qtbot):
+        svc, _, _, _ = remote_service
+        host.stale["/v1/audio/transcriptions"] = 1
+        assert dictate(svc, qtbot) == "hej från värden"
+        assert not svc._remote_host_backed_off()
+        assert FakeEngine.instances == []
+
+    def test_two_stale_failures_still_back_off_and_fall_back(self, remote_service, host, qtbot):
+        svc, _, _, _ = remote_service
+        host.stale["/v1/audio/transcriptions"] = 2
+        assert dictate(svc, qtbot) == "Hej världen"
+        assert svc._remote_host_backed_off()
+
+
 def test_remote_extensions_require_feature_negotiation(host):
     engine = make_engine(host, proofread=True, prompt="private custom", progressive=True)
     engine.load()
@@ -892,6 +1066,36 @@ def test_stream_proofread_and_warning_per_call(host, monkeypatch) -> None:
     assert start["proofread"] == "off" and "prompt" not in start
     assert engine.last_proofread_warning is None
     stream.socket.close()
+
+
+def test_stream_connects_with_short_timeout_then_allows_long_result(host, monkeypatch) -> None:
+    class Socket:
+        def __init__(self) -> None:
+            self.timeouts: list[float] = []
+
+        def send(self, value, **kwargs):
+            pass
+
+        def settimeout(self, timeout):
+            self.timeouts.append(timeout)
+
+        def close(self):
+            pass
+
+    connects: list[float] = []
+    socket = Socket()
+
+    def connect(address, token, pin, timeout):
+        connects.append(timeout)
+        return socket
+
+    monkeypatch.setattr(remote_mod, "host_ws_connect", connect)
+    host.health["features"] = ["progressive"]
+    engine = make_engine(host, progressive=True)
+    engine.load()
+    assert engine.open_stream() is not None
+    assert connects == [remote_mod.STREAM_CONNECT_TIMEOUT_S] == [5.0]
+    assert socket.timeouts == [remote_mod.RESULT_TIMEOUT_S] == [750.0]
 
 
 def test_remote_engine_key_is_stable_across_proofreading(remote_service) -> None:

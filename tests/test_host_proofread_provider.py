@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import warnings
+from types import SimpleNamespace
 
 import pytest
 
@@ -20,6 +22,7 @@ from viska.core.settings import (  # noqa: E402
     _coerced,
 )
 from viska.host.proofread import (  # noqa: E402
+    MAX_PROOFREAD_DEADLINE_S,
     CachedProbe,
     ProviderProofreader,
     proofread_deadline,
@@ -119,6 +122,60 @@ class TestResolution:
         with pytest.raises(ProofreadFailed, match="RuntimeError"):
             asyncio.run(reader.proofread("x", "sv", 1.0))
         assert built == [("ollama-cloud", "k", None)]
+
+
+class TestProviderReuse:
+    def _reader(self, settings, store):
+        built: list[tuple[str, str, str | None]] = []
+
+        class Provider:
+            def __init__(self) -> None:
+                self.client = SimpleNamespace(timeout=None)
+                self.closed = False
+
+            def proofread(self, text, level, language, on_chunk=None, system_override=""):
+                return SimpleNamespace(text=f"fixed {text}")
+
+            def close(self) -> None:
+                self.closed = True
+
+        def factory(provider_id, key, model):
+            built.append((provider_id, key, model))
+            return Provider()
+
+        settings.hostProofreadProvider = "ollama_cloud"
+        return ProviderProofreader(settings, key_getter=store.get,
+                                   provider_factory=factory), built
+
+    def test_texts_of_different_length_share_one_provider(self, settings) -> None:
+        reader, built = self._reader(settings, {"ollama-cloud": "k"})
+        short, long = "kort", "lång " * 400
+        assert proofread_deadline(len(short)) != proofread_deadline(len(long))
+        first = reader._provider()
+        assert asyncio.run(reader.proofread(short, "sv", proofread_deadline(len(short)))) \
+            == "fixed kort"
+        assert asyncio.run(reader.proofread(long, "sv", proofread_deadline(len(long)))) \
+            == f"fixed {long}".strip()
+        assert len(built) == 1
+        assert reader._provider() is first
+        assert not first.closed
+        # The shared client carries the fixed ceiling, not a per-call deadline.
+        assert first.client.timeout.read == MAX_PROOFREAD_DEADLINE_S
+        assert first.client.timeout.connect == 3.0
+
+    def test_a_changed_key_or_model_still_rebuilds(self, settings) -> None:
+        store = {"ollama-cloud": "k1"}
+        reader, built = self._reader(settings, store)
+        first = reader._provider()
+        store["ollama-cloud"] = "k2"
+        second = reader._provider()
+        assert second is not first and first.closed
+        settings.proofreadCloudProvider = "ollama-cloud"
+        settings.proofreadModel = "other-model"
+        third = reader._provider()
+        assert third is not second and second.closed
+        assert built == [("ollama-cloud", "k1", None), ("ollama-cloud", "k2", None),
+                         ("ollama-cloud", "k2", "other-model")]
 
 
 class TestAvailability:

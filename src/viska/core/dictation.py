@@ -853,7 +853,12 @@ class DictationService(QObject):
                 if self._remote_recording == recording:
                     if loopback:
                         self.local_host.mark_failed()
-                    elif getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS:
+                    elif stream is None and (
+                        getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS
+                    ):
+                        # Only a host that could not be reached at all is backed off. A stream
+                        # that broke after it opened leaves the host to the HTTP POST reserve,
+                        # and _fallback_to_local backs off if that fails too.
                         self._remote_host_last_error = exc
                         self._remote_host_down_until = (
                             time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
@@ -1029,11 +1034,11 @@ class DictationService(QObject):
                 self._workDone.emit(job.id, text, "", "", True,
                                     getattr(getattr(stream, "engine", None),
                                             "last_proofread_warning", None) or "")
-        except Exception as exc:
+        except Exception:
             if loopback:
                 self.local_host.mark_failed()  # the local model takes this one
-            elif getattr(exc, "kind", "error") not in _NO_BACKOFF_KINDS:
-                self._remote_host_down_until = time.monotonic() + REMOTE_HOST_BACKOFF_SECONDS
+            # No backoff here: it would make _transcribe skip the host, so the HTTP POST
+            # reserve would never be tried. _fallback_to_local backs off if the POST fails too.
             if self._is_active_job(job):
                 self._transcribe(audio, job, prewarm)  # POST/fallback to local
         finally:

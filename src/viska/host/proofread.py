@@ -37,8 +37,12 @@ REACHABILITY_TIMEOUT_S = 1.0
 REACHABILITY_TTL_S = 30.0
 
 
+MAX_PROOFREAD_DEADLINE_S = 120.0
+CLIENT_CONNECT_TIMEOUT_S = 3.0
+
+
 def proofread_deadline(chars: int) -> float:
-    return min(120.0, max(8.0, 8.0 + chars / 60.0))
+    return min(MAX_PROOFREAD_DEADLINE_S, max(8.0, 8.0 + chars / 60.0))
 
 
 class ProofreadTimeout(Exception):
@@ -136,7 +140,7 @@ class ProviderProofreader:
         self._local_reachable = local_reachable or CachedProbe(ollama_reachable)
         self._lock = threading.RLock()
         self._cached: Any = None
-        self._cache_id: tuple[str, str | None, str, float] | None = None
+        self._cache_id: tuple[str, str | None, str] | None = None
         self._retry_at = 0.0
 
     def _key(self, account: str) -> str | None:
@@ -180,28 +184,39 @@ class ProviderProofreader:
             return self._factory(provider_id, key, model)
         return cls(api_key=key, model=model)
 
-    def _provider(self, timeout: float) -> Any:
-        """The cached provider; rebuilt when the target, key or timeout change."""
+    def _provider(self) -> Any:
+        """The cached provider; rebuilt only when the target or key change.
+
+        The per-call deadline is deliberately not part of the identity: it differs for
+        nearly every text length, and rebuilding the provider means a new TCP+TLS
+        connection per proofread. The deadline is enforced by the ``asyncio.wait_for``
+        in :meth:`proofread` (plus the cancel check on each streamed chunk), so the
+        shared client only carries a fixed ceiling. Concurrent proofreads share this
+        client, so it must not be mutated per call; a per-request timeout would mean
+        threading a parameter through every provider's ``_request``.
+        """
         with self._lock:
             provider_id, model = self._target()
             cls = PROOFREAD_PROVIDERS.get(provider_id)
             key = self._key(provider_id) if cls is not None and cls.requires_key else ""
             fingerprint = hashlib.sha256((key or "").encode()).hexdigest()
-            identity = (provider_id, model, fingerprint, timeout)
+            identity = (provider_id, model, fingerprint)
             if self._cached is None or identity != self._cache_id:
                 _close_quietly(self._cached)
                 self._cached = None
                 provider = self._build()
-                # Bound idle reads as well as cancelling at the next streamed chunk.
-                provider.client.timeout = httpx.Timeout(timeout, connect=min(timeout, 3.0))
+                # Bound idle reads by the longest deadline a call can have.
+                provider.client.timeout = httpx.Timeout(
+                    MAX_PROOFREAD_DEADLINE_S, connect=CLIENT_CONNECT_TIMEOUT_S
+                )
                 self._cached = provider
                 self._cache_id = identity
             return self._cached
 
-    def _run(self, text: str, language: str, timeout: float, system_override: str,
+    def _run(self, text: str, language: str, system_override: str,
              cancelled: threading.Event) -> str:
         # httpx.Client is thread-safe: concurrent proofreads share one provider.
-        provider = self._provider(timeout)
+        provider = self._provider()
 
         def check_cancelled(_chunk: str) -> None:
             if cancelled.is_set():
@@ -217,7 +232,7 @@ class ProviderProofreader:
         cancelled = threading.Event()
         try:
             result = (await asyncio.wait_for(
-                run(IO, self._run, text, language, timeout, system_override, cancelled), timeout
+                run(IO, self._run, text, language, system_override, cancelled), timeout
             )).strip()
         except (TimeoutError, httpx.TimeoutException) as exc:
             cancelled.set()
