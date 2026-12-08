@@ -63,9 +63,10 @@ from viska.core.engines.remote import (
 )
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.mediapause import MediaPause
-from viska.core.models.catalog import CatalogModel, load_catalog
+from viska.core.models.catalog import Catalog, CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, models_dir, select_model
 from viska.core.progressive import ProgressiveSegmenter, initial_prompt
+from viska.core.runtimes import runtime_ready_for
 from viska.core.selection import SelectionGrabber
 from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
@@ -321,6 +322,46 @@ class DictationService(QObject):
             language_hint=active or cast(str, self._settings.languageHint),
             require_language=True,
         )
+
+    def model_for_language(self, language: str) -> CatalogModel | None:
+        """The installed local model to transcribe ``language`` with, for jobs that pick
+        their own language (meetings), independent of the dictation language.
+
+        "" and "auto" follow ``current_model()`` when that is a Whisper model. Any other model
+        (Cohere) cannot detect a language, so the best installed multilingual Whisper model is
+        used instead. A named language uses its mapped model when that can serve it, else the
+        best installed model that supports it. A model whose runtime is missing (Cohere) is
+        never chosen.
+        """
+        directory = models_dir(self._settings.models_dir_value())
+        catalog = load_catalog()
+        preferred_id = cast(str, self._settings.modelId)
+
+        if language in ("", "auto"):
+            current = self.current_model()
+            if current is not None and current.engine in ("fasterwhisper", "whispercpp"):
+                return current
+            whisper = Catalog(
+                models=tuple(
+                    m for m in catalog.models
+                    if m.engine in ("fasterwhisper", "whispercpp") and "multi" in m.languages
+                ),
+                problems=(),
+            )
+            return select_model(whisper, directory, preferred_id=preferred_id,
+                                language_hint="auto")
+        mapped_id = self._settings.language_model_for(language)
+        if mapped_id:
+            mapped = catalog.by_id(mapped_id)
+            if (mapped is not None and mapped.supports_language(language)
+                    and is_installed(mapped, directory)
+                    and runtime_ready_for(mapped, directory)):
+                return mapped
+        candidates = Catalog(
+            models=tuple(m for m in catalog.models if runtime_ready_for(m, directory)),
+            problems=())
+        return select_model(candidates, directory, preferred_id=preferred_id,
+                            language_hint=language, require_language=True)
 
     def transcription_language(self) -> str:
         """Honor a legacy explicit hint until the user selects a dictation language."""

@@ -393,18 +393,24 @@ class MeetingService(QObject):
         cancelled: threading.Event,
         language: str,
     ) -> list[diarize.Segment]:
-        model = self._dictation.current_model()
+        # The model follows the meeting's language, not the dictation language.
+        model = self._dictation.model_for_language(language)
+        unsupported = RuntimeError(
+            self.tr(
+                "The chosen speech model does not support this language. "
+                "Choose another language or model."
+            )
+        )
+        if model is None and language in ("", "auto") and self._dictation.current_model():
+            # A local model exists, but it cannot detect the language and no multilingual
+            # Whisper model is installed.
+            raise unsupported
         if model is None or model.engine not in ("fasterwhisper", "whispercpp", "cohere"):
             raise RuntimeError(
                 self.tr("Meeting transcription needs a local speech model or a Viska Server.")
             )
         if model.engine == "cohere" and not model.supports_language(language):
-            raise RuntimeError(
-                self.tr(
-                    "The chosen speech model does not support this language. "
-                    "Choose another language or model."
-                )
-            )
+            raise unsupported
         audio = self._dictation._decode_audio_file(path, cancelled.is_set)
         if cancelled.is_set():
             raise _Cancelled
