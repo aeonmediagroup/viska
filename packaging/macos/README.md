@@ -9,9 +9,30 @@ From the repository root:
 
 ```sh
 uv pip install --python .venv/bin/python "pyinstaller>=6.14"
+packaging/macos/build_ffmpeg.sh
 .venv/bin/python packaging/macos/build_app.py
 open "dist/macos/Viska.app"
 ```
+
+### Bundled FFmpeg
+
+Importing audio and films, extracting the sound for a Viska Server upload and exporting OGG
+all run FFmpeg. `Viska.app` carries its own, so it does not depend on Homebrew.
+`packaging/macos/build_ffmpeg.sh` downloads the pinned FFmpeg and libopus sources, checks their
+SHA-256 sums (and stops on a mismatch), and builds a static arm64 FFmpeg under
+`build/macos-ffmpeg/` (git-ignored). It is LGPL only (no `--enable-gpl`, no
+`--enable-nonfree`) with `--disable-everything` and then just what Viska uses: the `file` and
+`pipe` protocols, the `mov`, `matroska`, `avi`, `asf`, `mpegts`, `mpegps`, `ogg`, `wav`, `mp3`,
+`aac`, `flac` and `flv` demuxers, the common audio decoders (AAC, MP3, MP2, Opus, Vorbis, FLAC,
+ALAC, AC-3, E-AC-3, WMA, PCM), and the encoders for raw f32le, WAV, FLAC and Opus (libopus,
+BSD, built statically for the OGG export). It needs Xcode's command line tools, `curl`, `make`
+and `xz`, takes about a minute, and writes the full log (with `ffmpeg -version` and
+`-buildconf`) to `build/macos-ffmpeg/build.log`.
+
+`viska.spec` copies the result into the app as `ffmpeg/ffmpeg` with `ffmpeg/LICENSE.md` (the
+LGPL text, the source references and the build configuration) and stops with a message when
+`build/macos-ffmpeg/out/` is missing. At run time the app uses its own FFmpeg first, then `PATH`
+and Homebrew. `sign_and_notarize.py` signs the loose binary with the other Mach-O files.
 
 The app bundle includes Viska's QML, data files, proofreading prompt JSON files, PySide6-Essentials
 runtime, Quartz bridge, and local STT runtime from the active virtual environment. Rebuild

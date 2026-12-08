@@ -133,13 +133,13 @@ def _is_executable_file(path: Path) -> bool:
 
 
 def _resolve_ffmpeg() -> str | None:
-    """Find FFmpeg in a frozen Windows bundle, PATH, or macOS package paths."""
-    if sys.platform == "win32":
-        frozen_root = getattr(sys, "_MEIPASS", None)
-        if frozen_root:
-            bundled = Path(frozen_root) / "ffmpeg" / "ffmpeg.exe"
-            if _is_executable_file(bundled):
-                return str(bundled)
+    """Find FFmpeg in the frozen app's own bundle, PATH, or macOS package paths."""
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root and sys.platform in ("win32", "darwin"):
+        name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+        bundled = Path(frozen_root) / "ffmpeg" / name
+        if _is_executable_file(bundled):
+            return str(bundled)
     from_path = shutil.which("ffmpeg")
     if from_path is not None and _is_executable_file(Path(from_path)):
         return from_path

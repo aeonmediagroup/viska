@@ -62,6 +62,40 @@ class TestFfmpegResolution:
 
         assert dictation_mod._resolve_ffmpeg() == str(homebrew_ffmpeg)
 
+    def test_frozen_macos_app_uses_its_own_ffmpeg_before_path_and_homebrew(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        bundled = tmp_path / "ffmpeg" / "ffmpeg"
+        bundled.parent.mkdir()
+        bundled.write_bytes(b"fake executable")
+        monkeypatch.setattr(dictation_mod.sys, "platform", "darwin")
+        monkeypatch.setattr(dictation_mod.sys, "_MEIPASS", str(tmp_path), raising=False)
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: "/custom/bin/ffmpeg")
+        monkeypatch.setattr(dictation_mod, "_is_executable_file", lambda path: True)
+
+        assert dictation_mod._resolve_ffmpeg() == str(bundled)
+
+    def test_frozen_macos_app_without_bundled_ffmpeg_falls_back(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        homebrew_ffmpeg = Path("/opt/homebrew/bin/ffmpeg")
+        monkeypatch.setattr(dictation_mod.sys, "platform", "darwin")
+        monkeypatch.setattr(dictation_mod.sys, "_MEIPASS", str(tmp_path), raising=False)
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(
+            dictation_mod, "_is_executable_file", lambda path: path == homebrew_ffmpeg
+        )
+
+        assert dictation_mod._resolve_ffmpeg() == str(homebrew_ffmpeg)
+
+    def test_bundled_ffmpeg_is_ignored_on_linux(self, monkeypatch, tmp_path) -> None:
+        monkeypatch.setattr(dictation_mod.sys, "platform", "linux")
+        monkeypatch.setattr(dictation_mod.sys, "_MEIPASS", str(tmp_path), raising=False)
+        monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(dictation_mod, "_is_executable_file", lambda path: True)
+
+        assert dictation_mod._resolve_ffmpeg() is None
+
     def test_non_macos_does_not_use_macos_fallback(self, monkeypatch) -> None:
         monkeypatch.setattr(dictation_mod.shutil, "which", lambda name: None)
         monkeypatch.setattr(dictation_mod.sys, "platform", "linux")

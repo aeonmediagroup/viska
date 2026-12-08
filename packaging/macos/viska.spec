@@ -13,6 +13,17 @@ VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
     "project"
 ]["version"]
 
+# The LGPL FFmpeg that Viska runs for imported audio and films comes from
+# packaging/macos/build_ffmpeg.sh; the bundle must not silently ship without it.
+FFMPEG_DIR = ROOT / "build" / "macos-ffmpeg" / "out"
+FFMPEG_BINARY = FFMPEG_DIR / "ffmpeg"
+FFMPEG_LICENSE = FFMPEG_DIR / "LICENSE.md"
+if not (FFMPEG_BINARY.is_file() and FFMPEG_LICENSE.is_file()):
+    raise SystemExit(
+        "The bundled FFmpeg is missing. Run packaging/macos/build_ffmpeg.sh first "
+        f"(expected {FFMPEG_BINARY} and {FFMPEG_LICENSE})."
+    )
+
 hidden_imports = [
     "ApplicationServices",
     "AppKit",
@@ -34,7 +45,7 @@ hidden_imports = [
 analysis = Analysis(
     [str(ROOT / "packaging" / "macos" / "launcher.py")],
     pathex=[str(ROOT / "src")],
-    binaries=collect_dynamic_libs("sherpa_onnx"),
+    binaries=[*collect_dynamic_libs("sherpa_onnx"), (str(FFMPEG_BINARY), "ffmpeg")],
     datas=[
         (str(ROOT / "src" / "viska" / "ui"), "viska/ui"),
         (str(ROOT / "src" / "viska" / "data"), "viska/data"),
@@ -42,6 +53,7 @@ analysis = Analysis(
             str(ROOT / "src" / "viska" / "core" / "proofread" / "prompts"),
             "viska/core/proofread/prompts",
         ),
+        (str(FFMPEG_LICENSE), "ffmpeg"),
     ],
     hiddenimports=hidden_imports,
     hookspath=[],
