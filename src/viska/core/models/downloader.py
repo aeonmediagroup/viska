@@ -14,6 +14,7 @@ import logging
 import os
 import shutil
 import stat
+import sys
 import tarfile
 import threading
 import time
@@ -38,6 +39,10 @@ from viska.core.models.registry import (
 log = logging.getLogger("viska.downloads")
 
 CHUNK_BYTES = 256 * 1024
+# Windows: antivirus or the search indexer can briefly hold a freshly written folder.
+REPLACE_ATTEMPTS = 5
+REPLACE_DELAY_SECONDS = 0.5
+_pause = time.sleep
 TIMEOUT = httpx.Timeout(30.0, connect=15.0)
 
 # Task states (stateChanged payload)
@@ -292,8 +297,14 @@ class DownloadManager(QObject):
         progress_base: int,
         progress_total: int,
         keep_as_part: bool = False,
+        _discarded: bool = False,
     ) -> None:
-        """Download one artifact with Range resume + sha256 verify."""
+        """Download one artifact with Range resume + sha256 verify.
+
+        A ``.part`` that already has the full size is verified without any request;
+        one that fails the check (or that the server calls unsatisfiable, HTTP 416)
+        is thrown away and fetched again from the start, once.
+        """
         model_id = task.model.id
         preparing_started = time.monotonic()
         self.stateChanged.emit(model_id, PREPARING, "")
@@ -308,41 +319,79 @@ class DownloadManager(QObject):
         )
 
         self._check_canceled(task)
-        headers = {"Range": f"bytes={received}-"} if received else {}
-        request_started = time.monotonic()
-        with client.stream("GET", url, headers=headers) as response:
-            if response.status_code == 206:
-                mode = "ab"
-            elif response.status_code == 200:
-                # Full body (fresh download, or the server ignored Range).
-                mode = "wb"
+        skip_request = False
+        restart = False
+        if received and received >= size_bytes:
+            if received == size_bytes and digest.hexdigest() == sha256:
+                log.info("download %s: the .part is already complete", model_id)
+                skip_request = True
+            else:
+                log.warning(
+                    "download %s: discarding a .part that fails verification (%d bytes)",
+                    model_id, received,
+                )
+                part.unlink(missing_ok=True)
                 digest = hashlib.sha256()
                 received = 0
-            else:
-                raise RuntimeError(
-                    f"HTTP {response.status_code} from {response.url.host or 'unknown host'}"
-                )
-            log.info(
-                "download %s response started in %.2fs from host %s",
-                model_id,
-                time.monotonic() - request_started,
-                response.url.host or "unknown",
-            )
-            self.stateChanged.emit(model_id, DOWNLOADING, "")
-            # A resumed transfer is already determinate before the first new
-            # network chunk reaches us.  This also makes its byte count honest.
-            if received:
-                self.progressChanged.emit(model_id, progress_base + received, progress_total)
-            with part.open(mode) as fh:
-                for chunk in response.iter_bytes(CHUNK_BYTES):
-                    self._check_canceled(task)
-                    fh.write(chunk)
-                    digest.update(chunk)
-                    received += len(chunk)
-                    self.progressChanged.emit(
-                        model_id, progress_base + received, progress_total
+                _discarded = True
+        if not skip_request:
+            headers = {"Range": f"bytes={received}-"} if received else {}
+            request_started = time.monotonic()
+            with client.stream("GET", url, headers=headers) as response:
+                if response.status_code == 416 and received:
+                    # The server says there is nothing beyond what the .part holds.
+                    if received == size_bytes and digest.hexdigest() == sha256:
+                        skip_request = True
+                    elif not _discarded:
+                        restart = True
+                    else:
+                        raise RuntimeError(
+                            f"HTTP 416 from {response.url.host or 'unknown host'}"
+                        )
+                elif response.status_code == 206:
+                    mode = "ab"
+                elif response.status_code == 200:
+                    # Full body (fresh download, or the server ignored Range).
+                    mode = "wb"
+                    digest = hashlib.sha256()
+                    received = 0
+                else:
+                    raise RuntimeError(
+                        f"HTTP {response.status_code} from {response.url.host or 'unknown host'}"
                     )
+                if not skip_request and not restart:
+                    log.info(
+                        "download %s response started in %.2fs from host %s",
+                        model_id,
+                        time.monotonic() - request_started,
+                        response.url.host or "unknown",
+                    )
+                    self.stateChanged.emit(model_id, DOWNLOADING, "")
+                    # A resumed transfer is already determinate before the first new
+                    # network chunk reaches us.  This also makes its byte count honest.
+                    if received:
+                        self.progressChanged.emit(
+                            model_id, progress_base + received, progress_total
+                        )
+                    with part.open(mode) as fh:
+                        for chunk in response.iter_bytes(CHUNK_BYTES):
+                            self._check_canceled(task)
+                            fh.write(chunk)
+                            digest.update(chunk)
+                            received += len(chunk)
+                            self.progressChanged.emit(
+                                model_id, progress_base + received, progress_total
+                            )
 
+        if restart:
+            log.warning("download %s: HTTP 416 for a .part that does not verify; "
+                        "restarting from zero", model_id)
+            part.unlink(missing_ok=True)
+            self._fetch_one(
+                task, client, url, sha256, size_bytes, dest, part,
+                progress_base, progress_total, keep_as_part, _discarded=True,
+            )
+            return
         if received != size_bytes:
             raise RuntimeError(
                 f"size mismatch: got {received}, expected {size_bytes} (kept .part)"
@@ -353,6 +402,23 @@ class DownloadManager(QObject):
             raise RuntimeError("sha256 mismatch — downloaded file deleted")
         if not keep_as_part and part != dest:
             os.replace(part, dest)
+
+
+def _replace_with_retry(source: Path, target: Path, *, remove_target: bool = False) -> None:
+    """``os.replace``; on Windows a few retries ride out a briefly locked folder."""
+    attempts = REPLACE_ATTEMPTS if sys.platform == "win32" else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            if remove_target:
+                shutil.rmtree(target, ignore_errors=True)
+            os.replace(source, target)
+            return
+        except OSError:  # PermissionError is a subclass
+            if attempt == attempts:
+                raise
+            log.warning("replace %s failed (attempt %d/%d); retrying", target.name,
+                        attempt, attempts)
+            _pause(REPLACE_DELAY_SECONDS)
 
 
 def _extract_largest(archive: Path, dest: Path) -> None:
@@ -432,8 +498,7 @@ def _extract_runtime(archive: Path, dest: Path, url: str, executable: str) -> No
                 raise RuntimeError(f"runtime archive lacks {executable}")
             if os.name == "posix":
                 binary.chmod(0o755)
-        shutil.rmtree(dest, ignore_errors=True)
-        os.replace(staging, dest)
+        _replace_with_retry(staging, dest, remove_target=True)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise
