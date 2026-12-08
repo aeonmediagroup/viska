@@ -394,9 +394,16 @@ class MeetingService(QObject):
         language: str,
     ) -> list[diarize.Segment]:
         model = self._dictation.current_model()
-        if model is None or model.engine not in ("fasterwhisper", "whispercpp"):
+        if model is None or model.engine not in ("fasterwhisper", "whispercpp", "cohere"):
             raise RuntimeError(
                 self.tr("Meeting transcription needs a local speech model or a Viska Server.")
+            )
+        if model.engine == "cohere" and not model.supports_language(language):
+            raise RuntimeError(
+                self.tr(
+                    "The chosen speech model does not support this language. "
+                    "Choose another language or model."
+                )
             )
         audio = self._dictation._decode_audio_file(path, cancelled.is_set)
         if cancelled.is_set():
@@ -412,6 +419,9 @@ class MeetingService(QObject):
             cancelled=cancelled.is_set,
         )
         segments: list[tuple[float, float, str]] = []
+        # (start, end, text, segment index) for engines that time every word.
+        words: list[tuple[float, float, str, int]] = []
+        has_word_times = False
         try:
             # Always chunk, even for files shorter than two minutes: a live
             # dictation can acquire the inference lock between meeting chunks.
@@ -423,13 +433,24 @@ class MeetingService(QObject):
                     result = lease.engine.transcribe(audio[start:end], language=language)
                 for part in drop_edge_hallucinations(result.segments):
                     if part.text.strip():
+                        offset = start / RATE
                         segments.append(
                             (
-                                (start / RATE) + part.t0_ms / 1000,
-                                (start / RATE) + part.t1_ms / 1000,
+                                offset + part.t0_ms / 1000,
+                                offset + part.t1_ms / 1000,
                                 part.text.strip(),
                             )
                         )
+                        if part.words:
+                            has_word_times = True
+                            words.extend(
+                                (offset + w.t0_ms / 1000, offset + w.t1_ms / 1000, w.text,
+                                 len(segments))
+                                for w in part.words
+                            )
+                        else:
+                            # Words were dropped with an edited text: keep the segment whole.
+                            words.append((*segments[-1], len(segments)))
                 self._emit(generation, "transcribing", 0.05 + 0.65 * end / len(audio))
         finally:
             lease.release()
@@ -449,6 +470,11 @@ class MeetingService(QObject):
         )
         if cancelled.is_set():
             raise _Cancelled
+        if has_word_times:
+            joiner = "" if language in ("zh", "ja") else " "
+            return diarize.renumber_speakers(
+                diarize.assign_speakers_by_words(words, turns, joiner)
+            )
         return diarize.renumber_speakers(diarize.assign_speakers(segments, turns))
 
     def _run_remote(
