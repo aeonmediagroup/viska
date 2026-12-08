@@ -37,7 +37,12 @@ from viska.core.engines.base import (
     TranscribeResult,
 )
 from viska.core.engines.cloud.base import to_wav_bytes
-from viska.core.hostclient import find_pin_mismatch, host_http_client, host_ws_connect
+from viska.core.hostclient import (
+    find_pin_mismatch,
+    host_http_client,
+    host_prompt_limit,
+    host_ws_connect,
+)
 from viska.core.settings import ACTIVE_LANGUAGES
 
 log = logging.getLogger("viska.remote")
@@ -285,8 +290,18 @@ class RemoteHostEngine(STTEngine):
     def _note_prompt(self, requested: bool, custom_prompt: str) -> bool:
         """Whether the client prompt goes along; remembered for the result."""
         self._prompt_wanted = requested and bool(custom_prompt.strip())
+        too_long = len(custom_prompt) > host_prompt_limit(self.health)
+        if self._prompt_wanted and too_long:
+            # A host answers bad_request to a prompt over its limit, which would lose the
+            # whole dictation. Send none: the host proofreads with its own prompt instead.
+            log.info(
+                "client_prompt_too_long chars=%d limit=%d",
+                len(custom_prompt), host_prompt_limit(self.health),
+            )
         self._prompt_sent = (
-            self._prompt_wanted and "client_prompt" in self.health.get("features", ())
+            self._prompt_wanted
+            and not too_long
+            and "client_prompt" in self.health.get("features", ())
         )
         return self._prompt_sent
 

@@ -175,9 +175,11 @@ def test_health_no_token_needed(client):
     assert r.status_code == 200
     body = r.json()
     assert set(body) == {"status", "app", "model", "device", "compute_type", "ready",
-                         "proofread", "version", "features", "max_audio_seconds"}
+                         "proofread", "version", "features", "max_audio_seconds",
+                         "max_prompt_chars"}
     assert body["app"] == "viska"
     assert body["max_audio_seconds"] == 600
+    assert body["max_prompt_chars"] == 16_000
     assert body["status"] == "ok" and body["ready"] is True and body["proofread"] is True
     assert body["model"] == "kb-whisper-large-ct2"
 
@@ -841,12 +843,22 @@ def test_prompt_start_and_end_priority(client, auth, proof):
 def test_prompt_limit(client, auth, position):
     with client.websocket_connect("/v1/dictate", headers=auth) as ws:
         if position == "start":
-            start(ws, prompt="x" * 4001)
+            start(ws, prompt="x" * 16_001)
         else:
             start(ws)
             assert json.loads(ws.receive_text())["type"] == "ready"
-            ws.send_text(json.dumps({"type": "end", "prompt": "x" * 4001}))
+            ws.send_text(json.dumps({"type": "end", "prompt": "x" * 16_001}))
         assert json.loads(ws.receive_text())["code"] == "bad_request"
+
+
+def test_prompt_longer_than_legacy_limit_is_used(client, auth, proof):
+    """The bundled intuitive prompt is longer than the old 4,000-character limit."""
+    async def override(text, language, timeout, system_override=""):
+        assert system_override == "x" * 7_500
+        return "checked"
+    proof.proofread = override
+    result = dictate(client, auth, pcm(1), proofread="intuitive", prompt="x" * 7_500)
+    assert result["prompt_source"] == "client"
 
 
 def test_disallowed_prompt_is_ignored(backend, cfg, token, proof, auth, caplog):

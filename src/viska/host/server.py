@@ -40,6 +40,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from viska import __version__
 from viska.core import secrets
 from viska.core.engines.manager import EngineManager, Priority
+from viska.core.hostclient import MAX_PROMPT_CHARS
 from viska.core.progressive import ProgressiveSegmenter, initial_prompt
 from viska.core.settings import SettingsService
 from viska.host import lan as lan_mod
@@ -151,7 +152,7 @@ def _language(value: Any) -> tuple[bool, str | None]:
 
 
 def _valid_prompt(value: Any) -> bool:
-    return isinstance(value, str) and len(value) <= 4000
+    return isinstance(value, str) and len(value) <= MAX_PROMPT_CHARS
 
 
 def _bearer(header: str | None) -> str | None:
@@ -280,6 +281,7 @@ def create_app(
             "proofread": bool(cfg.allow_proofread and available),
             "version": __version__,
             "max_audio_seconds": int(cfg.max_audio_seconds),
+            "max_prompt_chars": MAX_PROMPT_CHARS,
             # Advertised only when honoured, so a client knows its prompt will be used.
             "features": (["client_prompt"] if cfg.allow_client_prompt else [])
                         + (["progressive"] if cfg.progressive else []),

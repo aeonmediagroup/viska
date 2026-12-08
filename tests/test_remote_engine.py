@@ -1,6 +1,7 @@
 """Host mode B4: the remote GPU client engine, its settings and the dictation fallback."""
 
 import json
+import logging
 import threading
 import time
 
@@ -701,6 +702,25 @@ def test_remote_extensions_require_feature_negotiation(host):
     engine.transcribe(AUDIO)
     assert 'name="prompt"' in host.requests[-1].content.decode("latin-1")
     assert engine.open_stream() is None
+    engine.unload()
+
+
+def test_remote_prompt_over_host_limit_is_not_sent(host, caplog):
+    """A prompt the host would reject must not cost the dictation."""
+    caplog.set_level(logging.INFO, logger="viska.remote")
+    host.health["features"] = ["client_prompt"]
+    long_prompt = "x" * 4_001
+    engine = make_engine(host, proofread=True, prompt=long_prompt)
+    engine.load()
+    engine.transcribe(AUDIO)
+    assert 'name="prompt"' not in host.requests[-1].content.decode("latin-1")
+    assert "client_prompt_too_long chars=4001 limit=4000" in caplog.text
+    assert long_prompt not in caplog.text
+    engine.unload()
+    host.health["max_prompt_chars"] = 16_000
+    engine.load()
+    engine.transcribe(AUDIO)
+    assert 'name="prompt"' in host.requests[-1].content.decode("latin-1")
     engine.unload()
 
 

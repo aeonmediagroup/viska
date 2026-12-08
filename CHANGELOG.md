@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A long custom proofreading prompt no longer breaks Remote GPU dictation.** The host
+  protocol limited a client prompt to 4,000 characters and answered anything longer with
+  `bad_request`, so with a longer custom prompt every dictation to a host failed and fell back
+  to the local model, which made dictation slower without saying why. The built-in host now
+  accepts prompts of up to 16,000 characters and advertises the limit as `max_prompt_chars` in
+  `/health`. Viska no longer sends a prompt that is longer than the host's limit (4,000 for a
+  host that does not advertise one); the host then proofreads with its own prompt.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed
