@@ -198,6 +198,7 @@ class TestRetarget:
         class FakeDownloads(QObject):
             progressChanged = Signal(str, int, int)
             stateChanged = Signal(str, str, str)
+            downloadFailed = Signal(str, str)
 
             def __init__(self) -> None:
                 super().__init__()

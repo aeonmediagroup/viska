@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Collection
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.cuda_runtime import CudaRuntimeStatus, probe_cuda_runtime
+from viska.core.engines.manager import EngineManager
 from viska.core.engines.nvidia import nvidia_setup_command
 from viska.core.gpu import detect_acceleration, detect_gpu
 from viska.core.languages import LANGUAGE_NAMES
@@ -36,12 +38,16 @@ from viska.core.runtimes import (
     runtime_for_model,
     runtime_installed,
     runtime_model,
+    runtime_ready_for,
     runtimes_dir,
 )
 from viska.core.settings import SettingsService
 from viska.core.sysinfo import system_ram_gb
 
 log = logging.getLogger("viska.models")
+
+# Download states during which a model (and the runtime it needs) is on its way.
+_ACTIVE_STATES = ("queued", "preparing", "downloading", "verifying")
 
 
 def _group(model: CatalogModel) -> str:
@@ -160,10 +166,13 @@ class ModelsController(QObject):
         downloads: DownloadManager,
         ui_language: str = "en",
         parent: QObject | None = None,
+        engines: EngineManager | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
         self._downloads = downloads
+        # Loaded engines are unloaded before the files they run from are deleted.
+        self._engines = engines
         self._ui_language = ui_language
         self._catalog = load_catalog()
         settings.languageFavoritesChanged.connect(self.refresh)
@@ -176,12 +185,14 @@ class ModelsController(QObject):
         self._progress_totals: dict[str, int] = {}
         self._progress_ticks: dict[str, tuple[int, int]] = {}
         self._states: dict[str, str] = {}
+        # Last download error per model id (a runtime failure belongs to the model's row).
+        self._failures: dict[str, str] = {}
         self._cuda_status = probe_cuda_runtime()
         self._accelerator_status = detect_acceleration()
         downloads.progressChanged.connect(self._on_progress)
         downloads.stateChanged.connect(self._on_state)
         downloads.downloadFinished.connect(self._on_finished)
-        downloads.downloadFailed.connect(lambda _id, _err: self.refresh())
+        downloads.downloadFailed.connect(self._on_failed)
         self._ensure_cohere_runtimes()
 
     def _ensure_cohere_runtimes(self) -> None:
@@ -194,10 +205,21 @@ class ModelsController(QObject):
             if pin is not None and not runtime_installed(pin, directory):
                 self._downloads.enqueue(runtime_model(pin))
 
+    def _usable(self, model: CatalogModel) -> bool:
+        """Weights installed and, for a Cohere model, its runtime as well."""
+        directory = self._dir()
+        return is_installed(model, directory) and runtime_ready_for(model, directory)
+
     def _on_finished(self, model_id: str) -> None:
         model = self._catalog.by_id(model_id)
-        if model is not None:
+        # A Cohere model without its runtime cannot dictate: Whisper keeps the languages.
+        if model is not None and self._usable(model):
+            self._failures.pop(model_id, None)
             auto_assign_language(self._settings, model, self._catalog)
+        self.refresh()
+
+    def _on_failed(self, model_id: str, error: str) -> None:
+        self._failures[model_id] = error
         self.refresh()
 
     def _dir(self):
@@ -238,6 +260,11 @@ class ModelsController(QObject):
 
     def _on_state(self, model_id: str, state: str, detail: str) -> None:
         self._states[model_id] = f"{state}: {detail}" if detail else state
+        if state == "done" and model_id in self._failures:
+            model = self._catalog.by_id(model_id)
+            if model is not None and not self._usable(model):
+                # The weights arrived but the runtime did not: keep saying why.
+                self._states[model_id] = f"failed: {self._failures[model_id]}"
         if state in ("done", "failed", "canceled"):
             self._progress.pop(model_id, None)
             self._progress_bytes.pop(model_id, None)
@@ -252,9 +279,11 @@ class ModelsController(QObject):
             model is not None
             and model.downloadable
             and not self._dependency_hint(model)
-            and not is_installed(model, self._dir())
-            and self._downloads.enqueue(model)
+            and not self._usable(model)
         ):
+            self._failures.pop(model_id, None)
+            if not self._downloads.enqueue(model):
+                return
             # Show the indicator immediately — the worker's own QUEUED
             # signal arrives a beat later.
             self._states[model_id] = "queued"
@@ -269,6 +298,8 @@ class ModelsController(QObject):
         model = self._catalog.by_id(model_id)
         if model is None:
             return
+        if model.engine == "cohere":
+            self._unload_cohere_engines((model.id,))
         target = (
             external_runtime_dir(model)
             if not model.downloadable
@@ -286,16 +317,31 @@ class ModelsController(QObject):
             self._remove_unused_runtimes()
         self.refresh()
 
+    def _unload_cohere_engines(self, model_ids: Collection[str]) -> None:
+        """Stop the CrispASR child of every loaded engine that runs one of these models."""
+        if self._engines is None or not model_ids:
+            return
+        wanted = frozenset(model_ids)
+        self._engines.invalidate(
+            lambda key: len(key) > 1 and key[0] == "local" and key[1] in wanted
+        )
+
+    def _is_downloading(self, model_id: str) -> bool:
+        return self._states.get(model_id, "").split(":")[0] in _ACTIVE_STATES
+
     def _remove_unused_runtimes(self) -> None:
-        """Delete the CrispASR runtimes once no installed Cohere model needs them."""
+        """Delete the CrispASR runtimes once no Cohere model needs them.
+
+        A Cohere model that is installed, queued or being downloaded needs its runtime.
+        """
         directory = self._dir()
-        if any(
-            m.engine == "cohere" and is_installed(m, directory) for m in self._catalog.models
-        ):
+        cohere = [m for m in self._catalog.models if m.engine == "cohere"]
+        if any(is_installed(m, directory) or self._is_downloading(m.id) for m in cohere):
             return
         root = runtimes_dir(directory)
         if not root.is_dir():
             return
+        self._unload_cohere_engines([m.id for m in cohere])
         for entry in root.iterdir():
             if not entry.name.startswith("crispasr-"):
                 continue
@@ -377,13 +423,11 @@ class ModelsController(QObject):
             # Derived from the download state, NOT from progress arrival —
             # the bar must appear the instant the user clicks Download
             # (field feedback: "no downloading indicator").
-            downloading = state_raw.split(":")[0] in (
-                "queued",
-                "preparing",
-                "downloading",
-                "verifying",
-            )
-            installed = is_installed(model, directory)
+            downloading = state_raw.split(":")[0] in _ACTIVE_STATES
+            weights_installed = is_installed(model, directory)
+            # A Cohere model whose runtime is missing is not usable: the row offers
+            # Download, which then fetches only the runtime.
+            installed = weights_installed and runtime_ready_for(model, directory)
             received = self._progress_bytes.get(model.id, 0)
             total = self._progress_totals.get(model.id, 0)
             progress = self._progress.get(model.id, 0.0)
@@ -397,7 +441,7 @@ class ModelsController(QObject):
                     "sizeLabel": self._size_label(model.size_bytes),
                     "recommendedLabel": self._recommended_label(model, favorites),
                     "featured": is_featured(
-                        model, favorites, installed, self._cuda_status.cuda_ready
+                        model, favorites, weights_installed, self._cuda_status.cuda_ready
                     ),
                     "languages": list(model.languages),
                     "group": _group(model),

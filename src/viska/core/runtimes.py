@@ -162,3 +162,11 @@ def runtime_for_model(model: CatalogModel) -> RuntimePin | None:
     if model.runtime == "crispasr":
         return select_runtime(model.runtime)
     return None
+
+
+def runtime_ready_for(model: CatalogModel, models_directory: Path) -> bool:
+    """True when the model needs no runtime, or its pinned runtime is installed."""
+    if model.runtime != "crispasr":
+        return True
+    pin = runtime_for_model(model)
+    return pin is not None and runtime_installed(pin, models_directory)

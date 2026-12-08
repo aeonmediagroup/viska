@@ -27,6 +27,7 @@ CONTENT = bytes(range(256)) * 1024  # 256 KiB deterministic blob
 class RangeHandler(BaseHTTPRequestHandler):
     content = CONTENT
     honor_range = True
+    answer_416 = False  # a Range request is "not satisfiable"
     slow = False
     range_requests: list[str] = []
     request_count = 0
@@ -37,6 +38,11 @@ class RangeHandler(BaseHTTPRequestHandler):
         range_header = self.headers.get("Range")
         if range_header:
             cls.range_requests.append(range_header)
+            if cls.answer_416:
+                self.send_response(416)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
         data = cls.content
         start = 0
         if range_header and cls.honor_range:
@@ -67,6 +73,7 @@ class RangeHandler(BaseHTTPRequestHandler):
 def server():
     RangeHandler.content = CONTENT
     RangeHandler.honor_range = True
+    RangeHandler.answer_416 = False
     RangeHandler.slow = False
     RangeHandler.range_requests = []
     RangeHandler.request_count = 0
@@ -174,6 +181,128 @@ class TestResume:
         with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
             manager.enqueue(model)
         assert model_path(model, tmp_path).read_bytes() == CONTENT
+
+
+class TestCompletePart:
+    def test_complete_part_with_the_right_hash_installs_without_a_request(
+        self, manager, server, tmp_path, qtbot
+    ) -> None:
+        (tmp_path / "test-model.part").write_bytes(CONTENT)
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(model)
+        assert RangeHandler.request_count == 0
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+        assert not (tmp_path / "test-model.part").exists()
+
+    def test_complete_part_with_the_wrong_hash_is_fetched_again_once(
+        self, manager, server, tmp_path, qtbot
+    ) -> None:
+        (tmp_path / "test-model.part").write_bytes(bytes(len(CONTENT)))  # right size, wrong data
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(model)
+        assert RangeHandler.request_count == 1 and RangeHandler.range_requests == []
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+
+    def test_oversized_part_is_fetched_again(self, manager, server, tmp_path, qtbot) -> None:
+        (tmp_path / "test-model.part").write_bytes(CONTENT + b"extra")
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(model)
+        assert RangeHandler.request_count == 1 and RangeHandler.range_requests == []
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+
+    def test_a_bad_download_after_the_retry_still_fails(
+        self, manager, server, tmp_path, qtbot
+    ) -> None:
+        (tmp_path / "test-model.part").write_bytes(CONTENT)
+        model = make_model(server, sha256="0" * 64)  # nothing can ever match
+        with qtbot.waitSignal(manager.downloadFailed, timeout=15000) as blocker:
+            manager.enqueue(model)
+        assert "sha256" in blocker.args[1]
+        assert RangeHandler.request_count == 1  # one fresh download, no loop
+        assert not (tmp_path / "test-model.part").exists()
+
+    def test_http_416_for_a_part_that_does_not_verify_restarts_from_zero(
+        self, manager, server, tmp_path, qtbot
+    ) -> None:
+        RangeHandler.answer_416 = True
+        (tmp_path / "test-model.part").write_bytes(CONTENT[:1000])
+        model = make_model(server)
+        with qtbot.waitSignal(manager.downloadFinished, timeout=15000):
+            manager.enqueue(model)
+        assert RangeHandler.range_requests == ["bytes=1000-"]  # asked once, then started over
+        assert RangeHandler.request_count == 2
+        assert model_path(model, tmp_path).read_bytes() == CONTENT
+
+
+class TestReplaceRetry:
+    @pytest.fixture
+    def pauses(self, monkeypatch) -> list[float]:
+        recorded: list[float] = []
+        monkeypatch.setattr(downloader_mod, "_pause", recorded.append)
+        return recorded
+
+    @staticmethod
+    def _flaky(monkeypatch, failures: int, error: type[OSError] = PermissionError) -> list[int]:
+        calls: list[int] = []
+        real = downloader_mod.os.replace
+
+        def replace(source, target):
+            calls.append(1)
+            if len(calls) <= failures:
+                raise error("locked")
+            return real(source, target)
+
+        monkeypatch.setattr(downloader_mod.os, "replace", replace)
+        return calls
+
+    def test_windows_retries_five_times_half_a_second_apart(
+        self, tmp_path, monkeypatch, pauses
+    ) -> None:
+        monkeypatch.setattr(downloader_mod.sys, "platform", "win32")
+        source, target = tmp_path / "a", tmp_path / "b"
+        source.write_text("x")
+        calls = self._flaky(monkeypatch, 4)
+        downloader_mod._replace_with_retry(source, target)
+        assert len(calls) == 5 and pauses == [0.5] * 4
+        assert target.read_text() == "x"
+
+    def test_windows_gives_up_after_five_attempts(self, tmp_path, monkeypatch, pauses) -> None:
+        monkeypatch.setattr(downloader_mod.sys, "platform", "win32")
+        source = tmp_path / "a"
+        source.write_text("x")
+        calls = self._flaky(monkeypatch, 99, OSError)
+        with pytest.raises(OSError, match="locked"):
+            downloader_mod._replace_with_retry(source, tmp_path / "b")
+        assert len(calls) == 5 and len(pauses) == 4
+
+    def test_other_platforms_try_once(self, tmp_path, monkeypatch, pauses) -> None:
+        monkeypatch.setattr(downloader_mod.sys, "platform", "linux")
+        source = tmp_path / "a"
+        source.write_text("x")
+        calls = self._flaky(monkeypatch, 1)
+        with pytest.raises(PermissionError):
+            downloader_mod._replace_with_retry(source, tmp_path / "b")
+        assert len(calls) == 1 and pauses == []
+
+    def test_runtime_install_uses_the_retry(self, tmp_path, monkeypatch, pauses) -> None:
+        import tarfile
+
+        archive = tmp_path / "rt.tar.gz"
+        payload = tmp_path / "payload"
+        payload.write_text("#!/bin/sh\n")
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(payload, arcname="rt/crispasr")
+        monkeypatch.setattr(downloader_mod.sys, "platform", "win32")
+        calls = self._flaky(monkeypatch, 2)
+        dest = tmp_path / "runtimes" / "crispasr-x"
+        dest.parent.mkdir()
+        downloader_mod._extract_runtime(archive, dest, "https://x/rt.tar.gz", "rt/crispasr")
+        assert (dest / "rt" / "crispasr").is_file()
+        assert len(calls) == 3 and len(pauses) == 2
+        assert not dest.with_name("crispasr-x.extracting").exists()
 
 
 class TestCancel:

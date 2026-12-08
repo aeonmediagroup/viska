@@ -3,7 +3,9 @@
 CrispASR is a separate, downloaded-on-demand runtime (see ``core/runtimes.py``).
 It never loads into the Viska process: ``crispasr --server`` listens on
 127.0.0.1 with a random port and a random API key, and Viska talks to it over
-HTTP. Audio is sent from memory as WAV bytes; nothing is written to disk.
+HTTP. The key travels in the child's ``CRISPASR_API_KEYS`` environment variable,
+never on the command line (where any local user could read it from the process list).
+Audio is sent from memory as WAV bytes; nothing is written to disk.
 
 Only the 14 languages the model supports are accepted: there is no automatic
 language detection here, and no vocabulary or prompt support.
@@ -56,6 +58,14 @@ HEALTH_POLL_SECONDS = 0.05
 STOP_GRACE_SECONDS = 3.0
 LOG_TAIL_CHARS = 1600
 
+# STATUS_DLL_NOT_FOUND as the unsigned exit code and as the signed value some APIs give.
+_DLL_NOT_FOUND_CODES = frozenset({0xC0000135, -1073741515})
+_MISSING_VCRUNTIME = (
+    "The Cohere runtime could not start because a Windows component is missing "
+    "(the Microsoft Visual C++ runtime). Install the latest Microsoft Visual C++ "
+    "Redistributable (x64) and try again."
+)
+
 # Started through /bin/sh on POSIX: the real command arrives as "$@", Viska's pid in
 # VISKA_PARENT_PID. If Viska disappears (crash, SIGKILL) the server is stopped within
 # a second instead of lingering with several GB of model memory.
@@ -85,6 +95,34 @@ def _wav_bytes(audio: np.ndarray) -> bytes:
         wf.setframerate(16_000)
         wf.writeframes(pcm16.tobytes())
     return buffer.getvalue()
+
+
+def _windows_child_env() -> dict[str, str]:
+    """Environment for the Windows child: Viska's own folders first on its PATH.
+
+    ``crispasr.exe`` needs MSVCP140, VCRUNTIME140, VCRUNTIME140_1 and VCOMP140, which
+    are not in its zip. The frozen app ships them in ``_internal/vcredist``, and Windows
+    searches PATH for the DLLs a program imports when System32 has none. Viska's own
+    ``os.environ`` is never changed.
+    """
+    env = dict(os.environ)
+    folders: list[str] = []
+    seen: set[str] = set()
+    bundle = getattr(sys, "_MEIPASS", None)
+    # The frozen app ships exactly those four DLLs in _internal/vcredist (see viska.spec).
+    vcredist = Path(bundle, "vcredist") if bundle else None
+    for candidate in (vcredist, bundle, Path(sys.executable).parent):
+        if not candidate:
+            continue
+        folder = str(candidate)
+        if os.path.normcase(folder) in seen or not Path(folder).is_dir():
+            continue
+        seen.add(os.path.normcase(folder))
+        folders.append(folder)
+    key = next((name for name in env if name.upper() == "PATH"), "PATH")
+    existing = env.get(key, "")
+    env[key] = os.pathsep.join([*folders, existing] if existing else folders)
+    return env
 
 
 def _create_kill_on_close_job() -> Any | None:
@@ -262,7 +300,7 @@ class CohereEngine(STTEngine):
         command = [
             str(executable), "--server", "-m", str(self._model_path),
             "--host", "127.0.0.1", "--port", str(self._port),
-            "-t", str(threads), "--api-keys", self._api_key,
+            "-t", str(threads),
             "--transcript-mode", "verbatim", "--cache-dir", str(install_dir / "cache"),
         ]
         if cpu_only:
@@ -306,16 +344,31 @@ class CohereEngine(STTEngine):
             "stdin": subprocess.DEVNULL, "stdout": log_file, "stderr": subprocess.STDOUT,
         }
         if sys.platform == "win32":
-            job = _create_kill_on_close_job()
-            proc = subprocess.Popen(command, **common, **no_console_subprocess_kwargs())
-            if job is None or not _assign_to_job(job, proc):
+            env = _windows_child_env()
+            env["CRISPASR_API_KEYS"] = self._api_key
+            proc = subprocess.Popen(
+                command, env=env, **common, **no_console_subprocess_kwargs()
+            )
+            # From here on the process handle is returned (and kept by the caller) no
+            # matter what: a failing Job Object must never lose track of the child.
+            job: Any = None
+            try:
+                job = _create_kill_on_close_job()
+                assigned = job is not None and _assign_to_job(job, proc)
+            except Exception as exc:
+                log.warning("cohere_job_object_failed %s: %s", type(exc).__name__, exc)
+                assigned = False
+            if assigned:
+                self._job = job
+            else:
                 log.warning("cohere_job_object_unavailable; the runtime may outlive Viska")
                 if job is not None:
-                    _close_job(job)
-            else:
-                self._job = job
+                    with contextlib.suppress(Exception):
+                        _close_job(job)
             return proc
-        env = dict(os.environ, VISKA_PARENT_PID=str(os.getpid()))
+        env = dict(
+            os.environ, VISKA_PARENT_PID=str(os.getpid()), CRISPASR_API_KEYS=self._api_key
+        )
         return subprocess.Popen(
             ["/bin/sh", "-c", _ORPHAN_GUARD, "viska-crispasr", *command],
             env=env, start_new_session=True, **common,
@@ -325,7 +378,10 @@ class CohereEngine(STTEngine):
         assert self._client is not None
         deadline = time.monotonic() + HEALTH_TIMEOUT_SECONDS
         while True:
-            if proc.poll() is not None:
+            code = proc.poll()
+            if code is not None:
+                if code in _DLL_NOT_FOUND_CODES:
+                    raise EngineUnavailable(_MISSING_VCRUNTIME, hint=self._log_tail())
                 raise EngineUnavailable(
                     "the Cohere runtime did not start", hint=self._log_tail()
                 )
