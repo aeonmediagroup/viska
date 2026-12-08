@@ -42,222 +42,230 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="602"/>
+        <location filename="../../core/dictation.py" line="604"/>
         <source>No text was selected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="603"/>
+        <location filename="../../core/dictation.py" line="605"/>
         <source>Select the text you want to change, then press the shortcut again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="607"/>
+        <location filename="../../core/dictation.py" line="609"/>
         <source>Select text in another app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="608"/>
+        <location filename="../../core/dictation.py" line="610"/>
         <source>Rewrite selection works on text in other apps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="612"/>
+        <location filename="../../core/dictation.py" line="614"/>
         <source>Viska could not read the selected text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="613"/>
+        <location filename="../../core/dictation.py" line="615"/>
         <source>Install wl-clipboard (wl-paste) to rewrite selected text. GNOME on Wayland does not allow it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="616"/>
+        <location filename="../../core/dictation.py" line="618"/>
         <source>Allow Viska under System Settings → Privacy &amp; Security → Accessibility, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="619"/>
+        <location filename="../../core/dictation.py" line="621"/>
         <source>Keep the text selected and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="691"/>
-        <location filename="../../core/dictation.py" line="1227"/>
+        <location filename="../../core/dictation.py" line="693"/>
+        <location filename="../../core/dictation.py" line="1229"/>
         <source>No speech model installed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="692"/>
-        <location filename="../../core/dictation.py" line="1228"/>
+        <location filename="../../core/dictation.py" line="694"/>
+        <location filename="../../core/dictation.py" line="1230"/>
         <source>Run the setup guide or download a model first.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="706"/>
+        <location filename="../../core/dictation.py" line="708"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1012"/>
-        <location filename="../../core/dictation.py" line="2004"/>
+        <location filename="../../core/dictation.py" line="1014"/>
+        <location filename="../../core/dictation.py" line="2006"/>
         <source>Rewrite failed; nothing was changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1211"/>
-        <location filename="../../core/dictation.py" line="1234"/>
-        <location filename="../../core/dictation.py" line="1251"/>
+        <location filename="../../core/dictation.py" line="1213"/>
+        <location filename="../../core/dictation.py" line="1236"/>
+        <location filename="../../core/dictation.py" line="1253"/>
         <source>Viska is busy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1212"/>
-        <location filename="../../core/dictation.py" line="1235"/>
-        <location filename="../../core/dictation.py" line="1252"/>
+        <location filename="../../core/dictation.py" line="1214"/>
+        <location filename="../../core/dictation.py" line="1237"/>
+        <location filename="../../core/dictation.py" line="1254"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1218"/>
+        <location filename="../../core/dictation.py" line="1220"/>
         <source>Audio file not found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1219"/>
+        <location filename="../../core/dictation.py" line="1221"/>
         <source>Choose an existing audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1279"/>
+        <location filename="../../core/dictation.py" line="1281"/>
         <source>No recording available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1280"/>
+        <location filename="../../core/dictation.py" line="1282"/>
         <source>Record something first, then save the latest recording.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1286"/>
+        <location filename="../../core/dictation.py" line="1288"/>
         <source>Unsupported recording format</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1287"/>
+        <location filename="../../core/dictation.py" line="1289"/>
         <source>Choose WAV or OGG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1292"/>
+        <location filename="../../core/dictation.py" line="1294"/>
         <source>Choose a file name for the recording.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1301"/>
+        <location filename="../../core/dictation.py" line="1303"/>
         <source>Pick another location and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1304"/>
+        <location filename="../../core/dictation.py" line="1306"/>
         <source>Recording saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1355"/>
+        <location filename="../../core/dictation.py" line="1357"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1391"/>
-        <location filename="../../core/dictation.py" line="1394"/>
+        <location filename="../../core/dictation.py" line="1393"/>
+        <location filename="../../core/dictation.py" line="1396"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1403"/>
+        <location filename="../../core/dictation.py" line="1405"/>
         <source>FFmpeg is required to import audio files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1463"/>
-        <location filename="../../core/dictation.py" line="1466"/>
+        <location filename="../../core/dictation.py" line="1465"/>
+        <location filename="../../core/dictation.py" line="1468"/>
         <source>Could not decode the audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1471"/>
+        <location filename="../../core/dictation.py" line="1473"/>
         <source>The audio file is too short to transcribe.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1485"/>
+        <location filename="../../core/dictation.py" line="1487"/>
         <source>Choose another audio file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1590"/>
+        <location filename="../../core/dictation.py" line="1592"/>
         <source>Pick an engine in the selector.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1596"/>
+        <location filename="../../core/dictation.py" line="1598"/>
         <source>Add one under Cloud providers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1629"/>
+        <location filename="../../core/dictation.py" line="1631"/>
         <source>Enter the host address under Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1637"/>
+        <location filename="../../core/dictation.py" line="1639"/>
         <source>Add the host token under Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1707"/>
+        <location filename="../../core/dictation.py" line="1709"/>
         <source>Recording too long for the host — using the local model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1709"/>
+        <location filename="../../core/dictation.py" line="1711"/>
         <source>The host rejected the token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1711"/>
+        <location filename="../../core/dictation.py" line="1713"/>
         <source>This host&apos;s certificate has changed. Scan its QR code again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1713"/>
+        <location filename="../../core/dictation.py" line="1715"/>
         <source>Host unreachable — using the local model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1714"/>
+        <location filename="../../core/dictation.py" line="1716"/>
         <source>Enter the current token under Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1994"/>
+        <location filename="../../core/dictation.py" line="1996"/>
         <source>no proofreading is set up on the host</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1995"/>
+        <location filename="../../core/dictation.py" line="1997"/>
         <source>proofreading failed on the host</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1996"/>
+        <location filename="../../core/dictation.py" line="1998"/>
         <source>proofreading timed out on the host</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2000"/>
+        <location filename="../../core/dictation.py" line="2002"/>
         <source>The host could not proofread (%1). The text was inserted without proofreading.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>DownloadManager</name>
+    <message>
+        <location filename="../../core/models/downloader.py" line="101"/>
+        <source>Cohere Transcribe 2 is not available on this computer.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3764,47 +3772,52 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="467"/>
+        <location filename="../../core/meeting.py" line="404"/>
+        <source>The chosen speech model does not support this language. Choose another language or model.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="493"/>
         <source>Configure the Viska Server token in Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="508"/>
+        <location filename="../../core/meeting.py" line="534"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="523"/>
+        <location filename="../../core/meeting.py" line="549"/>
         <source>The Viska Server is unavailable. Check its connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="584"/>
+        <location filename="../../core/meeting.py" line="610"/>
         <source>Text (*.txt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="585"/>
+        <location filename="../../core/meeting.py" line="611"/>
         <source>Markdown (*.md)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="586"/>
+        <location filename="../../core/meeting.py" line="612"/>
         <source>SRT subtitles (*.srt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="587"/>
+        <location filename="../../core/meeting.py" line="613"/>
         <source>WebVTT subtitles (*.vtt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="590"/>
+        <location filename="../../core/meeting.py" line="616"/>
         <source>Save meeting transcript</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="620"/>
+        <location filename="../../core/meeting.py" line="646"/>
         <source>Could not save the meeting transcript.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3812,136 +3825,136 @@ Technical details: %1</source>
 <context>
     <name>ModelsController</name>
     <message>
-        <location filename="../../core/models/controller.py" line="145"/>
+        <location filename="../../core/models/controller.py" line="209"/>
         <source>This model uses an optional local NVIDIA runtime. Install it under your user account with:
 
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="151"/>
+        <location filename="../../core/models/controller.py" line="215"/>
         <source>Nemotron requires the optional sherpa-onnx runtime. Install the Viska package that includes Nemotron support, or in a source install run: pip install &quot;viska[nemotron]&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="344"/>
+        <location filename="../../core/models/controller.py" line="434"/>
         <source>Fastest</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="345"/>
+        <location filename="../../core/models/controller.py" line="435"/>
         <source>Fast</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="346"/>
+        <location filename="../../core/models/controller.py" line="436"/>
         <source>Balanced</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="347"/>
+        <location filename="../../core/models/controller.py" line="437"/>
         <source>Accurate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="348"/>
+        <location filename="../../core/models/controller.py" line="438"/>
         <source>Most accurate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="352"/>
+        <location filename="../../core/models/controller.py" line="442"/>
         <source>Most accurate, faster</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="359"/>
+        <location filename="../../core/models/controller.py" line="449"/>
         <source>%1 MB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="360"/>
+        <location filename="../../core/models/controller.py" line="450"/>
         <source>%1 GB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="366"/>
+        <location filename="../../core/models/controller.py" line="456"/>
         <source>Recommended for Swedish</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="368"/>
+        <location filename="../../core/models/controller.py" line="458"/>
         <source>Recommended for English</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="372"/>
+        <location filename="../../core/models/controller.py" line="462"/>
         <source>Recommended for other languages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="390"/>
+        <location filename="../../core/models/controller.py" line="503"/>
         <source>NVIDIA acceleration ready: %1 via CTranslate2 (%2).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="397"/>
-        <location filename="../../core/models/controller.py" line="408"/>
+        <location filename="../../core/models/controller.py" line="510"/>
+        <location filename="../../core/models/controller.py" line="521"/>
         <source>ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="399"/>
-        <location filename="../../core/models/controller.py" line="410"/>
+        <location filename="../../core/models/controller.py" line="512"/>
+        <location filename="../../core/models/controller.py" line="523"/>
         <source>detected, backend unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="402"/>
+        <location filename="../../core/models/controller.py" line="515"/>
         <source>Apple Metal %1 for GGML models (%2).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="413"/>
+        <location filename="../../core/models/controller.py" line="526"/>
         <source>Vulkan %1 for GGML models (%2).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="419"/>
+        <location filename="../../core/models/controller.py" line="532"/>
         <source>NVIDIA GPU detected: %1. The optional Viska CUDA runtime is not ready yet.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="423"/>
+        <location filename="../../core/models/controller.py" line="536"/>
         <source>NVIDIA GPU detected: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="425"/>
+        <location filename="../../core/models/controller.py" line="538"/>
         <source>Vulkan GPU detected — %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="460"/>
+        <location filename="../../core/models/controller.py" line="573"/>
         <source>Choose a faster-whisper CT2 model below and leave the transcription device on Auto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="465"/>
+        <location filename="../../core/models/controller.py" line="578"/>
         <source>The guided NVIDIA accelerator is available in the Linux Debian package.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="469"/>
+        <location filename="../../core/models/controller.py" line="582"/>
         <source>Install the NVIDIA driver through your Linux distribution first. Viska never changes GPU drivers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="474"/>
+        <location filename="../../core/models/controller.py" line="587"/>
         <source>Copy and run the fixed setup command in a terminal. It installs CUDA libraries only inside Viska.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/models/controller.py" line="478"/>
+        <location filename="../../core/models/controller.py" line="591"/>
         <source>Install the current Viska Debian package to get the guided NVIDIA setup helper.</source>
         <translation type="unfinished"></translation>
     </message>

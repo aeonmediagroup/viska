@@ -50,9 +50,11 @@ src/viska/
       remote.py     RemoteHostEngine: client for a Viska host (D15), never served by the host itself
     hostclient.py  every httpx/websocket connection to a host, with pin verification (D15)
       fasterwhisper.py  optional [ct2] engine
+      cohere.py     Cohere Transcribe 2 through a CrispASR child process (see "Cohere engine")
       cloud/
         compat.py   OpenAI-compatible base (OpenAI, Groq, OpenRouter via base_url)
         deepgram.py elevenlabs.py mistral.py xai.py gemini.py
+    runtimes.py     pinned downloadable runtimes (data/runtimes.json): platform/CPU selection, install paths
     gpu.py          GPU detection: CUDA (nvidia-smi) / Vulkan probe, cached
     models/
       catalog.py    load + merge bundled & user catalogs, schema validation, blurbs
@@ -193,6 +195,52 @@ choice made when a recording starts applies for that whole recording.
 
 User extensions: a `models.user.json` in the XDG config dir is merged over the bundled
 catalog (Speech Note's most-loved power feature, kept deliberately).
+
+An optional `"platforms": ["darwin-arm64", "linux-x86_64", "windows-x86_64"]` limits an entry
+to those platform ids (`current_platform()`: `darwin|linux|windows` + `x86_64|arm64`). An
+empty or missing list means every platform; `load_catalog()` leaves other entries out without
+reporting a problem.
+
+## Cohere engine
+
+`engines/cohere.py` runs Cohere Transcribe 2 (2B and Nano GGUF, Apache-2.0) through
+[CrispASR](https://github.com/CrispStrobe/CrispASR) (MIT).
+
+- **Child process, not a library.** `crispasr --server` listens on 127.0.0.1 on a random
+  free port with a random per-start API key. The runtime is native code with its own
+  ggml/BLAS stack; keeping it out of the Viska process isolates crashes and memory, and an
+  upgrade is a download rather than a rebuild. Viska talks to it with one `httpx.Client`
+  (`trust_env=False`, so no proxy is ever used for loopback). Audio goes over as an in-memory
+  16-bit WAV and is never written to disk; the key and the command line are never logged.
+  The server's own output goes to `<runtime dir>/server.log`.
+- **Orphan guard.** On macOS and Linux the server is started through a small `/bin/sh`
+  wrapper in its own session that polls the Viska pid once a second and stops the server when
+  Viska is gone (crash, `kill -9`). On Windows the process joins a Job Object with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, which the OS closes with Viska. Normal `unload()`
+  sends SIGTERM (Windows: `terminate()`), waits three seconds, then kills.
+- **Pinned runtime, downloaded on demand.** `data/runtimes.json` pins CrispASR v0.8.57 per
+  platform (URL, sha256, size, executable path inside the archive): Metal on macOS arm64, CPU
+  builds on Linux and Windows x86-64 (`requires: ["avx2"]` main build first, then a legacy
+  build for CPUs without AVX2; the CPU flags come from `/proc/cpuinfo` or
+  `IsProcessorFeaturePresent`). Choosing a Cohere model queues the runtime first; archives
+  extract into `<models dir>/runtimes/<pin id>/` with path-traversal protection. The runtime
+  is not part of the app bundle and is removed when the last Cohere model is removed. CrispASR
+  ships its own `LICENSE` and `THIRD_PARTY_NOTICES.txt` inside the archive.
+- **Language gating.** Exactly 14 languages: `ar de el en es fr it ja ko nl pl pt vi zh`. There
+  is no language detection (`auto`/`multi` are refused) and no Swedish or Russian, so Cohere
+  is never chosen for them: `CatalogModel.supports_language` is False, dictation and meetings
+  check it, and the engine itself raises `EngineUnavailable` for anything else. Transcripts are
+  always verbatim. There is no vocabulary or prompt support (`initial_prompt` stays empty).
+- **Word timestamps.** `Segment.words` carries per-word times. Meetings use them to split a
+  segment where the speaker changes (`diarize.assign_speakers_by_words`); Whisper engines
+  have no word data and keep the per-segment assignment.
+
+Third-party components used by this engine:
+
+| Component | License | Where it comes from |
+|---|---|---|
+| CrispASR runtime | MIT | https://github.com/CrispStrobe/CrispASR, downloaded on demand with its own `LICENSE` and `THIRD_PARTY_NOTICES.txt` |
+| Cohere Transcribe 2 GGUF (2B, Nano) | Apache-2.0 | https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF and `-nano-GGUF`, downloaded on demand |
 
 ## D-Bus interface (sketch, modeled on org.mkiol.Speech)
 
