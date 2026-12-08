@@ -208,8 +208,11 @@ class OnboardingController(QObject):
             self.progressChanged.emit()
             if self._recommended is not None:
                 from viska.core.models.controller import auto_assign_language
+                from viska.core.runtimes import runtime_ready_for
 
-                auto_assign_language(self._settings, self._recommended)
+                # A Cohere model whose runtime failed to install must not take over.
+                if runtime_ready_for(self._recommended, self._dir):
+                    auto_assign_language(self._settings, self._recommended)
             self._set_state("done")
         elif state == FAILED:
             self._error = detail

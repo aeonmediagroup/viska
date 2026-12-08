@@ -337,12 +337,40 @@ class TestModelsController:
         controller.remove(NANO)
         assert not runtime.exists() and not stale.exists() and not sidecar.exists()
 
-    def test_finished_download_assigns_cohere(self, host_env, settings) -> None:
+    def test_finished_download_assigns_cohere_once_model_and_runtime_are_installed(
+        self, host_env, settings
+    ) -> None:
         controller = _make_controller(settings, FakeDownloads())
         settings.set_language_model("en", "whisper-small-ggml-q5")
+        model = controller._catalog.by_id(NANO)
+        assert model is not None
+        controller._on_finished(NANO)  # nothing installed yet
+        assert settings.language_model_for("en") == "whisper-small-ggml-q5"
+        model_path(model, host_env).write_bytes(b"x")
+        controller._on_finished(NANO)  # weights only: the runtime is still missing
+        assert settings.language_model_for("en") == "whisper-small-ggml-q5"
+        runtime = host_env / "runtimes" / "crispasr-0.8.57-macos-arm64"
+        (runtime / "crispasr-macos-arm64").mkdir(parents=True)
+        (runtime / "crispasr-macos-arm64" / "crispasr").write_text("x")
+        (host_env / "runtimes" / "crispasr-0.8.57-macos-arm64.installed.json").write_text(
+            '{"file_count": 1}')
+        controller._on_finished("crispasr-0.8.57-macos-arm64")  # a runtime id is no model row
+        assert settings.language_model_for("en") == "whisper-small-ggml-q5"
         controller._on_finished(NANO)
         assert settings.language_model_for("en") == NANO
-        controller._on_finished("crispasr-0.8.57-macos-arm64")  # a runtime id is no model row
+
+    def test_row_offers_download_while_the_runtime_is_missing(
+        self, host_env, settings
+    ) -> None:
+        controller = _make_controller(settings, FakeDownloads())
+        model = controller._catalog.by_id(NANO)
+        assert model is not None
+        model_path(model, host_env).write_bytes(b"x")
+        row = next(r for r in controller.rows if r["id"] == NANO)
+        assert row["installed"] is False and row["downloading"] is False
+        assert row["featured"] is True  # the weights are on disk, so the row stays visible
+        controller.download(NANO)
+        assert controller._downloads.enqueued[-1] == NANO  # type: ignore[attr-defined]
 
 
 # -- dictation ----------------------------------------------------------------------------

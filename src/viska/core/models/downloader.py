@@ -61,6 +61,9 @@ class _Task:
     # Models whose rows should also report this task's outcome (an installed
     # GGUF that only waited for its runtime).
     also_finish: list[str] = dataclass_field(default_factory=list)
+    # Models that still download their own weights in a separate task: they only hear
+    # about this task's failure (so their row can show why the runtime is missing).
+    also_fail: list[str] = dataclass_field(default_factory=list)
 
 
 class DownloadManager(QObject):
@@ -111,12 +114,14 @@ class DownloadManager(QObject):
                 # Nothing of the model itself to fetch: announce it when the runtime lands.
                 queued = self._enqueue_one(synthetic, also_finish=model.id)
             else:
-                self._enqueue_one(synthetic)
+                self._enqueue_one(synthetic, also_fail=model.id)
         if model_ready:
             return queued
         return self._enqueue_one(model)
 
-    def _enqueue_one(self, model: CatalogModel, also_finish: str = "") -> bool:
+    def _enqueue_one(
+        self, model: CatalogModel, also_finish: str = "", also_fail: str = ""
+    ) -> bool:
         worker_to_start: threading.Thread | None = None
         with self._cv:
             if self._stop:
@@ -126,10 +131,14 @@ class DownloadManager(QObject):
                 if also_finish and also_finish not in existing.also_finish:
                     existing.also_finish.append(also_finish)
                     return True
+                if also_fail and also_fail not in existing.also_fail:
+                    existing.also_fail.append(also_fail)
                 return False
             task = _Task(model)
             if also_finish:
                 task.also_finish.append(also_finish)
+            if also_fail:
+                task.also_fail.append(also_fail)
             self._tasks[model.id] = task
             self._queue.append(model.id)
             log.info("enqueued %s (%d bytes from %s)", model.id, model.size_bytes,
@@ -192,18 +201,22 @@ class DownloadManager(QObject):
         with self._cv:
             task = self._tasks.pop(model_id, None)
         also = tuple(task.also_finish) if task is not None else ()
+        also_fail = tuple(task.also_fail) if task is not None else ()
         if state == FAILED:
             log.error("download %s failed: %s", model_id, detail)
         else:
             log.info("download %s: %s", model_id, state)
         self.stateChanged.emit(model_id, state, detail)
+        # A model that only waited for this task shows the same outcome on its row.
+        for other in also:
+            self.stateChanged.emit(other, state, detail)
         if state == DONE:
             self.downloadFinished.emit(model_id)
             for other in also:
                 self.downloadFinished.emit(other)
         elif state == FAILED:
             self.downloadFailed.emit(model_id, detail)
-            for other in also:
+            for other in (*also, *also_fail):
                 self.downloadFailed.emit(other, detail)
 
     def _download(self, task: _Task) -> None:
