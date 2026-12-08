@@ -689,6 +689,46 @@ def test_remote_stream_feeds_audio_after_last_frame(remote_service, qtbot) -> No
     assert received == [1000, 14000]
 
 
+class _FailingStream:
+    def feed(self, samples):
+        pass
+
+    def finish(self, language):
+        raise RemoteHostError("the stream dropped", kind="unreachable")
+
+
+def _fail_stream_mid_recording(svc, qtbot) -> str:
+    audio = np.zeros(16000, dtype=np.float32)
+    job = svc._begin_job(True, "remote-host", FAKE_MODEL)
+    assert job is not None
+    svc._remote_stream = _FailingStream()
+    svc._remote_frames = []
+    svc._remote_fed_samples = 0
+    svc._remote_ready.set()
+    with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+        svc._transcribe_remote_stream(audio, job)
+    return blocker.args[0]
+
+
+def test_failed_stream_tries_the_post_reserve_before_backing_off(
+    remote_service, host, qtbot
+) -> None:
+    svc, _, _, _ = remote_service
+    assert _fail_stream_mid_recording(svc, qtbot) == "hej från värden"  # POST served it
+    assert host.forms  # the host was asked over HTTP
+    assert FakeEngine.instances == []  # the local model was never loaded
+    assert not svc._remote_host_backed_off()
+
+
+def test_failed_stream_and_failed_post_fall_back_locally_with_backoff(
+    remote_service, host, qtbot
+) -> None:
+    svc, _, _, _ = remote_service
+    host.transcribe_status = 503
+    assert _fail_stream_mid_recording(svc, qtbot) == "Hej världen"  # the local FakeEngine
+    assert svc._remote_host_backed_off()
+
+
 def test_remote_extensions_require_feature_negotiation(host):
     engine = make_engine(host, proofread=True, prompt="private custom", progressive=True)
     engine.load()

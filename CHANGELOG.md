@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the host was opened with the 750-second result timeout, which also applied to the
   connection and the TLS handshake. It now connects with a 5-second timeout and switches to
   the long result timeout once the socket is open.
+- **A failed progressive stream skipped the Remote GPU HTTP reserve.** When the websocket
+  failed mid-recording, the 60-second backoff was set before the ordinary HTTP upload had
+  been tried, so the recording went straight to the local model although the host was
+  reachable. The backoff is now set only if the HTTP upload fails too.
 
 ## [0.9.1] - 2026-11-26
 
