@@ -96,8 +96,16 @@ def test_auto_with_cohere_only_has_no_model(monkeypatch: Any, tmp_path: Path) ->
     assert service.model_for_language("auto") is None
 
 
-def test_auto_keeps_the_current_whisper_model(monkeypatch: Any, tmp_path: Path) -> None:
+def test_auto_prefers_a_multilingual_model_over_a_one_language_current_one(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    # KB-Whisper only knows Swedish: detecting the language needs the multilingual model.
     service = _service(monkeypatch, tmp_path, {KB.id, WHISPER.id})
+    assert service.model_for_language("auto") is WHISPER
+
+
+def test_auto_falls_back_to_the_current_whisper_model(monkeypatch: Any, tmp_path: Path) -> None:
+    service = _service(monkeypatch, tmp_path, {KB.id})
     assert service.model_for_language("auto") is KB
 
 

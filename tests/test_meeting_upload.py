@@ -181,7 +181,7 @@ def test_files_above_the_size_limit_are_extracted_too(
     monkeypatch.setattr(meeting_mod, "_resolve_ffmpeg", lambda: None)
     assert service.start(str(big), 0, False, "sv")
     await_status(qtbot, service, "error")  # extraction was attempted, and ffmpeg is missing
-    assert service.errorText == "FFmpeg is required to import audio files."
+    assert service.errorText == "FFmpeg is required to import audio and video files."
     assert host.uploads == []
 
 

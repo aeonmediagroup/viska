@@ -866,7 +866,7 @@ class TestFlow:
         svc, _, _ = service
         with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
             assert not svc.transcribeAudioFile(str(tmp_path / "missing.mp3"))
-        assert blocker.args[0] == "Audio file not found"
+        assert blocker.args[0] == "File not found"
 
     def test_audio_file_import_requires_ffmpeg(self, service, tmp_path, monkeypatch, qtbot) -> None:
         svc, _, _ = service

@@ -339,18 +339,27 @@ class DictationService(QObject):
         preferred_id = cast(str, self._settings.modelId)
 
         if language in ("", "auto"):
+            # Detecting the language needs a multilingual Whisper model: the current one when
+            # it is, else the best installed one, and only then a one-language Whisper model.
             current = self.current_model()
-            if current is not None and current.engine in ("fasterwhisper", "whispercpp"):
+            whisper_engines = ("fasterwhisper", "whispercpp")
+            if (current is not None and current.engine in whisper_engines
+                    and "multi" in current.languages):
                 return current
             whisper = Catalog(
                 models=tuple(
                     m for m in catalog.models
-                    if m.engine in ("fasterwhisper", "whispercpp") and "multi" in m.languages
+                    if m.engine in whisper_engines and "multi" in m.languages
                 ),
                 problems=(),
             )
-            return select_model(whisper, directory, preferred_id=preferred_id,
-                                language_hint="auto")
+            multilingual = select_model(whisper, directory, preferred_id=preferred_id,
+                                        language_hint="auto")
+            if multilingual is not None:
+                return multilingual
+            if current is not None and current.engine in whisper_engines:
+                return current
+            return None
         mapped_id = self._settings.language_model_for(language)
         if mapped_id:
             mapped = catalog.by_id(mapped_id)
@@ -1264,8 +1273,8 @@ class DictationService(QObject):
         path = self._input_path(source)
         if path is None or not path.is_file():
             self.errorOccurred.emit(
-                self.tr("Audio file not found"),
-                self.tr("Choose an existing audio file."),
+                self.tr("File not found"),
+                self.tr("Choose an existing audio or video file."),
             )
             return False
         engine_id = self._settings.engine_value()
@@ -1449,7 +1458,7 @@ class DictationService(QObject):
     def _decode_audio_file(self, path: Path, cancelled: Callable[[], bool] | None = None) -> Any:
         ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
-            raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
+            raise RuntimeError(self.tr("FFmpeg is required to import audio and video files."))
         try:
             command = [
                 ffmpeg,
@@ -1512,21 +1521,21 @@ class DictationService(QObject):
                         process.kill()
                         process.communicate()
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(self.tr("Could not decode the audio file.")) from exc
+            raise RuntimeError(self.tr("Could not read the sound in this file.")) from exc
         detail = proc.stderr.decode("utf-8", errors="replace").strip()
         if proc.returncode != 0:
             # FFmpeg exits with 234 and "Output file does not contain any stream" for a
             # film without an audio track.
             if "does not contain any stream" in detail:
                 raise RuntimeError(self.tr("This file has no sound to transcribe."))
-            raise RuntimeError(detail or self.tr("Could not decode the audio file."))
+            raise RuntimeError(detail or self.tr("Could not read the sound in this file."))
         if not proc.stdout:
             raise RuntimeError(self.tr("This file has no sound to transcribe."))
         import numpy as np
 
         audio = np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32, copy=True)
         if audio.size < MIN_UTTERANCE_SECONDS * 16_000:
-            raise RuntimeError(self.tr("The audio file is too short to transcribe."))
+            raise RuntimeError(self.tr("The sound in this file is too short to transcribe."))
         return audio
 
     # -- transcription (worker thread) ------------------------------------
@@ -1540,8 +1549,9 @@ class DictationService(QObject):
             self.latestRecordingChanged.emit()
         except Exception as exc:
             if self._is_active_job(job):
-                self._workDone.emit(job.id, "", str(exc), self.tr("Choose another audio file."),
-                                    False, "")
+                self._workDone.emit(
+                    job.id, "", str(exc), self.tr("Choose another audio or video file."), False, ""
+                )
             return
         self._transcribe(audio, job)
 

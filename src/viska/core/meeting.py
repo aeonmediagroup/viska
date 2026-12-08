@@ -299,7 +299,7 @@ class MeetingService(QObject):
             return False
         source = self._path_from_url(path)
         if source is None or not source.is_file() or not 0 <= numSpeakers <= 10:
-            self._error = self.tr("Choose a valid audio file and speaker count (0–10).")
+            self._error = self.tr("Choose a valid audio or video file and speaker count (0–10).")
             self.errorTextChanged.emit()
             self._set_status("error")
             return False
@@ -531,7 +531,7 @@ class MeetingService(QObject):
         """Write the sound of ``source`` to ``target`` as mono 16 kHz FLAC."""
         ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
-            raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
+            raise RuntimeError(self.tr("FFmpeg is required to import audio and video files."))
         command = [
             ffmpeg, "-nostdin", "-y", "-hide_banner", "-loglevel", "error",
             "-protocol_whitelist", "file,pipe", "-i", str(source.resolve()),
@@ -555,7 +555,8 @@ class MeetingService(QObject):
                     break
                 except subprocess.TimeoutExpired:
                     if time.monotonic() >= deadline:
-                        raise RuntimeError(self.tr("Could not decode the audio file.")) from None
+                        message = self.tr("Could not read the sound in this file.")
+                        raise RuntimeError(message) from None
         finally:
             if process.poll() is None:
                 process.kill()
@@ -564,7 +565,7 @@ class MeetingService(QObject):
         if "does not contain any stream" in detail:
             raise RuntimeError(self.tr("This file has no sound to transcribe."))
         if process.returncode != 0:
-            raise RuntimeError(detail.strip() or self.tr("Could not decode the audio file."))
+            raise RuntimeError(detail.strip() or self.tr("Could not read the sound in this file."))
         if not target.is_file() or target.stat().st_size == 0:
             raise RuntimeError(self.tr("This file has no sound to transcribe."))
         return target

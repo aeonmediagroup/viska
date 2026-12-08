@@ -1966,7 +1966,7 @@ ApplicationWindow {
         if (!root.dictation || root.listening || root.transcribing)
             return
         var selected = root.dictation.chooseAudioFile(
-            defaultRecordingFolderUrl(), qsTr("Import audio file"))
+            defaultRecordingFolderUrl(), qsTr("Import audio or video file"))
         if (selected)
             importChoiceDialog.openFor(selected)
     }
@@ -2357,8 +2357,8 @@ ApplicationWindow {
                     id: importAudioButton
                     kind: "import"
                     actionEnabled: root.dictation && !root.listening && !root.transcribing
-                    accessibleName: qsTr("Import audio file")
-                    accessibleDescription: qsTr("Choose an audio file to transcribe")
+                    accessibleName: qsTr("Import audio or video file")
+                    accessibleDescription: qsTr("Choose an audio or video file to transcribe")
                     onTriggered: root.transcribeAudioFile()
                 }
 
@@ -4739,7 +4739,7 @@ ApplicationWindow {
         id: importChoiceDialog
         objectName: "importChoiceDialog"
         width: Math.min(parent.width - 48, 500)
-        title: qsTr("Import audio file")
+        title: qsTr("Import audio or video file")
 
         property string path: ""
         property string mode: "editor"
@@ -4945,7 +4945,7 @@ ApplicationWindow {
             border.color: pal.accent
             Label {
                 anchors.centerIn: parent
-                text: qsTr("Drop to import the audio file")
+                text: qsTr("Drop to import the file")
                 font.pixelSize: 16
                 font.weight: Font.DemiBold
                 color: pal.text
@@ -5041,8 +5041,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 visible: meetingDialog.phase !== "done"
                 text: meetingDialog.ms && meetingDialog.ms.remoteAvailable
-                      ? qsTr("Choose a recording. Viska writes down what was said and who said it. Your Viska Server does the work; the recording is removed from it afterwards.")
-                      : qsTr("Choose a recording. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.")
+                      ? qsTr("Choose a recording or a video. Viska writes down what was said and who said it. Your Viska Server does the work; the sound is removed from it afterwards.")
+                      : qsTr("Choose a recording or a video. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.")
                 color: pal.textMuted
                 wrapMode: Text.WordWrap
             }
@@ -5052,15 +5052,15 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 12
                 Button {
-                    text: qsTr("Choose recording…")
+                    text: qsTr("Choose file…")
                     enabled: meetingDialog.ms !== null && !meetingDialog.busy
                     onClicked: meetingDialog.ms.chooseFile(root.defaultRecordingFolderUrl(),
-                                                           qsTr("Choose a recording"))
+                                                           qsTr("Choose a recording or video"))
                 }
                 Label {
                     Layout.fillWidth: true
                     text: meetingDialog.ms && meetingDialog.ms.fileName
-                          ? meetingDialog.ms.fileName : qsTr("No recording chosen")
+                          ? meetingDialog.ms.fileName : qsTr("No file chosen")
                     color: meetingDialog.ms && meetingDialog.ms.fileName ? pal.text : pal.textMuted
                     elide: Text.ElideMiddle
                 }

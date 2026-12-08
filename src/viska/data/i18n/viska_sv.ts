@@ -163,29 +163,29 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1220"/>
-        <source>Audio file not found</source>
-        <translation>Ljudfilen hittades inte</translation>
+        <source>File not found</source>
+        <translation>Filen hittades inte</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1221"/>
-        <source>Choose an existing audio file.</source>
-        <translation>Välj en befintlig ljudfil.</translation>
+        <source>Choose an existing audio or video file.</source>
+        <translation>Välj en befintlig ljud- eller videofil.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1405"/>
-        <source>FFmpeg is required to import audio files.</source>
-        <translation>FFmpeg krävs för att importera ljudfiler.</translation>
+        <source>FFmpeg is required to import audio and video files.</source>
+        <translation>FFmpeg krävs för att importera ljud- och videofiler.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1465"/>
         <location filename="../../core/dictation.py" line="1468"/>
-        <source>Could not decode the audio file.</source>
-        <translation>Kunde inte avkoda ljudfilen.</translation>
+        <source>Could not read the sound in this file.</source>
+        <translation>Kunde inte läsa ljudet i filen.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1473"/>
-        <source>The audio file is too short to transcribe.</source>
-        <translation>Ljudfilen är för kort för att transkriberas.</translation>
+        <source>The sound in this file is too short to transcribe.</source>
+        <translation>Ljudet i filen är för kort för att transkriberas.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1475"/>
@@ -194,8 +194,8 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1487"/>
-        <source>Choose another audio file.</source>
-        <translation>Välj en annan ljudfil.</translation>
+        <source>Choose another audio or video file.</source>
+        <translation>Välj en annan ljud- eller videofil.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1592"/>
@@ -1183,8 +1183,8 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5041"/>
-        <source>Choose a recording. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.</source>
-        <translation>Välj en inspelning. Viska skriver ner vad som sades och vem som sa det. Allt sker på den här datorn; första gången laddas cirka 47 MB talarmodeller ner.</translation>
+        <source>Choose a recording or a video. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.</source>
+        <translation>Välj en inspelning eller en video. Viska skriver ner vad som sades och vem som sa det. Allt sker på den här datorn; första gången laddas cirka 47 MB talarmodeller ner.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5666"/>
@@ -1303,13 +1303,13 @@ Teknisk information: %1</translation>
         <location filename="../../ui/Main.qml" line="1966"/>
         <location filename="../../ui/Main.qml" line="2356"/>
         <location filename="../../ui/Main.qml" line="4738"/>
-        <source>Import audio file</source>
-        <translation>Importera ljudfil</translation>
+        <source>Import audio or video file</source>
+        <translation>Importera ljud- eller videofil</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2357"/>
-        <source>Choose an audio file to transcribe</source>
-        <translation>Välj en ljudfil att transkribera</translation>
+        <source>Choose an audio or video file to transcribe</source>
+        <translation>Välj en ljud- eller videofil att transkribera</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1194"/>
@@ -2601,8 +2601,8 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4944"/>
-        <source>Drop to import the audio file</source>
-        <translation>Släpp för att importera ljudfilen</translation>
+        <source>Drop to import the file</source>
+        <translation>Släpp för att importera filen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4959"/>
@@ -2616,23 +2616,23 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5040"/>
-        <source>Choose a recording. Viska writes down what was said and who said it. Your Viska Server does the work; the recording is removed from it afterwards.</source>
-        <translation>Välj en inspelning. Viska skriver ner vad som sades och vem som sa det. Din Viska Server gör jobbet och tar bort inspelningen efteråt.</translation>
+        <source>Choose a recording or a video. Viska writes down what was said and who said it. Your Viska Server does the work; the sound is removed from it afterwards.</source>
+        <translation>Välj en inspelning eller en video. Viska skriver ner vad som sades och vem som sa det. Din Viska Server gör jobbet och tar bort ljudet efteråt.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5051"/>
-        <source>Choose recording…</source>
-        <translation>Välj inspelning…</translation>
+        <source>Choose file…</source>
+        <translation>Välj fil…</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5054"/>
-        <source>Choose a recording</source>
-        <translation>Välj en inspelning</translation>
+        <source>Choose a recording or video</source>
+        <translation>Välj en inspelning eller video</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5059"/>
-        <source>No recording chosen</source>
-        <translation>Ingen inspelning vald</translation>
+        <source>No file chosen</source>
+        <translation>Ingen fil vald</translation>
     </message>
     <message>
         <source>Identify speakers</source>
@@ -3807,8 +3807,8 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="294"/>
-        <source>Choose a valid audio file and speaker count (0–10).</source>
-        <translation>Välj en giltig ljudfil och ett antal talare (0–10).</translation>
+        <source>Choose a valid audio or video file and speaker count (0–10).</source>
+        <translation>Välj en giltig ljud- eller videofil och ett antal talare (0–10).</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="366"/>
@@ -3832,13 +3832,13 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="520"/>
-        <source>FFmpeg is required to import audio files.</source>
-        <translation>FFmpeg krävs för att importera ljudfiler.</translation>
+        <source>FFmpeg is required to import audio and video files.</source>
+        <translation>FFmpeg krävs för att importera ljud- och videofiler.</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="520"/>
-        <source>Could not decode the audio file.</source>
-        <translation>Kunde inte avkoda ljudfilen.</translation>
+        <source>Could not read the sound in this file.</source>
+        <translation>Kunde inte läsa ljudet i filen.</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="520"/>
