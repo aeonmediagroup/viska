@@ -214,7 +214,7 @@ class TestLocalDecode:
             raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
 
         monkeypatch.setattr(dictation_mod.subprocess, "run", timeout)
-        with pytest.raises(RuntimeError, match="Could not decode the audio file"):
+        with pytest.raises(RuntimeError, match="Could not read the sound in this file"):
             io_service._decode_audio_file(source)
 
 

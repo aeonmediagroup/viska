@@ -75,6 +75,7 @@ def _cohere_run(monkeypatch: Any, tmp_path: Path, segments: list[Segment],
     service, settings, manager, path = make_service(monkeypatch, tmp_path)
     model = SimpleNamespace(engine=engine_name, supports_language=lambda code: code in languages)
     service._dictation.current_model = lambda: model
+    service._dictation.model_for_language = lambda language: model
     seen_languages: list[str] = []
 
     def transcribe(audio: Any, language: str) -> TranscribeResult:

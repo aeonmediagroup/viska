@@ -352,7 +352,7 @@ def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> No
     assert 'accessibleDescription: qsTr("Copy all text to the clipboard")' in controls
     assert 'accessibleName: qsTr("Clear")' in controls
     assert 'accessibleDescription: qsTr("Clear all text from the editor")' in controls
-    assert 'accessibleName: qsTr("Import audio file")' in controls
+    assert 'accessibleName: qsTr("Import audio or video file")' in controls
     assert 'accessibleName: qsTr("Save latest recording")' in controls
     assert 'text: qsTr("Copy")' not in controls
     assert 'text: qsTr("Clear")' not in controls

@@ -68,6 +68,7 @@ def make_service(
     model = SimpleNamespace(engine="fasterwhisper")
     dictation = SimpleNamespace(
         current_model=lambda: model,
+        model_for_language=lambda language: model,
         transcription_language=lambda: "auto",
         _decode_audio_file=lambda path, cancelled: np.zeros(16000, dtype=np.float32),
     )

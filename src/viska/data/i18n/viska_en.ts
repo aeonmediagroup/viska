@@ -120,12 +120,12 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1220"/>
-        <source>Audio file not found</source>
+        <source>File not found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1221"/>
-        <source>Choose an existing audio file.</source>
+        <source>Choose an existing audio or video file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -176,23 +176,28 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1405"/>
-        <source>FFmpeg is required to import audio files.</source>
+        <source>FFmpeg is required to import audio and video files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1465"/>
         <location filename="../../core/dictation.py" line="1468"/>
-        <source>Could not decode the audio file.</source>
+        <source>Could not read the sound in this file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1473"/>
-        <source>The audio file is too short to transcribe.</source>
+        <source>The sound in this file is too short to transcribe.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1475"/>
+        <source>This file has no sound to transcribe.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1487"/>
-        <source>Choose another audio file.</source>
+        <source>Choose another audio or video file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1013,12 +1018,12 @@ Technical details: %1</source>
         <location filename="../../ui/Main.qml" line="1966"/>
         <location filename="../../ui/Main.qml" line="2356"/>
         <location filename="../../ui/Main.qml" line="4738"/>
-        <source>Import audio file</source>
+        <source>Import audio or video file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2357"/>
-        <source>Choose an audio file to transcribe</source>
+        <source>Choose an audio or video file to transcribe</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1864,7 +1869,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4944"/>
-        <source>Drop to import the audio file</source>
+        <source>Drop to import the file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1879,22 +1884,22 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5040"/>
-        <source>Choose a recording. Viska writes down what was said and who said it. Your Viska Server does the work; the recording is removed from it afterwards.</source>
+        <source>Choose a recording or a video. Viska writes down what was said and who said it. Your Viska Server does the work; the sound is removed from it afterwards.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5051"/>
-        <source>Choose recording…</source>
+        <source>Choose file…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5054"/>
-        <source>Choose a recording</source>
+        <source>Choose a recording or video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5059"/>
-        <source>No recording chosen</source>
+        <source>No file chosen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3196,7 +3201,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5041"/>
-        <source>Choose a recording. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.</source>
+        <source>Choose a recording or a video. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3768,7 +3773,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="294"/>
-        <source>Choose a valid audio file and speaker count (0–10).</source>
+        <source>Choose a valid audio or video file and speaker count (0–10).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3789,6 +3794,21 @@ Technical details: %1</source>
     <message>
         <location filename="../../core/meeting.py" line="493"/>
         <source>Configure the Viska Server token in Remote GPU settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>FFmpeg is required to import audio and video files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>Could not read the sound in this file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>This file has no sound to transcribe.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

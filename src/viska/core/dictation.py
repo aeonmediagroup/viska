@@ -63,9 +63,10 @@ from viska.core.engines.remote import (
 )
 from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.mediapause import MediaPause
-from viska.core.models.catalog import CatalogModel, load_catalog
+from viska.core.models.catalog import Catalog, CatalogModel, load_catalog
 from viska.core.models.registry import is_installed, models_dir, select_model
 from viska.core.progressive import ProgressiveSegmenter, initial_prompt
+from viska.core.runtimes import runtime_ready_for
 from viska.core.selection import SelectionGrabber
 from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
@@ -82,7 +83,8 @@ REMOTE_HOST_BACKOFF_SECONDS = 60.0
 # A changed certificate (pin_mismatch) must be reported on every attempt.
 _NO_BACKOFF_KINDS = ("auth", "config", "pin_mismatch")
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
-FFMPEG_DECODE_TIMEOUT_SECONDS = 300
+# Long films take a while: audio is decoded at many times real time, but not instantly.
+FFMPEG_DECODE_TIMEOUT_SECONDS = 1800
 
 Notifier = Callable[[str, str], None]
 log = logging.getLogger("viska.dictation")
@@ -131,13 +133,13 @@ def _is_executable_file(path: Path) -> bool:
 
 
 def _resolve_ffmpeg() -> str | None:
-    """Find FFmpeg in a frozen Windows bundle, PATH, or macOS package paths."""
-    if sys.platform == "win32":
-        frozen_root = getattr(sys, "_MEIPASS", None)
-        if frozen_root:
-            bundled = Path(frozen_root) / "ffmpeg" / "ffmpeg.exe"
-            if _is_executable_file(bundled):
-                return str(bundled)
+    """Find FFmpeg in the frozen app's own bundle, PATH, or macOS package paths."""
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root and sys.platform in ("win32", "darwin"):
+        name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+        bundled = Path(frozen_root) / "ffmpeg" / name
+        if _is_executable_file(bundled):
+            return str(bundled)
     from_path = shutil.which("ffmpeg")
     if from_path is not None and _is_executable_file(Path(from_path)):
         return from_path
@@ -321,6 +323,55 @@ class DictationService(QObject):
             language_hint=active or cast(str, self._settings.languageHint),
             require_language=True,
         )
+
+    def model_for_language(self, language: str) -> CatalogModel | None:
+        """The installed local model to transcribe ``language`` with, for jobs that pick
+        their own language (meetings), independent of the dictation language.
+
+        "" and "auto" follow ``current_model()`` when that is a Whisper model. Any other model
+        (Cohere) cannot detect a language, so the best installed multilingual Whisper model is
+        used instead. A named language uses its mapped model when that can serve it, else the
+        best installed model that supports it. A model whose runtime is missing (Cohere) is
+        never chosen.
+        """
+        directory = models_dir(self._settings.models_dir_value())
+        catalog = load_catalog()
+        preferred_id = cast(str, self._settings.modelId)
+
+        if language in ("", "auto"):
+            # Detecting the language needs a multilingual Whisper model: the current one when
+            # it is, else the best installed one, and only then a one-language Whisper model.
+            current = self.current_model()
+            whisper_engines = ("fasterwhisper", "whispercpp")
+            if (current is not None and current.engine in whisper_engines
+                    and "multi" in current.languages):
+                return current
+            whisper = Catalog(
+                models=tuple(
+                    m for m in catalog.models
+                    if m.engine in whisper_engines and "multi" in m.languages
+                ),
+                problems=(),
+            )
+            multilingual = select_model(whisper, directory, preferred_id=preferred_id,
+                                        language_hint="auto")
+            if multilingual is not None:
+                return multilingual
+            if current is not None and current.engine in whisper_engines:
+                return current
+            return None
+        mapped_id = self._settings.language_model_for(language)
+        if mapped_id:
+            mapped = catalog.by_id(mapped_id)
+            if (mapped is not None and mapped.supports_language(language)
+                    and is_installed(mapped, directory)
+                    and runtime_ready_for(mapped, directory)):
+                return mapped
+        candidates = Catalog(
+            models=tuple(m for m in catalog.models if runtime_ready_for(m, directory)),
+            problems=())
+        return select_model(candidates, directory, preferred_id=preferred_id,
+                            language_hint=language, require_language=True)
 
     def transcription_language(self) -> str:
         """Honor a legacy explicit hint until the user selects a dictation language."""
@@ -1222,8 +1273,8 @@ class DictationService(QObject):
         path = self._input_path(source)
         if path is None or not path.is_file():
             self.errorOccurred.emit(
-                self.tr("Audio file not found"),
-                self.tr("Choose an existing audio file."),
+                self.tr("File not found"),
+                self.tr("Choose an existing audio or video file."),
             )
             return False
         engine_id = self._settings.engine_value()
@@ -1407,7 +1458,7 @@ class DictationService(QObject):
     def _decode_audio_file(self, path: Path, cancelled: Callable[[], bool] | None = None) -> Any:
         ffmpeg = _resolve_ffmpeg()
         if ffmpeg is None:
-            raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
+            raise RuntimeError(self.tr("FFmpeg is required to import audio and video files."))
         try:
             command = [
                 ffmpeg,
@@ -1419,6 +1470,9 @@ class DictationService(QObject):
                 "file,pipe",
                 "-i",
                 str(path.resolve()),
+                "-vn",  # decode the sound only: films carry video, subtitles and data streams
+                "-sn",
+                "-dn",
                 "-f",
                 "f32le",
                 "-acodec",
@@ -1467,15 +1521,21 @@ class DictationService(QObject):
                         process.kill()
                         process.communicate()
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(self.tr("Could not decode the audio file.")) from exc
+            raise RuntimeError(self.tr("Could not read the sound in this file.")) from exc
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
         if proc.returncode != 0:
-            detail = proc.stderr.decode("utf-8", errors="replace").strip()
-            raise RuntimeError(detail or self.tr("Could not decode the audio file."))
+            # FFmpeg exits with 234 and "Output file does not contain any stream" for a
+            # film without an audio track.
+            if "does not contain any stream" in detail:
+                raise RuntimeError(self.tr("This file has no sound to transcribe."))
+            raise RuntimeError(detail or self.tr("Could not read the sound in this file."))
+        if not proc.stdout:
+            raise RuntimeError(self.tr("This file has no sound to transcribe."))
         import numpy as np
 
         audio = np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32, copy=True)
         if audio.size < MIN_UTTERANCE_SECONDS * 16_000:
-            raise RuntimeError(self.tr("The audio file is too short to transcribe."))
+            raise RuntimeError(self.tr("The sound in this file is too short to transcribe."))
         return audio
 
     # -- transcription (worker thread) ------------------------------------
@@ -1489,8 +1549,9 @@ class DictationService(QObject):
             self.latestRecordingChanged.emit()
         except Exception as exc:
             if self._is_active_job(job):
-                self._workDone.emit(job.id, "", str(exc), self.tr("Choose another audio file."),
-                                    False, "")
+                self._workDone.emit(
+                    job.id, "", str(exc), self.tr("Choose another audio or video file."), False, ""
+                )
             return
         self._transcribe(audio, job)
 
