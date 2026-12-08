@@ -225,6 +225,26 @@ class TestModelsController:
         assert rows[BIG]["featured"] is True  # "en" is a favourite
         assert rows[BIG]["languages"][0] == "en" and rows[BIG]["group"] == "multi"
 
+    def test_badge_goes_to_cohere_and_whisper_keeps_what_cohere_cannot_do(
+        self, host_env, settings
+    ) -> None:
+        settings.setLanguageFavorite("ru", True)
+        rows = {row["id"]: row for row in _make_controller(settings, FakeDownloads()).rows}
+        assert rows[BIG]["recommendedLabel"] == "Recommended for this computer"
+        assert rows[NANO]["recommendedLabel"] == ""
+        # English now goes to Cohere; Swedish and Russian stay with Whisper.
+        assert rows["whisper-small-en-ggml-q5"]["recommendedLabel"] == ""
+        assert rows["kb-whisper-small-ggml-q5"]["recommendedLabel"] == "Recommended for Swedish"
+        assert (rows["whisper-large-v3-turbo-ggml-q5"]["recommendedLabel"]
+                == "Recommended for other languages")
+
+    def test_no_multilingual_whisper_badge_when_cohere_covers_the_languages(
+        self, host_env, settings
+    ) -> None:
+        settings.setLanguageFavorite("fr", True)
+        rows = {row["id"]: row for row in _make_controller(settings, FakeDownloads()).rows}
+        assert rows["whisper-large-v3-turbo-ggml-q5"]["recommendedLabel"] == ""
+
     def test_recommendation_follows_the_machine(self, host_env, settings, monkeypatch) -> None:
         monkeypatch.setattr(controller_mod, "system_ram_gb", lambda: 8.0)
         controller = _make_controller(settings, FakeDownloads())

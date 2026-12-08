@@ -450,14 +450,21 @@ class ModelsController(QObject):
         return self.tr("%1 GB").replace("%1", f"{byte_count / 1e9:.1f}")
 
     def _recommended_label(self, model: CatalogModel, favorites: list[str]) -> str:
+        cohere = self._catalog.by_id(self._recommended_cohere_id)
+        cohere_codes = set(cohere.languages) if cohere is not None else set()
+        if model.engine == "cohere":
+            if model.id == self._recommended_cohere_id and cohere_codes.intersection(favorites):
+                return self.tr("Recommended for this computer")
+            return ""
         group = _group(model)
         if model.recommended and group in favorites:
             if group == "sv":
                 return self.tr("Recommended for Swedish")
-            if group == "en":
+            if group == "en" and "en" not in cohere_codes:
                 return self.tr("Recommended for English")
+        # Whisper stays the pick for languages Cohere does not speak, and for "auto".
         if model.id == _DEFAULT_MULTILINGUAL and any(
-            code not in ("sv", "en") for code in favorites
+            code not in ("sv", "en") and code not in cohere_codes for code in favorites
         ):
             return self.tr("Recommended for other languages")
         return ""
