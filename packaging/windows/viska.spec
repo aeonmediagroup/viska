@@ -25,6 +25,44 @@ WHISPER_BINARIES = [
         if library.name.lower().startswith(("whisper", "ggml"))
     ],
 ]
+# Cohere's CrispASR runtime (crispasr.exe, downloaded on demand) imports MSVCP140,
+# VCRUNTIME140, VCRUNTIME140_1 and VCOMP140, which its zip does not carry. They are
+# shipped app-locally in _internal/vcredist (from Visual Studio's redistributable
+# folder), and the engine puts that folder first on the child's PATH. Viska's own
+# copies elsewhere in _internal are left alone; VCOMP140 only exists there under a
+# wheel-mangled name.
+VC_REDIST_DLLS = {
+    "CRT": ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"),
+    "OpenMP": ("vcomp140.dll",),
+}
+
+
+def _vc_redist_binaries() -> list[tuple[str, str]]:
+    import glob
+    import os
+
+    roots = [os.environ.get("VCToolsRedistDir", "")]
+    for program_files in (os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", "")):
+        if program_files:
+            roots.extend(
+                sorted(glob.glob(os.path.join(program_files, "Microsoft Visual Studio", "*", "*", "VC", "Redist", "MSVC", "*")), reverse=True)
+            )
+    found: list[tuple[str, str]] = []
+    for kind, names in VC_REDIST_DLLS.items():
+        folders = [
+            folder
+            for root in roots
+            if root
+            for folder in sorted(glob.glob(os.path.join(root, "x64", f"Microsoft.VC14*.{kind}")), reverse=True)
+        ]
+        folder = next((f for f in folders if all(Path(f, n).is_file() for n in names)), None)
+        if folder is None:
+            raise SystemExit(f"Visual C++ redistributable ({kind}, x64) not found; install VS Build Tools")
+        found.extend((str(Path(folder, name)), "vcredist") for name in names)
+    return found
+
+
+VC_REDIST_BINARIES = _vc_redist_binaries()
 PYWHISPERCPP_SUBMODULES = [
     module
     for module in collect_submodules("pywhispercpp")
@@ -45,6 +83,7 @@ analysis = Analysis(
         *AV_DELVEWHEEL_BINARIES,
         *WHISPER_DELVEWHEEL_BINARIES,
         *WHISPER_BINARIES,
+        *VC_REDIST_BINARIES,
     ],
     datas=[
         *WHISPER_DATA,

@@ -509,6 +509,18 @@ class TestWindowsChild:
         assert env["CRISPASR_API_KEYS"] == engine._api_key
         assert engine._api_key not in " ".join(started["command"])
 
+    def test_the_shipped_vcredist_folder_comes_first(self, win, monkeypatch) -> None:
+        engine, started, _fake, bundle, exe_dir = win
+        (bundle / "vcredist").mkdir()
+        monkeypatch.setenv("PATH", "/other/bin")
+        monkeypatch.setattr(cohere_mod, "_create_kill_on_close_job", lambda: None)
+        engine._spawn(["crispasr.exe"], None)
+        env = started["kwargs"]["env"]
+        path_key = next(k for k in env if k.upper() == "PATH")
+        assert env[path_key].split(os.pathsep) == [
+            str(bundle / "vcredist"), str(bundle), str(exe_dir), "/other/bin"
+        ]
+
     def test_missing_and_duplicate_folders_are_left_out(self, win, monkeypatch) -> None:
         engine, started, _fake, bundle, exe_dir = win
         monkeypatch.setattr(sys, "_MEIPASS", str(exe_dir), raising=False)

@@ -101,13 +101,17 @@ def _windows_child_env() -> dict[str, str]:
     """Environment for the Windows child: Viska's own folders first on its PATH.
 
     ``crispasr.exe`` needs MSVCP140, VCRUNTIME140, VCRUNTIME140_1 and VCOMP140, which
-    are not in its zip. Viska's bundle carries them, and Windows searches PATH for the
-    DLLs a program imports. Viska's own ``os.environ`` is never changed.
+    are not in its zip. The frozen app ships them in ``_internal/vcredist``, and Windows
+    searches PATH for the DLLs a program imports when System32 has none. Viska's own
+    ``os.environ`` is never changed.
     """
     env = dict(os.environ)
     folders: list[str] = []
     seen: set[str] = set()
-    for candidate in (getattr(sys, "_MEIPASS", None), Path(sys.executable).parent):
+    bundle = getattr(sys, "_MEIPASS", None)
+    # The frozen app ships exactly those four DLLs in _internal/vcredist (see viska.spec).
+    vcredist = Path(bundle, "vcredist") if bundle else None
+    for candidate in (vcredist, bundle, Path(sys.executable).parent):
         if not candidate:
             continue
         folder = str(candidate)
