@@ -191,6 +191,11 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../core/dictation.py" line="1475"/>
+        <source>This file has no sound to transcribe.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../core/dictation.py" line="1487"/>
         <source>Choose another audio file.</source>
         <translation type="unfinished"></translation>

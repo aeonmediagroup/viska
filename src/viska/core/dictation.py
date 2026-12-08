@@ -83,7 +83,8 @@ REMOTE_HOST_BACKOFF_SECONDS = 60.0
 # A changed certificate (pin_mismatch) must be reported on every attempt.
 _NO_BACKOFF_KINDS = ("auth", "config", "pin_mismatch")
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
-FFMPEG_DECODE_TIMEOUT_SECONDS = 300
+# Long films take a while: audio is decoded at many times real time, but not instantly.
+FFMPEG_DECODE_TIMEOUT_SECONDS = 1800
 
 Notifier = Callable[[str, str], None]
 log = logging.getLogger("viska.dictation")
@@ -1460,6 +1461,9 @@ class DictationService(QObject):
                 "file,pipe",
                 "-i",
                 str(path.resolve()),
+                "-vn",  # decode the sound only: films carry video, subtitles and data streams
+                "-sn",
+                "-dn",
                 "-f",
                 "f32le",
                 "-acodec",
@@ -1509,9 +1513,15 @@ class DictationService(QObject):
                         process.communicate()
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(self.tr("Could not decode the audio file.")) from exc
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
         if proc.returncode != 0:
-            detail = proc.stderr.decode("utf-8", errors="replace").strip()
+            # FFmpeg exits with 234 and "Output file does not contain any stream" for a
+            # film without an audio track.
+            if "does not contain any stream" in detail:
+                raise RuntimeError(self.tr("This file has no sound to transcribe."))
             raise RuntimeError(detail or self.tr("Could not decode the audio file."))
+        if not proc.stdout:
+            raise RuntimeError(self.tr("This file has no sound to transcribe."))
         import numpy as np
 
         audio = np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32, copy=True)

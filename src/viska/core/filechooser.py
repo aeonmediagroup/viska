@@ -8,9 +8,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QUrl
 
-AUDIO_EXTENSIONS = ("mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm")
+AUDIO_EXTENSIONS = (
+    "mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm",
+    "mp4", "m4v", "mov", "mkv", "avi", "wmv", "mpg", "mpeg", "mts", "m2ts", "3gp",
+)
 AUDIO_GLOB = " ".join(f"*.{ext}" for ext in AUDIO_EXTENSIONS)
-AUDIO_FILTER = f"Audio files ({AUDIO_GLOB})"
+AUDIO_FILTER = f"Audio and video files ({AUDIO_GLOB})"
 
 
 class NativeAudioFileChooser(QObject):

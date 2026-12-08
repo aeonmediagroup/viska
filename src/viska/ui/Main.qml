@@ -1972,7 +1972,8 @@ ApplicationWindow {
     }
 
     readonly property var audioFileExtensions:
-        ["mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm"]
+        ["mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm",
+         "mp4", "m4v", "mov", "mkv", "avi", "wmv", "mpg", "mpeg", "mts", "m2ts", "3gp"]
 
     function isAudioFileUrl(url) {
         var name = String(url).toLowerCase()

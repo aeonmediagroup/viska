@@ -188,6 +188,11 @@ Teknisk information: %1</translation>
         <translation>Ljudfilen är för kort för att transkriberas.</translation>
     </message>
     <message>
+        <location filename="../../core/dictation.py" line="1475"/>
+        <source>This file has no sound to transcribe.</source>
+        <translation>Filen har inget ljud att transkribera.</translation>
+    </message>
+    <message>
         <location filename="../../core/dictation.py" line="1487"/>
         <source>Choose another audio file.</source>
         <translation>Välj en annan ljudfil.</translation>
