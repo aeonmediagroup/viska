@@ -95,7 +95,7 @@ def test_local_lifecycle_save_and_priority(monkeypatch: Any, qtbot: Any, tmp_pat
 
     monkeypatch.setattr(manager, "acquire", acquire)
     monkeypatch.setattr(diarize, "diarize", lambda *args, **kwargs: [diarize.Turn(0, 3, 1)])
-    assert service.start(str(path), 0, True)
+    assert service.start(str(path), 0, True, "")
     await_status(qtbot, service, "done")
     assert service.progress == 1
     assert service.resultText == "[00:00:01] Talare 1: spoken"
@@ -106,7 +106,7 @@ def test_local_lifecycle_save_and_priority(monkeypatch: Any, qtbot: Any, tmp_pat
         target = tmp_path / f"saved.{fmt}"
         assert service.saveResult(str(target), fmt)
         assert "Talare 1: spoken" in target.read_text()
-    assert service.start(str(path), 0, False)
+    assert service.start(str(path), 0, False, "")
     await_status(qtbot, service, "done")
     assert service.resultText == "[00:00:01] spoken"
     assert service.speakerCount == 0
@@ -125,7 +125,7 @@ def test_cancel_local_does_not_hold_inference(monkeypatch: Any, qtbot: Any, tmp_
         raise RuntimeError("cancelled")
 
     service._dictation._decode_audio_file = decode
-    assert service.start(str(path), 0, True)
+    assert service.start(str(path), 0, True, "")
     assert entered.wait(2)
     service.cancel()
     await_status(qtbot, service, "cancelled")
@@ -152,21 +152,21 @@ def test_cancel_reports_cancelling_until_the_thread_has_stopped(
 
     service._dictation._decode_audio_file = decode
     assert not service.busy
-    assert service.start(str(path), 0, True)
+    assert service.start(str(path), 0, True, "")
     assert service.busy
     assert entered.wait(2)
     service.cancel()
     assert service.status == "cancelling"
     assert service.statusText == "Cancelling…"
     assert service.busy
-    assert not service.start(str(path), 0, True)  # refused while the thread lives
+    assert not service.start(str(path), 0, True, "")  # refused while the thread lives
     service.cancel()  # idempotent
     assert service.status == "cancelling"
     release.set()
     await_status(qtbot, service, "cancelled")
     assert not service.busy
     assert busy_changes == [True, False]
-    assert service.start(str(path), 0, True)  # and allowed again afterwards
+    assert service.start(str(path), 0, True, "")  # and allowed again afterwards
     service.shutdown()
     manager.shutdown()
 
@@ -180,7 +180,7 @@ def test_busy_clears_after_a_normal_run_and_after_an_error(
         raise RuntimeError("no decoder")
 
     service._dictation._decode_audio_file = broken
-    assert service.start(str(path), 0, False)
+    assert service.start(str(path), 0, False, "")
     assert service.busy
     await_status(qtbot, service, "error")
     assert not service.busy
@@ -215,7 +215,7 @@ def test_remote_raw_upload_poll_and_cancel(monkeypatch: Any, qtbot: Any, tmp_pat
     monkeypatch.setattr(
         "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
     )
-    assert service.start(str(path), 2, True)
+    assert service.start(str(path), 2, True, "")
     assert poll.wait(2)
     service.cancel()
     service._worker.join(3)
@@ -233,8 +233,8 @@ def test_cli_uses_service(monkeypatch: Any, tmp_path: Path, capsys: Any) -> None
     source = tmp_path / "source.wav"
     source.write_bytes(b"audio")
 
-    def start(self: Any, path: str, count: int, identify: bool) -> bool:
-        assert (path, count, identify) == (str(source), 2, False)
+    def start(self: Any, path: str, count: int, identify: bool, language: str) -> bool:
+        assert (path, count, identify, language) == (str(source), 2, False, "")
         self._set_status("done")
         return True
 
@@ -276,7 +276,7 @@ def test_remote_completed_transcript(monkeypatch: Any, qtbot: Any, tmp_path: Pat
     monkeypatch.setattr(
         "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
     )
-    assert service.start(str(path), 0, False)
+    assert service.start(str(path), 0, False, "")
     await_status(qtbot, service, "done")
     assert service.resultText == "[00:01:23] Hello"
     assert service.speakerCount == 0
@@ -318,7 +318,7 @@ def test_meeting_lease_releases_lock_for_dictation(
         ),
     )
     assert model.engine == "fasterwhisper"
-    assert service.start(str(path), 0, False)
+    assert service.start(str(path), 0, False, "")
     assert first.wait(2)
     live_finished = threading.Event()
 
@@ -336,4 +336,107 @@ def test_meeting_lease_releases_lock_for_dictation(
     thread.join(2)
     await_status(qtbot, service, "done")
     service.shutdown()
+    manager.shutdown()
+
+
+def _local_run(monkeypatch: Any, tmp_path: Path) -> tuple[Any, Any, Any, Path, list[str]]:
+    service, settings, manager, path = make_service(monkeypatch, tmp_path)
+    languages: list[str] = []
+
+    def transcribe(audio: Any, language: str) -> TranscribeResult:
+        languages.append(language)
+        return TranscribeResult(segments=[Segment("spoken", 1000, 2000)])
+
+    class Lease:
+        priority = Priority.REMOTE
+        engine = SimpleNamespace(transcribe=transcribe)
+
+        def inference(self, cancelled: Any = None) -> Any:
+            from contextlib import nullcontext
+
+            return nullcontext()
+
+        def release(self) -> None:
+            pass
+
+    monkeypatch.setattr(manager, "acquire", lambda *args, **kwargs: Lease())
+    return service, settings, manager, path, languages
+
+
+def test_language_argument_overrides_the_dictation_language(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, _settings, manager, path, languages = _local_run(monkeypatch, tmp_path)
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "done")
+    assert service.start(str(path), 0, False, "sv")
+    qtbot.waitUntil(lambda: len(languages) == 2, timeout=5000)
+    await_status(qtbot, service, "done")
+    assert languages == ["auto", "sv"]  # "auto" is the dictation language of the fixture
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_remote_meeting_uses_the_chosen_language(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    posted: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"features": ["meetings"]})
+        if request.method == "POST":
+            request.read()
+            posted.append(request.url.params["language"])
+            return httpx.Response(202, json={"id": "xyz"})
+        return httpx.Response(
+            200,
+            json={
+                "status": "done",
+                "result": {"segments": [{"start": 0, "end": 1, "speaker": 1, "text": "Hej"}]},
+            },
+        )
+
+    service, settings, manager, path = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings.engine_value = lambda: "remote-host"
+    monkeypatch.setattr(
+        "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
+    )
+    assert service.start(str(path), 0, False, "sv")
+    await_status(qtbot, service, "done")
+    assert service.start(str(path), 0, False, "")
+    qtbot.waitUntil(lambda: len(posted) == 2, timeout=5000)
+    await_status(qtbot, service, "done")
+    assert posted == ["sv", "auto"]
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_language_options_follow_the_language_controller(
+    monkeypatch: Any, qapp: Any, tmp_path: Path
+) -> None:
+    import viska.core.languages as module
+    from viska.core.languages import LanguageController
+    from viska.core.models.catalog import Catalog, CatalogModel, ModelLicense
+    from viska.core.settings import SettingsService
+    from viska.core.state import AppController
+
+    service, _settings, manager, _path = make_service(monkeypatch, tmp_path)
+    assert service.languageOptions() == [{"code": "", "label": "Same as dictation"}]
+    swedish_only = CatalogModel(
+        id="sv-only", name="Swedish", engine="fasterwhisper", format="ct2",
+        languages=("sv",), tier="small", recommended=True,
+        url="https://example.org/model.bin", sha256="a" * 64, size_bytes=1,
+        license=ModelLicense("MIT", "https://example.org"),
+    )
+    monkeypatch.setattr(module, "load_catalog", lambda: Catalog((swedish_only,), ()))
+    monkeypatch.setattr(module, "installed_models", lambda _catalog, _directory: (swedish_only,))
+    controller = LanguageController(SettingsService(tmp_path / "settings.json"), AppController())
+    service.set_languages(controller)
+    assert service.languageOptions() == [
+        {"code": "", "label": "Same as dictation"},
+        {"code": "sv", "label": "Svenska"},
+    ]
     manager.shutdown()

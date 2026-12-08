@@ -7,7 +7,7 @@ import logging
 import os
 import threading
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -22,6 +22,9 @@ from viska.core.filechooser import NativeAudioFileChooser
 from viska.core.hostclient import host_http_client
 from viska.core.models.registry import models_dir
 from viska.core.settings import SettingsService
+
+if TYPE_CHECKING:
+    from viska.core.languages import LanguageController
 
 RATE = 16_000
 
@@ -79,6 +82,7 @@ class MeetingService(QObject):
         self._dictation = dictation
         self._transport = transport
         self._chooser = NativeAudioFileChooser(self)
+        self._languages: LanguageController | None = None
         self._status = "idle"
         self._progress = 0.0
         self._segments: list[diarize.Segment] = []
@@ -221,8 +225,26 @@ class MeetingService(QObject):
             text = QUrl(text).toLocalFile()
         return Path(text).expanduser() if text else None
 
-    @Slot(str, int, bool, result=bool)
-    def start(self, path: str, numSpeakers: int, identifySpeakers: bool) -> bool:
+    def set_languages(self, languages: LanguageController) -> None:
+        self._languages = languages
+
+    @Slot(result="QVariantList")
+    def languageOptions(self) -> list[dict[str, str]]:
+        """Meeting languages: the dictation language first, then the ones Viska can serve now."""
+        options = [{"code": "", "label": self.tr("Same as dictation")}]
+        if self._languages is not None:
+            options += [
+                {"code": str(option["code"]), "label": str(option["name"])}
+                for option in cast("list[dict[str, object]]", self._languages.options)
+                if option["available"]
+            ]
+        return options
+
+    @Slot(str, int, bool, str, result=bool)
+    def start(
+        self, path: str, numSpeakers: int, identifySpeakers: bool, language: str
+    ) -> bool:
+        """Transcribe ``path``; ``language`` "" follows the dictation language."""
         if self._worker is not None and self._worker.is_alive():
             return False
         source = self._path_from_url(path)
@@ -250,7 +272,10 @@ class MeetingService(QObject):
         self._set_status("preparing")
         self._worker = threading.Thread(
             target=self._run,
-            args=(generation, source, numSpeakers, identifySpeakers, self._cancel),
+            args=(
+                generation, source, numSpeakers, identifySpeakers, self._cancel,
+                language or self._dictation.transcription_language(),
+            ),
             name="viska-meeting",
             daemon=True,
         )
@@ -267,14 +292,20 @@ class MeetingService(QObject):
             self._set_progress(fraction)
 
     def _run(
-        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
     ) -> None:
         try:
             remote = self._settings.engine_value() == "remote-host" and self._check_remote()
             if remote:
-                segments = self._run_remote(generation, path, count, identify, cancelled)
+                segments = self._run_remote(generation, path, count, identify, cancelled, language)
             else:
-                segments = self._run_local(generation, path, count, identify, cancelled)
+                segments = self._run_local(generation, path, count, identify, cancelled, language)
             if cancelled.is_set():
                 raise _Cancelled
             self._finished.emit(generation, segments, identify, "")
@@ -310,7 +341,13 @@ class MeetingService(QObject):
         return available
 
     def _run_local(
-        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
     ) -> list[diarize.Segment]:
         model = self._dictation.current_model()
         if model is None or model.engine not in ("fasterwhisper", "whispercpp"):
@@ -339,9 +376,7 @@ class MeetingService(QObject):
                 if cancelled.is_set():
                     raise _Cancelled
                 with lease.inference(cancelled=cancelled.is_set):
-                    result = lease.engine.transcribe(
-                        audio[start:end], language=self._dictation.transcription_language()
-                    )
+                    result = lease.engine.transcribe(audio[start:end], language=language)
                 for part in drop_edge_hallucinations(result.segments):
                     if part.text.strip():
                         segments.append(
@@ -373,7 +408,13 @@ class MeetingService(QObject):
         return diarize.merge_consecutive(diarize.assign_speakers(segments, turns))
 
     def _run_remote(
-        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
     ) -> list[diarize.Segment]:
         url = self._settings.remote_host_url_value()
         pin = self._settings.remote_host_pin_value() or None
@@ -387,7 +428,7 @@ class MeetingService(QObject):
             ) as client:
                 try:
                     params: dict[str, str] = {
-                        "language": self._dictation.transcription_language(),
+                        "language": language,
                         "diarize": str(identify).lower(),
                     }
                     if count:

@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a late result of the old one is discarded. `canCancelTranscription` tells the interface when
   the button should be shown.
 
+- **Choose the language of a meeting.** `MeetingService.start()` takes a fourth argument, the
+  language (an empty string keeps following the dictation language), used both locally and
+  against a Viska Server. `languageOptions()` lists "Same as dictation" followed by the
+  languages with an installed local model, or, with Remote GPU, the ones the host serves.
+
 ### Changed
 
 - **Meeting cancel is honest about when it has stopped.** Cancelling a meeting transcription now

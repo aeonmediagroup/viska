@@ -159,7 +159,7 @@ def run_meeting(argv: list[str]) -> int:
         lambda: done.set() if meeting.status in ("done", "error", "cancelled") else None
     )
     try:
-        if not meeting.start(str(args.file), args.speakers, not args.no_speakers):
+        if not meeting.start(str(args.file), args.speakers, not args.no_speakers, ""):
             print(meeting.errorText, file=sys.stderr)
             return 1
         while not done.wait(0.05):
