@@ -1,4 +1,4 @@
-"""Long-form chunking for Whisper engines, shared by dictation and the host server.
+"""Long-form chunking for Whisper and Cohere engines, shared by dictation and the host server.
 
 Qt-free helpers: audio longer than two minutes is decoded in bounded chunks cut at
 pauses, so latency and memory stay predictable. The inference lock is taken per chunk.
@@ -11,7 +11,7 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import Any
 
 from viska.core.audio import TARGET_RATE
-from viska.core.engines.base import Segment, SegmentCallback, TranscribeResult
+from viska.core.engines.base import Segment, SegmentCallback, TranscribeResult, Word
 
 LONG_FORM_THRESHOLD_SECONDS = 120
 LONG_FORM_CHUNK_SECONDS = 60
@@ -92,7 +92,7 @@ def _transcribe_with_long_form_chunks(
 
 
 def _should_chunk(engine: Any, audio: Any) -> bool:
-    if getattr(engine, "id", "") not in {"whispercpp", "fasterwhisper"}:
+    if getattr(engine, "id", "") not in {"whispercpp", "fasterwhisper", "cohere"}:
         return False
     size = int(getattr(audio, "size", 0))
     return size > LONG_FORM_THRESHOLD_SECONDS * TARGET_RATE
@@ -129,5 +129,10 @@ def _plan_long_form_chunks(audio: Any) -> list[tuple[int, int]]:
 
 
 def _offset_segment(segment: Segment, offset_ms: int) -> Segment:
-    return Segment(segment.text, segment.t0_ms + offset_ms, segment.t1_ms + offset_ms)
+    return Segment(
+        segment.text,
+        segment.t0_ms + offset_ms,
+        segment.t1_ms + offset_ms,
+        tuple(Word(w.text, w.t0_ms + offset_ms, w.t1_ms + offset_ms) for w in segment.words),
+    )
 

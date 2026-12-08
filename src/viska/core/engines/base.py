@@ -75,6 +75,13 @@ def strip_edge_sentences(text: str, *, leading: bool) -> str:
     return " ".join(parts) if changed else text
 
 
+def _with_text(segment: Segment, text: str) -> Segment:
+    """The segment with new text; word timings no longer match a changed text."""
+    if text == segment.text:
+        return segment
+    return replace(segment, text=text, words=())
+
+
 def drop_edge_hallucinations(segments: list[Segment]) -> list[Segment]:
     """Remove known subtitle lines at the very start or end of a transcript.
 
@@ -93,11 +100,20 @@ def drop_edge_hallucinations(segments: list[Segment]) -> list[Segment]:
         end -= 1
     kept = list(segments[start:end])
     if kept:
-        kept[0] = replace(kept[0], text=strip_edge_sentences(kept[0].text, leading=True))
-        kept[-1] = replace(kept[-1], text=strip_edge_sentences(kept[-1].text, leading=False))
+        kept[0] = _with_text(kept[0], strip_edge_sentences(kept[0].text, leading=True))
+        kept[-1] = _with_text(kept[-1], strip_edge_sentences(kept[-1].text, leading=False))
     if kept == segments:
         return segments
     return kept
+
+
+@dataclass(frozen=True)
+class Word:
+    """One word with its time span (ms), for engines that report word timestamps."""
+
+    text: str
+    t0_ms: int
+    t1_ms: int
 
 
 @dataclass(frozen=True)
@@ -105,6 +121,7 @@ class Segment:
     text: str
     t0_ms: int
     t1_ms: int
+    words: tuple[Word, ...] = ()  # empty when the engine has no word timestamps
 
 
 @dataclass(frozen=True)
