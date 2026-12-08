@@ -874,6 +874,36 @@ def test_stream_proofread_and_warning_per_call(host, monkeypatch) -> None:
     stream.socket.close()
 
 
+def test_stream_connects_with_short_timeout_then_allows_long_result(host, monkeypatch) -> None:
+    class Socket:
+        def __init__(self) -> None:
+            self.timeouts: list[float] = []
+
+        def send(self, value, **kwargs):
+            pass
+
+        def settimeout(self, timeout):
+            self.timeouts.append(timeout)
+
+        def close(self):
+            pass
+
+    connects: list[float] = []
+    socket = Socket()
+
+    def connect(address, token, pin, timeout):
+        connects.append(timeout)
+        return socket
+
+    monkeypatch.setattr(remote_mod, "host_ws_connect", connect)
+    host.health["features"] = ["progressive"]
+    engine = make_engine(host, progressive=True)
+    engine.load()
+    assert engine.open_stream() is not None
+    assert connects == [remote_mod.STREAM_CONNECT_TIMEOUT_S] == [5.0]
+    assert socket.timeouts == [remote_mod.RESULT_TIMEOUT_S] == [750.0]
+
+
 def test_remote_engine_key_is_stable_across_proofreading(remote_service) -> None:
     svc, _, settings, _ = remote_service
     lease = svc._acquire_remote_host_engine(lambda: False)

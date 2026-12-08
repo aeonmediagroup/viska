@@ -50,6 +50,9 @@ MAX_AUDIO_SECONDS = 600  # the host's limit (10 minutes)
 PROMPT_NOT_SENT = "client_prompt_unsupported"
 _RATE = 16_000
 CONNECT_TIMEOUT_S = 3.0
+# The progressive websocket needs a TLS handshake too (slower over Tailscale), so it gets
+# a little more than a plain HTTP connect; the result timeout applies only once connected.
+STREAM_CONNECT_TIMEOUT_S = 5.0
 HEALTH_TIMEOUT = httpx.Timeout(5.0, connect=CONNECT_TIMEOUT_S)
 # Ten minutes of audio may take ten minutes to transcribe, plus 120 s of proofreading.
 RESULT_TIMEOUT_S = 750.0
@@ -354,7 +357,10 @@ class RemoteHostEngine(STTEngine):
         address = self._url.replace("https://", "wss://", 1).replace(
             "http://", "ws://", 1) + "/v1/dictate"
         try:
-            socket = host_ws_connect(address, self._token, self._pin, RESULT_TIMEOUT_S)
+            # Connect (and handshake) under a short timeout so a dropped link fails fast,
+            # then allow the long result timeout on the open socket.
+            socket = host_ws_connect(address, self._token, self._pin, STREAM_CONNECT_TIMEOUT_S)
+            socket.settimeout(RESULT_TIMEOUT_S)
         except (OSError, websocket.WebSocketException) as exc:
             pin_error = self._transport_error(exc)
             if pin_error is not None:

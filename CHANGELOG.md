@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A dropped link hung the progressive Remote GPU connection for minutes.** The websocket to
+  the host was opened with the 750-second result timeout, which also applied to the
+  connection and the TLS handshake. It now connects with a 5-second timeout and switches to
+  the long result timeout once the socket is open.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed
