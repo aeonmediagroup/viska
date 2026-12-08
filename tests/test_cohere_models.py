@@ -245,6 +245,27 @@ class TestModelsController:
         rows = {row["id"]: row for row in _make_controller(settings, FakeDownloads()).rows}
         assert rows["whisper-large-v3-turbo-ggml-q5"]["recommendedLabel"] == ""
 
+    @pytest.mark.parametrize(
+        ("profile", "device", "label", "active"),
+        [
+            ("apple-metal", "auto", "Apple Metal · GGML", True),
+            ("apple-metal", "cpu", "Apple Metal · GGML", False),
+            ("vulkan", "auto", "CPU · GGML", False),  # CrispASR ships no Vulkan build
+            ("cpu", "auto", "CPU · GGML", False),
+        ],
+    )
+    def test_cohere_cards_show_the_runtime_crispasr_uses(
+        self, host_env, settings, profile: str, device: str, label: str, active: bool
+    ) -> None:
+        controller = _make_controller(settings, FakeDownloads())
+        controller._accelerator_status = SimpleNamespace(
+            profile=profile, active=True, state="active", device_name="Radeon"
+        )
+        settings._settings.stt_device = device
+        model = controller._catalog.by_id(BIG)
+        assert model is not None
+        assert controller._model_acceleration(model)[:2] == (label, active)
+
     def test_recommendation_follows_the_machine(self, host_env, settings, monkeypatch) -> None:
         monkeypatch.setattr(controller_mod, "system_ram_gb", lambda: 8.0)
         controller = _make_controller(settings, FakeDownloads())

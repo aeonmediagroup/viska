@@ -336,6 +336,16 @@ class ModelsController(QObject):
             active = self._cuda_status.cuda_ready and requested in ("auto", "cuda")
             label = "NVIDIA CUDA · CT2" if active else "CPU · CT2"
             return label, active, bool(self._cuda_status.gpu_names)
+        if model.engine == "cohere":
+            # CrispASR's bundled runtime uses Metal on Apple Silicon and the CPU
+            # everywhere else; it never uses Viska's Vulkan or CUDA paths.
+            if status.profile == "apple-metal":
+                return (
+                    "Apple Metal · GGML",
+                    status.active and requested != "cpu",
+                    (status.state == "detected"),
+                )
+            return "CPU · GGML", False, False
         if model.engine != "whispercpp":
             return "", False, False
         if status.profile == "apple-metal":

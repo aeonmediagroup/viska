@@ -529,6 +529,9 @@ ApplicationWindow {
     component ViskaScrollBar: ScrollBar {
         id: bar
         policy: ScrollBar.AsNeeded
+        // Rounding leaves size just under 1.0 when everything fits; hide the
+        // bar then instead of drawing a full-height thumb.
+        visible: size < 0.99
         active: hovered || pressed || size < 1.0
         interactive: true
         minimumSize: 0.08
@@ -6048,7 +6051,7 @@ ApplicationWindow {
                             font.pixelSize: 12
                             color: pal.textMuted
                             visible: blurb.length > 0
-                            elide: Text.ElideRight
+                            wrapMode: Text.WordWrap
                             text: blurb
                         }
 

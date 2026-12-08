@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Model cards and scroll bars.** A model's description wraps instead of being cut off with
+  "…", and a scroll bar is no longer drawn at full height when everything already fits. Cohere
+  cards show the runtime they use (Apple Metal on Apple Silicon, otherwise the CPU).
+
 - **The local network with the host as a background service.** When the host runs as a
   background service, "Show pairing code" and "Copy pairing link" stayed greyed out, because
   the window only looked at a listener of its own, and switching the local network on did not
