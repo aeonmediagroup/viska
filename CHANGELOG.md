@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Transcribe video files.** The import dialog, the drop target and meetings accept `mp4`,
+  `m4v`, `mov`, `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts` and `3gp` (and `webm`, as
+  before). Only the sound is decoded (`-vn -sn -dn`), and a file without a sound track is
+  reported as "This file has no sound to transcribe." instead of an FFmpeg message. The
+  decoding time limit is 30 minutes, for long films. Meetings through a Viska Server upload
+  the sound, not the film: films, and any file above 256 MB, are first reduced locally to mono
+  16 kHz FLAC in a temporary file that is removed afterwards, also when the meeting fails or is
+  cancelled.
+
+### Fixed
+
+- **The meeting language chooses the speech model.** A meeting used the model of the dictation
+  language, so choosing German in the meeting window with Swedish as the dictation language
+  transcribed the German sound with KB-Whisper. The meeting now picks the model for its own
+  language (the language's assigned model, else the best installed model that supports it) and,
+  for automatic language detection, a multilingual Whisper model when the current model is a
+  Cohere model. A Cohere model whose runtime is missing is never chosen.
+
+### Changed
+
+- **The macOS app carries its own FFmpeg.** `Viska.app` now includes a static, LGPL-only
+  FFmpeg 9.0.2 (Apple Silicon) with just the decoders, demuxers and encoders Viska needs, so
+  importing and exporting audio no longer requires Homebrew. Build it with
+  `packaging/macos/build_ffmpeg.sh` before `build_app.py`; the licence notice and source
+  references are bundled next to it. An FFmpeg on `PATH` or from Homebrew is still used when
+  running from source.
+
 ## [0.9.2] - 2026-12-08
 
 ### Added
