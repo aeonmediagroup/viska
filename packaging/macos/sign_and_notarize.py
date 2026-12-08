@@ -8,7 +8,7 @@ signed in on the build machine.
   VISKA_SIGN_IDENTITY="Developer ID Application: Aeon Media Group AB (TEAMID)" \\
   VISKA_NOTARY_KEY=~/.viska-signing/AuthKey_XXXX.p8 \\
   VISKA_NOTARY_KEY_ID=XXXX VISKA_NOTARY_ISSUER=xxxxxxxx-... \\
-  .venv/bin/python packaging/macos/sign_and_notarize.py --version 0.9.1
+  .venv/bin/python packaging/macos/sign_and_notarize.py --version 0.9.2
 
 Without the notary variables the script signs and packages only (useful for
 testing the hardened runtime with an Apple Development identity).

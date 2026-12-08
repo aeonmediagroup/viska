@@ -7,45 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [0.9.2] - 2026-12-08
 
-- **A long custom proofreading prompt no longer breaks Remote GPU dictation.** The host
-  protocol limited a client prompt to 4,000 characters and answered anything longer with
-  `bad_request`, so with a longer custom prompt every dictation to a host failed and fell back
-  to the local model, which made dictation slower without saying why. The built-in host now
-  accepts prompts of up to 16,000 characters and advertises the limit as `max_prompt_chars` in
-  `/health`. Viska no longer sends a prompt that is longer than the host's limit (4,000 for a
-  host that does not advertise one); the host then proofreads with its own prompt.
-### Changed
-
-- **Shorter, stricter intuitive proofreading prompt.** The Swedish and English intuitive
-  prompts are rewritten at less than half their former length (about 3,400 characters
-  instead of 7,700). Measured on 37 Swedish test dictations with DeepSeek V4.1 Flash, three
-  runs each: false starts are removed as often as before, control sentences that must stay
-  untouched now always do (21 of 21, was 16), dictated instructions for another AI assistant
-  ("write an email to Stina saying I'll be late") are kept as instructions instead of being
-  carried out (none carried out, was 10 of 21 with the 0.9.1 prompt), and paragraphs,
-  numbers and addresses are formatted as before. A copy of the prompt also fits the
-  4,000-character limit of older hosts.
-- **A dropped link hung the progressive Remote GPU connection for minutes.** The websocket to
-  the host was opened with the 750-second result timeout, which also applied to the
-  connection and the TLS handshake. It now connects with a 5-second timeout and switches to
-  the long result timeout once the socket is open.
-- **A failed progressive stream skipped the Remote GPU HTTP reserve.** When the websocket
-  failed mid-recording, the 60-second backoff was set before the ordinary HTTP upload had
-  been tried, so the recording went straight to the local model although the host was
-  reachable. The backoff is now set only if the HTTP upload fails too.
-- **The host opened a new connection for almost every proofread.** The host kept its
-  proofreading provider only while the per-call deadline stayed the same, and that deadline
-  depends on the text length, so nearly every proofread closed the provider and made a new
-  TCP+TLS connection to Ollama. The provider is now kept until the provider, model or key
-  changes; the deadline is still enforced on every call.
-- **A host that had just closed an idle connection looked unreachable.** The host closed idle
-  keep-alive connections after 5 seconds, and the next request on such a pooled connection
-  failed at once with "server disconnected", which counted as "unreachable" and switched
-  Remote GPU off for a minute. The host now keeps idle connections for 30 seconds, and the
-  client retries a request once on a fresh connection when the pooled one fails before any
-  answer. Timeouts and HTTP errors are not retried.
 ### Added
 
 - **Cohere Transcribe 2 (2B and Nano).** Two new local speech models for English, French,
@@ -98,6 +61,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Shorter, stricter intuitive proofreading prompt.** The Swedish and English intuitive
+  prompts are rewritten at less than half their former length (about 3,400 characters
+  instead of 7,700). Measured on 37 Swedish test dictations with DeepSeek V4.1 Flash, three
+  runs each: false starts are removed as often as before, control sentences that must stay
+  untouched now always do (21 of 21, was 16), dictated instructions for another AI assistant
+  ("write an email to Stina saying I'll be late") are kept as instructions instead of being
+  carried out (none carried out, was 10 of 21 with the 0.9.1 prompt), and paragraphs,
+  numbers and addresses are formatted as before. A copy of the prompt also fits the
+  4,000-character limit of older hosts.
+
 - **Meeting cancel is honest about when it has stopped.** Cancelling a meeting transcription now
   shows "Cancelling…" until the worker has really stopped, and only then "cancelled". The new
   `busy` property is true from start until the worker has finished, so the dialog can keep
@@ -115,13 +88,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and 6 seconds, at sentence ends first, then commas, then spaces, with the speaker label at the
   start of every cue.
 
-## [0.9.1] - 2026-11-26
-
 ### Fixed
+
+- **A dropped link hung the progressive Remote GPU connection for minutes.** The websocket to
+  the host was opened with the 750-second result timeout, which also applied to the
+  connection and the TLS handshake. It now connects with a 5-second timeout and switches to
+  the long result timeout once the socket is open.
+
+- **A failed progressive stream skipped the Remote GPU HTTP reserve.** When the websocket
+  failed mid-recording, the 60-second backoff was set before the ordinary HTTP upload had
+  been tried, so the recording went straight to the local model although the host was
+  reachable. The backoff is now set only if the HTTP upload fails too.
+
+- **The host opened a new connection for almost every proofread.** The host kept its
+  proofreading provider only while the per-call deadline stayed the same, and that deadline
+  depends on the text length, so nearly every proofread closed the provider and made a new
+  TCP+TLS connection to Ollama. The provider is now kept until the provider, model or key
+  changes; the deadline is still enforced on every call.
+
+- **A host that had just closed an idle connection looked unreachable.** The host closed idle
+  keep-alive connections after 5 seconds, and the next request on such a pooled connection
+  failed at once with "server disconnected", which counted as "unreachable" and switched
+  Remote GPU off for a minute. The host now keeps idle connections for 30 seconds, and the
+  client retries a request once on a fresh connection when the pooled one fails before any
+  answer. Timeouts and HTTP errors are not retried.
+
+- **A long custom proofreading prompt no longer breaks Remote GPU dictation.** The host
+  protocol limited a client prompt to 4,000 characters and answered anything longer with
+  `bad_request`, so with a longer custom prompt every dictation to a host failed and fell back
+  to the local model, which made dictation slower without saying why. The built-in host now
+  accepts prompts of up to 16,000 characters and advertises the limit as `max_prompt_chars` in
+  `/health`. Viska no longer sends a prompt that is longer than the host's limit (4,000 for a
+  host that does not advertise one); the host then proofreads with its own prompt.
 
 - **Model cards and scroll bars.** A model's description wraps instead of being cut off with
   "…", and a scroll bar is no longer drawn at full height when everything already fits. Cohere
   cards show the runtime they use (Apple Metal on Apple Silicon, otherwise the CPU).
+
+## [0.9.1] - 2026-11-26
+
+### Fixed
 
 - **The local network with the host as a background service.** When the host runs as a
   background service, "Show pairing code" and "Copy pairing link" stayed greyed out, because
