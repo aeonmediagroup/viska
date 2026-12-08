@@ -3653,8 +3653,8 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="147"/>
-        <location filename="../../core/meeting.py" line="565"/>
-        <source>Speaker</source>
+        <location filename="../../core/meeting.py" line="568"/>
+        <source>Person</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3678,42 +3678,42 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="423"/>
+        <location filename="../../core/meeting.py" line="425"/>
         <source>Configure the Viska Server token in Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="463"/>
+        <location filename="../../core/meeting.py" line="466"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="478"/>
+        <location filename="../../core/meeting.py" line="481"/>
         <source>The Viska Server is unavailable. Check its connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="534"/>
+        <location filename="../../core/meeting.py" line="537"/>
         <source>Text (*.txt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="535"/>
+        <location filename="../../core/meeting.py" line="538"/>
         <source>SRT subtitles (*.srt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="536"/>
+        <location filename="../../core/meeting.py" line="539"/>
         <source>WebVTT subtitles (*.vtt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="539"/>
+        <location filename="../../core/meeting.py" line="542"/>
         <source>Save meeting transcript</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="576"/>
+        <location filename="../../core/meeting.py" line="579"/>
         <source>Could not save the meeting transcript.</source>
         <translation type="unfinished"></translation>
     </message>

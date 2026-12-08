@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `busy` property is true from start until the worker has finished, so the dialog can keep
   "Start" disabled in between.
 
+- **Meeting speakers are "Person 1", "Person 2".** Meeting transcripts label speakers "Person"
+  instead of "Speaker" and number them in the order they first say something, so the first
+  speaker you read is always Person 1, also when the diarizer first heard someone in a stretch
+  without words. This applies to local and Viska Server results and to every export format.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed

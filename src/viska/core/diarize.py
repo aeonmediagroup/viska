@@ -241,6 +241,22 @@ def assign_speakers(segments: list[tuple[float, float, str]], turns: list[Turn])
     return assigned
 
 
+def renumber_speakers(segments: list[Segment]) -> list[Segment]:
+    """Number speakers 1, 2, … by first appearance among segments that have text.
+
+    The diarizer numbers speakers by their first turn, which may hold no words; the
+    first speaker anyone reads must be 1. Speaker 0 (not identified) is left alone.
+    """
+    numbers: dict[int, int] = {}
+    for _start, _end, speaker, text in segments:
+        if speaker and text.strip():
+            numbers.setdefault(speaker, len(numbers) + 1)
+    for _start, _end, speaker, _text in segments:
+        if speaker:
+            numbers.setdefault(speaker, len(numbers) + 1)
+    return [(start, end, numbers.get(speaker, 0), text) for start, end, speaker, text in segments]
+
+
 def merge_consecutive(segments: list[Segment]) -> list[Segment]:
     merged: list[Segment] = []
     for start, end, speaker, text in segments:

@@ -38,6 +38,17 @@ def test_formatting_and_assigning() -> None:
     assert "Speaker" not in diarize.to_srt(merged, show_speakers=False)
 
 
+def test_speakers_are_numbered_by_first_appearance_with_text() -> None:
+    # The diarizer heard speaker 1 first, but only in a stretch without words.
+    turns = [diarize.Turn(0, 2, 1), diarize.Turn(3, 6, 2), diarize.Turn(7, 9, 1)]
+    assigned = diarize.assign_speakers([(3.5, 5, "first"), (7.2, 8, "second")], turns)
+    assert [row[2] for row in assigned] == [2, 1]
+    assert [row[2] for row in diarize.renumber_speakers(assigned)] == [1, 2]
+    assert diarize.renumber_speakers([(0, 1, 0, "x")]) == [(0, 1, 0, "x")]
+    mixed = [(0, 1, 3, ""), (1, 2, 2, "a"), (2, 3, 3, "b"), (3, 4, 2, "c")]
+    assert [row[2] for row in diarize.renumber_speakers(mixed)] == [2, 1, 2, 1]
+
+
 def make_service(
     monkeypatch: Any, tmp_path: Path, transport: httpx.MockTransport | None = None
 ) -> tuple[MeetingService, Any, EngineManager, Path]:
@@ -62,7 +73,7 @@ def make_service(
     )
     manager = EngineManager()
     service = MeetingService(settings, manager, dictation, transport=transport)
-    monkeypatch.setattr(service, "tr", lambda text: "Talare" if text == "Speaker" else text)
+    monkeypatch.setattr(service, "tr", lambda text: "Talare" if text == "Person" else text)
     return service, settings, manager, path
 
 
@@ -439,4 +450,46 @@ def test_language_options_follow_the_language_controller(
         {"code": "", "label": "Same as dictation"},
         {"code": "sv", "label": "Svenska"},
     ]
+    manager.shutdown()
+
+
+def test_local_and_remote_results_start_at_person_1(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, _settings, manager, path, _languages = _local_run(monkeypatch, tmp_path)
+    # The first diarizer turn (speaker 1) holds no words; the spoken text is speaker 2's.
+    monkeypatch.setattr(
+        diarize, "diarize", lambda *a, **k: [diarize.Turn(0, 0.8, 1), diarize.Turn(0.9, 3, 2)]
+    )
+    assert service.start(str(path), 0, True, "")
+    await_status(qtbot, service, "done")
+    assert service.resultText == "[00:00:01] Talare 1: spoken"
+    assert service.speakerCount == 1
+    service.shutdown()
+    manager.shutdown()
+
+    rows = [
+        {"start": 0, "end": 2, "speaker": 2, "text": "Hej"},
+        {"start": 2, "end": 4, "speaker": 1, "text": "Hallå"},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"features": ["meetings"]})
+        if request.method == "POST":
+            request.read()
+            return httpx.Response(202, json={"id": "xyz"})
+        return httpx.Response(200, json={"status": "done", "result": {"segments": rows}})
+
+    remote, settings, manager, path = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings.engine_value = lambda: "remote-host"
+    monkeypatch.setattr(
+        "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
+    )
+    assert remote.start(str(path), 0, True, "")
+    await_status(qtbot, remote, "done")
+    assert remote.resultText == "[00:00:00] Talare 1: Hej\n[00:00:02] Talare 2: Hallå"
+    remote.shutdown()
     manager.shutdown()

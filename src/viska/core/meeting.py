@@ -144,7 +144,7 @@ class MeetingService(QObject):
 
     def _get_result_text(self) -> str:
         return diarize.to_text(
-            self._segments, self.tr("Speaker"), show_speakers=self._with_speakers
+            self._segments, self.tr("Person"), show_speakers=self._with_speakers
         )
 
     resultText = Property(str, _get_result_text, notify=resultTextChanged)
@@ -405,7 +405,9 @@ class MeetingService(QObject):
         )
         if cancelled.is_set():
             raise _Cancelled
-        return diarize.merge_consecutive(diarize.assign_speakers(segments, turns))
+        return diarize.merge_consecutive(
+            diarize.renumber_speakers(diarize.assign_speakers(segments, turns))
+        )
 
     def _run_remote(
         self,
@@ -449,7 +451,7 @@ class MeetingService(QObject):
                         status = job.get("status", "transcribing")
                         if status == "done":
                             rows = job["result"]["segments"]
-                            return [
+                            parsed = [
                                 (
                                     float(row["start"]),
                                     float(row["end"]),
@@ -458,6 +460,7 @@ class MeetingService(QObject):
                                 )
                                 for row in rows
                             ]
+                            return diarize.renumber_speakers(parsed) if identify else parsed
                         if status in ("error", "cancelled"):
                             raise RuntimeError(
                                 self.tr("The Viska Server could not transcribe the meeting.")
@@ -562,7 +565,7 @@ class MeetingService(QObject):
             return False
         if target.suffix.lower() != f".{fmt}":
             target = target.with_suffix(f".{fmt}")
-        label = self.tr("Speaker")
+        label = self.tr("Person")
         content = {
             "txt": lambda: diarize.to_text(
                 self._segments, label, show_speakers=self._with_speakers
