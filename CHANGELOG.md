@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Shorter, stricter intuitive proofreading prompt.** The Swedish and English intuitive
+  prompts are rewritten at less than half their former length (about 3,400 characters
+  instead of 7,700). Measured on 37 Swedish test dictations with DeepSeek V4.1 Flash, three
+  runs each: false starts are removed as often as before, control sentences that must stay
+  untouched now always do (21 of 21, was 16), dictated instructions for another AI assistant
+  ("write an email to Stina saying I'll be late") are kept as instructions instead of being
+  carried out (none carried out, was 10 of 21 with the 0.9.1 prompt), and paragraphs,
+  numbers and addresses are formatted as before. A copy of the prompt also fits the
+  4,000-character limit of older hosts.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed
