@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed mid-recording, the 60-second backoff was set before the ordinary HTTP upload had
   been tried, so the recording went straight to the local model although the host was
   reachable. The backoff is now set only if the HTTP upload fails too.
+- **The host opened a new connection for almost every proofread.** The host kept its
+  proofreading provider only while the per-call deadline stayed the same, and that deadline
+  depends on the text length, so nearly every proofread closed the provider and made a new
+  TCP+TLS connection to Ollama. The provider is now kept until the provider, model or key
+  changes; the deadline is still enforced on every call.
 
 ## [0.9.1] - 2026-11-26
 
