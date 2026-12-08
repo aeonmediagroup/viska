@@ -12,6 +12,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import shutil
+import stat
 import tarfile
 import threading
 import time
@@ -26,7 +28,12 @@ import httpx
 from PySide6.QtCore import QObject, Signal
 
 from viska.core.models.catalog import CatalogModel
-from viska.core.models.registry import model_path, record_install
+from viska.core.models.registry import (
+    is_installed,
+    is_runtime_model,
+    model_path,
+    record_install,
+)
 
 log = logging.getLogger("viska.downloads")
 
@@ -51,6 +58,9 @@ class _Canceled(Exception):
 class _Task:
     model: CatalogModel
     cancel: threading.Event = dataclass_field(default_factory=threading.Event)
+    # Models whose rows should also report this task's outcome (an installed
+    # GGUF that only waited for its runtime).
+    also_finish: list[str] = dataclass_field(default_factory=list)
 
 
 class DownloadManager(QObject):
@@ -78,11 +88,49 @@ class DownloadManager(QObject):
             return tuple(self._tasks)
 
     def enqueue(self, model: CatalogModel) -> bool:
+        """Queue a model; a model with a pinned runtime queues its runtime first."""
+        if model.runtime == "crispasr":
+            return self._enqueue_with_runtime(model)
+        return self._enqueue_one(model)
+
+    def _enqueue_with_runtime(self, model: CatalogModel) -> bool:
+        from viska.core.runtimes import runtime_for_model, runtime_installed, runtime_model
+
+        pin = runtime_for_model(model)
+        if pin is None:
+            message = self.tr("Cohere Transcribe 2 is not available on this computer.")
+            self.stateChanged.emit(model.id, FAILED, message)
+            self.downloadFailed.emit(model.id, message)
+            return False
+        runtime_ready = runtime_installed(pin, self._dir)
+        model_ready = is_installed(model, self._dir)
+        queued = False
+        if not runtime_ready:
+            synthetic = runtime_model(pin)
+            if model_ready:
+                # Nothing of the model itself to fetch: announce it when the runtime lands.
+                queued = self._enqueue_one(synthetic, also_finish=model.id)
+            else:
+                self._enqueue_one(synthetic)
+        if model_ready:
+            return queued
+        return self._enqueue_one(model)
+
+    def _enqueue_one(self, model: CatalogModel, also_finish: str = "") -> bool:
         worker_to_start: threading.Thread | None = None
         with self._cv:
-            if self._stop or model.id in self._tasks:
+            if self._stop:
                 return False
-            self._tasks[model.id] = _Task(model)
+            existing = self._tasks.get(model.id)
+            if existing is not None:
+                if also_finish and also_finish not in existing.also_finish:
+                    existing.also_finish.append(also_finish)
+                    return True
+                return False
+            task = _Task(model)
+            if also_finish:
+                task.also_finish.append(also_finish)
+            self._tasks[model.id] = task
             self._queue.append(model.id)
             log.info("enqueued %s (%d bytes from %s)", model.id, model.size_bytes,
                      model.url or "multi-file")
@@ -142,7 +190,8 @@ class DownloadManager(QObject):
 
     def _finish(self, model_id: str, state: str, detail: str) -> None:
         with self._cv:
-            self._tasks.pop(model_id, None)
+            task = self._tasks.pop(model_id, None)
+        also = tuple(task.also_finish) if task is not None else ()
         if state == FAILED:
             log.error("download %s failed: %s", model_id, detail)
         else:
@@ -150,8 +199,12 @@ class DownloadManager(QObject):
         self.stateChanged.emit(model_id, state, detail)
         if state == DONE:
             self.downloadFinished.emit(model_id)
+            for other in also:
+                self.downloadFinished.emit(other)
         elif state == FAILED:
             self.downloadFailed.emit(model_id, detail)
+            for other in also:
+                self.downloadFailed.emit(other, detail)
 
     def _download(self, task: _Task) -> None:
         model = task.model
@@ -184,7 +237,9 @@ class DownloadManager(QObject):
                     keep_as_part=True,
                 )
                 # zip → extract the largest member; tar.bz2 → extract the whole tree.
-                if model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+                if is_runtime_model(model):
+                    _extract_runtime(part, final, model.url, _runtime_executable(model))
+                elif model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
                     _extract_tar_bz2(part, final)
                 else:
                     _extract_largest(part, final)
@@ -317,3 +372,90 @@ def _extract_tar_bz2(archive: Path, dest: Path) -> None:
         for member in members:
             member.name = "/".join(member.name.split("/")[strip:]) if strip else member.name
             tar.extract(member, dest, filter="data")
+
+
+def _runtime_executable(model: CatalogModel) -> str:
+    from viska.core.runtimes import pin_by_id
+
+    pin = pin_by_id(model.id)
+    return pin.executable if pin is not None else ""
+
+
+def _unsafe_member(name: str, target: Path) -> bool:
+    """True for absolute paths, ``..`` components and names that escape ``target``."""
+    normalized = name.replace("\\", "/")
+    if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
+        return True
+    if ".." in normalized.split("/"):
+        return True
+    try:
+        (target / normalized).resolve().relative_to(target.resolve())
+    except ValueError:
+        return True
+    return False
+
+
+def _extract_runtime(archive: Path, dest: Path, url: str, executable: str) -> None:
+    """Extract a runtime archive (.tar.gz/.tgz/.zip) into ``dest``, keeping its layout.
+
+    Members with absolute paths, ``..`` components or links pointing outside
+    ``dest`` are refused. The tree is built beside ``dest`` and swapped in, so a
+    failed extraction never leaves a half-installed runtime. The pinned
+    executable gets mode 0755 on POSIX.
+    """
+    staging = dest.with_name(f"{dest.name}.extracting")
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    try:
+        if url.endswith((".tar.gz", ".tgz")):
+            _extract_tar_gz_safely(archive, staging)
+        elif url.endswith(".zip"):
+            _extract_zip_safely(archive, staging)
+        else:
+            raise RuntimeError("unsupported runtime archive type")
+        if executable:
+            binary = staging / executable
+            if not binary.is_file():
+                raise RuntimeError(f"runtime archive lacks {executable}")
+            if os.name == "posix":
+                binary.chmod(0o755)
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(staging, dest)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def _extract_tar_gz_safely(archive: Path, target: Path) -> None:
+    with tarfile.open(archive, mode="r:gz") as tar:
+        members = tar.getmembers()
+        if not any(m.isfile() for m in members):
+            raise RuntimeError("runtime archive is empty")
+        for member in members:
+            if _unsafe_member(member.name, target):
+                raise RuntimeError(f"unsafe path in archive: {member.name}")
+            if member.issym() or member.islnk():
+                link = member.linkname
+                base = "" if member.islnk() else member.name.rpartition("/")[0]
+                resolved = f"{base}/{link}" if base else link
+                if link.startswith("/") or _unsafe_member(resolved, target):
+                    raise RuntimeError(f"unsafe link in archive: {member.name}")
+            elif not (member.isfile() or member.isdir()):
+                raise RuntimeError(f"unsupported member in archive: {member.name}")
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(target, members=members, filter="data")
+        else:  # pragma: no cover - Python < 3.11.4
+            tar.extractall(target, members=members)  # noqa: S202 - members validated above
+
+
+def _extract_zip_safely(archive: Path, target: Path) -> None:
+    with zipfile.ZipFile(archive) as zf:
+        infos = zf.infolist()
+        if not any(not i.is_dir() for i in infos):
+            raise RuntimeError("runtime archive is empty")
+        for info in infos:
+            if _unsafe_member(info.filename, target):
+                raise RuntimeError(f"unsafe path in archive: {info.filename}")
+            if stat.S_ISLNK(info.external_attr >> 16):
+                raise RuntimeError(f"links are not allowed in archive: {info.filename}")
+        zf.extractall(target)

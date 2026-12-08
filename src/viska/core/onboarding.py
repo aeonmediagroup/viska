@@ -7,9 +7,11 @@ get something that actually runs.
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from viska.core.models.catalog import Catalog, CatalogModel, load_catalog
+from viska.core.models.catalog import Catalog, CatalogModel, current_platform, load_catalog
 from viska.core.models.downloader import DONE, FAILED, DownloadManager
 from viska.core.models.registry import is_installed, models_dir
 from viska.core.settings import SettingsService
@@ -32,9 +34,33 @@ def verified_gpu_kind() -> str:
     return "cuda" if status.profile == "nvidia-cuda" and status.active else "none"
 
 
+COHERE_2B_ID = "cohere-transcribe-2-q8_0"
+COHERE_NANO_ID = "cohere-transcribe-2-nano-q8_0"
+
+
+def recommended_cohere_id(ram_gb: float, platform: str, cpu_count: int) -> str:
+    """The Cohere Transcribe 2 variant that suits this computer; "" if none is offered.
+
+    The 2B model wants 16 GB and Apple Silicon or at least 8 cores; the Nano model
+    fits everything else. "" when Cohere is not offered on ``platform`` at all.
+    """
+    offered = {m.id for m in load_catalog(platform=platform).models if m.engine == "cohere"}
+    if COHERE_NANO_ID not in offered:
+        return ""
+    if ram_gb >= 16 and (platform == "darwin-arm64" or cpu_count >= 8) and COHERE_2B_ID in offered:
+        return COHERE_2B_ID
+    return COHERE_NANO_ID
+
+
 def recommend_model(
     catalog: Catalog, ram_gb: float, ui_language: str, gpu_kind: str = ""
 ) -> CatalogModel | None:
+    if ui_language != "sv" and ram_gb >= 4:
+        cohere = catalog.by_id(
+            recommended_cohere_id(ram_gb, current_platform(), os.cpu_count() or 1)
+        )
+        if cohere is not None:
+            return cohere
     if gpu_kind == "":
         gpu_kind = verified_gpu_kind()
     if ui_language == "sv":

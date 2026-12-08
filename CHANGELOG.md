@@ -48,6 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer. Timeouts and HTTP errors are not retried.
 ### Added
 
+- **Cohere Transcribe 2 (2B and Nano).** Two new local speech models for English, French,
+  German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Chinese, Japanese,
+  Korean and Vietnamese, offered on macOS (Apple Silicon), Linux and Windows (64-bit Intel/AMD).
+  They run through a pinned CrispASR runtime that is downloaded on demand (after the model's
+  own download) and started as a separate local process, never inside Viska. Meetings use the
+  word timestamps to split speech exactly where the speaker changes. Cohere has no vocabulary
+  support and no Swedish, and is never used for automatic language detection; Swedish keeps
+  KB-Whisper. English-language onboarding now recommends a Cohere model by RAM and CPU.
+  `models.json` entries gain an optional `platforms` list, and `data/runtimes.json` pins the
+  runtime archives.
+
 - **Import asks what to make of an audio file.** Importing (or dropping a file on the window)
   opens a choice: insert the words in the editor, as before, or create a meeting transcript
   with its language and "Tell speakers apart". The last choice is remembered, and an unsaved
@@ -107,6 +118,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.9.1] - 2026-11-26
 
 ### Fixed
+
+- **Model cards and scroll bars.** A model's description wraps instead of being cut off with
+  "…", and a scroll bar is no longer drawn at full height when everything already fits. Cohere
+  cards show the runtime they use (Apple Metal on Apple Silicon, otherwise the CPU).
 
 - **The local network with the host as a background service.** When the host runs as a
   background service, "Show pairing code" and "Copy pairing link" stayed greyed out, because

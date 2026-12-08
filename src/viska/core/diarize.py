@@ -247,6 +247,53 @@ def assign_speakers(segments: list[tuple[float, float, str]], turns: list[Turn])
     return assigned
 
 
+def _speaker_for_span(start: float, end: float, turns: list[Turn]) -> int:
+    """Greatest overlap, or the temporally nearest turn (same rule as assign_speakers)."""
+    if not turns:
+        return 1
+
+    def overlap(turn: Turn) -> float:
+        return max(0.0, min(end, turn.end) - max(start, turn.start))
+
+    winner = max(turns, key=overlap)
+    if overlap(winner) == 0:
+        winner = min(
+            turns, key=lambda turn: (max(turn.start - end, start - turn.end, 0), turn.start)
+        )
+    return winner.speaker
+
+
+# Words further apart than this are not glued into one segment, even for one speaker.
+WORD_JOIN_MAX_GAP_SECONDS = 1.0
+
+
+def assign_speakers_by_words(
+    words: list[tuple[float, float, str, int]], turns: list[Turn], joiner: str = " "
+) -> list[Segment]:
+    """Give every word its speaker, then rebuild segments that never span a speaker change.
+
+    ``words`` are ``(start, end, text, segment_index)``. Consecutive words are joined
+    when they share speaker and segment index and lie at most one second apart, so a
+    segment is split exactly where the speaker changes. ``joiner`` is "" for languages
+    written without spaces (Chinese, Japanese).
+    """
+    assigned: list[Segment] = []
+    last_key: tuple[int, int] | None = None
+    for start, end, text, index in words:
+        speaker = _speaker_for_span(start, end, turns)
+        if (
+            assigned
+            and last_key == (speaker, index)
+            and start - assigned[-1][1] <= WORD_JOIN_MAX_GAP_SECONDS
+        ):
+            first_start, _previous_end, _speaker, joined = assigned[-1]
+            assigned[-1] = (first_start, end, speaker, f"{joined}{joiner}{text}")
+        else:
+            assigned.append((start, end, speaker, text))
+        last_key = (speaker, index)
+    return assigned
+
+
 def renumber_speakers(segments: list[Segment]) -> list[Segment]:
     """Number speakers 1, 2, … by first appearance among segments that have text.
 

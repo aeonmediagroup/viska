@@ -529,6 +529,9 @@ ApplicationWindow {
     component ViskaScrollBar: ScrollBar {
         id: bar
         policy: ScrollBar.AsNeeded
+        // Rounding leaves size just under 1.0 when everything fits; hide the
+        // bar then instead of drawing a full-height thumb.
+        visible: size < 0.99
         active: hovered || pressed || size < 1.0
         interactive: true
         minimumSize: 0.08
@@ -2983,7 +2986,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
-                    text: qsTr("Local Whisper models run on this computer. Optional cloud providers such as Deepgram, OpenAI, OpenRouter, xAI, Gemini and Mistral can be configured from Cloud providers when you want their models inside the same desktop workflow.")
+                    text: qsTr("Local speech models (Whisper and Cohere Transcribe) run on this computer. Optional cloud providers such as Deepgram, OpenAI, OpenRouter, xAI, Gemini and Mistral can be configured from Cloud providers when you want their models inside the same desktop workflow.")
                 }
 
                 Label {
@@ -3059,7 +3062,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pal.textMuted
-                text: qsTr("Local-first speech-to-text for Linux and macOS, with local Whisper models and optional cloud engines.")
+                text: qsTr("Local-first speech-to-text for Linux, Windows and macOS, with local Whisper and Cohere Transcribe models and optional cloud engines.")
             }
 
             Label {
@@ -4501,6 +4504,21 @@ ApplicationWindow {
                 }
 
                 Label {
+                    objectName: "vocabularyUnsupportedNote"
+                    Layout.fillWidth: true
+                    Layout.topMargin: -4
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.warning
+                    readonly property var names:
+                        (typeof modelsController !== "undefined" && modelsController)
+                        ? modelsController.vocabularyUnsupported : []
+                    visible: names.length > 0
+                    text: qsTr("Cohere Transcribe 2 transcribes %1 without this list; proofreading still uses it.")
+                          .arg(names.join(", "))
+                }
+
+                Label {
                     Layout.fillWidth: true
                     visible: settingsService !== null && settingsService.engine === "remote-host"
                     wrapMode: Text.WordWrap
@@ -5386,7 +5404,8 @@ ApplicationWindow {
                 progressPercent: row.progressPercent,
                 progressReceivedMb: row.progressReceivedMb,
                 progressTotalMb: row.progressTotalMb, modelState: row.state,
-                failed: row.failed, dependencyHint: row.dependencyHint
+                failed: row.failed, dependencyHint: row.dependencyHint,
+                vocabulary: row.vocabulary !== false
             }
         }
 
@@ -6032,8 +6051,19 @@ ApplicationWindow {
                             font.pixelSize: 12
                             color: pal.textMuted
                             visible: blurb.length > 0
-                            elide: Text.ElideRight
+                            wrapMode: Text.WordWrap
                             text: blurb
+                        }
+
+                        // Cohere takes no word list; say so where the model is chosen.
+                        Label {
+                            objectName: "modelNoVocabularyNote"
+                            Layout.fillWidth: true
+                            font.pixelSize: 12
+                            color: pal.textMuted
+                            visible: !vocabulary
+                            wrapMode: Text.WordWrap
+                            text: qsTr("Does not use your names and terms while transcribing; proofreading still does.")
                         }
 
                         ColumnLayout {

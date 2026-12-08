@@ -34,7 +34,23 @@ def external_runtime_python(model: CatalogModel) -> Path:
     return external_runtime_dir(model) / bindir / executable
 
 
+RUNTIME_ENGINE = "runtime"  # synthetic models for pinned downloadable runtimes
+
+
+def is_runtime_model(model: CatalogModel) -> bool:
+    return model.engine == RUNTIME_ENGINE
+
+
+def _is_dir_package(model: CatalogModel) -> bool:
+    """Packages that extract into a directory and record a file count."""
+    if is_runtime_model(model):
+        return True
+    return model.unpack and model.url.endswith((".tar.bz2", ".tbz2", ".tbz"))
+
+
 def model_path(model: CatalogModel, directory: Path) -> Path:
+    if is_runtime_model(model):
+        return directory / "runtimes" / model.id
     if not model.downloadable:
         return external_runtime_dir(model)
     if model.files:
@@ -51,12 +67,14 @@ def model_path(model: CatalogModel, directory: Path) -> Path:
 
 def sidecar_path(model: CatalogModel, directory: Path) -> Path:
     """Install record for unpacked models (extracted size differs from the pin)."""
+    if is_runtime_model(model):
+        return directory / "runtimes" / f"{model.id}.installed.json"
     return directory / f"{model.id}.installed.json"
 
 
 def record_install(model: CatalogModel, directory: Path) -> None:
     path = model_path(model, directory)
-    if model.unpack and model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+    if _is_dir_package(model):
         files = [p for p in path.rglob("*") if p.is_file()]
         sidecar_path(model, directory).write_text(
             json.dumps({"file_count": len(files)}), encoding="utf-8"
@@ -79,7 +97,7 @@ def is_installed(model: CatalogModel, directory: Path) -> bool:
             )
         except OSError:
             return False
-    if model.unpack and model.url.endswith((".tar.bz2", ".tbz2", ".tbz")):
+    if _is_dir_package(model):
         # Directory package: the sidecar records the extracted file count.
         if not path.is_dir():
             return False

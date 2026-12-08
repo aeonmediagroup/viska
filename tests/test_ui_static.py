@@ -699,3 +699,13 @@ def test_meeting_window_shows_turns_and_saves_markdown() -> None:
     assert "root.meetingLanguage, meetingDialog)" in window
     # Transcript text is escaped before it becomes rich text.
     assert '.replace(/</g, "&lt;")' in window
+
+
+def test_cohere_vocabulary_gap_is_shown_where_it_matters() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    card = text.split('objectName: "modelNoVocabularyNote"', 1)[1][:600]
+    assert "visible: !vocabulary" in card
+    assert "vocabulary: row.vocabulary !== false" in text
+    settings = text.split('objectName: "vocabularyUnsupportedNote"', 1)[1][:800]
+    assert "modelsController.vocabularyUnsupported" in settings
+    assert "visible: names.length > 0" in settings

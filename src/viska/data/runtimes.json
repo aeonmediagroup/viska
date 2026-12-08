@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "runtimes": [
+    {
+      "id": "crispasr-0.8.57-macos-arm64",
+      "runtime": "crispasr",
+      "version": "0.8.57",
+      "platform": "darwin-arm64",
+      "requires": [],
+      "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-macos-arm64.tar.gz",
+      "sha256": "b66466005a270ed7b1a2cb43c98e8815d6de74fbe0e9f4b735dc7a102494e02a",
+      "size_bytes": 19327460,
+      "executable": "crispasr-macos-arm64/crispasr",
+      "license": {
+        "id": "MIT",
+        "url": "https://github.com/CrispStrobe/CrispASR"
+      }
+    },
+    {
+      "id": "crispasr-0.8.57-linux-x86_64",
+      "runtime": "crispasr",
+      "version": "0.8.57",
+      "platform": "linux-x86_64",
+      "requires": [
+        "avx2"
+      ],
+      "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-linux-x86_64.tar.gz",
+      "sha256": "fbe7f34ce647eb0c76e020bc2295c37d17ae8f166a3a9f009c16877aaec838d4",
+      "size_bytes": 45770855,
+      "executable": "crispasr-linux-x86_64/crispasr",
+      "license": {
+        "id": "MIT",
+        "url": "https://github.com/CrispStrobe/CrispASR"
+      }
+    },
+    {
+      "id": "crispasr-0.8.57-linux-x86_64-legacy",
+      "runtime": "crispasr",
+      "version": "0.8.57",
+      "platform": "linux-x86_64",
+      "requires": [],
+      "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-linux-x86_64-cpu-legacy.tar.gz",
+      "sha256": "8ea2cea21b1f14d39b0b4762485d643cf8a86a214dbd40ce4232d4ddd73891bc",
+      "size_bytes": 45449041,
+      "executable": "crispasr-linux-x86_64-cpu-legacy/crispasr",
+      "license": {
+        "id": "MIT",
+        "url": "https://github.com/CrispStrobe/CrispASR"
+      }
+    },
+    {
+      "id": "crispasr-0.8.57-windows-x86_64",
+      "runtime": "crispasr",
+      "version": "0.8.57",
+      "platform": "windows-x86_64",
+      "requires": [
+        "avx2"
+      ],
+      "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-windows-x86_64-cpu.zip",
+      "sha256": "08beddf6eb2fed9e4c099211945e0ddb591c16b8825edee46b664a2b2d04807e",
+      "size_bytes": 9898428,
+      "executable": "crispasr-windows-x86_64-cpu/crispasr.exe",
+      "license": {
+        "id": "MIT",
+        "url": "https://github.com/CrispStrobe/CrispASR"
+      }
+    },
+    {
+      "id": "crispasr-0.8.57-windows-x86_64-legacy",
+      "runtime": "crispasr",
+      "version": "0.8.57",
+      "platform": "windows-x86_64",
+      "requires": [],
+      "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-windows-x86_64-cpu-legacy.zip",
+      "sha256": "58bc5caa5c41ebb96d5ef6ec34777b071882e203669b501acc0d445ea3f12e01",
+      "size_bytes": 9311363,
+      "executable": "crispasr-windows-x86_64-cpu-legacy/crispasr.exe",
+      "license": {
+        "id": "MIT",
+        "url": "https://github.com/CrispStrobe/CrispASR"
+      }
+    }
+  ]
+}

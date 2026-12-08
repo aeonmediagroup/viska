@@ -220,9 +220,11 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "viska"
 # the model and speaker-model downloads, the exchange-rate lookup. (The loopback probes of
 # this machine's own host service use ``httpx.get`` and are matched by neither pattern.)
 # host/lan.py only reads the certificate of this machine's own background service on
-# localhost; it sends no request and no token.
+# localhost; it sends no request and no token. core/engines/cohere.py talks only to its own
+# CrispASR child process on 127.0.0.1 (random port, random key), never to a Viska host.
 NOT_A_HOST = {
     "host/lan.py",
+    "core/engines/cohere.py",
     "core/engines/cloud/base.py",
     "core/proofread/base.py",
     "core/models/downloader.py",

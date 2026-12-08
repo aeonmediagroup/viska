@@ -75,6 +75,12 @@ def create_local_engine(
         from viska.core.engines.fasterwhisper import FasterWhisperEngine
 
         engine = FasterWhisperEngine(path, threads=threads, device=device)
+    elif model.engine == "cohere":
+        from viska.core.engines.cohere import CohereEngine
+
+        engine = CohereEngine(
+            path, model, models_directory=directory, threads=threads, device=device
+        )
     else:
         from viska.core.engines.whispercpp import WhisperCppEngine
 
