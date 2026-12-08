@@ -157,3 +157,36 @@ class TestRuntimeFailure:
         assert row["failed"] is True and row["downloading"] is False
         assert row["installed"] is False
         assert world.settings.language_model_for("en") == WHISPER
+
+
+class TestOnboardingRuntimeFailure:
+    @pytest.fixture
+    def wizard(self, world, monkeypatch: pytest.MonkeyPatch):
+        import viska.core.onboarding as onboarding_mod
+
+        monkeypatch.setattr(onboarding_mod, "recommend_model", lambda *a, **kw: world.model)
+        monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": world.dir)
+        return onboarding_mod.OnboardingController(
+            world.settings, downloads=world.manager, ui_language="en"
+        )
+
+    def test_a_failed_runtime_fails_the_step_and_try_again_fetches_it(
+        self, world, wizard
+    ) -> None:
+        states: list[str] = []
+        wizard.stateChanged.connect(states.append)
+        wizard.startDownload()
+        world.wait_idle()
+        # The weights arrived, the runtime did not: no "done", nothing assigned.
+        assert is_installed(world.model, world.dir)
+        assert states[-1] == "failed" and "HTTP 404" in wizard.errorDetail
+        assert wizard.modelInstalled is False
+        assert world.settings.language_model_for("en") == WHISPER
+
+        world.routes["/rt.tar.gz"] = world.archive
+        world.queued.clear()
+        wizard.startDownload()
+        world.wait_idle()
+        assert world.queued == [world.pin.id]
+        assert states[-1] == "done" and wizard.modelInstalled is True
+        assert world.settings.language_model_for("en") == world.model.id

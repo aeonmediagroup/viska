@@ -107,6 +107,7 @@ class OnboardingController(QObject):
         self._downloads = downloads or DownloadManager(self._dir, parent=self)
         self._downloads.progressChanged.connect(self._on_progress)
         self._downloads.stateChanged.connect(self._on_state)
+        self._downloads.downloadFailed.connect(self._on_failed)
         self._progress = 0.0
         self._state = ""
         self._error = ""
@@ -172,7 +173,7 @@ class OnboardingController(QObject):
     @Slot()
     def startDownload(self) -> None:
         model = self._recommended
-        if model is None or is_installed(model, self._dir):
+        if model is None or self._usable(model):
             self._set_state("done")
             return
         self._error = ""
@@ -200,19 +201,33 @@ class OnboardingController(QObject):
         self._progress = progress
         self.progressChanged.emit()
 
+    def _usable(self, model: CatalogModel) -> bool:
+        from viska.core.runtimes import runtime_ready_for
+
+        return is_installed(model, self._dir) and runtime_ready_for(model, self._dir)
+
+    def _on_failed(self, model_id: str, error: str) -> None:
+        # A failed runtime is reported here (not in stateChanged) while the model's own
+        # weights may still finish: remember why, so "done" can become "failed".
+        if self._recommended is not None and model_id == self._recommended.id:
+            self._error = error
+
     def _on_state(self, model_id: str, state: str, detail: str) -> None:
         if self._recommended is None or model_id != self._recommended.id:
             return
         if state == DONE:
             self._progress = 1.0
             self.progressChanged.emit()
+            if self._recommended is not None and not self._usable(self._recommended):
+                # The weights arrived but the Cohere runtime did not: nothing is assigned,
+                # and "Try again" fetches only the runtime.
+                self._error = self._error or "the Cohere runtime could not be installed"
+                self._set_state("failed")
+                return
             if self._recommended is not None:
                 from viska.core.models.controller import auto_assign_language
-                from viska.core.runtimes import runtime_ready_for
 
-                # A Cohere model whose runtime failed to install must not take over.
-                if runtime_ready_for(self._recommended, self._dir):
-                    auto_assign_language(self._settings, self._recommended)
+                auto_assign_language(self._settings, self._recommended)
             self._set_state("done")
         elif state == FAILED:
             self._error = detail
@@ -245,7 +260,7 @@ class OnboardingController(QObject):
         return self._error
 
     def _get_installed(self) -> bool:
-        return self._recommended is not None and is_installed(self._recommended, self._dir)
+        return self._recommended is not None and self._usable(self._recommended)
 
     recommendedModelName = Property(str, _get_model_name, notify=recommendationChanged)
     recommendedSizeMb = Property(int, _get_model_size_mb, notify=recommendationChanged)
