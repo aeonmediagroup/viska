@@ -46,6 +46,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Remote GPU off for a minute. The host now keeps idle connections for 30 seconds, and the
   client retries a request once on a fresh connection when the pooled one fails before any
   answer. Timeouts and HTTP errors are not retried.
+### Added
+
+- **Import asks what to make of an audio file.** Importing (or dropping a file on the window)
+  opens a choice: insert the words in the editor, as before, or create a meeting transcript
+  with its language and "Tell speakers apart". The last choice is remembered, and an unsaved
+  meeting transcript is never replaced without asking. `DictationService.chooseAudioFile()`
+  picks the file without starting anything.
+
+- **Stop a long transcription from the record button.** While a transcription runs, the record
+  button turns into a stop button after 1.5 s (so a hurried double-click does not cancel), with
+  a stop square in the spinner and the tooltip "Cancel transcription (Esc)"; Escape does the
+  same.
+
+- **The meeting window reads like a document.** The transcript is titled with the file name and
+  shows each turn as a time and a coloured "Person 2" line above what was said, in colours that
+  read on both themes. The window has a language choice, shows "Cancelling…" while a cancel
+  completes, highlights Save while the transcript is unsaved, and saves as Markdown.
+
+- **Cancel a transcription in progress.** `DictationService.cancelTranscription()` abandons a
+  transcription that is running after a recording or a file import: the interface goes idle at
+  once, nothing is typed, no error is shown, and the audio decoding, the next long-form piece
+  and any local fallback after a failing host are skipped. A new job may start immediately, and
+  a late result of the old one is discarded. `canCancelTranscription` tells the interface when
+  the button should be shown.
+
+- **Choose the language of a meeting.** `MeetingService.start()` takes a fourth argument, the
+  language (an empty string keeps following the dictation language), used both locally and
+  against a Viska Server. `languageOptions()` lists "Same as dictation" followed by the
+  languages with an installed local model, or, with Remote GPU, the ones the host serves.
+
+- **Meeting transcripts as documents.** A transcript can now be saved as Markdown (`.md`, also
+  `viska meeting --format md`): a heading with the file name, then a bold time and speaker line
+  per turn. `MeetingService.turns` lists the turns for the interface: `start`, `startSeconds`,
+  `speaker`, `label` and `text` (speaker 0 and an empty label when speakers were not identified).
+
+- **Know when a meeting transcript is unsaved.** `MeetingService.unsaved` is true from the
+  moment a transcript is ready until it has been saved or copied, and is cleared when a new
+  transcription starts, so the interface can ask before the result is replaced.
+
+### Changed
+
+- **Meeting cancel is honest about when it has stopped.** Cancelling a meeting transcription now
+  shows "Cancelling…" until the worker has really stopped, and only then "cancelled". The new
+  `busy` property is true from start until the worker has finished, so the dialog can keep
+  "Start" disabled in between.
+
+- **Meeting speakers are "Person 1", "Person 2".** Meeting transcripts label speakers "Person"
+  instead of "Speaker" and number them in the order they first say something, so the first
+  speaker you read is always Person 1, also when the diarizer first heard someone in a stretch
+  without words. This applies to local and Viska Server results and to every export format.
+
+- **Readable meeting transcripts and short subtitles.** The text format (and "Copy") now has one
+  block per speaker turn, `00:12:34 · Person 2` followed by the words, instead of one line per
+  fragment. The same speaker is no longer joined across a pause longer than 8 seconds. SRT and
+  WebVTT files are built from the individual segments and cut into cues of at most 84 characters
+  and 6 seconds, at sentence ends first, then commas, then spaces, with the speaker label at the
+  start of every cue.
 
 ## [0.9.1] - 2026-11-26
 

@@ -7,7 +7,7 @@ import logging
 import os
 import threading
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -23,7 +23,11 @@ from viska.core.hostclient import host_http_client
 from viska.core.models.registry import models_dir
 from viska.core.settings import SettingsService
 
+if TYPE_CHECKING:
+    from viska.core.languages import LanguageController
+
 RATE = 16_000
+FORMATS = ("txt", "md", "srt", "vtt")
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +61,8 @@ class MeetingService(QObject):
     speakerCountChanged = Signal()
     fileNameChanged = Signal()
     errorTextChanged = Signal()
+    busyChanged = Signal()
+    unsavedChanged = Signal()
     remoteAvailableChanged = Signal()
     savedToChanged = Signal()
     fileChosen = Signal(str)
@@ -78,9 +84,13 @@ class MeetingService(QObject):
         self._dictation = dictation
         self._transport = transport
         self._chooser = NativeAudioFileChooser(self)
+        self._languages: LanguageController | None = None
         self._status = "idle"
         self._progress = 0.0
+        # Segments as transcribed (one speaker each; the source of subtitles) and the same
+        # words grouped into speaker turns (the source of the readable formats).
         self._segments: list[diarize.Segment] = []
+        self._turns: list[diarize.Segment] = []
         self._with_speakers = True
         self._speaker_count = 0
         self._path: Path | None = None
@@ -88,6 +98,8 @@ class MeetingService(QObject):
         self._saved_to = ""
         self._remote_available = False
         self._worker: threading.Thread | None = None
+        self._busy = False
+        self._unsaved = False
         self._cancel = threading.Event()
         self._generation = 0
         self._update.connect(self._on_update)
@@ -103,6 +115,16 @@ class MeetingService(QObject):
             self._status = value
             self.statusChanged.emit()
             self.statusTextChanged.emit()
+
+    def _set_busy(self, value: bool) -> None:
+        if self._busy != value:
+            self._busy = value
+            self.busyChanged.emit()
+
+    def _set_unsaved(self, value: bool) -> None:
+        if self._unsaved != value:
+            self._unsaved = value
+            self.unsavedChanged.emit()
 
     def _set_progress(self, value: float) -> None:
         value = max(0.0, min(1.0, value))
@@ -127,15 +149,42 @@ class MeetingService(QObject):
             "diarizing": self.tr("Identifying speakers…"),
             "done": self.tr("Meeting transcription ready"),
             "error": self.tr("Meeting transcription failed"),
+            "cancelling": self.tr("Cancelling…"),
             "cancelled": self.tr("Meeting transcription cancelled"),
         }[self._status]
 
     def _get_result_text(self) -> str:
-        return diarize.to_text(
-            self._segments, self.tr("Speaker"), show_speakers=self._with_speakers
-        )
+        return self._render("txt")
 
     resultText = Property(str, _get_result_text, notify=resultTextChanged)
+
+    def _get_turns(self) -> list[dict[str, object]]:
+        label = self.tr("Person")
+        return [
+            {
+                "start": diarize.clock(start),
+                "startSeconds": start,
+                "speaker": speaker if self._with_speakers else 0,
+                "label": f"{label} {speaker}" if self._with_speakers else "",
+                "text": text,
+            }
+            for start, _end, speaker, text in self._turns
+        ]
+
+    turns = Property("QVariantList", _get_turns, notify=resultTextChanged)  # type: ignore[arg-type]
+
+    def _render(self, fmt: str) -> str:
+        """The transcript in ``fmt``: txt and md from the turns, srt and vtt from the segments."""
+        label = self.tr("Person")
+        show = self._with_speakers
+        if fmt == "txt":
+            return diarize.to_turn_text(self._turns, label, show_speakers=show)
+        if fmt == "md":
+            title = self._path.stem if self._path else ""
+            return diarize.to_markdown(self._turns, title, label, show_speakers=show)
+        if fmt == "srt":
+            return diarize.to_subtitle_srt(self._segments, label, show_speakers=show)
+        return diarize.to_subtitle_vtt(self._segments, label, show_speakers=show)
 
     @Property(int, notify=speakerCountChanged)
     def speakerCount(self) -> int:
@@ -148,6 +197,16 @@ class MeetingService(QObject):
     @Property(str, notify=errorTextChanged)
     def errorText(self) -> str:
         return self._error
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        """True from start() until the worker thread has finished, cancelling included."""
+        return self._busy
+
+    @Property(bool, notify=unsavedChanged)
+    def unsaved(self) -> bool:
+        """A finished transcript that has been neither saved nor copied yet."""
+        return self._unsaved
 
     @Property(bool, notify=remoteAvailableChanged)
     def remoteAvailable(self) -> bool:
@@ -208,8 +267,26 @@ class MeetingService(QObject):
             text = QUrl(text).toLocalFile()
         return Path(text).expanduser() if text else None
 
-    @Slot(str, int, bool, result=bool)
-    def start(self, path: str, numSpeakers: int, identifySpeakers: bool) -> bool:
+    def set_languages(self, languages: LanguageController) -> None:
+        self._languages = languages
+
+    @Slot(result="QVariantList")
+    def languageOptions(self) -> list[dict[str, str]]:
+        """Meeting languages: the dictation language first, then the ones Viska can serve now."""
+        options = [{"code": "", "label": self.tr("Same as dictation")}]
+        if self._languages is not None:
+            options += [
+                {"code": str(option["code"]), "label": str(option["name"])}
+                for option in cast("list[dict[str, object]]", self._languages.options)
+                if option["available"]
+            ]
+        return options
+
+    @Slot(str, int, bool, str, result=bool)
+    def start(
+        self, path: str, numSpeakers: int, identifySpeakers: bool, language: str
+    ) -> bool:
+        """Transcribe ``path``; ``language`` "" follows the dictation language."""
         if self._worker is not None and self._worker.is_alive():
             return False
         source = self._path_from_url(path)
@@ -224,6 +301,7 @@ class MeetingService(QObject):
         self._path = source
         self.fileNameChanged.emit()
         self._segments = []
+        self._turns = []
         self.resultTextChanged.emit()
         self._with_speakers = identifySpeakers
         self._speaker_count = 0
@@ -233,10 +311,15 @@ class MeetingService(QObject):
         self.errorTextChanged.emit()
         self.savedToChanged.emit()
         self._set_progress(0)
+        self._set_unsaved(False)
+        self._set_busy(True)
         self._set_status("preparing")
         self._worker = threading.Thread(
             target=self._run,
-            args=(generation, source, numSpeakers, identifySpeakers, self._cancel),
+            args=(
+                generation, source, numSpeakers, identifySpeakers, self._cancel,
+                language or self._dictation.transcription_language(),
+            ),
             name="viska-meeting",
             daemon=True,
         )
@@ -253,14 +336,20 @@ class MeetingService(QObject):
             self._set_progress(fraction)
 
     def _run(
-        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
     ) -> None:
         try:
             remote = self._settings.engine_value() == "remote-host" and self._check_remote()
             if remote:
-                segments = self._run_remote(generation, path, count, identify, cancelled)
+                segments = self._run_remote(generation, path, count, identify, cancelled, language)
             else:
-                segments = self._run_local(generation, path, count, identify, cancelled)
+                segments = self._run_local(generation, path, count, identify, cancelled, language)
             if cancelled.is_set():
                 raise _Cancelled
             self._finished.emit(generation, segments, identify, "")
@@ -296,7 +385,13 @@ class MeetingService(QObject):
         return available
 
     def _run_local(
-        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
     ) -> list[diarize.Segment]:
         model = self._dictation.current_model()
         if model is None or model.engine not in ("fasterwhisper", "whispercpp"):
@@ -325,9 +420,7 @@ class MeetingService(QObject):
                 if cancelled.is_set():
                     raise _Cancelled
                 with lease.inference(cancelled=cancelled.is_set):
-                    result = lease.engine.transcribe(
-                        audio[start:end], language=self._dictation.transcription_language()
-                    )
+                    result = lease.engine.transcribe(audio[start:end], language=language)
                 for part in drop_edge_hallucinations(result.segments):
                     if part.text.strip():
                         segments.append(
@@ -356,10 +449,16 @@ class MeetingService(QObject):
         )
         if cancelled.is_set():
             raise _Cancelled
-        return diarize.merge_consecutive(diarize.assign_speakers(segments, turns))
+        return diarize.renumber_speakers(diarize.assign_speakers(segments, turns))
 
     def _run_remote(
-        self, generation: int, path: Path, count: int, identify: bool, cancelled: threading.Event
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
     ) -> list[diarize.Segment]:
         url = self._settings.remote_host_url_value()
         pin = self._settings.remote_host_pin_value() or None
@@ -373,7 +472,7 @@ class MeetingService(QObject):
             ) as client:
                 try:
                     params: dict[str, str] = {
-                        "language": self._dictation.transcription_language(),
+                        "language": language,
                         "diarize": str(identify).lower(),
                     }
                     if count:
@@ -394,7 +493,7 @@ class MeetingService(QObject):
                         status = job.get("status", "transcribing")
                         if status == "done":
                             rows = job["result"]["segments"]
-                            return [
+                            parsed = [
                                 (
                                     float(row["start"]),
                                     float(row["end"]),
@@ -403,6 +502,7 @@ class MeetingService(QObject):
                                 )
                                 for row in rows
                             ]
+                            return diarize.renumber_speakers(parsed) if identify else parsed
                         if status in ("error", "cancelled"):
                             raise RuntimeError(
                                 self.tr("The Viska Server could not transcribe the meeting.")
@@ -427,6 +527,10 @@ class MeetingService(QObject):
     def _on_finished(self, generation: int, segments: object, identify: bool, error: str) -> None:
         if generation != self._generation:
             return
+        worker = self._worker
+        if worker is not None and worker is not threading.current_thread():
+            worker.join(2)  # it emitted this signal as its last act
+        self._set_busy(False)
         if self._cancel.is_set():
             self._set_status("cancelled")
             return
@@ -436,36 +540,41 @@ class MeetingService(QObject):
             self._set_status("error")
             return
         self._segments = list(cast("list[diarize.Segment]", segments))
+        if not identify:
+            self._segments = [(start, end, 0, text) for start, end, _, text in self._segments]
+        self._turns = diarize.merge_consecutive(self._segments, diarize.TURN_MAX_GAP_SECONDS)
         self._with_speakers = identify
         self._speaker_count = len({row[2] for row in self._segments}) if identify else 0
         self.speakerCountChanged.emit()
         self.resultTextChanged.emit()
         self._set_progress(1)
+        self._set_unsaved(True)
         self._set_status("done")
 
     @Slot()
     def cancel(self) -> None:
-        if self._worker is not None and self._worker.is_alive():
+        if self._worker is not None and self._worker.is_alive() and not self._cancel.is_set():
             self._cancel.set()
-            self._set_status("cancelled")
+            self._set_status("cancelling")  # "cancelled" follows when the thread has stopped
 
     @Slot()
     def copyResult(self) -> None:
         if self._status == "done" and isinstance(QGuiApplication.instance(), QGuiApplication):
             clipboard = QGuiApplication.clipboard()
             if clipboard is not None:
-                clipboard.setText(self._get_result_text())
+                clipboard.setText(self._render("txt"))
+                self._set_unsaved(False)
 
     @Slot(str, result=str)
     def defaultSaveUrl(self, fmt: str) -> str:
-        if fmt not in ("txt", "srt", "vtt") or self._path is None:
+        if fmt not in FORMATS or self._path is None:
             return ""
         return QUrl.fromLocalFile(str(self._path.with_suffix(f".{fmt}"))).toString()
 
     @Slot(str, result=bool)
     def chooseAndSave(self, fmt: str) -> bool:
-        """Ask where to save the transcript in ``fmt`` (txt, srt or vtt), then save it."""
-        if self._status != "done" or fmt not in ("txt", "srt", "vtt"):
+        """Ask where to save the transcript in ``fmt`` (txt, md, srt or vtt), then save it."""
+        if self._status != "done" or fmt not in FORMATS:
             return False
         from viska.core.filechooser import NativeSaveFileChooser
 
@@ -473,6 +582,7 @@ class MeetingService(QObject):
                      or str(Path.home() / f"meeting.{fmt}"))
         name_filter = {
             "txt": self.tr("Text (*.txt)"),
+            "md": self.tr("Markdown (*.md)"),
             "srt": self.tr("SRT subtitles (*.srt)"),
             "vtt": self.tr("WebVTT subtitles (*.vtt)"),
         }[fmt]
@@ -496,27 +606,21 @@ class MeetingService(QObject):
 
     @Slot(str, str, result=bool)
     def saveResult(self, url: str, fmt: str) -> bool:
-        if self._status != "done" or fmt not in ("txt", "srt", "vtt"):
+        if self._status != "done" or fmt not in FORMATS:
             return False
         target = self._path_from_url(url)
         if target is None:
             return False
         if target.suffix.lower() != f".{fmt}":
             target = target.with_suffix(f".{fmt}")
-        label = self.tr("Speaker")
-        content = {
-            "txt": lambda: diarize.to_text(
-                self._segments, label, show_speakers=self._with_speakers
-            ),
-            "srt": lambda: diarize.to_srt(self._segments, label, show_speakers=self._with_speakers),
-            "vtt": lambda: diarize.to_vtt(self._segments, label, show_speakers=self._with_speakers),
-        }[fmt]()
+        content = self._render(fmt)
         try:
             target.write_text(content + "\n", encoding="utf-8")
         except OSError:
             self._error = self.tr("Could not save the meeting transcript.")
             self.errorTextChanged.emit()
             return False
+        self._set_unsaved(False)
         return True
 
     def shutdown(self) -> None:

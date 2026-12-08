@@ -130,7 +130,7 @@ class TestCloudDictation:
         decode_release = threading.Event()
         decoded = np.zeros(16_000, dtype=np.float32)
 
-        def blocked_decode(path):
+        def blocked_decode(path, cancelled=None):
             assert path == source
             decode_started.set()
             decode_release.wait(timeout=5)

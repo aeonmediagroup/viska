@@ -313,6 +313,94 @@ ApplicationWindow {
         }
     }
 
+    // A selectable card with a title and a short explanation. Cards in one
+    // group behave as radio buttons; the owner keeps track of which is chosen.
+    component ChoiceCard: Rectangle {
+        id: card
+        property string title: ""
+        property string detail: ""
+        property bool checked: false
+        signal chosen()
+        readonly property color accentTint: {
+            var accent = Qt.color(root.pal.accent)
+            return Qt.tint(root.pal.surfaceElevated || root.pal.surface,
+                           Qt.rgba(accent.r, accent.g, accent.b, 0.12))
+        }
+        implicitHeight: cardText.implicitHeight + 26
+        radius: 10
+        color: checked ? accentTint : "transparent"
+        border.width: checked ? 2 : 1
+        border.color: checked ? root.pal.accent : root.pal.border
+        activeFocusOnTab: true
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: title
+        Accessible.description: detail
+        Accessible.checkable: true
+        Accessible.checked: checked
+        Accessible.onPressAction: card.chosen()
+        Keys.onSpacePressed: card.chosen()
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -4
+            radius: card.radius + 4
+            color: "transparent"
+            border.width: 2
+            border.color: root.pal.accent
+            visible: card.activeFocus
+        }
+        Rectangle {
+            id: cardDot
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            anchors.top: parent.top
+            anchors.topMargin: 14
+            width: 18
+            height: 18
+            radius: 9
+            color: "transparent"
+            border.width: 2
+            border.color: card.checked ? root.pal.accent : root.pal.textMuted
+            Rectangle {
+                anchors.centerIn: parent
+                width: 8
+                height: 8
+                radius: 4
+                color: root.pal.accent
+                visible: card.checked
+            }
+        }
+        Column {
+            id: cardText
+            anchors.left: cardDot.right
+            anchors.leftMargin: 12
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            anchors.top: parent.top
+            anchors.topMargin: 13
+            spacing: 3
+            Label {
+                width: parent.width
+                text: card.title
+                font.weight: Font.DemiBold
+                color: root.pal.text
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                width: parent.width
+                text: card.detail
+                font.pixelSize: 13
+                color: root.pal.textMuted
+                wrapMode: Text.WordWrap
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: root.pointingCursorShape
+            onClicked: card.chosen()
+        }
+    }
+
     // Secondary workspaces are regular non-modal windows. They deliberately
     // do not inherit the main window's size: a model download or detailed
     // settings should remain usable while the dictation window stays compact.
@@ -1346,6 +1434,46 @@ ApplicationWindow {
         }
     }
 
+    // A running transcription can be stopped from the record button. The
+    // button only becomes a stop button 1.5 s after transcription starts, so
+    // the second click of a hurried double-click does not cancel the result.
+    property bool transcriptionCancelArmed: false
+    readonly property bool transcriptionCancellable: root.transcribing
+        && root.transcriptionCancelArmed && root.dictation !== null
+        && root.dictation.canCancelTranscription === true
+    onTranscribingChanged: {
+        root.transcriptionCancelArmed = false
+        if (root.transcribing)
+            transcriptionCancelArmTimer.restart()
+        else
+            transcriptionCancelArmTimer.stop()
+    }
+    Timer {
+        id: transcriptionCancelArmTimer
+        interval: 1500
+        onTriggered: root.transcriptionCancelArmed = true
+    }
+    function cancelTranscription() {
+        if (root.transcriptionCancellable)
+            root.dictation.cancelTranscription()
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.transcriptionCancellable
+        onActivated: root.cancelTranscription()
+    }
+
+    // Speaker colours for meeting transcripts, readable on both themes.
+    readonly property bool darkPalette: Qt.color(pal.window).hslLightness < 0.5
+    readonly property var speakerColors: darkPalette
+        ? ["#7ab8f5", "#f29a7c", "#7fcf9c", "#c39bef", "#e7b85a", "#6fd0d6"]
+        : ["#1d6aab", "#b0441f", "#2b7a4b", "#8048b0", "#946000", "#0d7a80"]
+
+    // Language chosen for the next meeting transcript ("" = dictation language).
+    property string meetingLanguage: ""
+    // How the import dialog was used last time, so the common case is one click.
+    property string lastImportMode: "editor"
+
     color: pal.window
     palette.window: pal.window
     palette.windowText: pal.text
@@ -1834,8 +1962,44 @@ ApplicationWindow {
     function transcribeAudioFile() {
         if (!root.dictation || root.listening || root.transcribing)
             return
-        root.dictation.chooseAudioFileForTranscription(
-            defaultRecordingFolderUrl(), qsTr("Transcribe audio file"))
+        var selected = root.dictation.chooseAudioFile(
+            defaultRecordingFolderUrl(), qsTr("Import audio file"))
+        if (selected)
+            importChoiceDialog.openFor(selected)
+    }
+
+    readonly property var audioFileExtensions:
+        ["mp3", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac", "webm"]
+
+    function isAudioFileUrl(url) {
+        var name = String(url).toLowerCase()
+        var dot = name.lastIndexOf(".")
+        return dot >= 0 && root.audioFileExtensions.indexOf(name.slice(dot + 1)) >= 0
+    }
+
+    function meetingServiceOrNull() {
+        return (typeof meetingService !== "undefined" && meetingService) ? meetingService : null
+    }
+
+    // Starts a meeting transcript, asking first when it would replace one
+    // the user has not saved yet.
+    function startMeeting(path, identify, language, ownerWindow) {
+        var ms = root.meetingServiceOrNull()
+        if (!ms || ms.busy)
+            return
+        var go = function() {
+            meetingDialog.chosenPath = path
+            meetingIdentifySpeakers.checked = identify
+            if (ms.start(path, 0, identify, language))
+                meetingDialog.open()
+        }
+        if (ms.unsaved === true) {
+            meetingReplaceDialog.ownerWindow = ownerWindow || root
+            meetingReplaceDialog.proceed = go
+            meetingReplaceDialog.open()
+        } else {
+            go()
+        }
     }
 
     function proofreadLevelOptions() {
@@ -2050,14 +2214,18 @@ ApplicationWindow {
                 // Keyboard and screen-reader access to the core action.
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: root.listening ? qsTr("Stop") : qsTr("Record")
+                Accessible.name: root.listening ? qsTr("Stop")
+                               : root.transcriptionCancellable ? qsTr("Cancel transcription")
+                               : qsTr("Record")
                 Accessible.onPressAction: recordButton.activate()
                 Keys.onSpacePressed: recordButton.activate()
                 Keys.onReturnPressed: recordButton.activate()
                 Keys.onEnterPressed: recordButton.activate()
 
                 function activate() {
-                    if (recordMouse.enabled)
+                    if (root.transcriptionCancellable)
+                        root.cancelTranscription()
+                    else if (recordMouse.enabled)
                         root.dictation.toggle()
                 }
 
@@ -2134,15 +2302,34 @@ ApplicationWindow {
                         running: root.transcribing
                         visible: root.transcribing
                     }
+
+                    // While a transcription can be cancelled, a stop square
+                    // sits inside the spinner: the button now stops the work.
+                    Rectangle {
+                        objectName: "transcriptionStopGlyph"
+                        anchors.centerIn: parent
+                        width: 12
+                        height: 12
+                        radius: 2
+                        color: pal.onAccent
+                        visible: root.transcriptionCancellable
+                        opacity: recordMouse.containsMouse ? 1.0 : 0.85
+                    }
                 }
 
                 MouseArea {
                     id: recordMouse
                     anchors.fill: parent
-                    enabled: !root.transcribing && root.dictation !== null
+                    hoverEnabled: true
+                    enabled: root.dictation !== null
+                             && (!root.transcribing || root.transcriptionCancellable)
                     cursorShape: enabled ? root.pointingCursorShape : Qt.ArrowCursor
-                    onClicked: root.dictation.toggle()
+                    onClicked: recordButton.activate()
                 }
+
+                ToolTip.visible: recordMouse.containsMouse && root.transcriptionCancellable
+                ToolTip.delay: 300
+                ToolTip.text: qsTr("Cancel transcription (Esc)")
             }
 
             Row {
@@ -4527,222 +4714,527 @@ ApplicationWindow {
         }
     }
 
+    // An imported audio file either becomes text in the editor, like
+    // dictation, or a meeting transcript with speakers and timestamps.
+    ViskaDialog {
+        id: importChoiceDialog
+        objectName: "importChoiceDialog"
+        width: Math.min(parent.width - 48, 500)
+        title: qsTr("Import audio file")
+
+        property string path: ""
+        property string mode: "editor"
+        readonly property var ms: root.meetingServiceOrNull()
+        readonly property bool meetingAvailable: ms !== null && ms.busy !== true
+        readonly property string fileName: {
+            var text = String(path)
+            try { text = decodeURIComponent(text) } catch (e) {}
+            return text.slice(Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\")) + 1)
+        }
+
+        function openFor(selected) {
+            path = String(selected)
+            mode = root.lastImportMode === "meeting" && meetingAvailable ? "meeting" : "editor"
+            importLanguageBox.reload()
+            open()
+        }
+
+        function proceed() {
+            var chosenPath = path
+            var chosenMode = mode
+            root.lastImportMode = chosenMode
+            close()
+            if (chosenMode === "meeting")
+                root.startMeeting(chosenPath, importIdentifySpeakers.checked,
+                                  root.meetingLanguage, root)
+            else if (root.dictation)
+                root.dictation.transcribeAudioFile(chosenPath)
+        }
+
+        onOpened: importContinueButton.forceActiveFocus()
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: importChoiceDialog.fileName
+                font.weight: Font.DemiBold
+                color: pal.text
+                elide: Text.ElideMiddle
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("What should Viska make of it?")
+                color: pal.textMuted
+                wrapMode: Text.WordWrap
+            }
+
+            ChoiceCard {
+                objectName: "importAsTextCard"
+                Layout.fillWidth: true
+                title: qsTr("Insert text in the editor")
+                detail: qsTr("The words as one text at the cursor, just like dictation.")
+                checked: importChoiceDialog.mode === "editor"
+                onChosen: importChoiceDialog.mode = "editor"
+            }
+            ChoiceCard {
+                objectName: "importAsMeetingCard"
+                Layout.fillWidth: true
+                title: qsTr("Create a meeting transcript")
+                detail: importChoiceDialog.meetingAvailable
+                        ? qsTr("For meetings and interviews: who said what, with timestamps. Opens in its own window.")
+                        : qsTr("A meeting transcript is already being made. Wait until it is done.")
+                checked: importChoiceDialog.mode === "meeting"
+                enabled: importChoiceDialog.meetingAvailable
+                opacity: enabled ? 1.0 : 0.55
+                onChosen: importChoiceDialog.mode = "meeting"
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 44
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+                visible: importChoiceDialog.mode === "meeting"
+
+                Label { text: qsTr("Language"); color: pal.textMuted }
+                ComboBox {
+                    id: importLanguageBox
+                    objectName: "importLanguageBox"
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "code"
+                    function reload() {
+                        var ms = importChoiceDialog.ms
+                        model = ms ? ms.languageOptions() : []
+                        currentIndex = Math.max(0, indexOfValue(root.meetingLanguage))
+                    }
+                    onActivated: root.meetingLanguage = currentValue
+                }
+                CheckBox {
+                    id: importIdentifySpeakers
+                    objectName: "importIdentifySpeakers"
+                    Layout.columnSpan: 2
+                    Layout.leftMargin: -6
+                    text: qsTr("Tell speakers apart")
+                    checked: true
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: importChoiceDialog.close()
+                }
+                Button {
+                    id: importContinueButton
+                    objectName: "importContinueButton"
+                    text: importChoiceDialog.mode === "meeting"
+                          ? qsTr("Create transcript") : qsTr("Insert text")
+                    highlighted: true
+                    onClicked: importChoiceDialog.proceed()
+                    Keys.onReturnPressed: importChoiceDialog.proceed()
+                    Keys.onEnterPressed: importChoiceDialog.proceed()
+                }
+            }
+        }
+    }
+
+    // A new meeting transcript replaces the current one; ask before an
+    // unsaved transcript is thrown away.
+    ViskaDialog {
+        id: meetingReplaceDialog
+        objectName: "meetingReplaceDialog"
+        width: Math.min(parent.width - 48, 440)
+        title: qsTr("Replace the transcript?")
+        property var proceed: null
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 16
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("The current meeting transcript has not been saved. A new transcript replaces it.")
+                color: pal.text
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Keep it")
+                    onClicked: {
+                        meetingReplaceDialog.proceed = null
+                        meetingReplaceDialog.close()
+                    }
+                }
+                Button {
+                    text: qsTr("Replace")
+                    highlighted: true
+                    onClicked: {
+                        var action = meetingReplaceDialog.proceed
+                        meetingReplaceDialog.proceed = null
+                        meetingReplaceDialog.close()
+                        if (action)
+                            action()
+                    }
+                }
+            }
+        }
+    }
+
+    // Dropping an audio file on the window offers the same choice as Import.
+    DropArea {
+        id: audioDropArea
+        objectName: "audioDropArea"
+        anchors.fill: parent
+        z: 1000
+        property bool acceptable: false
+        onEntered: drag => {
+            acceptable = root.dictation !== null && !root.listening && !root.transcribing
+                && drag.hasUrls && drag.urls.length === 1 && root.isAudioFileUrl(drag.urls[0])
+            drag.accepted = acceptable
+        }
+        onExited: acceptable = false
+        onDropped: drop => {
+            var ok = acceptable
+            acceptable = false
+            if (!ok)
+                return
+            drop.acceptProposedAction()
+            importChoiceDialog.openFor(drop.urls[0])
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 10
+            radius: 14
+            visible: audioDropArea.containsDrag && audioDropArea.acceptable
+            color: {
+                var accent = Qt.color(pal.accent)
+                return Qt.rgba(accent.r, accent.g, accent.b, 0.10)
+            }
+            border.width: 2
+            border.color: pal.accent
+            Label {
+                anchors.centerIn: parent
+                text: qsTr("Drop to import the audio file")
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                color: pal.text
+            }
+        }
+    }
+
     // Meetings and interviews: a recording becomes a transcript with speakers. Non-modal,
     // so dictation keeps working while a long file is processed.
     ViskaAuxiliaryWindow {
         id: meetingDialog
         objectName: "meetingDialog"
-        defaultWindowWidth: 760
-        defaultWindowHeight: 640
-        title: qsTr("Meeting or interview")
+        defaultWindowWidth: 780
+        defaultWindowHeight: 720
+        title: phase === "done" && documentTitle ? documentTitle : qsTr("Meeting or interview")
 
-        readonly property var ms:
-            (typeof meetingService !== "undefined" && meetingService) ? meetingService : null
+        readonly property var ms: root.meetingServiceOrNull()
         readonly property string phase: ms ? ms.status : "idle"
-        readonly property bool busy: phase === "preparing" || phase === "transcribing"
-                                     || phase === "diarizing"
+        readonly property bool busy: ms !== null && (ms.busy === true || phase === "preparing"
+                                     || phase === "transcribing" || phase === "diarizing"
+                                     || phase === "cancelling")
+        readonly property bool cancelling: phase === "cancelling"
         property string chosenPath: ""
+        // The file the shown transcript came from; choosing a new recording
+        // must not rename the document that is still on screen.
+        property string documentTitle: ""
 
-        onOpened: if (ms) ms.refreshRemoteAvailability()
+        onPhaseChanged: if (phase === "done" && ms) documentTitle = ms.fileName
+        onOpened: {
+            if (ms) ms.refreshRemoteAvailability()
+            meetingLanguageBox.reload()
+        }
+
+        function escapeHtml(text) {
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                               .replace(/>/g, "&gt;").replace(/\n/g, "<br>")
+        }
+
+        function speakerColor(turn) {
+            var number = parseInt(String(turn.label || "").replace(/\D+/g, ""), 10)
+            if (!isFinite(number) && typeof turn.speaker === "number")
+                number = turn.speaker + 1
+            if (!isFinite(number) || number < 1)
+                number = 1
+            return root.speakerColors[(number - 1) % root.speakerColors.length]
+        }
+
+        // The transcript as a readable document: a time and speaker line,
+        // then what was said, turn by turn.
+        function transcriptHtml() {
+            var turns = ms ? ms.turns : null
+            if (!turns || turns.length === 0)
+                return ""
+            var muted = pal.textMuted
+            var parts = []
+            for (var i = 0; i < turns.length; ++i) {
+                var turn = turns[i]
+                var head = '<span style="color:' + muted + ';">' + escapeHtml(turn.start) + '</span>'
+                if (turn.label)
+                    head += '<span style="color:' + muted + ';">&nbsp;&nbsp;·&nbsp;&nbsp;</span>'
+                          + '<b style="color:' + speakerColor(turn) + ';">'
+                          + escapeHtml(turn.label) + '</b>'
+                parts.push('<p style="margin-top:' + (i === 0 ? 0 : 18) + 'px; margin-bottom:4px;">'
+                           + head + '</p><p style="margin-top:0px; margin-bottom:0px;">'
+                           + escapeHtml(turn.text) + '</p>')
+            }
+            return parts.join("")
+        }
 
         Connections {
             target: meetingDialog.ms
             function onFileChosen(path) { meetingDialog.chosenPath = path }
         }
 
-        ScrollView {
-            id: meetingScroll
+        ColumnLayout {
             anchors.fill: parent
-            contentWidth: availableWidth
-            ScrollBar.vertical: ViskaScrollBar {}
+            anchors.leftMargin: 24
+            anchors.rightMargin: 24
+            anchors.topMargin: 20
+            anchors.bottomMargin: 20
+            spacing: 12
 
-            ColumnLayout {
-                width: meetingScroll.availableWidth
-                spacing: 14
+            Label {
+                Layout.fillWidth: true
+                text: meetingDialog.phase === "done" && meetingDialog.documentTitle
+                      ? meetingDialog.documentTitle : qsTr("Transcribe a meeting or interview")
+                font.pixelSize: 20
+                font.weight: Font.DemiBold
+                color: pal.text
+                elide: Text.ElideMiddle
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: meetingDialog.phase !== "done"
+                text: meetingDialog.ms && meetingDialog.ms.remoteAvailable
+                      ? qsTr("Choose a recording. Viska writes down what was said and who said it. Your Viska Server does the work; the recording is removed from it afterwards.")
+                      : qsTr("Choose a recording. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.")
+                color: pal.textMuted
+                wrapMode: Text.WordWrap
+            }
 
-                Item { Layout.preferredHeight: 6 }
-
-                Label {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    text: qsTr("Transcribe a meeting or interview")
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    color: pal.text
-                    wrapMode: Text.WordWrap
+            // ---- the recording and how to transcribe it ----
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Button {
+                    text: qsTr("Choose recording…")
+                    enabled: meetingDialog.ms !== null && !meetingDialog.busy
+                    onClicked: meetingDialog.ms.chooseFile(root.defaultRecordingFolderUrl(),
+                                                           qsTr("Choose a recording"))
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    text: meetingDialog.ms && meetingDialog.ms.remoteAvailable
-                          ? qsTr("Choose a recording. Viska writes down what was said and who said it. Your Viska Server does the work; the recording is removed from it afterwards.")
-                          : qsTr("Choose a recording. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.")
-                    color: pal.textMuted
-                    wrapMode: Text.WordWrap
+                    text: meetingDialog.ms && meetingDialog.ms.fileName
+                          ? meetingDialog.ms.fileName : qsTr("No recording chosen")
+                    color: meetingDialog.ms && meetingDialog.ms.fileName ? pal.text : pal.textMuted
+                    elide: Text.ElideMiddle
                 }
+            }
 
-                // ---- the recording ----
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    spacing: 12
-                    Button {
-                        text: qsTr("Choose recording…")
-                        enabled: meetingDialog.ms !== null && !meetingDialog.busy
-                        onClicked: meetingDialog.ms.chooseFile(root.defaultRecordingFolderUrl(),
-                                                               qsTr("Choose a recording"))
+            // No speaker-count choice: measured on Riksdag voices, a given count made the
+            // clustering worse (73 % against 95 % speaker accuracy detected automatically).
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Label { text: qsTr("Language"); color: pal.textMuted }
+                ComboBox {
+                    id: meetingLanguageBox
+                    objectName: "meetingLanguageBox"
+                    Layout.preferredWidth: 220
+                    textRole: "label"
+                    valueRole: "code"
+                    enabled: !meetingDialog.busy
+                    function reload() {
+                        var ms = meetingDialog.ms
+                        model = ms ? ms.languageOptions() : []
+                        currentIndex = Math.max(0, indexOfValue(root.meetingLanguage))
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        text: meetingDialog.ms && meetingDialog.ms.fileName
-                              ? meetingDialog.ms.fileName : qsTr("No recording chosen")
-                        color: meetingDialog.ms && meetingDialog.ms.fileName ? pal.text : pal.textMuted
-                        elide: Text.ElideMiddle
+                    onActivated: root.meetingLanguage = currentValue
+                    Connections {
+                        target: root
+                        function onMeetingLanguageChanged() {
+                            meetingLanguageBox.currentIndex =
+                                Math.max(0, meetingLanguageBox.indexOfValue(root.meetingLanguage))
+                        }
                     }
                 }
-
-                // ---- speakers ----
-                // No speaker-count choice: measured on Riksdag voices, a given count made the
-                // clustering worse (73 % against 95 % speaker accuracy detected automatically).
                 CheckBox {
-                    id: identifySpeakers
-                    Layout.leftMargin: 20
-                    text: qsTr("Identify speakers")
+                    id: meetingIdentifySpeakers
+                    objectName: "meetingIdentifySpeakers"
+                    text: qsTr("Tell speakers apart")
                     checked: true
                     enabled: !meetingDialog.busy
                 }
-
-                RowLayout {
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    spacing: 8
-                    Button {
-                        text: meetingDialog.phase === "done" ? qsTr("Transcribe again") : qsTr("Transcribe")
-                        highlighted: true
-                        visible: !meetingDialog.busy
-                        enabled: meetingDialog.ms !== null && meetingDialog.chosenPath !== ""
-                        onClicked: meetingDialog.ms.start(meetingDialog.chosenPath, 0,
-                                                          identifySpeakers.checked)
-                    }
-                    Button {
-                        text: qsTr("Cancel")
-                        visible: meetingDialog.busy
-                        onClicked: meetingDialog.ms.cancel()
-                    }
+                Item { Layout.fillWidth: true }
+                Button {
+                    objectName: "meetingTranscribeButton"
+                    text: meetingDialog.phase === "done" ? qsTr("Transcribe again") : qsTr("Transcribe")
+                    highlighted: true
+                    visible: !meetingDialog.busy
+                    enabled: meetingDialog.ms !== null && meetingDialog.chosenPath !== ""
+                    onClicked: root.startMeeting(meetingDialog.chosenPath,
+                                                 meetingIdentifySpeakers.checked,
+                                                 root.meetingLanguage, meetingDialog)
                 }
-
-                // ---- progress ----
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    spacing: 6
+                Button {
+                    objectName: "meetingCancelButton"
+                    text: meetingDialog.cancelling ? qsTr("Cancelling…") : qsTr("Cancel")
                     visible: meetingDialog.busy
-                    ProgressBar {
-                        Layout.fillWidth: true
-                        from: 0; to: 1
-                        value: meetingDialog.ms ? meetingDialog.ms.progress : 0
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: meetingDialog.ms ? meetingDialog.ms.statusText : ""
-                        color: pal.textMuted
-                        wrapMode: Text.WordWrap
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("You can keep dictating meanwhile; dictation goes first.")
-                        color: pal.textMuted
-                        font.pixelSize: 12
-                        wrapMode: Text.WordWrap
-                    }
+                    enabled: !meetingDialog.cancelling
+                    onClicked: meetingDialog.ms.cancel()
                 }
+            }
 
+            // ---- progress ----
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: meetingDialog.busy
+                ProgressBar {
+                    Layout.fillWidth: true
+                    from: 0; to: 1
+                    indeterminate: meetingDialog.cancelling
+                    value: meetingDialog.ms ? meetingDialog.ms.progress : 0
+                }
                 Label {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    visible: text !== ""
-                    text: meetingDialog.ms && (meetingDialog.phase === "error") ? meetingDialog.ms.errorText : ""
-                    color: pal.danger
+                    text: meetingDialog.ms ? meetingDialog.ms.statusText : ""
+                    color: pal.textMuted
                     wrapMode: Text.WordWrap
                 }
-
-                // ---- the transcript ----
-                ColumnLayout {
+                Label {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 24; Layout.rightMargin: 24
-                    spacing: 8
-                    visible: meetingDialog.phase === "done"
+                    visible: !meetingDialog.cancelling
+                    text: qsTr("You can keep dictating meanwhile; dictation goes first.")
+                    color: pal.textMuted
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
+            }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true
-                            text: !meetingDialog.ms || meetingDialog.ms.speakerCount === 0
-                                  ? qsTr("Transcript")
-                                  : meetingDialog.ms.speakerCount === 1
-                                    ? qsTr("Transcript · 1 speaker")
-                                    : qsTr("Transcript · %1 speakers").arg(meetingDialog.ms.speakerCount)
-                            font.weight: Font.DemiBold
-                            color: pal.text
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: meetingDialog.ms && (meetingDialog.phase === "error") ? meetingDialog.ms.errorText : ""
+                color: pal.danger
+                wrapMode: Text.WordWrap
+            }
+
+            // ---- the transcript ----
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 8
+                visible: meetingDialog.phase === "done"
+                Label {
+                    Layout.fillWidth: true
+                    text: !meetingDialog.ms || meetingDialog.ms.speakerCount === 0
+                          ? qsTr("Transcript")
+                          : meetingDialog.ms.speakerCount === 1
+                            ? qsTr("Transcript · 1 speaker")
+                            : qsTr("Transcript · %1 speakers").arg(meetingDialog.ms.speakerCount)
+                    font.weight: Font.DemiBold
+                    color: pal.text
+                }
+                Button {
+                    text: qsTr("Copy")
+                    onClicked: meetingDialog.ms.copyResult()
+                }
+                Button {
+                    id: meetingSaveButton
+                    objectName: "meetingSaveButton"
+                    text: qsTr("Save as…")
+                    highlighted: meetingDialog.ms !== null && meetingDialog.ms.unsaved === true
+                    onClicked: meetingSaveMenu.open()
+                    Menu {
+                        id: meetingSaveMenu
+                        y: meetingSaveButton.height
+                        MenuItem {
+                            text: qsTr("Document (.md)")
+                            onTriggered: meetingDialog.ms.chooseAndSave("md")
                         }
-                        Button {
-                            text: qsTr("Copy")
-                            onClicked: meetingDialog.ms.copyResult()
+                        MenuItem {
+                            text: qsTr("Text with timestamps (.txt)")
+                            onTriggered: meetingDialog.ms.chooseAndSave("txt")
                         }
-                        Button {
-                            id: meetingSaveButton
-                            text: qsTr("Save as…")
-                            onClicked: meetingSaveMenu.open()
-                            Menu {
-                                id: meetingSaveMenu
-                                y: meetingSaveButton.height
-                                MenuItem {
-                                    text: qsTr("Text with timestamps (.txt)")
-                                    onTriggered: meetingDialog.ms.chooseAndSave("txt")
-                                }
-                                MenuItem {
-                                    text: qsTr("Subtitles (.srt)")
-                                    onTriggered: meetingDialog.ms.chooseAndSave("srt")
-                                }
-                                MenuItem {
-                                    text: qsTr("Web subtitles (.vtt)")
-                                    onTriggered: meetingDialog.ms.chooseAndSave("vtt")
-                                }
-                            }
+                        MenuItem {
+                            text: qsTr("Subtitles (.srt)")
+                            onTriggered: meetingDialog.ms.chooseAndSave("srt")
                         }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        visible: text !== ""
-                        text: meetingDialog.ms && meetingDialog.ms.savedTo
-                              ? qsTr("Saved: %1").arg(meetingDialog.ms.savedTo) : ""
-                        color: pal.success
-                        elide: Text.ElideMiddle
-                    }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.max(220, meetingDialog.height - 420)
-                        color: pal.surface
-                        border.color: pal.border
-                        radius: 8
-                        ScrollView {
-                            anchors.fill: parent
-                            anchors.margins: 1
-                            TextArea {
-                                objectName: "meetingTranscript"
-                                readOnly: true
-                                selectByMouse: true
-                                wrapMode: TextEdit.Wrap
-                                textFormat: TextEdit.PlainText
-                                text: meetingDialog.ms ? meetingDialog.ms.resultText : ""
-                                color: pal.text
-                                padding: 12
-                                background: null
-                            }
+                        MenuItem {
+                            text: qsTr("Web subtitles (.vtt)")
+                            onTriggered: meetingDialog.ms.chooseAndSave("vtt")
                         }
                     }
                 }
-
-                Item { Layout.preferredHeight: 16 }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text !== "" && meetingDialog.phase === "done"
+                text: meetingDialog.ms && meetingDialog.ms.savedTo
+                      ? qsTr("Saved: %1").arg(meetingDialog.ms.savedTo) : ""
+                color: pal.success
+                elide: Text.ElideMiddle
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 160
+                visible: meetingDialog.phase === "done"
+                color: pal.surface
+                border.color: pal.border
+                radius: 8
+                ScrollView {
+                    id: meetingTranscriptScroll
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    ScrollBar.vertical: ViskaScrollBar {
+                        parent: meetingTranscriptScroll
+                        x: meetingTranscriptScroll.mirrored ? 0
+                           : meetingTranscriptScroll.width - width
+                        y: meetingTranscriptScroll.topPadding
+                        height: meetingTranscriptScroll.availableHeight
+                        visible: size < 0.99  // a pixel of padding must not show a full bar
+                    }
+                    TextArea {
+                        objectName: "meetingTranscript"
+                        readonly property string html: meetingDialog.transcriptHtml()
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        textFormat: html ? TextEdit.RichText : TextEdit.PlainText
+                        text: html ? html : (meetingDialog.ms ? meetingDialog.ms.resultText : "")
+                        font.pixelSize: 15
+                        color: pal.text
+                        selectedTextColor: pal.selectionText
+                        selectionColor: pal.accent
+                        leftPadding: 20
+                        rightPadding: 20
+                        topPadding: 16
+                        bottomPadding: 16
+                        background: null
+                    }
+                }
+            }
+            Item {
+                Layout.fillHeight: true
+                visible: meetingDialog.phase !== "done"
             }
         }
     }

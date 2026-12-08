@@ -818,7 +818,7 @@ class TestFlow:
         source = tmp_path / "interview.ogg"
         source.write_bytes(b"not really ogg")
         decoded = np.linspace(-0.2, 0.2, 16_000, dtype=np.float32)
-        monkeypatch.setattr(svc, "_decode_audio_file", lambda path: decoded)
+        monkeypatch.setattr(svc, "_decode_audio_file", lambda path, cancelled=None: decoded)
 
         with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
             assert svc.transcribeAudioFile(str(source))
@@ -854,6 +854,34 @@ class TestFlow:
         with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
             assert not svc.transcribeAudioFile(str(source))
 
+        assert blocker.args[0] == "Viska is busy"
+
+    def test_choose_audio_file_only_picks_the_file(self, service, monkeypatch) -> None:
+        # The import dialog decides afterwards: editor text or a meeting transcript.
+        svc, controller, _ = service
+        opened: list[tuple[str, str]] = []
+
+        def fake_open(title: str, folder: str) -> str:
+            opened.append((title, folder))
+            return "/recordings/interview.m4a"
+
+        monkeypatch.setattr(svc._audio_file_chooser, "open", fake_open)
+        assert svc.chooseAudioFile("file:///recordings", "Import audio file") == (
+            "/recordings/interview.m4a"
+        )
+        assert opened == [("Import audio file", "file:///recordings")]
+        assert controller.app_state is AppState.IDLE
+        assert svc._active_job is None
+
+    def test_choose_audio_file_refuses_while_busy(self, service, monkeypatch, qtbot) -> None:
+        svc, controller, _ = service
+        monkeypatch.setattr(
+            svc._audio_file_chooser, "open",
+            lambda *_: pytest.fail("no chooser while busy"),
+        )
+        controller.startListening()
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert svc.chooseAudioFile("", "Import audio file") == ""
         assert blocker.args[0] == "Viska is busy"
 
 
@@ -1068,3 +1096,148 @@ def test_app_probe_ignores_result_after_context_snapshot(service) -> None:
     probe.detected.emit(probe.request_id, "Slack")
     assert svc.app_for_recording() == ""
     svc.cancel()
+
+
+class TestCancelTranscription:
+    @staticmethod
+    def _gated_engine(monkeypatch, texts):
+        """FakeEngine whose transcribe() blocks until released; returns (state, started)."""
+        started = threading.Event()
+        release = threading.Event()
+        calls: list[int] = []
+
+        def transcribe(self, audio, language=None, on_segment=None):
+            calls.append(int(audio.size))
+            started.set()
+            assert release.wait(5)
+            text = texts[min(len(calls), len(texts)) - 1]
+            return TranscribeResult(segments=[Segment(text, 0, 500)])
+
+        monkeypatch.setattr(FakeEngine, "transcribe", transcribe)
+        return calls, started, release
+
+    @staticmethod
+    def _import(svc, tmp_path, monkeypatch, seconds=2):
+        source = tmp_path / "talk.wav"
+        source.write_bytes(b"audio")
+        audio = np.zeros(seconds * 16_000, dtype=np.float32)
+        monkeypatch.setattr(svc, "_decode_audio_file", lambda path, cancelled=None: audio)
+        return source
+
+    def test_cancel_discards_result_goes_idle_and_logs(
+        self, service, tmp_path, monkeypatch, qtbot, caplog
+    ) -> None:
+        svc, controller, _ = service
+        _, started, release = self._gated_engine(monkeypatch, ["lost"])
+        source = self._import(svc, tmp_path, monkeypatch)
+        texts: list[str] = []
+        errors: list[str] = []
+        aborted: list[bool] = []
+        svc.finalText.connect(texts.append)
+        svc.errorOccurred.connect(lambda message, hint: errors.append(message))
+        svc.deliveryAborted.connect(aborted.append)
+        assert svc.transcribeAudioFile(str(source))
+        assert started.wait(2)
+        assert svc.canCancelTranscription
+        worker = svc._worker
+        with caplog.at_level(logging.INFO, logger="viska.dictation"), qtbot.waitSignal(
+            svc.canCancelTranscriptionChanged, timeout=1000
+        ):
+            svc.cancelTranscription()
+        assert controller.app_state is AppState.IDLE
+        assert not svc.canCancelTranscription
+        assert aborted == [False]
+        release.set()
+        worker.join(5)
+        qtbot.wait(100)
+        assert texts == [] and errors == []
+        assert controller.app_state is AppState.IDLE
+        cancelled = [
+            r.getMessage() for r in caplog.records if "transcription_cancelled" in r.getMessage()
+        ]
+        assert len(cancelled) == 1 and cancelled[0].startswith("transcription_cancelled job=")
+        assert "seconds_done=" in cancelled[0] and "lost" not in cancelled[0]
+
+    def test_cancel_between_long_form_chunks_skips_remaining_chunks(
+        self, service, tmp_path, monkeypatch, qtbot
+    ) -> None:
+        svc, controller, _ = service
+        calls, started, release = self._gated_engine(monkeypatch, ["chunk"])
+        source = self._import(svc, tmp_path, monkeypatch, seconds=150)  # three chunks
+        errors: list[str] = []
+        svc.errorOccurred.connect(lambda message, hint: errors.append(message))
+        assert svc.transcribeAudioFile(str(source))
+        assert started.wait(2)
+        worker = svc._worker
+        svc.cancelTranscription()
+        release.set()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert len(calls) == 1  # the other chunks never reached the engine
+        assert errors == []
+        assert controller.app_state is AppState.IDLE
+
+    def test_new_job_right_after_cancel_delivers_only_its_own_text(
+        self, service, tmp_path, monkeypatch, qtbot
+    ) -> None:
+        svc, controller, _ = service
+        calls, started, release = self._gated_engine(monkeypatch, ["old", "new"])
+        source = self._import(svc, tmp_path, monkeypatch)
+        texts: list[str] = []
+        svc.finalText.connect(texts.append)
+        assert svc.transcribeAudioFile(str(source))
+        assert started.wait(2)
+        old_worker = svc._worker
+        svc.cancelTranscription()
+        assert svc.transcribeAudioFile(str(source))  # queues on the inference lock
+        assert controller.app_state is AppState.TRANSCRIBING
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            release.set()
+        old_worker.join(5)
+        qtbot.wait(100)
+        assert texts == ["new"]
+        assert controller.app_state is AppState.IDLE
+
+    def test_cancel_with_nothing_running_does_nothing(self, service, caplog) -> None:
+        svc, controller, _ = service
+        aborted: list[bool] = []
+        svc.deliveryAborted.connect(aborted.append)
+        with caplog.at_level(logging.INFO, logger="viska.dictation"):
+            svc.cancelTranscription()
+        assert controller.app_state is AppState.IDLE
+        assert aborted == []
+        assert not svc.canCancelTranscription
+        assert not [r for r in caplog.records if "transcription_cancelled" in r.getMessage()]
+        controller.startListening()  # recording is cancelled by cancel(), not by this slot
+        svc.cancelTranscription()
+        assert controller.app_state is AppState.LISTENING
+
+    def test_cancel_stops_the_ffmpeg_decode(self, service, tmp_path, qtbot) -> None:
+        svc, controller, _ = service
+        entered = threading.Event()
+        observed: list[bool] = []
+
+        def decode(path, cancelled=None):
+            entered.set()
+            assert cancelled is not None
+            for _ in range(200):
+                if cancelled():
+                    observed.append(True)
+                    raise dictation_mod._JobCancelled
+                threading.Event().wait(0.01)
+            raise AssertionError("decode was never cancelled")
+
+        svc._decode_audio_file = decode
+        source = tmp_path / "talk.wav"
+        source.write_bytes(b"audio")
+        errors: list[str] = []
+        svc.errorOccurred.connect(lambda message, hint: errors.append(message))
+        assert svc.transcribeAudioFile(str(source))
+        assert entered.wait(2)
+        worker = svc._worker
+        svc.cancelTranscription()
+        worker.join(5)
+        assert observed == [True]
+        qtbot.wait(100)
+        assert errors == []
+        assert controller.app_state is AppState.IDLE
