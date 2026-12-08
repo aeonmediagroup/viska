@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Collection
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from viska.core.cuda_runtime import CudaRuntimeStatus, probe_cuda_runtime
+from viska.core.engines.manager import EngineManager
 from viska.core.engines.nvidia import nvidia_setup_command
 from viska.core.gpu import detect_acceleration, detect_gpu
 from viska.core.languages import LANGUAGE_NAMES
@@ -43,6 +45,9 @@ from viska.core.settings import SettingsService
 from viska.core.sysinfo import system_ram_gb
 
 log = logging.getLogger("viska.models")
+
+# Download states during which a model (and the runtime it needs) is on its way.
+_ACTIVE_STATES = ("queued", "preparing", "downloading", "verifying")
 
 
 def _group(model: CatalogModel) -> str:
@@ -161,10 +166,13 @@ class ModelsController(QObject):
         downloads: DownloadManager,
         ui_language: str = "en",
         parent: QObject | None = None,
+        engines: EngineManager | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
         self._downloads = downloads
+        # Loaded engines are unloaded before the files they run from are deleted.
+        self._engines = engines
         self._ui_language = ui_language
         self._catalog = load_catalog()
         settings.languageFavoritesChanged.connect(self.refresh)
@@ -290,6 +298,8 @@ class ModelsController(QObject):
         model = self._catalog.by_id(model_id)
         if model is None:
             return
+        if model.engine == "cohere":
+            self._unload_cohere_engines((model.id,))
         target = (
             external_runtime_dir(model)
             if not model.downloadable
@@ -307,16 +317,31 @@ class ModelsController(QObject):
             self._remove_unused_runtimes()
         self.refresh()
 
+    def _unload_cohere_engines(self, model_ids: Collection[str]) -> None:
+        """Stop the CrispASR child of every loaded engine that runs one of these models."""
+        if self._engines is None or not model_ids:
+            return
+        wanted = frozenset(model_ids)
+        self._engines.invalidate(
+            lambda key: len(key) > 1 and key[0] == "local" and key[1] in wanted
+        )
+
+    def _is_downloading(self, model_id: str) -> bool:
+        return self._states.get(model_id, "").split(":")[0] in _ACTIVE_STATES
+
     def _remove_unused_runtimes(self) -> None:
-        """Delete the CrispASR runtimes once no installed Cohere model needs them."""
+        """Delete the CrispASR runtimes once no Cohere model needs them.
+
+        A Cohere model that is installed, queued or being downloaded needs its runtime.
+        """
         directory = self._dir()
-        if any(
-            m.engine == "cohere" and is_installed(m, directory) for m in self._catalog.models
-        ):
+        cohere = [m for m in self._catalog.models if m.engine == "cohere"]
+        if any(is_installed(m, directory) or self._is_downloading(m.id) for m in cohere):
             return
         root = runtimes_dir(directory)
         if not root.is_dir():
             return
+        self._unload_cohere_engines([m.id for m in cohere])
         for entry in root.iterdir():
             if not entry.name.startswith("crispasr-"):
                 continue
@@ -398,12 +423,7 @@ class ModelsController(QObject):
             # Derived from the download state, NOT from progress arrival —
             # the bar must appear the instant the user clicks Download
             # (field feedback: "no downloading indicator").
-            downloading = state_raw.split(":")[0] in (
-                "queued",
-                "preparing",
-                "downloading",
-                "verifying",
-            )
+            downloading = state_raw.split(":")[0] in _ACTIVE_STATES
             weights_installed = is_installed(model, directory)
             # A Cohere model whose runtime is missing is not usable: the row offers
             # Download, which then fetches only the runtime.

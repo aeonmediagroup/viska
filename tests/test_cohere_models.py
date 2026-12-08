@@ -337,6 +337,99 @@ class TestModelsController:
         controller.remove(NANO)
         assert not runtime.exists() and not stale.exists() and not sidecar.exists()
 
+    def _install_runtime(self, host_env: Path) -> Path:
+        runtime = host_env / "runtimes" / "crispasr-0.8.57-macos-arm64"
+        (runtime / "crispasr-macos-arm64").mkdir(parents=True)
+        (runtime / "crispasr-macos-arm64" / "crispasr").write_text("x")
+        (host_env / "runtimes" / "crispasr-0.8.57-macos-arm64.installed.json").write_text(
+            '{"file_count": 1}')
+        return runtime
+
+    def test_removing_a_model_unloads_its_engine_before_deleting_files(
+        self, host_env, settings
+    ) -> None:
+        from viska.core.engines.manager import EngineManager, Priority
+
+        catalog = load_catalog(user_path=NO_USER_CATALOG, platform="darwin-arm64")
+        big, nano = catalog.by_id(BIG), catalog.by_id(NANO)
+        assert big is not None and nano is not None
+        for model in (big, nano):
+            model_path(model, host_env).write_bytes(b"x")
+        self._install_runtime(host_env)
+
+        events: list[str] = []
+
+        class Engine:
+            def __init__(self, name: str, gguf: Path | None) -> None:
+                self.name, self.gguf = name, gguf
+
+            def unload(self) -> None:
+                # Still on disk: the child is stopped before its files go away.
+                still_there = self.gguf is None or self.gguf.exists()
+                events.append(f"unload {self.name} files_present={still_there}")
+
+        manager = EngineManager()
+        for model in (big, nano):
+            key = ("local", model.id, "0", "auto", str(host_env))
+            manager.acquire_engine(
+                key, lambda m=model: Engine(m.id, model_path(m, host_env)),
+                priority=Priority.LOCAL,
+            ).release()
+        manager.acquire_engine(
+            ("remote", "somewhere", nano.id), lambda: Engine("remote", None),
+            priority=Priority.LOCAL,
+        ).release()
+        controller = ModelsController(settings, FakeDownloads(), engines=manager)
+        controller.remove(BIG)
+        assert events == [f"unload {BIG} files_present=True"]
+        assert not model_path(big, host_env).exists()
+        # The other model and the remote engine keep running.
+        assert {info.key[1] for info in manager.loaded()} == {NANO, "somewhere"}
+        controller.remove(NANO)
+        assert events[1] == f"unload {NANO} files_present=True"
+        manager.shutdown()
+
+    def test_removing_the_last_model_unloads_before_the_runtime_goes(
+        self, host_env, settings
+    ) -> None:
+        catalog = load_catalog(user_path=NO_USER_CATALOG, platform="darwin-arm64")
+        nano = catalog.by_id(NANO)
+        assert nano is not None
+        model_path(nano, host_env).write_bytes(b"x")
+        runtime = self._install_runtime(host_env)
+        seen: list[tuple[list[bool], bool]] = []
+
+        class Engines:
+            def invalidate(self, predicate: Any) -> None:
+                matches = [predicate(("local", m, "0", "auto", "/d")) for m in (BIG, NANO)]
+                seen.append((matches, runtime.exists()))
+
+        controller = ModelsController(settings, FakeDownloads(), engines=Engines())
+        controller.remove(NANO)
+        # Once for the model, once for every Cohere model before the runtime folder goes.
+        assert seen[0] == ([False, True], True)
+        assert seen[-1] == ([True, True], True)
+        assert not runtime.exists()
+
+    def test_a_runtime_stays_while_another_cohere_model_downloads(
+        self, host_env, settings
+    ) -> None:
+        catalog = load_catalog(user_path=NO_USER_CATALOG, platform="darwin-arm64")
+        big, nano = catalog.by_id(BIG), catalog.by_id(NANO)
+        assert big is not None and nano is not None
+        model_path(big, host_env).write_bytes(b"x")
+        runtime = self._install_runtime(host_env)
+        controller = _make_controller(settings, FakeDownloads())
+        for active in ("queued", "preparing", "downloading", "verifying"):
+            controller._on_state(NANO, active, "")
+            model_path(big, host_env).write_bytes(b"x")
+            controller.remove(BIG)
+            assert runtime.is_dir(), active
+        controller._on_state(NANO, "failed", "HTTP 500")  # no longer on its way
+        model_path(big, host_env).write_bytes(b"x")
+        controller.remove(BIG)
+        assert not runtime.exists()
+
     def test_finished_download_assigns_cohere_once_model_and_runtime_are_installed(
         self, host_env, settings
     ) -> None:

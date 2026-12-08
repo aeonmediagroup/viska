@@ -151,7 +151,7 @@ class ViskaShell:
         )
         self.models = ModelsController(
             self.settings, self.downloads,
-            ui_language=self.translations.current, parent=app,
+            ui_language=self.translations.current, parent=app, engines=self.engines,
         )
         from viska.core.languages import LanguageController
 
