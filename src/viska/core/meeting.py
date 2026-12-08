@@ -5,7 +5,10 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import subprocess
+import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -14,20 +17,25 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from viska.core import diarize, secrets
-from viska.core.dictation import DictationService
+from viska.core.dictation import DictationService, _resolve_ffmpeg
 from viska.core.engines.base import drop_edge_hallucinations
 from viska.core.engines.longform import _plan_long_form_chunks
 from viska.core.engines.manager import EngineCancelled, EngineManager, Priority
-from viska.core.filechooser import NativeAudioFileChooser
+from viska.core.filechooser import VIDEO_EXTENSIONS, NativeAudioFileChooser
 from viska.core.hostclient import host_http_client
 from viska.core.models.registry import models_dir
 from viska.core.settings import SettingsService
+from viska.core.startup import no_console_subprocess_kwargs
 
 if TYPE_CHECKING:
     from viska.core.languages import LanguageController
 
 RATE = 16_000
 FORMATS = ("txt", "md", "srt", "vtt")
+# The Viska Server accepts at most 1 GiB per upload. Films, and any file above this size, are
+# reduced to their sound before they are sent.
+EXTRACT_ABOVE_BYTES = 256 * 1024 * 1024
+FFMPEG_EXTRACT_TIMEOUT_SECONDS = 1800
 
 log = logging.getLogger(__name__)
 
@@ -497,6 +505,82 @@ class MeetingService(QObject):
         token = secrets.get_remote_host_token(url, pin)
         if not token:
             raise RuntimeError(self.tr("Configure the Viska Server token in Remote GPU settings."))
+        if not self._needs_audio_extraction(path):
+            return self._upload_and_poll(
+                generation, path, count, identify, cancelled, language, url, pin, token
+            )
+        # Upload the sound only. The scratch directory is the system's temporary directory
+        # (TMPDIR), never the user's folder, and goes away on success, error and cancel alike.
+        with tempfile.TemporaryDirectory(prefix="viska-meeting-") as scratch:
+            self._emit(generation, "transcribing", 0.02)
+            audio = self._extract_audio(path, Path(scratch) / "audio.flac", cancelled)
+            return self._upload_and_poll(
+                generation, audio, count, identify, cancelled, language, url, pin, token
+            )
+
+    @staticmethod
+    def _needs_audio_extraction(path: Path) -> bool:
+        if path.suffix.lower().lstrip(".") in VIDEO_EXTENSIONS:
+            return True
+        try:
+            return path.stat().st_size > EXTRACT_ABOVE_BYTES
+        except OSError:
+            return False
+
+    def _extract_audio(self, source: Path, target: Path, cancelled: threading.Event) -> Path:
+        """Write the sound of ``source`` to ``target`` as mono 16 kHz FLAC."""
+        ffmpeg = _resolve_ffmpeg()
+        if ffmpeg is None:
+            raise RuntimeError(self.tr("FFmpeg is required to import audio files."))
+        command = [
+            ffmpeg, "-nostdin", "-y", "-hide_banner", "-loglevel", "error",
+            "-protocol_whitelist", "file,pipe", "-i", str(source.resolve()),
+            "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000", "-sample_fmt", "s16",
+            "-c:a", "flac", str(target),
+        ]
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            **no_console_subprocess_kwargs(),
+        )
+        try:
+            deadline = time.monotonic() + FFMPEG_EXTRACT_TIMEOUT_SECONDS
+            while True:
+                if cancelled.is_set():
+                    raise _Cancelled
+                try:
+                    _out, stderr = process.communicate(timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(self.tr("Could not decode the audio file.")) from None
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+        detail = (stderr or b"").decode("utf-8", errors="replace")
+        if "does not contain any stream" in detail:
+            raise RuntimeError(self.tr("This file has no sound to transcribe."))
+        if process.returncode != 0:
+            raise RuntimeError(detail.strip() or self.tr("Could not decode the audio file."))
+        if not target.is_file() or target.stat().st_size == 0:
+            raise RuntimeError(self.tr("This file has no sound to transcribe."))
+        return target
+
+    def _upload_and_poll(
+        self,
+        generation: int,
+        path: Path,
+        count: int,
+        identify: bool,
+        cancelled: threading.Event,
+        language: str,
+        url: str,
+        pin: str | None,
+        token: str,
+    ) -> list[diarize.Segment]:
         meeting_id: str | None = None
         try:
             with host_http_client(

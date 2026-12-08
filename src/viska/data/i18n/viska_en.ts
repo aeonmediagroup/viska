@@ -3797,6 +3797,21 @@ Technical details: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>FFmpeg is required to import audio files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>Could not decode the audio file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>This file has no sound to transcribe.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../core/meeting.py" line="534"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation type="unfinished"></translation>

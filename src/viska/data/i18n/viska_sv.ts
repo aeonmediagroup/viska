@@ -3831,6 +3831,21 @@ Teknisk information: %1</translation>
         <translation>Ange token för Viska Server under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>FFmpeg is required to import audio files.</source>
+        <translation>FFmpeg krävs för att importera ljudfiler.</translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>Could not decode the audio file.</source>
+        <translation>Kunde inte avkoda ljudfilen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="520"/>
+        <source>This file has no sound to transcribe.</source>
+        <translation>Filen har inget ljud att transkribera.</translation>
+    </message>
+    <message>
         <location filename="../../core/meeting.py" line="534"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation>Viska Server kunde inte transkribera mötet.</translation>
