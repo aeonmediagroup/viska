@@ -109,17 +109,24 @@ def test_local_lifecycle_save_and_priority(monkeypatch: Any, qtbot: Any, tmp_pat
     assert service.start(str(path), 0, True, "")
     await_status(qtbot, service, "done")
     assert service.progress == 1
-    assert service.resultText == "[00:00:01] Talare 1: spoken"
+    assert service.resultText == "00:00:01 · Talare 1\nspoken"
     assert service.speakerCount == 1
     assert seen == [Priority.REMOTE]
-    for fmt in ("txt", "srt", "vtt"):
+    for fmt in ("txt", "md", "srt", "vtt"):
         assert service.defaultSaveUrl(fmt).endswith(f"interview.{fmt}")
         target = tmp_path / f"saved.{fmt}"
         assert service.saveResult(str(target), fmt)
-        assert "Talare 1: spoken" in target.read_text()
+        assert "Talare 1" in target.read_text()
+        assert "spoken" in target.read_text()
+    assert (tmp_path / "saved.md").read_text() == (
+        "# interview\n\n**00:00:01 · Talare 1**\n\nspoken\n"
+    )
+    assert (tmp_path / "saved.srt").read_text() == (
+        "1\n00:00:01,000 --> 00:00:02,000\nTalare 1: spoken\n"
+    )
     assert service.start(str(path), 0, False, "")
     await_status(qtbot, service, "done")
-    assert service.resultText == "[00:00:01] spoken"
+    assert service.resultText == "00:00:01\nspoken"
     assert service.speakerCount == 0
     service.shutdown()
     manager.shutdown()
@@ -289,7 +296,7 @@ def test_remote_completed_transcript(monkeypatch: Any, qtbot: Any, tmp_path: Pat
     )
     assert service.start(str(path), 0, False, "")
     await_status(qtbot, service, "done")
-    assert service.resultText == "[00:01:23] Hello"
+    assert service.resultText == "00:01:23\nHello"
     assert service.speakerCount == 0
     assert [request.method for request in requests].count("DELETE") == 0
     service.shutdown()
@@ -463,7 +470,7 @@ def test_local_and_remote_results_start_at_person_1(
     )
     assert service.start(str(path), 0, True, "")
     await_status(qtbot, service, "done")
-    assert service.resultText == "[00:00:01] Talare 1: spoken"
+    assert service.resultText == "00:00:01 · Talare 1\nspoken"
     assert service.speakerCount == 1
     service.shutdown()
     manager.shutdown()
@@ -490,6 +497,150 @@ def test_local_and_remote_results_start_at_person_1(
     )
     assert remote.start(str(path), 0, True, "")
     await_status(qtbot, remote, "done")
-    assert remote.resultText == "[00:00:00] Talare 1: Hej\n[00:00:02] Talare 2: Hallå"
+    assert remote.resultText == "00:00:00 · Talare 1\nHej\n\n00:00:02 · Talare 2\nHallå"
     remote.shutdown()
     manager.shutdown()
+
+
+def test_turns_do_not_span_a_long_pause_but_the_default_merge_is_unchanged() -> None:
+    rows = [(0, 2, 1, "a"), (10, 12, 1, "b"), (20.5, 22, 1, "c"), (23, 24, 2, "d")]
+    # Today's behaviour (the server relies on it): same speaker is always joined.
+    assert diarize.merge_consecutive(rows) == [(0, 22, 1, "a b c"), (23, 24, 2, "d")]
+    # A pause of exactly 8 s still joins; a longer one starts a new turn.
+    assert diarize.merge_consecutive(rows, 8.0) == [
+        (0, 12, 1, "a b"), (20.5, 22, 1, "c"), (23, 24, 2, "d"),
+    ]
+
+
+def test_turn_text_and_markdown_formats() -> None:
+    turns = [(754.2, 760, 2, "Hello there."), (3700, 3705, 1, "Bye.")]
+    assert diarize.to_turn_text(turns, "Person") == (
+        "00:12:34 · Person 2\nHello there.\n\n01:01:40 · Person 1\nBye."
+    )
+    assert diarize.to_turn_text(turns, "Person", show_speakers=False) == (
+        "00:12:34\nHello there.\n\n01:01:40\nBye."
+    )
+    assert diarize.to_markdown(turns, "interview", "Person") == (
+        "# interview\n\n**00:12:34 · Person 2**\n\nHello there.\n\n"
+        "**01:01:40 · Person 1**\n\nBye."
+    )
+    assert "·" not in diarize.to_markdown(turns, "interview", "Person", show_speakers=False)
+
+
+def test_long_segment_becomes_short_subtitles_inside_its_interval() -> None:
+    sentence = "This is a fairly ordinary sentence that goes on for a while, then it stops. "
+    text = (sentence * 4)[:300].strip()
+    assert len(text) > 290
+    cues = diarize.split_subtitles([(100.0, 120.0, 2, text)], "Person")
+    assert len(cues) >= 4
+    assert all(len(cue) <= 84 for _, _, cue in cues)
+    assert all(cue.startswith("Person 2: ") for _, _, cue in cues)
+    assert all(end - start <= 6.0 + 1e-9 for start, end, _ in cues)
+    starts = [start for start, _, _ in cues]
+    ends = [end for _, end, _ in cues]
+    assert starts == sorted(starts) and starts[0] == 100.0 and ends[-1] == 120.0
+    assert all(a <= b for a, b in zip(ends, starts[1:], strict=False))  # no overlap
+    assert " ".join(cue.removeprefix("Person 2: ") for _, _, cue in cues) == text  # nothing lost
+    # And the rendered files carry the same cues, in order.
+    srt = diarize.to_subtitle_srt([(100.0, 120.0, 2, text)], "Person")
+    assert srt.startswith("1\n00:01:40,000 --> ") and f"\n{len(cues)}\n" in srt
+    vtt = diarize.to_subtitle_vtt([(100.0, 120.0, 2, text)], "Person", show_speakers=False)
+    assert vtt.startswith("WEBVTT\n\n00:01:40.000 --> ") and "Person" not in vtt
+
+
+def test_subtitle_cuts_prefer_sentence_then_comma_then_space() -> None:
+    sentence = diarize.split_subtitles(
+        [(0, 4, 0, "First we met in May. Then everything changed for all of us later on.")],
+        show_speakers=False, max_chars=40,
+    )
+    assert [text for _, _, text in sentence] == [
+        "First we met in May.",
+        "Then everything changed for all of us",
+        "later on.",
+    ]
+    comma = diarize.split_subtitles(
+        [(0, 4, 0, "Well, if you really insist on it, I will gladly come along then")],
+        show_speakers=False, max_chars=40,
+    )
+    assert comma[0][2] == "Well, if you really insist on it,"
+    spaces = diarize.split_subtitles(
+        [(0, 3, 0, "alpha beta gamma delta epsilon zeta eta theta")], show_speakers=False,
+        max_chars=20,
+    )
+    assert all(len(text) <= 20 for _, _, text in spaces)
+    assert " ".join(text for _, _, text in spaces) == (
+        "alpha beta gamma delta epsilon zeta eta theta"
+    )
+    short = diarize.split_subtitles([(1, 3, 1, "Short.")], "Person")
+    assert short == [(1, 3, "Person 1: Short.")]
+    assert diarize.split_subtitles([(1, 3, 1, "  ")], "Person") == []
+
+
+def test_service_exports_turns_and_subtitles_from_the_right_source(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    long_text = ("Another quite ordinary sentence is spoken here, with a comma in it. " * 4).strip()
+    rows = [
+        {"start": 0, "end": 2, "speaker": 1, "text": "Hello."},
+        {"start": 3, "end": 5, "speaker": 1, "text": "More."},
+        {"start": 20, "end": 40, "speaker": 1, "text": long_text},
+        {"start": 41, "end": 43, "speaker": 2, "text": "Reply."},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"features": ["meetings"]})
+        if request.method == "POST":
+            request.read()
+            return httpx.Response(202, json={"id": "xyz"})
+        return httpx.Response(200, json={"status": "done", "result": {"segments": rows}})
+
+    service, settings, manager, path = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings.engine_value = lambda: "remote-host"
+    monkeypatch.setattr(
+        "viska.core.meeting.secrets.get_remote_host_token", lambda url, pin=None: "secret"
+    )
+    assert service.turns == []
+    assert service.start(str(path), 0, True, "")
+    await_status(qtbot, service, "done")
+    # The 17 s pause after "More." starts a new turn for the same speaker.
+    assert [(t["start"], t["speaker"], t["label"]) for t in service.turns] == [
+        ("00:00:00", 1, "Talare 1"),
+        ("00:00:20", 1, "Talare 1"),
+        ("00:00:41", 2, "Talare 2"),
+    ]
+    assert service.turns[0]["text"] == "Hello. More."
+    assert service.turns[1]["startSeconds"] == 20.0
+    assert service.resultText.startswith(
+        "00:00:00 · Talare 1\nHello. More.\n\n00:00:20 · Talare 1\n"
+    )
+    srt = tmp_path / "out.srt"
+    assert service.saveResult(str(srt), "srt")
+    body = srt.read_text()
+    assert "Talare 1: Hello." in body and "Talare 1: More." in body  # per segment, not per turn
+    assert "Hello. More." not in body
+    cues = body.strip().split("\n\n")
+    assert len(cues) > 5  # the 20 s segment is cut into several cues
+    assert all(len(cue.splitlines()[2]) <= 84 for cue in cues)
+    md = tmp_path / "out.md"
+    assert service.saveResult(str(md), "md")
+    assert md.read_text().startswith("# interview\n\n**00:00:00 · Talare 1**\n\nHello. More.\n\n")
+    assert not service.saveResult(str(tmp_path / "x.doc"), "doc")
+    assert service.defaultSaveUrl("md").endswith("interview.md")
+
+    settings.engine_value = lambda: "remote-host"
+    service2, settings2, manager2, path2 = make_service(
+        monkeypatch, tmp_path, httpx.MockTransport(handler)
+    )
+    settings2.engine_value = lambda: "remote-host"
+    assert service2.start(str(path2), 0, False, "")
+    await_status(qtbot, service2, "done")
+    assert {t["speaker"] for t in service2.turns} == {0}
+    assert {t["label"] for t in service2.turns} == {""}
+    assert service2.resultText.startswith("00:00:00\nHello. More.")
+    for item in (service, service2):
+        item.shutdown()
+    manager.shutdown()
+    manager2.shutdown()

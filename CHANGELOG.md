@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against a Viska Server. `languageOptions()` lists "Same as dictation" followed by the
   languages with an installed local model, or, with Remote GPU, the ones the host serves.
 
+- **Meeting transcripts as documents.** A transcript can now be saved as Markdown (`.md`, also
+  `viska meeting --format md`): a heading with the file name, then a bold time and speaker line
+  per turn. `MeetingService.turns` lists the turns for the interface: `start`, `startSeconds`,
+  `speaker`, `label` and `text` (speaker 0 and an empty label when speakers were not identified).
+
 ### Changed
 
 - **Meeting cancel is honest about when it has stopped.** Cancelling a meeting transcription now
@@ -32,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of "Speaker" and number them in the order they first say something, so the first
   speaker you read is always Person 1, also when the diarizer first heard someone in a stretch
   without words. This applies to local and Viska Server results and to every export format.
+
+- **Readable meeting transcripts and short subtitles.** The text format (and "Copy") now has one
+  block per speaker turn, `00:12:34 · Person 2` followed by the words, instead of one line per
+  fragment. The same speaker is no longer joined across a pause longer than 8 seconds. SRT and
+  WebVTT files are built from the individual segments and cut into cues of at most 84 characters
+  and 6 seconds, at sentence ends first, then commas, then spaces, with the speaker label at the
+  start of every cue.
 
 ## [0.9.1] - 2026-11-26
 

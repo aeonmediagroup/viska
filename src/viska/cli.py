@@ -141,7 +141,7 @@ def run_meeting(argv: list[str]) -> int:
         "--speakers", type=int, default=0,
         help="number of speakers (0 = detect, the default and usually the more accurate)")
     parser.add_argument("--no-speakers", action="store_true", help="no speaker labels")
-    parser.add_argument("--format", choices=("txt", "srt", "vtt"), default="txt")
+    parser.add_argument("--format", choices=("txt", "md", "srt", "vtt"), default="txt")
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args(argv)
     if not 0 <= args.speakers <= 10:

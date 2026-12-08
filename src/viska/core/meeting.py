@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from viska.core.languages import LanguageController
 
 RATE = 16_000
+FORMATS = ("txt", "md", "srt", "vtt")
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +86,10 @@ class MeetingService(QObject):
         self._languages: LanguageController | None = None
         self._status = "idle"
         self._progress = 0.0
+        # Segments as transcribed (one speaker each; the source of subtitles) and the same
+        # words grouped into speaker turns (the source of the readable formats).
         self._segments: list[diarize.Segment] = []
+        self._turns: list[diarize.Segment] = []
         self._with_speakers = True
         self._speaker_count = 0
         self._path: Path | None = None
@@ -143,11 +147,37 @@ class MeetingService(QObject):
         }[self._status]
 
     def _get_result_text(self) -> str:
-        return diarize.to_text(
-            self._segments, self.tr("Person"), show_speakers=self._with_speakers
-        )
+        return self._render("txt")
 
     resultText = Property(str, _get_result_text, notify=resultTextChanged)
+
+    def _get_turns(self) -> list[dict[str, object]]:
+        label = self.tr("Person")
+        return [
+            {
+                "start": diarize.clock(start),
+                "startSeconds": start,
+                "speaker": speaker if self._with_speakers else 0,
+                "label": f"{label} {speaker}" if self._with_speakers else "",
+                "text": text,
+            }
+            for start, _end, speaker, text in self._turns
+        ]
+
+    turns = Property("QVariantList", _get_turns, notify=resultTextChanged)  # type: ignore[arg-type]
+
+    def _render(self, fmt: str) -> str:
+        """The transcript in ``fmt``: txt and md from the turns, srt and vtt from the segments."""
+        label = self.tr("Person")
+        show = self._with_speakers
+        if fmt == "txt":
+            return diarize.to_turn_text(self._turns, label, show_speakers=show)
+        if fmt == "md":
+            title = self._path.stem if self._path else ""
+            return diarize.to_markdown(self._turns, title, label, show_speakers=show)
+        if fmt == "srt":
+            return diarize.to_subtitle_srt(self._segments, label, show_speakers=show)
+        return diarize.to_subtitle_vtt(self._segments, label, show_speakers=show)
 
     @Property(int, notify=speakerCountChanged)
     def speakerCount(self) -> int:
@@ -259,6 +289,7 @@ class MeetingService(QObject):
         self._path = source
         self.fileNameChanged.emit()
         self._segments = []
+        self._turns = []
         self.resultTextChanged.emit()
         self._with_speakers = identifySpeakers
         self._speaker_count = 0
@@ -405,9 +436,7 @@ class MeetingService(QObject):
         )
         if cancelled.is_set():
             raise _Cancelled
-        return diarize.merge_consecutive(
-            diarize.renumber_speakers(diarize.assign_speakers(segments, turns))
-        )
+        return diarize.renumber_speakers(diarize.assign_speakers(segments, turns))
 
     def _run_remote(
         self,
@@ -498,6 +527,9 @@ class MeetingService(QObject):
             self._set_status("error")
             return
         self._segments = list(cast("list[diarize.Segment]", segments))
+        if not identify:
+            self._segments = [(start, end, 0, text) for start, end, _, text in self._segments]
+        self._turns = diarize.merge_consecutive(self._segments, diarize.TURN_MAX_GAP_SECONDS)
         self._with_speakers = identify
         self._speaker_count = len({row[2] for row in self._segments}) if identify else 0
         self.speakerCountChanged.emit()
@@ -516,18 +548,18 @@ class MeetingService(QObject):
         if self._status == "done" and isinstance(QGuiApplication.instance(), QGuiApplication):
             clipboard = QGuiApplication.clipboard()
             if clipboard is not None:
-                clipboard.setText(self._get_result_text())
+                clipboard.setText(self._render("txt"))
 
     @Slot(str, result=str)
     def defaultSaveUrl(self, fmt: str) -> str:
-        if fmt not in ("txt", "srt", "vtt") or self._path is None:
+        if fmt not in FORMATS or self._path is None:
             return ""
         return QUrl.fromLocalFile(str(self._path.with_suffix(f".{fmt}"))).toString()
 
     @Slot(str, result=bool)
     def chooseAndSave(self, fmt: str) -> bool:
-        """Ask where to save the transcript in ``fmt`` (txt, srt or vtt), then save it."""
-        if self._status != "done" or fmt not in ("txt", "srt", "vtt"):
+        """Ask where to save the transcript in ``fmt`` (txt, md, srt or vtt), then save it."""
+        if self._status != "done" or fmt not in FORMATS:
             return False
         from viska.core.filechooser import NativeSaveFileChooser
 
@@ -535,6 +567,7 @@ class MeetingService(QObject):
                      or str(Path.home() / f"meeting.{fmt}"))
         name_filter = {
             "txt": self.tr("Text (*.txt)"),
+            "md": self.tr("Markdown (*.md)"),
             "srt": self.tr("SRT subtitles (*.srt)"),
             "vtt": self.tr("WebVTT subtitles (*.vtt)"),
         }[fmt]
@@ -558,21 +591,14 @@ class MeetingService(QObject):
 
     @Slot(str, str, result=bool)
     def saveResult(self, url: str, fmt: str) -> bool:
-        if self._status != "done" or fmt not in ("txt", "srt", "vtt"):
+        if self._status != "done" or fmt not in FORMATS:
             return False
         target = self._path_from_url(url)
         if target is None:
             return False
         if target.suffix.lower() != f".{fmt}":
             target = target.with_suffix(f".{fmt}")
-        label = self.tr("Person")
-        content = {
-            "txt": lambda: diarize.to_text(
-                self._segments, label, show_speakers=self._with_speakers
-            ),
-            "srt": lambda: diarize.to_srt(self._segments, label, show_speakers=self._with_speakers),
-            "vtt": lambda: diarize.to_vtt(self._segments, label, show_speakers=self._with_speakers),
-        }[fmt]()
+        content = self._render(fmt)
         try:
             target.write_text(content + "\n", encoding="utf-8")
         except OSError:

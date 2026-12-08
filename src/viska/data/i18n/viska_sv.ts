@@ -3626,42 +3626,42 @@ Teknisk information: %1</translation>
 <context>
     <name>MeetingService</name>
     <message>
-        <location filename="../../core/meeting.py" line="135"/>
+        <location filename="../../core/meeting.py" line="139"/>
         <source>Ready</source>
         <translation>Klart</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="136"/>
+        <location filename="../../core/meeting.py" line="140"/>
         <source>Preparing meeting…</source>
         <translation>Förbereder mötet…</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="137"/>
+        <location filename="../../core/meeting.py" line="141"/>
         <source>Transcribing meeting…</source>
         <translation>Transkriberar mötet…</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="138"/>
+        <location filename="../../core/meeting.py" line="142"/>
         <source>Identifying speakers…</source>
         <translation>Skiljer på talarna…</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="139"/>
+        <location filename="../../core/meeting.py" line="143"/>
         <source>Meeting transcription ready</source>
         <translation>Mötet är transkriberat</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="140"/>
+        <location filename="../../core/meeting.py" line="144"/>
         <source>Meeting transcription failed</source>
         <translation>Mötet kunde inte transkriberas</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="141"/>
+        <location filename="../../core/meeting.py" line="145"/>
         <source>Cancelling…</source>
         <translation>Avbryter…</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="142"/>
+        <location filename="../../core/meeting.py" line="146"/>
         <source>Meeting transcription cancelled</source>
         <translation>Transkriberingen av mötet avbröts</translation>
     </message>
@@ -3670,68 +3670,73 @@ Teknisk information: %1</translation>
         <translation type="vanished">Talare</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="147"/>
-        <location filename="../../core/meeting.py" line="568"/>
+        <location filename="../../core/meeting.py" line="155"/>
+        <location filename="../../core/meeting.py" line="171"/>
         <source>Person</source>
         <translation>Person</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="234"/>
+        <location filename="../../core/meeting.py" line="264"/>
         <source>Same as dictation</source>
         <translation>Samma som dikteringen</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="252"/>
+        <location filename="../../core/meeting.py" line="282"/>
         <source>Choose a valid audio file and speaker count (0–10).</source>
         <translation>Välj en giltig ljudfil och ett antal talare (0–10).</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="322"/>
+        <location filename="../../core/meeting.py" line="353"/>
         <source>Could not transcribe the meeting. Check the file and model.</source>
         <translation>Mötet kunde inte transkriberas. Kontrollera filen och modellen.</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="355"/>
+        <location filename="../../core/meeting.py" line="386"/>
         <source>Meeting transcription needs a local speech model or a Viska Server.</source>
         <translation>Mötestranskribering kräver en lokal talmodell eller en Viska Server.</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="425"/>
+        <location filename="../../core/meeting.py" line="454"/>
         <source>Configure the Viska Server token in Remote GPU settings.</source>
         <translation>Ange token för Viska Server under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="466"/>
+        <location filename="../../core/meeting.py" line="495"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation>Viska Server kunde inte transkribera mötet.</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="481"/>
+        <location filename="../../core/meeting.py" line="510"/>
         <source>The Viska Server is unavailable. Check its connection.</source>
         <translation>Viska Server går inte att nå. Kontrollera anslutningen.</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="537"/>
+        <location filename="../../core/meeting.py" line="569"/>
         <source>Text (*.txt)</source>
         <translation>Text (*.txt)</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="538"/>
+        <location filename="../../core/meeting.py" line="570"/>
+        <source>Markdown (*.md)</source>
+        <translation>Markdown (*.md)</translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="571"/>
         <source>SRT subtitles (*.srt)</source>
         <translation>SRT-undertexter (*.srt)</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="539"/>
+        <location filename="../../core/meeting.py" line="572"/>
         <source>WebVTT subtitles (*.vtt)</source>
         <translation>WebVTT-undertexter (*.vtt)</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="542"/>
+        <location filename="../../core/meeting.py" line="575"/>
         <source>Save meeting transcript</source>
         <translation>Spara mötesutskriften</translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="579"/>
+        <location filename="../../core/meeting.py" line="605"/>
         <source>Could not save the meeting transcript.</source>
         <translation>Mötesutskriften kunde inte sparas.</translation>
     </message>

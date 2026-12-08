@@ -3612,108 +3612,113 @@ Technical details: %1</source>
 <context>
     <name>MeetingService</name>
     <message>
-        <location filename="../../core/meeting.py" line="135"/>
+        <location filename="../../core/meeting.py" line="139"/>
         <source>Ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="136"/>
+        <location filename="../../core/meeting.py" line="140"/>
         <source>Preparing meeting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="137"/>
+        <location filename="../../core/meeting.py" line="141"/>
         <source>Transcribing meeting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="138"/>
+        <location filename="../../core/meeting.py" line="142"/>
         <source>Identifying speakers…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="139"/>
+        <location filename="../../core/meeting.py" line="143"/>
         <source>Meeting transcription ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="140"/>
+        <location filename="../../core/meeting.py" line="144"/>
         <source>Meeting transcription failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="141"/>
+        <location filename="../../core/meeting.py" line="145"/>
         <source>Cancelling…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="142"/>
+        <location filename="../../core/meeting.py" line="146"/>
         <source>Meeting transcription cancelled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="147"/>
-        <location filename="../../core/meeting.py" line="568"/>
+        <location filename="../../core/meeting.py" line="155"/>
+        <location filename="../../core/meeting.py" line="171"/>
         <source>Person</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="234"/>
+        <location filename="../../core/meeting.py" line="264"/>
         <source>Same as dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="252"/>
+        <location filename="../../core/meeting.py" line="282"/>
         <source>Choose a valid audio file and speaker count (0–10).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="322"/>
+        <location filename="../../core/meeting.py" line="353"/>
         <source>Could not transcribe the meeting. Check the file and model.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="355"/>
+        <location filename="../../core/meeting.py" line="386"/>
         <source>Meeting transcription needs a local speech model or a Viska Server.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="425"/>
+        <location filename="../../core/meeting.py" line="454"/>
         <source>Configure the Viska Server token in Remote GPU settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="466"/>
+        <location filename="../../core/meeting.py" line="495"/>
         <source>The Viska Server could not transcribe the meeting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="481"/>
+        <location filename="../../core/meeting.py" line="510"/>
         <source>The Viska Server is unavailable. Check its connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="537"/>
+        <location filename="../../core/meeting.py" line="569"/>
         <source>Text (*.txt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="538"/>
+        <location filename="../../core/meeting.py" line="570"/>
+        <source>Markdown (*.md)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../core/meeting.py" line="571"/>
         <source>SRT subtitles (*.srt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="539"/>
+        <location filename="../../core/meeting.py" line="572"/>
         <source>WebVTT subtitles (*.vtt)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="542"/>
+        <location filename="../../core/meeting.py" line="575"/>
         <source>Save meeting transcript</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../core/meeting.py" line="579"/>
+        <location filename="../../core/meeting.py" line="605"/>
         <source>Could not save the meeting transcript.</source>
         <translation type="unfinished"></translation>
     </message>
