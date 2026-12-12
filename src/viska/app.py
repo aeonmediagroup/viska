@@ -325,7 +325,10 @@ class ViskaShell:
                            if self.controller.app_state is AppState.LISTENING
                            else QIcon(str(APP_ICON)))
 
-    def _onLanguageChanged(self) -> None:
+    def _onLanguageChanged(self, code: str = "") -> None:
+        # Model descriptions come from the catalog, not from Qt translations:
+        # the list must be told which language to show (en/sv; others use en).
+        self.models.setUiLanguage(code or self.translations.current)
         self.engine.retranslate()
         if self.tray is not None:
             self.tray.retranslate()

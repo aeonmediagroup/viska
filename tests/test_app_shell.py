@@ -697,3 +697,29 @@ class TestWindowsQpaPlatform:
 
         assert windows_qpa_platform(None, platform) is None
         assert windows_qpa_platform("windows", platform) is None
+
+
+def test_model_descriptions_follow_the_interface_language_live(qapp, tmp_path) -> None:
+    shell = make_shell(qapp, tmp_path)
+
+    def blurbs() -> dict[str, str]:
+        return {row["id"]: row["blurb"] for row in shell.models.rows}
+
+    english = blurbs()
+    model_id = next(
+        model.id for model in shell.models._catalog.models
+        if dict(model.blurb).get("sv") and dict(model.blurb)["sv"] != dict(model.blurb)["en"]
+    )
+    swedish_blurb = dict(
+        next(m for m in shell.models._catalog.models if m.id == model_id).blurb)["sv"]
+    assert english[model_id] != swedish_blurb
+    try:
+        shell.settings.language = "sv"
+        assert blurbs()[model_id] == swedish_blurb  # no restart needed
+        shell.settings.language = "de"  # only en/sv descriptions exist: English
+        assert blurbs()[model_id] == english[model_id]
+        shell.settings.language = "sv"
+        assert blurbs()[model_id] == swedish_blurb
+    finally:
+        shell.settings.language = "en"
+    assert blurbs()[model_id] == english[model_id]
