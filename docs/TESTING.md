@@ -29,16 +29,20 @@ physical microphone, TCC permission, or cross-application paste on macOS.
 
 ## Translations
 
-`pytest` fails if `viska_sv.ts` has unfinished entries (CLAUDE.md: complete Swedish before
-a milestone ships). After adding or changing UI strings:
+`pytest` fails if any `viska_<code>.ts` for a language in `UI_LANGUAGES` (sv, de, es, fr,
+pt_BR) has unfinished entries (CLAUDE.md: complete translations before a milestone ships).
+Use the terms in `docs/i18n/GLOSSARY.md`. After adding or changing UI strings:
 
 ```sh
 pyside6-lupdate $(git ls-files 'src/viska/*.py' 'src/viska/**/*.py' \
     'src/viska/**/*.qml') \
-    -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts
+    -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts \
+    -ts src/viska/data/i18n/viska_de.ts -ts src/viska/data/i18n/viska_es.ts \
+    -ts src/viska/data/i18n/viska_fr.ts -ts src/viska/data/i18n/viska_pt_BR.ts
 ```
 
-then fill in the Swedish entries. Only `.ts` files are committed; `.qm` is compiled on
+then fill in the new entries in every language. `python scripts/i18n_length_report.py`
+lists translations that may be too long for the layout. Only `.ts` files are committed; `.qm` is compiled on
 demand at startup and in tests.
 
 ## Platform verification boundaries

@@ -7,8 +7,13 @@ session locale and falls back to English when no translation is bundled.
 Translation workflow (run from the repo root):
     pyside6-lupdate $(git ls-files 'src/viska/*.py' 'src/viska/**/*.py' \
         'src/viska/**/*.qml') \
-        -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts
+        -ts src/viska/data/i18n/viska_en.ts -ts src/viska/data/i18n/viska_sv.ts \
+        -ts src/viska/data/i18n/viska_de.ts -ts src/viska/data/i18n/viska_es.ts \
+        -ts src/viska/data/i18n/viska_fr.ts -ts src/viska/data/i18n/viska_pt_BR.ts
     # translate in Qt Linguist or by editing the XML
+Every UI language in settings.UI_LANGUAGES (except "system" and the English
+source) has one viska_<code>.ts and must be listed on that command. The shared
+terminology is in docs/i18n/GLOSSARY.md.
 
 Only the .ts sources are committed; .qm files are compiled on demand at
 startup (pyside6-lrelease ships with PySide6), so a fresh checkout heals
@@ -100,6 +105,18 @@ def compile_translations(i18n_dir: Path | None = None) -> bool:
     return all_usable
 
 
+def system_language_code(locale: QLocale) -> str:
+    """The bundled-language code for a system locale.
+
+    The language part decides ("de_AT" -> "de", "fr_CA" -> "fr", "es_MX" ->
+    "es"); Portuguese always maps to "pt_BR", the only Portuguese we ship, so
+    "pt_PT" gets the closest available translation. "C" or empty locales
+    yield "C", which no translation matches (-> English)."""
+    name = locale.name().replace("-", "_").split(".")[0].split("@")[0]
+    language = name.split("_")[0]
+    return "pt_BR" if language.lower() == "pt" else language.lower()
+
+
 def resolve_language(
     setting: str,
     i18n_dir: Path | None = None,
@@ -109,7 +126,7 @@ def resolve_language(
     code = setting
     if setting == "system":
         locale = QLocale.system() if system_locale is None else system_locale
-        code = locale.name().split("_")[0]
+        code = system_language_code(locale)
     if code in available_languages(i18n_dir):
         return code
     return SOURCE_LANGUAGE
