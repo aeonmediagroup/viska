@@ -91,3 +91,14 @@ def test_legacy_explicit_language_is_migrated_without_losing_model(tmp_path) -> 
     assert settings.active_language_value() == "de"
     assert settings.languageHint == "auto"
     assert settings.language_model_for("de") == "saved-model"
+
+
+def test_every_catalog_language_can_be_chosen() -> None:
+    """A model's languages are only useful if dictation and meetings can select them."""
+    from viska.core.languages import LANGUAGE_NAMES
+
+    catalog_codes = {
+        code for model in load_catalog().models for code in model.languages if code != "multi"
+    }
+    assert catalog_codes <= set(ACTIVE_LANGUAGES)
+    assert set(ACTIVE_LANGUAGES) <= set(LANGUAGE_NAMES)

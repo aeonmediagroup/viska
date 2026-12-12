@@ -37,7 +37,9 @@ def _safe_catalog_problem(problem: str) -> str:
 LANGUAGE_NAMES = {
     "sv": "Svenska", "en": "English", "fr": "Français", "de": "Deutsch",
     "es": "Español", "it": "Italiano", "ru": "Русский", "zh": "中文",
-    "ja": "日本語", "auto": "Auto",
+    "ja": "日本語", "pt": "Português", "nl": "Nederlands", "pl": "Polski",
+    "el": "Ελληνικά", "ar": "العربية", "ko": "한국어", "vi": "Tiếng Việt",
+    "auto": "Auto",
 }
 
 

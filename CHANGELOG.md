@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the sound, not the film: films, and any file above 256 MB, are first reduced locally to mono
   16 kHz FLAC in a temporary file that is removed afterwards, also when the meeting fails or is
   cancelled.
+- **Seven more dictation languages: Portuguese, Dutch, Polish, Greek, Arabic, Korean and
+  Vietnamese.** They are the Cohere Transcribe 2 languages that 0.9.2 offered models for but
+  did not let you choose. They can be added to the language rotation and chosen for meetings,
+  and work with Cohere Transcribe 2 or any multilingual Whisper model, locally or on a Remote
+  GPU host that serves them. Viska now has 16 dictation languages and automatic detection.
 
 ### Fixed
 

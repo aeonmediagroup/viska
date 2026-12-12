@@ -28,7 +28,8 @@
       <description>
         <p>Video files can be transcribed directly: Viska takes the sound from the film itself,
         also for meeting transcripts with speakers. A meeting now uses the speech model for the
-        language chosen in the meeting window.</p>
+        language chosen in the meeting window. Seven more dictation languages: Portuguese,
+        Dutch, Polish, Greek, Arabic, Korean and Vietnamese.</p>
       </description>
     </release>
     <release version="0.9.2" date="2026-12-08">

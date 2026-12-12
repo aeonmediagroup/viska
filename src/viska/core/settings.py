@@ -40,7 +40,10 @@ TRANSCRIPTION_MODES = ("streaming", "batch")
 
 RECORDING_SAVE_MODES = ("ask", "folder")
 RECORDING_FORMATS = ("ogg", "wav")
-ACTIVE_LANGUAGES = ("sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja", "auto")
+ACTIVE_LANGUAGES = (
+    "sv", "en", "fr", "de", "es", "it", "ru", "zh", "ja",
+    "pt", "nl", "pl", "el", "ar", "ko", "vi", "auto",
+)
 AUTO_PROOFREAD_MODES = ("off", "local", "cloud")
 PROOFREAD_TARGETS = ("local", "cloud")
 REMOTE_PROOFREAD_WHERE = ("host", "local")
