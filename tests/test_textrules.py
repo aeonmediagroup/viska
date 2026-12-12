@@ -42,6 +42,23 @@ def test_unsupported_language_unchanged():
     assert apply_spoken_punctuation("bonjour period", "fr") == "bonjour period"
 
 
+@pytest.mark.parametrize("language", ["de", "es", "fr", "pt", "pt-BR", "auto", "", "ru", "xx"])
+def test_spoken_punctuation_needs_a_command_language(language):
+    text = "hallo new line wie geht es dir question mark ny rad frågetecken"
+    assert apply_spoken_punctuation(text, language) == text
+
+
+@pytest.mark.parametrize(("language", "expected"), [
+    ("sv", "sv"), ("sv-SE", "sv"), ("sv_SE", "sv"), ("SV", "sv"),
+    ("en", "en"), ("en-US", "en"), ("en_GB", "en"),
+    ("de", ""), ("pt_BR", ""), ("auto", ""), ("", ""), (None, ""),
+])
+def test_command_language(language, expected):
+    from viska.core.textrules import command_language
+
+    assert command_language(language) == expected
+
+
 def test_replacements_unicode_word_boundaries_and_case():
     rules = [{"from": "tes", "to": "A"}, {"from": "tes igen", "to": "B"}]
     assert apply_replacements("TES IGEN, tester åtes", rules) == "B, tester åtes"
@@ -74,9 +91,13 @@ def test_spoken_punctuation_leaves_other_punctuation_alone(language, spoken, exp
     ("send!", "en", ("send!", False)),
     ("Hej send", "sv", ("Hej send", False)),
     ("Hello skicka", "en", ("Hello skicka", False)),
-    ("Hej skicka", "auto", ("Hej", True)),
-    ("Hello send", "", ("Hello", True)),
-    ("Bonjour send", "fr", ("Bonjour", True)),
+    # No command words outside sv/en: unknown, automatic and other languages never send.
+    ("Hej skicka", "auto", ("Hej skicka", False)),
+    ("Hello send", "", ("Hello send", False)),
+    ("Bonjour send", "fr", ("Bonjour send", False)),
+    ("Hallo send", "de", ("Hallo send", False)),
+    ("Olá send", "pt", ("Olá send", False)),
+    ("Hej skicka", "de", ("Hej skicka", False)),
     ("Hello—send…", "en", ("Hello", True)),
     ("Hello! send", "en", ("Hello!", True)),
 ])

@@ -169,7 +169,7 @@ def test_host_that_used_the_translation_prompt_finishes_the_recording(request, q
     svc, remote_host, notices = _remote_translation_setup(request)
     remote_host.health["features"] = ["client_prompt"]
     remote_host.proofread_response = {"proofread_applied": True, "prompt_source": "client"}
-    _text, _live, host_finished = _translate_once(svc, qtbot)
+    _text, _live, host_finished, _language = _translate_once(svc, qtbot)
     assert host_finished is True
     assert notices == []
 
@@ -192,7 +192,7 @@ def test_translation_falls_back_to_this_computer_when_the_host_did_not_translate
     svc, remote_host, notices = _remote_translation_setup(request)
     remote_host.health["features"] = features
     remote_host.proofread_response = response
-    _text, _live, host_finished = _translate_once(svc, qtbot)
+    _text, _live, host_finished, _language = _translate_once(svc, qtbot)
     # Not finished by the host: the local pipeline translates (or reports why not).
     assert host_finished is False
     assert notices == []

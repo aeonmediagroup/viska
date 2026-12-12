@@ -373,7 +373,8 @@ class ViskaShell:
         self.router.clearDeliveryContext()
 
     def _finalizeDictationText(self, text: str, was_live_recording: bool,
-                               skip_local_proofread: bool = False) -> None:
+                               skip_local_proofread: bool = False,
+                               command_language: str = "") -> None:
         if self._shutdown_started:
             return
         # Imports have no captured external target and must be delivered to
@@ -387,6 +388,7 @@ class ViskaShell:
             text, context, proofread=getattr(context, "proofread_override", None),
             skip_local_proofread=skip_local_proofread,
             translate=getattr(context, "translate", False),
+            language=command_language,
         )
 
     def _deliverFinalText(self, text: str, context: object) -> None:

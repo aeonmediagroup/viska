@@ -481,7 +481,7 @@ class TestFlow:
         assert job is not None
         with qtbot.waitSignal(svc.finalTextForDelivery, timeout=1000) as blocker:
             svc._on_work_done(job.id, "imported text", "", "")
-        assert blocker.args == ["imported text", False, False]
+        assert blocker.args == ["imported text", False, False, "sv"]  # the dictation language
 
     def test_stale_or_duplicate_work_completion_is_ignored(self, service, qtbot) -> None:
         svc, _, _ = service
@@ -1275,3 +1275,69 @@ class TestCancelTranscription:
         qtbot.wait(100)
         assert errors == []
         assert controller.app_state is AppState.IDLE
+
+
+class TestCommandLanguage:
+    """Spoken commands follow the recording's dictation language, frozen per recording."""
+
+    def _finish(self, svc, qtbot):
+        with qtbot.waitSignal(svc.finalTextForDelivery, timeout=5000) as received:
+            svc.stopListening()
+        return received.args[3]
+
+    @pytest.mark.parametrize(("active", "expected"), [
+        ("sv", "sv"), ("en", "en"), ("de", ""), ("pt", ""), ("fr", ""), ("es", ""),
+    ])
+    def test_explicit_language_is_frozen_for_the_recording(
+        self, service, qtbot, active, expected
+    ) -> None:
+        svc, _, settings = service
+        settings.activeLanguage = active
+        svc.startListening()
+        assert self._finish(svc, qtbot) == expected
+
+    def test_language_switch_during_processing_does_not_change_the_recording(
+        self, service, qtbot, monkeypatch
+    ) -> None:
+        svc, _, settings = service
+        settings.activeLanguage = "en"
+        svc.startListening()
+        original = FakeEngine.transcribe
+
+        def transcribe(self, audio, language=None, on_segment=None):
+            settings.activeLanguage = "de"  # the user switches while processing
+            return original(self, audio, language, on_segment)
+
+        monkeypatch.setattr(FakeEngine, "transcribe", transcribe)
+        assert self._finish(svc, qtbot) == "en"
+
+    def test_language_switch_during_recording_leaves_commands_off(
+        self, service, qtbot
+    ) -> None:
+        svc, _, settings = service
+        settings.activeLanguage = "en"
+        svc.startListening()
+        settings.activeLanguage = "sv"  # transcribed as sv, started as en: ambiguous
+        assert self._finish(svc, qtbot) == ""
+
+    @pytest.mark.parametrize(("reported", "expected"), [
+        ("en", "en"), ("sv", "sv"), ("de", ""), (None, ""), ("", ""),
+    ])
+    def test_automatic_detection_uses_the_reported_language(
+        self, service, qtbot, monkeypatch, reported, expected
+    ) -> None:
+        svc, _, settings = service
+        settings.activeLanguage = "auto"
+        monkeypatch.setattr(
+            FakeEngine, "transcribe",
+            lambda self, audio, language=None, on_segment=None: TranscribeResult(
+                segments=list(FakeEngine.transcript), language=reported),
+        )
+        svc.startListening()
+        assert self._finish(svc, qtbot) == expected
+
+    def test_automatic_without_a_report_never_gets_commands(self, service, qtbot) -> None:
+        svc, _, settings = service
+        settings.activeLanguage = "auto"
+        svc.startListening()
+        assert self._finish(svc, qtbot) == ""

@@ -17,6 +17,18 @@ _PUNCTUATION = {
 }
 
 
+def command_language(language: str | None) -> str:
+    """The language whose spoken commands apply: "sv" or "en", else "" (none).
+
+    Spoken punctuation and the send word are defined for Swedish and English only.
+    Any other dictation language, an unknown one, or "auto" without a language
+    reported by the engine gets neither: the text is left untouched and Enter is
+    never pressed.
+    """
+    code = (language or "").casefold().replace("_", "-").split("-", 1)[0]
+    return code if code in _PUNCTUATION else ""
+
+
 def _word_search(source: str) -> re.Pattern[str]:
     return re.compile(r"(?<!\w)" + re.escape(source) + r"(?!\w)", re.IGNORECASE)
 
@@ -59,10 +71,11 @@ def apply_replacements(text: str, replacements: list[dict[str, str]]) -> str:
 _SUBMIT_WORDS = {"sv": ("skicka",), "en": ("send",)}
 
 
-def split_submit_word(text: str, language: str) -> tuple[str, bool]:
+def split_submit_word(text: str, language: str | None) -> tuple[str, bool]:
     """Remove a final spoken submit command, leaving nonempty text to deliver."""
-    normalized = language.casefold().split("-", 1)[0].split("_", 1)[0]
-    words = _SUBMIT_WORDS.get(normalized, ("skicka", "send"))
+    words = _SUBMIT_WORDS.get(command_language(language))
+    if words is None:
+        return text, False
     match = re.search(
         r"(?<!\w)(?:" + "|".join(words) + r")[.!?,;:…]*\s*$",
         text, re.IGNORECASE,
@@ -75,8 +88,9 @@ def split_submit_word(text: str, language: str) -> tuple[str, bool]:
     return remainder, True
 
 
-def apply_spoken_punctuation(text: str, language: str) -> str:
+def apply_spoken_punctuation(text: str, language: str | None) -> str:
     """Interpret explicit spoken punctuation without converting ordinary period words."""
+    language = command_language(language)
     words = _PUNCTUATION.get(language)
     if words is None:
         return text

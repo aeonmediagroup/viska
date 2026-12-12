@@ -72,6 +72,7 @@ from viska.core.settings import SettingsService
 from viska.core.sounds import CuePlayer
 from viska.core.startup import no_console_subprocess_kwargs as _no_console_subprocess_kwargs
 from viska.core.state import AppController, AppState
+from viska.core.textrules import command_language
 from viska.core.translate import translation_prompt
 
 MIN_UTTERANCE_SECONDS = 0.3
@@ -116,6 +117,9 @@ class _TranscriptionJob:
     host_prompt: str = ""
     translate: bool = False
     started_at: float = 0.0  # time.monotonic() when the job was reserved
+    # The dictation language that decides spoken commands, frozen when the recording
+    # started ("" = unknown, so no commands; "auto" = the engine's reported language).
+    command_language: str = ""
 
 
 def host_proofreads_for_job(engine_id: str, where: str, proofread_auto: bool,
@@ -155,7 +159,7 @@ class DictationService(QObject):
     finalText = Signal(str)
     # Keeps the public finalText signal stable while letting the shell route
     # recording and file-import results differently.
-    finalTextForDelivery = Signal(str, bool, bool)  # text, live recording, skip local proofread
+    finalTextForDelivery = Signal(str, bool, bool, str)  # text, live, skip proofread, command lang
     deliveryAborted = Signal(bool)  # came_from_live_recording
     noticeOccurred = Signal(str, str)  # non-fatal: message, detail (e.g. host fallback)
     levelChanged = Signal(float)
@@ -243,6 +247,11 @@ class DictationService(QObject):
         self._recording_host_owns_proofread = False
         self._recording_engine_id = ""
         self._recording_host_prompt = ""
+        # Spoken commands (punctuation, send word) follow the dictation language the
+        # recording started with, never a setting changed while it is processed.
+        self._recording_language = ""
+        self._reported_languages: dict[int, str] = {}
+        self._retargeted_jobs: set[int] = set()
         self.app_probe = app_probe if app_probe is not None else ActiveAppProbe(self)
         self._app_prompt_language = prompt_language or self._settings.proofread_prompt_language
         self.app_probe.detected.connect(self._on_app_detected)
@@ -520,6 +529,9 @@ class DictationService(QObject):
             if self._shutting_down or self._active_job is not None:
                 return None
             self._next_job_id += 1
+            self._reported_languages.clear()
+            self._retargeted_jobs.clear()
+            language = self.transcription_language()
             job = _TranscriptionJob(
                 id=self._next_job_id,
                 is_live_recording=is_live_recording,
@@ -528,7 +540,7 @@ class DictationService(QObject):
                 model_directory=models_dir(self._settings.models_dir_value()),
                 threads=self._settings.stt_threads_value(),
                 device=self._settings.stt_device_value(),
-                language=self.transcription_language(),
+                language=language,
                 preview=self._settings.transcription_mode_value() == "streaming",
                 vad_enabled=bool(self._settings.vadEnabled),
                 filter_subtitle_phrases=bool(self._settings.filterSubtitlePhrases),
@@ -548,6 +560,12 @@ class DictationService(QObject):
                              else self._host_proofread_prompt()),
                 translate=self._translate_recording if is_live_recording else False,
                 started_at=time.monotonic(),
+                # A recording switched to another language after it started is
+                # ambiguous, so it gets no commands; a file import has no start.
+                command_language=(
+                    (self._recording_language if self._recording_language == language else "")
+                    if is_live_recording else language
+                ),
             )
             self._active_job = job
             return job
@@ -710,6 +728,7 @@ class DictationService(QObject):
         self._app_request_id = 0
         self._early_app_result = None
         self._recording_engine_id = self._settings.engine_value()
+        self._recording_language = self.transcription_language()
         self._recording_host_proofreads = (
             not command and host_proofreads_for_job(
                 self._settings.engine_value(), self._settings.remote_proofread_where_value(),
@@ -974,6 +993,7 @@ class DictationService(QObject):
                     result = engine.transcribe(speech, language=job.language)
                 if not self._is_active_job(job):
                     break
+                self._note_reported_language(job, result.language)
                 self._progressive_parts.append(result.text)
                 self._progressive_segments.extend(result.segments)
                 self._progressive_prompt = " ".join(self._progressive_parts)
@@ -1166,6 +1186,7 @@ class DictationService(QObject):
             if self._progressive_error is not None:
                 raise self._progressive_error
             if self.transcription_language() != job.language:
+                self._retargeted_jobs.add(job.id)
                 self._progressive_parts.clear()
                 self._progressive_segments.clear()
                 self._progressive = None
@@ -1216,6 +1237,7 @@ class DictationService(QObject):
                     result = engine.transcribe(tail, language=job.language,
                                                on_segment=preview if job.preview else None)
                 inference_seconds = time.perf_counter() - inference_started
+                self._note_reported_language(job, result.language)
                 self._progressive_parts.append(result.text)
                 self._progressive_segments.extend(result.segments)
             segments = self._progressive_segments
@@ -1957,6 +1979,7 @@ class DictationService(QObject):
                     )
                     result = TranscribeResult(segments=kept, language=result.language)
             inference_seconds = time.perf_counter() - inference_started
+            self._note_reported_language(job, result.language)
             pipeline_seconds = time.perf_counter() - pipeline_started
             audio_seconds = (
                 float(original_audio.size) / TARGET_RATE
@@ -2029,6 +2052,24 @@ class DictationService(QObject):
         except Exception:
             pass  # stats must never break dictation
 
+    def _note_reported_language(self, job: _TranscriptionJob, language: str | None) -> None:
+        """Remember what the engine says it heard; chunks that disagree cancel each other."""
+        code = (language or "").casefold().replace("_", "-").split("-", 1)[0]
+        if not code:
+            return
+        known = self._reported_languages.get(job.id, code)
+        self._reported_languages[job.id] = code if known == code else "-"
+
+    def _command_language_of(self, job: _TranscriptionJob) -> str:
+        """The language whose spoken commands apply to this job's text, or ""."""
+        reported = self._reported_languages.pop(job.id, "")
+        if job.id in self._retargeted_jobs:
+            self._retargeted_jobs.discard(job.id)
+            return ""
+        # Under automatic detection only a language the engine reported counts.
+        return command_language(reported if job.command_language == "auto"
+                                else job.command_language)
+
     # -- back on the GUI thread -------------------------------------------
 
     def _on_work_done(self, job_id: int, text: str, error: str, hint: str,
@@ -2056,7 +2097,8 @@ class DictationService(QObject):
             host_finished = from_host and job.host_owns_proofread and not (
                 job.translate and (warning or not job.host_proofreads)
             )
-            self.finalTextForDelivery.emit(text, is_live_recording, host_finished)
+            self.finalTextForDelivery.emit(
+                text, is_live_recording, host_finished, self._command_language_of(job))
             if (from_host and job.host_proofreads and warning and not job.translate
                     and warning != PROMPT_NOT_SENT):
                 reasons = {

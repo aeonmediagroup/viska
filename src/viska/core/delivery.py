@@ -75,9 +75,15 @@ class FinalizationPipeline(QObject):
         proofread: bool | None = None,
         skip_local_proofread: bool = False,
         translate: bool = False,
+        language: str = "",
     ) -> None:
         """proofread is a per-recording override of the automatic switch
-        (None follows the setting; True/False force it on/off)."""
+        (None follows the setting; True/False force it on/off).
+
+        language is the recording's dictation language (frozen when it started, or
+        the one the engine reported under automatic detection). It alone decides
+        spoken punctuation and the send word, never the proofreading prompt's
+        language; "" means unknown, and then neither applies."""
         if self._closed:
             return
         selection = context.command_selection if isinstance(context, DeliveryContext) else ""
@@ -127,10 +133,10 @@ class FinalizationPipeline(QObject):
                         config = replace(config, custom_prompt=prompt)
         text = raw_text
         if self._settings.spoken_punctuation_value():
-            text = apply_spoken_punctuation(text, config.prompt_language)
+            text = apply_spoken_punctuation(text, language)
         text = apply_replacements(text, self._settings.replacements_value())
         text, submit = (
-            split_submit_word(text, config.prompt_language)
+            split_submit_word(text, language)
             if self._settings.voice_submit_value() else (text, False)
         )
         self._queued.append(_FinalizationRequest(

@@ -1,5 +1,6 @@
 """Finalization regression tests: one effective text reaches every consumer."""
 
+import pytest
 from PySide6.QtCore import QObject, Signal
 
 from viska.core.delivery import FinalizationPipeline
@@ -326,7 +327,7 @@ def test_voice_submit_off_preserves_the_word(qapp, tmp_path) -> None:
     pipeline, _ = make_pipeline(qapp, tmp_path, mode="off")
     delivered = []
     pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
-    pipeline.finalize("Hello send.", DeliveryContext(external=True))
+    pipeline.finalize("Hello send.", DeliveryContext(external=True), language="en")
     assert delivered[0][0] == "Hello send."
     assert delivered[0][1].submit is False
 
@@ -338,7 +339,7 @@ def test_voice_submit_without_proofreading(qapp, tmp_path) -> None:
     proofreader.settings.voiceSubmit = True
     delivered = []
     pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
-    pipeline.finalize("Hello send.", DeliveryContext(external=True))
+    pipeline.finalize("Hello send.", DeliveryContext(external=True), language="en")
     assert delivered[0][0] == "Hello"
     assert delivered[0][1].submit is True
 
@@ -350,11 +351,11 @@ def test_voice_submit_after_proofreading_and_failure(qapp, tmp_path) -> None:
     proofreader.settings.voiceSubmit = True
     delivered = []
     pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
-    pipeline.finalize("First send", DeliveryContext(external=True))
+    pipeline.finalize("First send", DeliveryContext(external=True), language="en")
     proofreader.automaticReady.emit("First", "First corrected")
     proofreader.busy = False
     proofreader.busyChanged.emit(False)
-    pipeline.finalize("Second send", DeliveryContext(external=True))
+    pipeline.finalize("Second send", DeliveryContext(external=True), language="en")
     proofreader.automaticFailed.emit("Second", "offline", "")
     assert [(text, ctx.submit) for text, ctx in delivered] == [
         ("First corrected", True), ("Second", True),
@@ -370,7 +371,7 @@ def test_voice_submit_survives_post_command(qapp, qtbot, tmp_path) -> None:
     delivered = []
     pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
     with qtbot.waitSignal(pipeline.finalTextWithContext, timeout=3000):
-        pipeline.finalize("Hello send", DeliveryContext(external=True))
+        pipeline.finalize("Hello send", DeliveryContext(external=True), language="en")
     assert delivered[0][0] == "Hello"
     assert delivered[0][1].submit is True
 
@@ -382,7 +383,7 @@ def test_voice_submit_survives_shutdown(qapp, tmp_path) -> None:
     proofreader.settings.voiceSubmit = True
     delivered = []
     pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
-    pipeline.finalize("Hello send", DeliveryContext(external=True))
+    pipeline.finalize("Hello send", DeliveryContext(external=True), language="en")
     pipeline.shutdown()
     assert delivered[0][0] == "Hello"
     assert delivered[0][1].submit is True
@@ -500,3 +501,75 @@ def test_shutdown_delivers_running_commands_in_order(qapp, qtbot, tmp_path) -> N
     pipeline.finalize("fast B")
     pipeline.shutdown()
     assert delivered == ["slow A", "fast B"]
+
+
+def _delivered(pipeline):
+    delivered = []
+    pipeline.finalTextWithContext.connect(lambda text, ctx: delivered.append((text, ctx)))
+    return delivered
+
+
+@pytest.mark.parametrize(("language", "text", "expected", "submit"), [
+    ("sv", "Vi ses imorgon skicka", "Vi ses imorgon", True),
+    ("sv-SE", "Vi ses imorgon skicka", "Vi ses imorgon", True),
+    ("en", "See you tomorrow send", "See you tomorrow", True),
+    ("de", "Bis morgen send", "Bis morgen send", False),
+    ("de", "Bis morgen skicka", "Bis morgen skicka", False),
+    ("fr", "À demain send", "À demain send", False),
+    ("pt", "Até amanhã send", "Até amanhã send", False),
+    ("auto", "See you send", "See you send", False),
+    ("", "See you send", "See you send", False),
+])
+def test_voice_submit_follows_the_dictation_language(
+    qapp, tmp_path, language, text, expected, submit
+) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.voiceSubmit = True
+    delivered = _delivered(pipeline)
+    pipeline.finalize(text, DeliveryContext(external=True), language=language)
+    assert delivered[0][0] == expected
+    assert delivered[0][1].submit is submit
+
+
+def test_voice_submit_without_a_language_never_sends(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.voiceSubmit = True
+    delivered = _delivered(pipeline)
+    pipeline.finalize("Hello send", DeliveryContext(external=True))
+    assert delivered[0][0] == "Hello send"
+    assert delivered[0][1].submit is False
+
+
+def test_voice_submit_ignores_the_proofread_prompt_language(qapp, tmp_path) -> None:
+    from viska.core.inject.router import DeliveryContext
+
+    # The proofreader's prompt language is "en" (FakeProofreader), but the
+    # recording was dictated in German: "send" is just a word.
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.voiceSubmit = True
+    delivered = _delivered(pipeline)
+    pipeline.finalize("Das ist send", DeliveryContext(external=True), language="de")
+    assert delivered[0] == ("Das ist send", delivered[0][1])
+    assert delivered[0][1].submit is False
+
+
+@pytest.mark.parametrize(("language", "text", "expected"), [
+    ("de", "hallo new line welt question mark", "hallo new line welt question mark"),
+    ("de", "hallo ny rad welt frågetecken", "hallo ny rad welt frågetecken"),
+    ("auto", "hello new line world", "hello new line world"),
+    ("", "hello new line world", "hello new line world"),
+    ("en", "hello new line world", "hello\nWorld"),
+    ("sv", "hej ny rad världen", "hej\nVärlden"),
+])
+def test_spoken_punctuation_follows_the_dictation_language(
+    qapp, tmp_path, language, text, expected
+) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.spokenPunctuation = True
+    delivered = _delivered(pipeline)
+    pipeline.finalize(text, language=language)
+    assert delivered[0][0] == expected
