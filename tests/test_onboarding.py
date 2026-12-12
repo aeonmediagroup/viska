@@ -257,3 +257,11 @@ class TestRetarget:
         controller.chooseLanguage("en")
         assert downloads.canceled == []
         assert downloads.enqueued == ["sv-model"]
+
+    def test_new_interface_languages_also_pick_the_dictation_language(self, setup) -> None:
+        controller, _downloads = setup
+        settings = controller._settings
+        for code, dictation in (("de", "de"), ("es", "es"), ("fr", "fr"), ("pt_BR", "pt")):
+            controller.chooseLanguage(code)
+            assert settings.language == code
+            assert settings.active_language_value() == dictation

@@ -8985,6 +8985,10 @@ ApplicationWindow {
                                 model: [
                                     { label: "Svenska", value: "sv" },
                                     { label: "English", value: "en" },
+                                    { label: "Deutsch", value: "de" },
+                                    { label: "Español", value: "es" },
+                                    { label: "Français", value: "fr" },
+                                    { label: "Português (Brasil)", value: "pt_BR" },
                                     { label: qsTr("Follow system"), value: "system" }
                                 ]
                                 KeyButton {
@@ -9011,6 +9015,7 @@ ApplicationWindow {
                                     { label: qsTr("German"), value: "de" },
                                     { label: qsTr("French"), value: "fr" },
                                     { label: qsTr("Spanish"), value: "es" },
+                                    { label: qsTr("Portuguese"), value: "pt" },
                                     { label: qsTr("Other (detect automatically)"), value: "auto" }
                                 ]
                                 CheckBox {

@@ -1182,7 +1182,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2424"/>
         <source>Show the introduction again</source>
-        <translation>Mostrar a introdução novamente</translation>
+        <translation>Rever a introdução</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2428"/>

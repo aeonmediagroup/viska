@@ -123,8 +123,10 @@ class OnboardingController(QObject):
         menu language: the wizard may already be downloading the model.
         """
         self._settings.setProperty("language", code)
-        if code in ("sv", "en"):
-            self._settings.setProperty("activeLanguage", code)
+        # The menu language is also the most likely first dictation language.
+        dictation = {"sv": "sv", "en": "en", "de": "de", "es": "es", "fr": "fr", "pt_BR": "pt"}
+        if code in dictation:
+            self._settings.setProperty("activeLanguage", dictation[code])
 
     @Slot("QVariantList")
     def chooseDictationLanguages(self, codes: list[str]) -> None:
