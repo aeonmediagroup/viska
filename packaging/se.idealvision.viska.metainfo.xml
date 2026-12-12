@@ -30,7 +30,9 @@
         also for meeting transcripts with speakers. A meeting now uses the speech model for the
         language chosen in the meeting window. Seven more dictation languages: Portuguese,
         Dutch, Polish, Greek, Arabic, Korean and Vietnamese. Proofreading no longer leaves "…"
-        thought breaks in the text.</p>
+        thought breaks in the text. Remote GPU text keeps its parentheses and paragraphs, a cut-off
+        proofreading answer no longer replaces the dictation, and meeting transcripts keep their
+        own file name and show a failed save.</p>
       </description>
     </release>
     <release version="0.9.2" date="2026-12-08">

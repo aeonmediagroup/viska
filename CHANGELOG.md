@@ -35,6 +35,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   DeepSeek V4.1 Flash, three runs per case: Intuitive went from 43 leftover pause marks in 174
   Swedish answers to none, with no lost facts; Grammar from 12 in 15 to none. Intentional dots
   in quotations and code stay.
+- **Remote GPU text arrives exactly as the host sent it.** Over HTTP, the host's finished text
+  went through the cleanup meant for raw speech recognition, which removed everything in
+  parentheses or square brackets and joined all lines: "(rum 3)" disappeared and a proofread
+  email lost its paragraphs. WebSocket was not affected.
+- **A cut-off proofreading answer no longer replaces your text.** A streamed answer is accepted
+  only when the provider ended it properly; an answer stopped by the length limit, a dropped
+  connection or an error event now fails, and the dictated text is used instead (Ollama,
+  OpenAI-compatible providers and Anthropic).
+- **Replacements apply once.** A rule whose result contains its own word ("Viska" → "Viska AB")
+  became "Viska AB AB", because replacements run both before and after proofreading. A rule
+  could also stop delivery with an error on letters such as the Turkish İ.
+- **A meeting transcript keeps its own file name.** Choosing the next file before saving the
+  finished transcript gave the transcript the new file's name and Markdown heading.
+- **A failed save is shown in the meeting window**, and a transcript is written atomically, so
+  an existing file is never left half-written. An earlier "Saved:" line no longer stands next to
+  the failure.
+- **Meetings respect the subtitle-phrase filter setting**, and the filter only cleans the very
+  start and end of the recording. It used to run at every internal one-minute boundary, even
+  when switched off, and could remove real speech there.
+- **Post-processing commands deliver in order.** With your own command after proofreading, a
+  fast second dictation could be typed before a slower first one.
 - **The meeting language chooses the speech model.** A meeting used the model of the dictation
   language, so choosing German in the meeting window with Swedish as the dictation language
   transcribed the German sound with KB-Whisper. The meeting now picks the model for its own
