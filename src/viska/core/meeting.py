@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QIODevice, QObject, QSaveFile, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from viska.core import diarize, secrets
@@ -73,6 +73,7 @@ class MeetingService(QObject):
     unsavedChanged = Signal()
     remoteAvailableChanged = Signal()
     savedToChanged = Signal()
+    saveErrorChanged = Signal()
     fileChosen = Signal(str)
     _update = Signal(int, str, float)
     _finished = Signal(int, object, bool, str)
@@ -108,6 +109,7 @@ class MeetingService(QObject):
         self._running: Path | None = None
         self._error = ""
         self._saved_to = ""
+        self._save_error = ""
         self._remote_available = False
         self._worker: threading.Thread | None = None
         self._busy = False
@@ -330,6 +332,7 @@ class MeetingService(QObject):
         self._saved_to = ""
         self.errorTextChanged.emit()
         self.savedToChanged.emit()
+        self._set_save_error("")
         self._set_progress(0)
         self._set_unsaved(False)
         self._set_busy(True)
@@ -720,10 +723,9 @@ class MeetingService(QObject):
             self.tr("Save meeting transcript"), suggested, name_filter)
         if not chosen:
             return False
-        if self.saveResult(QUrl.fromLocalFile(chosen).toString(), fmt):
-            target = Path(chosen)
-            if target.suffix.lower() != f".{fmt}":
-                target = target.with_suffix(f".{fmt}")
+        # The final path, extension included, is known before anything is written.
+        target = self._final_target(QUrl.fromLocalFile(chosen).toString(), fmt)
+        if target is not None and self._write(target, fmt):
             self._saved_to = str(target)
             self.savedToChanged.emit()
             return True
@@ -734,24 +736,46 @@ class MeetingService(QObject):
 
     savedTo = Property(str, _get_saved_to, notify=savedToChanged)
 
+    @Property(str, notify=saveErrorChanged)
+    def saveError(self) -> str:
+        """Why the last save failed; empty after a successful save and at a new run."""
+        return self._save_error
+
+    def _set_save_error(self, value: str) -> None:
+        if self._save_error != value:
+            self._save_error = value
+            self.saveErrorChanged.emit()
+
+    def _final_target(self, url: str, fmt: str) -> Path | None:
+        target = self._path_from_url(url)
+        if target is None:
+            return None
+        if target.suffix.lower() != f".{fmt}":
+            target = target.with_suffix(f".{fmt}")
+        return target
+
     @Slot(str, str, result=bool)
     def saveResult(self, url: str, fmt: str) -> bool:
         if self._status != "done" or fmt not in FORMATS:
             return False
-        target = self._path_from_url(url)
-        if target is None:
-            return False
-        if target.suffix.lower() != f".{fmt}":
-            target = target.with_suffix(f".{fmt}")
-        content = self._render(fmt)
-        try:
-            target.write_text(content + "\n", encoding="utf-8")
-        except OSError:
-            self._error = self.tr("Could not save the meeting transcript.")
-            self.errorTextChanged.emit()
-            return False
-        self._set_unsaved(False)
-        return True
+        target = self._final_target(url, fmt)
+        return target is not None and self._write(target, fmt)
+
+    def _write(self, target: Path, fmt: str) -> bool:
+        """Write the transcript atomically: on failure an existing file is left untouched."""
+        data = (self._render(fmt) + "\n").encode("utf-8")
+        file = QSaveFile(str(target))
+        written = file.open(QIODevice.OpenModeFlag.WriteOnly) and file.write(data) == len(data)
+        if written and file.commit():
+            self._set_save_error("")
+            self._set_unsaved(False)
+            return True
+        file.cancelWriting()
+        if self._saved_to:  # an earlier "Saved" must not stand next to this failure
+            self._saved_to = ""
+            self.savedToChanged.emit()
+        self._set_save_error(self.tr("Could not save the meeting transcript."))
+        return False
 
     def shutdown(self) -> None:
         self.cancel()

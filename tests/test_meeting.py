@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 import numpy as np
+import pytest
 from PySide6.QtCore import QCoreApplication
 
 from viska.core import diarize
@@ -775,5 +776,102 @@ def test_transcript_belongs_to_its_source_file_after_another_file_is_chosen(
     await_status(qtbot, service, "done")
     assert service.resultFileName == "other.wav"
     assert service.defaultSaveUrl("md").endswith("other.md")
+    service.shutdown()
+    manager.shutdown()
+
+
+def _finished_service(monkeypatch: Any, qtbot: Any, tmp_path: Path) -> tuple[Any, Any]:
+    service, _settings, manager, path, _languages = _local_run(monkeypatch, tmp_path)
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "done")
+    return service, manager
+
+
+def test_save_error_is_set_on_failure_and_cleared_by_a_later_success(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, manager = _finished_service(monkeypatch, qtbot, tmp_path)
+    changes: list[str] = []
+    service.saveErrorChanged.connect(lambda: changes.append(service.saveError))
+    assert service.saveError == ""
+    assert not service.saveResult(str(tmp_path / "missing-dir" / "out.txt"), "txt")
+    assert service.saveError == "Could not save the meeting transcript."
+    assert service.status == "done"  # the phase is untouched
+    assert service.unsaved
+    assert service.saveResult(str(tmp_path / "out.txt"), "txt")
+    assert service.saveError == ""
+    assert not service.unsaved
+    assert changes == ["Could not save the meeting transcript.", ""]
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_save_error_for_an_unwritable_folder_and_a_new_run_clears_it(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    import os
+    import stat
+
+    service, manager = _finished_service(monkeypatch, qtbot, tmp_path)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        if os.access(locked, os.W_OK):
+            pytest.skip("the folder stays writable for this user")
+        assert not service.saveResult(str(locked / "out.srt"), "srt")
+        assert service.saveError
+        assert not (locked / "out.srt").exists()
+    finally:
+        locked.chmod(stat.S_IRWXU)
+    assert service.start(str(tmp_path / "interview.wav"), 0, False, "")
+    assert service.saveError == ""
+    await_status(qtbot, service, "done")
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_failed_write_leaves_an_existing_file_untouched_and_hides_the_saved_notice(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QSaveFile
+
+    service, manager = _finished_service(monkeypatch, qtbot, tmp_path)
+    existing = tmp_path / "existing.txt"
+    existing.write_text("precious\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "viska.core.filechooser.NativeSaveFileChooser.save",
+        lambda self, title, suggested, name_filter: str(existing),
+    )
+    assert service.chooseAndSave("txt")
+    assert service.savedTo == str(existing)
+    existing.write_text("precious\n", encoding="utf-8")
+
+    class Failing(QSaveFile):
+        def commit(self) -> bool:  # the disk filled up during the final rename
+            return False
+
+    monkeypatch.setattr("viska.core.meeting.QSaveFile", Failing)
+    assert not service.chooseAndSave("txt")
+    assert existing.read_text(encoding="utf-8") == "precious\n"
+    assert [p.name for p in tmp_path.iterdir() if "existing" in p.name] == ["existing.txt"]
+    assert service.saveError
+    assert service.savedTo == ""
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_the_extension_is_decided_before_writing(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, manager = _finished_service(monkeypatch, qtbot, tmp_path)
+    monkeypatch.setattr(
+        "viska.core.filechooser.NativeSaveFileChooser.save",
+        lambda self, title, suggested, name_filter: str(tmp_path / "notes.doc"),
+    )
+    assert service.chooseAndSave("md")
+    assert service.savedTo == str(tmp_path / "notes.md")
+    assert (tmp_path / "notes.md").is_file()
+    assert not (tmp_path / "notes.doc").exists()
     service.shutdown()
     manager.shutdown()
