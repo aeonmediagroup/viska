@@ -276,3 +276,25 @@ def test_length_report_flags_only_much_longer_translations(tmp_path) -> None:
     # "Quit" (+16 chars, +400 %) is flagged; "Open" is short; the 50-character text only
     # grows 30 % and unfinished entries are ignored.
     assert [item.source for item in flagged] == ["Quit"]
+
+
+@pytest.mark.parametrize("code", UI_LANGUAGES)
+def test_every_ui_language_persists_in_settings(tmp_path, code: str) -> None:
+    path = tmp_path / "config.json"
+    SettingsService(path).language = code
+    assert SettingsService(path).language == code
+
+
+def test_unknown_saved_ui_language_resets_to_system(tmp_path) -> None:
+    path = tmp_path / "config.json"
+    SettingsService(path).language = "sv"
+    text = path.read_text().replace('"language": "sv"', '"language": "xx"')
+    path.write_text(text)
+    assert SettingsService(path).language == "system"
+
+
+def test_language_picker_lists_every_ui_language() -> None:
+    qml = (Path(__file__).parents[1] / "src" / "viska" / "ui" / "Main.qml").read_text()
+    for code in UI_LANGUAGES:
+        if code != "system":
+            assert f'value: "{code}"' in qml, f"{code} missing from the language picker"

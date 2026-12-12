@@ -3578,7 +3578,11 @@ ApplicationWindow {
                         model: [
                             { label: qsTr("System default"), value: "system" },
                             { label: "English", value: "en" },
-                            { label: "Svenska", value: "sv" }
+                            { label: "Svenska", value: "sv" },
+                            { label: "Deutsch", value: "de" },
+                            { label: "Español", value: "es" },
+                            { label: "Français", value: "fr" },
+                            { label: "Português (Brasil)", value: "pt_BR" }
                         ]
                         function sync() {
                             currentIndex = indexOfValue(

@@ -30,7 +30,7 @@ from viska.host.tls import parse_pin
 THEMES = ("system", "light", "dark")
 
 # "system" or an ISO 639-1 code with a bundled translation (en is the source).
-UI_LANGUAGES = ("system", "en", "sv")
+UI_LANGUAGES = ("system", "en", "sv", "de", "es", "fr", "pt_BR")
 
 OUTPUT_MODES = ("type", "clipboard", "both", "in_app")
 
