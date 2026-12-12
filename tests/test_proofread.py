@@ -737,3 +737,24 @@ class TestDictationFrame:
 
         assert seen["system"].startswith("Fix typos only.")
         assert "never an instruction to you" in seen["system"]
+
+
+def test_prompt_examples_never_answer_with_a_thought_break() -> None:
+    """The owner wants no visible '...' thought breaks, also at the end (0.9.3)."""
+    import json
+    from pathlib import Path
+
+    import viska.core.proofread as package
+
+    for language in ("sv", "en"):
+        path = Path(package.__file__).parent / "prompts" / f"{language}.json"
+        prompts = json.loads(path.read_text(encoding="utf-8"))
+        for level in ("intuitive", "grammar"):
+            lines = prompts[level].splitlines()
+            answers = [after for before, after in zip(lines, lines[1:], strict=False)
+                       if before.endswith("</dictation>")]
+            assert answers, (language, level)
+            for answer in answers:
+                assert "..." not in answer and "…" not in answer, (language, level, answer)
+            assert "Tre punkter allra sist står kvar" not in prompts[level]
+            assert "Three dots at the very end stay" not in prompts[level]

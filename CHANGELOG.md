@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Proofreading no longer leaves "…" thought breaks.** The Intuitive prompts kept three dots
+  at the very end of a dictation ("Vi får väl se..."), and Grammar kept every pause mark that
+  speech recognition wrote. Both modes now end with ordinary punctuation and never show a
+  thought break, in Swedish and English. Grammar also drops a clearly abandoned start and keeps
+  the speaker's new wording, while still keeping filler words and spoken style. Measured with
+  DeepSeek V4.1 Flash, three runs per case: Intuitive went from 43 leftover pause marks in 174
+  Swedish answers to none, with no lost facts; Grammar from 12 in 15 to none. Intentional dots
+  in quotations and code stay.
 - **The meeting language chooses the speech model.** A meeting used the model of the dictation
   language, so choosing German in the meeting window with Swedish as the dictation language
   transcribed the German sound with KB-Whisper. The meeting now picks the model for its own
