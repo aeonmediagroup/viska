@@ -38,7 +38,7 @@ optdepends=(
   'wtype: Wayland text injection where supported by the compositor'
   'ydotool: Wayland and compatible input-injection fallback'
   'pipewire: PipeWire audio capture'
-  'ffmpeg: audio-file import'
+  'ffmpeg: audio and video file import'
 )
 source=("viska-${pkgver}-py3-none-any.whl")
 noextract=("viska-${pkgver}-py3-none-any.whl")
