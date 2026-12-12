@@ -42,7 +42,7 @@ from viska.core.proofread.controller import ProofreadController
 from viska.core.recent_segments import RecentSegmentsController
 from viska.core.remotehost import RemoteHostController
 from viska.core.settings import SettingsService
-from viska.core.state import AppController
+from viska.core.state import AppController, AppState
 from viska.core.statusfile import remove_status, write_status
 from viska.core.theme import ThemeController
 from viska.core.usage.controller import UsageController
@@ -51,7 +51,7 @@ from viska.core.window_geometry import WindowGeometry
 from viska.host.controller import HostController
 from viska.host.local_service import LocalHostDetector
 from viska.host.setup import HostSetupController
-from viska.tray import TrayIcon
+from viska.tray import TrayIcon, make_tray_icon
 
 MAIN_QML = Path(__file__).parent / "ui" / "Main.qml"
 APP_ICON = Path(__file__).parent / "data" / "icons" / "viska.png"
@@ -277,6 +277,9 @@ class ViskaShell:
         if not self.engine.rootObjects():
             raise RuntimeError(f"failed to load {MAIN_QML}")
 
+        # Some Linux panels show the window icon but no notification area.
+        if sys.platform == "linux":
+            self.controller.stateChanged.connect(self._updateWindowIcon)
         if with_tray and QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = TrayIcon(
                 self.controller, actions=self.dictation, settings=self.settings,
@@ -314,6 +317,13 @@ class ViskaShell:
         self.host.apply()  # starts the server when host_enabled; failures land in lastError
         self.dictation.local_host.cached()  # start the first background service check
         app.aboutToQuit.connect(self.shutdown)
+
+    def _updateWindowIcon(self) -> None:
+        window = self.window
+        if window is not None:
+            window.setIcon(make_tray_icon(AppState.LISTENING)
+                           if self.controller.app_state is AppState.LISTENING
+                           else QIcon(str(APP_ICON)))
 
     def _onLanguageChanged(self) -> None:
         self.engine.retranslate()

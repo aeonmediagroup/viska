@@ -142,6 +142,13 @@ PY
       udevadm control --reload-rules 2>/dev/null || true
       udevadm trigger --action=change --sysname-match=uinput 2>/dev/null || true
     fi
+    # The icon was replaced in place (hicolor/256x256), so the top-level
+    # directory mtime is unchanged and gtk-update-icon-cache would keep a stale
+    # cache without -f. Never fatal (containers have no GTK tools).
+    command -v update-desktop-database >/dev/null 2>&1 && \\
+      update-desktop-database -q /usr/share/applications || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 && \\
+      gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
     echo "Viska: installed. Start it with 'viska' or from the application menu."
     ;;
 esac
@@ -155,6 +162,10 @@ case "$1" in
   remove|purge)
     rm -rf /opt/viska/venv
     rmdir /opt/viska 2>/dev/null || true
+    command -v update-desktop-database >/dev/null 2>&1 && \\
+      update-desktop-database -q /usr/share/applications || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 && \\
+      gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
     if command -v udevadm >/dev/null 2>&1; then
       udevadm control --reload-rules 2>/dev/null || true
     fi
@@ -385,8 +396,15 @@ def main() -> int:
             (REPO / "packaging/se.idealvision.viska.metainfo.xml").read_bytes(),
             0o644,
         ),
+        # Keep the app-id icon for existing pins and use a new launcher key
+        # for desktop sessions caching the old green artwork.
         (
             "./usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png",
+            (REPO / "packaging/icons/se.idealvision.viska.png").read_bytes(),
+            0o644,
+        ),
+        (
+            "./usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.anslag.png",
             (REPO / "packaging/icons/se.idealvision.viska.png").read_bytes(),
             0o644,
         ),

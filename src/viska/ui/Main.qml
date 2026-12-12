@@ -2669,35 +2669,50 @@ ApplicationWindow {
                     anchors.margins: 12
                     height: root.compact ? 40 : 52
                     spacing: 5
-                    Picker {
-                        id: languagePicker
+                    KeyButton {
+                        id: languageSwitch
                         objectName: "dictationLanguage"
-                        subtle: true
+                        readonly property string currentValue: settingsService ? settingsService.activeLanguage : "sv"
+                        readonly property string nextValue: root._nextLanguage()
+                        readonly property var names: typeof languageController !== "undefined" && languageController
+                                                     ? languageController.options : []
+                        function nameFor(code) {
+                            var option = names.find(o => o.code === code)
+                            return option ? option.name : root._languageBadge(code)
+                        }
+                        text: nameFor(currentValue)
+                        enabled: nextValue !== "" && nextValue !== currentValue
+                                 && !root.listening && !root.transcribing
+                        hint: enabled ? qsTr("Switch dictation language") + " → " + nameFor(nextValue) : ""
+                        Accessible.name: qsTr("Language") + ": " + text
+                        Accessible.description: hint
+                        onClicked: root.toggleLanguage()
                         Layout.preferredWidth: 155
-                        textRole: "name"
-                        valueRole: "code"
-                        model: {
-                            var choices = root.availableLanguages
-                            var options = typeof languageController !== "undefined" && languageController
-                                          ? languageController.options : []
-                            var current = settingsService ? settingsService.activeLanguage : "sv"
-                            return options.filter(o => choices.indexOf(o.code) >= 0 || o.code === current)
+                        Layout.preferredHeight: root.compact ? 36 : 40
+                        flat: true
+                        horizontalPadding: 9
+                        contentItem: RowLayout {
+                            spacing: 9
+                            ControlsImpl.IconImage {
+                                source: "icons/globe.svg"
+                                color: root.pal.textMuted
+                                Layout.preferredWidth: 18
+                                Layout.preferredHeight: 18
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: languageSwitch.text
+                                font: languageSwitch.font
+                                color: root.pal.text
+                                elide: Text.ElideRight
+                            }
+                            ControlsImpl.IconImage {
+                                source: "icons/swap.svg"
+                                color: languageSwitch.enabled ? root.pal.accent : root.pal.textMuted
+                                Layout.preferredWidth: 18
+                                Layout.preferredHeight: 18
+                            }
                         }
-                        function sync() {
-                            currentIndex = Math.max(0, indexOfValue(
-                                settingsService ? settingsService.activeLanguage : "sv"))
-                        }
-                        Component.onCompleted: sync()
-                        onModelChanged: sync()
-                        Connections {
-                            target: settingsService
-                            function onActiveLanguageChanged() { languagePicker.sync() }
-                        }
-                        enabled: count > 1 && !root.listening && !root.transcribing
-                        onActivated: if (languageController) languageController.select(currentValue)
-                        glyph: "globe"
-                        Accessible.name: qsTr("Language")
-
                     }
                     Item { Layout.fillWidth: true }
                     HeaderActionButton {
@@ -5819,44 +5834,112 @@ ApplicationWindow {
             }
         }
 
+        readonly property bool compactLayout: height < 515
+
+        // Local building blocks. Soft surfaces, quiet pills and a single
+        // small status dot keep this window in the same visual family as
+        // Settings. Green is reserved for a verified, working accelerator.
+        component ModelsCard: Rectangle {
+            radius: 10
+            color: pal.surface
+            border.width: 1
+            border.color: pal.border
+        }
+
+        component ModelsPill: Rectangle {
+            id: pill
+            property string text: ""
+            property bool accented: false
+            readonly property color accentTint: {
+                var accent = Qt.color(pal.accent)
+                return Qt.tint(pal.surface, Qt.rgba(accent.r, accent.g, accent.b, 0.14))
+            }
+            implicitWidth: pillLabel.implicitWidth + 16
+            implicitHeight: pillLabel.implicitHeight + 4
+            radius: height / 2
+            color: accented ? accentTint : root.plate
+            Label {
+                id: pillLabel
+                anchors.centerIn: parent
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: pill.accented ? pal.accent : pal.textMuted
+                text: pill.text
+            }
+        }
+
+        component ModelsStatusDot: Rectangle {
+            width: 8
+            height: 8
+            radius: 4
+            color: pal.success
+            Accessible.ignored: true
+        }
+
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 24
-            spacing: 8
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            anchors.topMargin: modelsDialog.compactLayout ? 8 : 18
+            anchors.bottomMargin: 16
+            spacing: modelsDialog.compactLayout ? 8 : 10
 
-            Rectangle {
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !modelsDialog.compactLayout
+                spacing: 8
+                Image {
+                    source: "icons/anslag.svg"
+                    sourceSize: Qt.size(54, 46)
+                    Layout.preferredWidth: 27
+                    Layout.preferredHeight: 23
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: modelsDialog.title
+                    color: pal.text
+                    font.pixelSize: 21
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+            }
+
+            ModelsCard {
                 Layout.fillWidth: true
                 visible: !root.isMacOS
-                implicitHeight: nvidiaSetupColumn.implicitHeight + 20
-                radius: 8
-                color: pal.surface
-                border.color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                              ? pal.success : pal.border
-                border.width: 1
+                implicitHeight: nvidiaSetupColumn.implicitHeight + 24
 
                 ColumnLayout {
                     id: nvidiaSetupColumn
                     anchors.fill: parent
-                    anchors.margins: 10
+                    anchors.margins: 12
                     spacing: 6
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
                         Rectangle {
-                            width: 10; height: 10; radius: 5
+                            width: 8; height: 8; radius: 4
                             color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                                   ? pal.success : pal.warning
+                                   ? pal.success
+                                   : modelsDialog.accelerationNeedsAction
+                                     ? pal.warning : pal.textMuted
+                            Accessible.ignored: true
                         }
                         Label {
                             Layout.fillWidth: true
-                            font.bold: true
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
                             color: pal.text
+                            elide: Text.ElideRight
                             text: modelsDialog.mc && modelsDialog.mc.acceleratorProfile === "vulkan"
                                   ? qsTr("Vulkan acceleration") : qsTr("NVIDIA acceleration")
                         }
-                        ToolButton {
+                        KeyButton {
                             id: accelerationToggle
+                            flat: true
+                            quiet: true
+                            font.pixelSize: 15
                             text: modelsDialog.accelerationExpanded ? "▾" : "▸"
                             Accessible.name: qsTr("Acceleration details")
                             Accessible.description: modelsDialog.accelerationExpanded
@@ -5871,8 +5954,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
-                        color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                               ? pal.success : pal.textMuted
+                        color: pal.textMuted
                         text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
                     }
 
@@ -5892,16 +5974,25 @@ ApplicationWindow {
                             text: modelsDialog.mc ? modelsDialog.mc.nvidiaAction : ""
                         }
 
-                        Label {
+                        Rectangle {
                             Layout.fillWidth: true
                             visible: modelsDialog.mc
                                      && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
                                      && modelsDialog.mc.nvidiaSetupAvailable
                                      && !modelsDialog.mc.nvidiaReady
-                            text: modelsDialog.mc ? modelsDialog.mc.nvidiaSetupCommand : ""
-                            font.family: "monospace"
-                            font.pixelSize: 12
-                            color: pal.text
+                            implicitHeight: setupCommandLabel.implicitHeight + 16
+                            radius: 8
+                            color: root.plate
+                            Label {
+                                id: setupCommandLabel
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                wrapMode: Text.WrapAnywhere
+                                text: modelsDialog.mc ? modelsDialog.mc.nvidiaSetupCommand : ""
+                                font.family: "monospace"
+                                font.pixelSize: 12
+                                color: pal.text
+                            }
                         }
 
                         Label {
@@ -5948,26 +6039,31 @@ ApplicationWindow {
                 }
             }
 
-            Label {
+            RowLayout {
                 Layout.fillWidth: true
                 visible: root.isMacOS
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
-                       ? pal.success : pal.textMuted
-                text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
+                spacing: 8
+                Rectangle {
+                    visible: modelsDialog.mc && modelsDialog.mc.acceleratorState === "active"
+                    width: 8; height: 8; radius: 4
+                    color: pal.success
+                    Accessible.ignored: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: pal.textMuted
+                    text: modelsDialog.mc ? modelsDialog.mc.gpuSummary : ""
+                }
             }
 
             // Active models: always-visible summary of which model dictates
             // each rotation language; the per-language controls fold out.
-            Rectangle {
+            ModelsCard {
                 Layout.fillWidth: true
                 objectName: "activeModelsCard"
                 implicitHeight: activeModelsColumn.implicitHeight + 24
-                radius: 8
-                color: pal.surface
-                border.color: pal.border
-                border.width: 1
 
                 ColumnLayout {
                     id: activeModelsColumn
@@ -5982,7 +6078,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: qsTr("Active models")
                             font.bold: true
-                            font.pixelSize: 15
+                            font.pixelSize: 16
                             color: pal.accent
                         }
                         KeyButton {
@@ -6002,7 +6098,7 @@ ApplicationWindow {
                             Label {
                                 Layout.preferredWidth: 110
                                 text: modelData.name
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 color: pal.text
                                 elide: Text.ElideRight
                             }
@@ -6013,17 +6109,13 @@ ApplicationWindow {
                                 color: modelData.model.length > 0 ? pal.text : pal.danger
                                 elide: Text.ElideRight
                             }
-                            Label {
+                            ModelsPill {
                                 visible: modelData.automatic && modelData.model.length > 0
                                 text: qsTr("chosen automatically")
-                                font.pixelSize: 12
-                                color: pal.textMuted
                             }
-                            Label {
+                            ModelsPill {
                                 visible: modelData.host === true
                                 text: qsTr("on the host")
-                                font.pixelSize: 12
-                                color: pal.textMuted
                             }
                         }
                     }
@@ -6072,12 +6164,21 @@ ApplicationWindow {
                     ColumnLayout {
                         Layout.fillWidth: true
                         visible: modelsDialog.activeModelsExpanded
-                        spacing: 6
-                        RowLayout {
+                        spacing: 8
+
+                        Rectangle {
                             Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: pal.border
+                        }
+
+                        // Wraps in narrow windows instead of running out of room.
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
                             Picker {
                                 id: configLanguageBox
-                                Layout.preferredWidth: 190
+                                width: 190
                                 model: (typeof languageController !== "undefined" && languageController)
                                        ? languageController.options : []
                                 textRole: "name"
@@ -6098,8 +6199,9 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            CheckBox {
+                            Toggle {
                                 id: rotationCheck
+                                height: configLanguageBox.height
                                 text: qsTr("In language rotation")
                                 readonly property bool favorite: settingsService
                                          ? settingsService.languageFavorites.indexOf(
@@ -6111,7 +6213,7 @@ ApplicationWindow {
                                     if (settingsService)
                                         settingsService.setLanguageFavorite(
                                             modelsDialog.selectedConfigLanguage, !favorite)
-                                    // A click replaces the binding; restore it so the box
+                                    // A click replaces the binding; restore it so the toggle
                                     // follows the language picked in the list.
                                     checked = Qt.binding(function() { return rotationCheck.favorite })
                                 }
@@ -6136,7 +6238,6 @@ ApplicationWindow {
                                                                          index + 1)
                                 }
                             }
-                            Item { Layout.fillWidth: true }
                         }
                         Label {
                             Layout.fillWidth: true
@@ -6148,9 +6249,10 @@ ApplicationWindow {
                         }
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: 10
                             visible: !(typeof languageController !== "undefined" && languageController
                                        && languageController.usesHost)
-                            Label { text: qsTr("Preferred model") }
+                            Label { color: pal.textMuted; text: qsTr("Preferred model") }
                             Picker {
                                 id: preferredLanguageModel
                                 Layout.fillWidth: true
@@ -6195,6 +6297,7 @@ ApplicationWindow {
                             visible: !(typeof languageController !== "undefined" && languageController
                                        && languageController.usesHost)
                             wrapMode: Text.WordWrap
+                            font.pixelSize: 12
                             color: pal.textMuted
                             text: qsTr("Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.")
                         }
@@ -6202,17 +6305,26 @@ ApplicationWindow {
                 }
             }
 
-            RowLayout {
+            GridLayout {
+                id: modelFilters
                 Layout.fillWidth: true
-                spacing: 8
+                readonly property bool narrow: width < 480
+                columns: narrow ? 2 : 4
+                columnSpacing: 8
+                rowSpacing: 8
                 InputField {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 100
+                    Layout.columnSpan: modelFilters.narrow ? 2 : 1
                     placeholderText: qsTr("Search models")
                     text: modelsDialog.modelSearch
                     onTextEdited: modelsDialog.modelSearch = text
                 }
                 Picker {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 110
                     Layout.preferredWidth: 145
+                    Layout.maximumWidth: modelFilters.narrow ? 100000 : 170
                     textRole: "label"
                     valueRole: "value"
                     model: [{label: qsTr("All languages"), value: "all"}].concat(
@@ -6226,7 +6338,10 @@ ApplicationWindow {
                 Picker {
                     // Engine formats are an advanced detail: GGML runs everywhere,
                     // CT2 (faster-whisper) is mainly for NVIDIA GPUs.
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 110
                     Layout.preferredWidth: 150
+                    Layout.maximumWidth: modelFilters.narrow ? 100000 : 180
                     textRole: "label"
                     valueRole: "value"
                     model: [
@@ -6237,7 +6352,8 @@ ApplicationWindow {
                     currentIndex: Math.max(0, indexOfValue(modelsDialog.modelRuntimeFilter))
                     onActivated: modelsDialog.modelRuntimeFilter = currentValue
                 }
-                CheckBox {
+                Toggle {
+                    Layout.columnSpan: modelFilters.narrow ? 2 : 1
                     text: qsTr("Installed")
                     checked: modelsDialog.installedOnly
                     onToggled: modelsDialog.installedOnly = checked
@@ -6282,73 +6398,38 @@ ApplicationWindow {
                 section.property: "group"
                 section.delegate: Label {
                     width: Math.max(0, ListView.view.width - 14)
-                    topPadding: 10
+                    topPadding: 8
                     bottomPadding: 2
                     font.bold: true
-                    font.pixelSize: 15
+                    font.pixelSize: 16
                     color: pal.accent
                     text: modelsDialog.groupTitle(section)
                 }
 
-                // One card per model: name + badges, blurb, then one clear
-                // action/progress line (field feedback: hard to scan).
-                delegate: Rectangle {
+                // One card per model: name + size, badges, blurb, then one
+                // clear action/progress line (field feedback: hard to scan).
+                delegate: ModelsCard {
                     width: Math.max(0, ListView.view.width - 14)
-                    implicitHeight: Math.max(cardColumn.implicitHeight + 16, 106)
-                    radius: 8
-                    color: pal.surface
-                    border.color: installed ? pal.success : pal.border
-                    border.width: 1
+                    implicitHeight: Math.max(cardColumn.implicitHeight + 24, 96)
+                    Accessible.role: Accessible.Grouping
+                    Accessible.name: name
 
                     ColumnLayout {
                         id: cardColumn
                         anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 4
+                        anchors.margins: 12
+                        spacing: 6
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 6
+                            spacing: 8
                             Label {
                                 Layout.fillWidth: true
-                                font.bold: true
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
                                 color: pal.text
                                 elide: Text.ElideRight
                                 text: name
-                            }
-                            Rectangle {
-                                visible: recommendedLabel.length > 0
-                                radius: height / 2
-                                color: pal.accent
-                                implicitWidth: recBadge.implicitWidth + 10
-                                implicitHeight: recBadge.implicitHeight + 2
-                                Label {
-                                    id: recBadge
-                                    anchors.centerIn: parent
-                                    font.pixelSize: 10
-                                    color: pal.onAccent
-                                    text: recommendedLabel
-                                }
-                            }
-                            Rectangle {
-                                visible: gpuActive
-                                radius: height / 2
-                                color: pal.success
-                                implicitWidth: gpuBadge.implicitWidth + 10
-                                implicitHeight: gpuBadge.implicitHeight + 2
-                                Label {
-                                    id: gpuBadge
-                                    anchors.centerIn: parent
-                                    font.pixelSize: 10
-                                    color: pal.onSuccess
-                                    text: acceleratorLabel
-                                }
-                            }
-                            Label {
-                                visible: acceleratorLabel.length > 0 && !gpuActive
-                                font.pixelSize: 10
-                                color: pal.textMuted
-                                text: acceleratorLabel
                             }
                             Label {
                                 font.pixelSize: 12
@@ -6360,9 +6441,36 @@ ApplicationWindow {
                             }
                         }
 
+                        Flow {
+                            Layout.fillWidth: true
+                            visible: recommendedLabel.length > 0 || acceleratorLabel.length > 0
+                            spacing: 8
+                            ModelsPill {
+                                visible: recommendedLabel.length > 0
+                                accented: true
+                                text: recommendedLabel
+                            }
+                            Row {
+                                visible: acceleratorLabel.length > 0
+                                spacing: 5
+                                height: acceleratorText.implicitHeight + 4
+                                ModelsStatusDot {
+                                    visible: gpuActive
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Label {
+                                    id: acceleratorText
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font.pixelSize: 11
+                                    color: pal.textMuted
+                                    text: acceleratorLabel
+                                }
+                            }
+                        }
+
                         Label {
                             Layout.fillWidth: true
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             color: pal.textMuted
                             visible: blurb.length > 0
                             wrapMode: Text.WordWrap
@@ -6413,6 +6521,7 @@ ApplicationWindow {
                             }
 
                             ProgressBar {
+                                id: downloadBar
                                 Layout.fillWidth: true
                                 opacity: downloading ? 1 : 0
                                 from: 0; to: 1
@@ -6421,6 +6530,41 @@ ApplicationWindow {
                                                    || modelsDialog.downloadPhase(modelState)
                                                       !== "downloading")
                                 value: progressKnown ? progress : 0
+                                background: Rectangle {
+                                    implicitWidth: 200
+                                    implicitHeight: 6
+                                    radius: 3
+                                    color: root.plate
+                                }
+                                contentItem: Item {
+                                    implicitHeight: 6
+                                    clip: true
+                                    Rectangle {
+                                        visible: !downloadBar.indeterminate
+                                        width: downloadBar.visualPosition * parent.width
+                                        height: parent.height
+                                        radius: 3
+                                        color: root.orange
+                                    }
+                                    Rectangle {
+                                        id: downloadSweep
+                                        visible: downloadBar.indeterminate
+                                        width: parent.width * 0.3
+                                        height: parent.height
+                                        radius: 3
+                                        color: root.orange
+                                        SequentialAnimation on x {
+                                            running: downloadBar.indeterminate && downloadBar.visible
+                                            loops: Animation.Infinite
+                                            NumberAnimation {
+                                                from: -downloadSweep.width
+                                                to: downloadSweep.parent.width
+                                                duration: 1200
+                                                easing.type: Easing.InOutQuad
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -6430,12 +6574,14 @@ ApplicationWindow {
 
                             Label {
                                 visible: installed && !downloading
-                                color: pal.success
+                                font.weight: Font.Medium
+                                color: pal.text
                                 text: qsTr("✓ Installed")
                             }
                             Item { Layout.fillWidth: true }
                             KeyButton {
                                 visible: !installed && !downloading
+                                highlighted: !(dependencyHint && dependencyHint.length > 0)
                                 text: dependencyHint && dependencyHint.length > 0
                                       ? qsTr("Setup required")
                                       : (failed ? qsTr("Try again") : qsTr("Download"))

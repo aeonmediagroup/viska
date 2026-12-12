@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-12
+
+### Changed
+
+- Click the globe, language name or arrows to cycle through your available dictation
+  languages in the same order as the keyboard shortcut.
+- While recording, the tray icon becomes a rounded raspberry square with a pulsing
+  white dot. The language stays visible and the dot never disappears.
+- Speech model selection follows the same visual style as Settings. Green is reserved
+  for status indicators.
+
+### Fixed
+
+- Linux packages refresh the launcher icon after an upgrade. Panels that show the
+  window icon can also indicate when the microphone is live.
+
 ## [0.9.3] - 2026-12-12
 
 ### Changed

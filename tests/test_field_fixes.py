@@ -574,6 +574,20 @@ class TestTrayRecordingColors:
         assert _STATE_COLORS[AppState.TRANSCRIBING] == "#f9a825"
         assert _STATE_COLORS[AppState.TRANSCRIBING] != _STATE_COLORS[AppState.IDLE]
 
+    def test_recording_badge_has_a_persistent_dot_and_distinct_silhouette(self, qapp):
+        from viska.core.state import AppState
+        from viska.tray import make_tray_icon
+
+        idle = make_tray_icon(AppState.IDLE, "SV").pixmap(64).toImage()
+        assert idle.pixelColor(8, 8).alpha() == 0
+        for pulse in (False, True):
+            live = make_tray_icon(AppState.LISTENING, "SV", pulse=pulse).pixmap(64).toImage()
+            assert live.pixelColor(8, 8).alpha() == 255
+            assert live.pixelColor(32, 16).name() == "#ffffff"
+            assert live.pixelColor(32, 7).name() == ("#ce0061" if pulse else "#ffffff")
+            other = make_tray_icon(AppState.LISTENING, "EN", pulse=pulse).pixmap(64).toImage()
+            assert live.copy(0, 28, 64, 36) != other.copy(0, 28, 64, 36)
+
     def test_pulse_runs_only_while_listening(self, qapp) -> None:
         from viska.core.state import AppController
         from viska.tray import TrayIcon

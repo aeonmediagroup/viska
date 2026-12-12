@@ -2,7 +2,7 @@ post_install() {
   command -v update-desktop-database >/dev/null 2>&1 && \
     update-desktop-database -q /usr/share/applications || true
   command -v gtk-update-icon-cache >/dev/null 2>&1 && \
-    gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+    gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
   # Apply the packaged /dev/uinput rule to the running session (ydotool paste).
   if command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload-rules 2>/dev/null || true
@@ -18,5 +18,5 @@ post_remove() {
   command -v update-desktop-database >/dev/null 2>&1 && \
     update-desktop-database -q /usr/share/applications || true
   command -v gtk-update-icon-cache >/dev/null 2>&1 && \
-    gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+    gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
 }

@@ -223,6 +223,15 @@ def test_debian_builder_packages_the_release_wheel_and_desktop_assets(
     }
     assert b'TAG+="uaccess"' in data["usr/lib/udev/rules.d/60-viska-uinput.rules"]
     assert b"udevadm trigger --action=change --sysname-match=uinput" in control["postinst"]
+    desktop = data["usr/share/applications/se.idealvision.viska.desktop"]
+    assert b"Icon=se.idealvision.viska.anslag\n" in desktop
+    icons = "usr/share/icons/hicolor/256x256/apps/"
+    assert data[icons + "se.idealvision.viska.anslag.png"] == (
+        data[icons + "se.idealvision.viska.png"]
+    )
+    # A replaced hicolor icon needs a forced cache rebuild or the old icon lingers.
+    assert b"gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor" in control["postinst"]
+    assert b"gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor" in control["postrm"]
 
     with zipfile.ZipFile(io.BytesIO(data["opt/viska/viska-0.5.52-py3-none-any.whl"])) as archive:
         assert set(archive.namelist()) >= {

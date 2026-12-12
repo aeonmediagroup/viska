@@ -356,7 +356,12 @@ def test_editor_actions_are_accessible_and_copy_is_labelled() -> None:
     assert 'accessibleName: qsTr("Save latest recording")' in controls
     assert 'text: qsTr("Copy")' not in controls
     assert 'text: qsTr("Clear")' not in controls
-    assert "contentItem: Row" not in controls
+    # The language button has its own row of icons and text. The four editor
+    # actions must still use the shared HeaderActionButton content.
+    language, actions = controls.split("id: importAudioButton", 1)
+    assert 'objectName: "dictationLanguage"' in language
+    assert "onClicked: root.toggleLanguage()" in language
+    assert "contentItem: Row" not in actions
     assert 'text: "📋"' not in controls
     assert 'text: "🗑"' not in controls
     assert 'text: "🎵"' not in controls

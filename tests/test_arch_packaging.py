@@ -36,6 +36,7 @@ def test_arch_package_metadata_and_payload_contract() -> None:
     assert "usr/share/metainfo/se.idealvision.viska.metainfo.xml" in pkgbuild
     assert "usr/lib/udev/rules.d/60-viska-uinput.rules" in pkgbuild
     assert "usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.png" in pkgbuild
+    assert "usr/share/icons/hicolor/256x256/apps/se.idealvision.viska.anslag.png" in pkgbuild
     assert "viska-gpu-setup" not in pkgbuild
     # makepkg defines srcdir only while running build/package functions. A
     # global expansion silently becomes /wheelhouse and fails as non-root.
@@ -71,6 +72,8 @@ def test_arch_package_has_only_safe_desktop_cache_hooks() -> None:
 
     assert "update-desktop-database" in install_script
     assert "gtk-update-icon-cache" in install_script
+    # In-place icon replacement leaves the hicolor mtime alone: force the rebuild.
+    assert install_script.count("gtk-update-icon-cache -q -f -t") == 2
     for forbidden in ("pacman", "pip", "curl", "wget", "git", "make", "cmake", "gcc"):
         assert forbidden not in install_script
 

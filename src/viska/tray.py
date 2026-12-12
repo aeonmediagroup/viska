@@ -15,42 +15,46 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from viska.core.languages import LANGUAGE_NAMES
 from viska.core.state import AppController, AppState
 
-# Orange = idle, red = recording, amber = transcribing. The red pulses
-# between two shades while listening.
+# The live microphone must be recognizable even without colour or animation.
 _STATE_COLORS = {
     AppState.IDLE: "#fa4b16",  # Viska orange — the recognizable brand badge
-    AppState.LISTENING: "#d32f2f",
+    AppState.LISTENING: "#90004f",
     AppState.TRANSCRIBING: "#f9a825",
     AppState.ERROR: "#b00020",
 }
-_LISTENING_PULSE = ("#d32f2f", "#ff6659")
-PULSE_INTERVAL_MS = 600
+_PULSE_COLOR = "#ce0061"
+PULSE_INTERVAL_MS = 480
 
 
 # Endonyms on purpose — "Svenska" stays "Svenska" in every UI language.
 # "ml" (multilingual) shows as "ML" in the badge and "Multilingual" in the menu.
 
 
-def make_tray_icon(state: AppState, label: str = "V", color: str | None = None) -> QIcon:
-    """State-colored badge; the label shows the active dictation language
-    ("SV"/"EN"/"ML") so the wrong-language mistake is visible straight from
-    the system tray, window open or not (S5-8). `color` overrides the state
-    color (used by the listening pulse)."""
+def make_tray_icon(state: AppState, label: str = "V", *, pulse: bool = False) -> QIcon:
+    """Keep the language visible throughout both phases of the recording pulse."""
     size = 64
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(color or _STATE_COLORS[state]))
-    painter.drawEllipse(4, 4, size - 8, size - 8)
+    recording = state is AppState.LISTENING
+    painter.setBrush(QColor(_PULSE_COLOR if recording and pulse else _STATE_COLORS[state]))
+    if recording:
+        painter.drawRoundedRect(1, 1, 62, 62, 14, 14)
+        painter.setBrush(QColor("white"))
+        radius = 8 if pulse else 11
+        painter.drawEllipse(32 - radius, 16 - radius, 2 * radius, 2 * radius)
+        text_rect = QRect(0, 25, size, 34)
+    else:
+        painter.drawEllipse(4, 4, size - 8, size - 8)
+        text_rect = QRect(0, 0, size, size)
     painter.setPen(QColor("white"))
     font = QFont()
     font.setBold(True)
-    # Two letters must stay legible at panel sizes (22 px) — go bold + tight.
-    font.setPixelSize(36 if len(label) <= 1 else 28)
+    font.setPixelSize(28 if recording or len(label) > 1 else 36)
     painter.setFont(font)
-    painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, label.upper())
+    painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, label.upper())
     painter.end()
     return QIcon(pixmap)
 
@@ -149,9 +153,7 @@ class TrayIcon(QSystemTrayIcon):
         self.setContextMenu(menu)
         self._menu = menu  # keep alive; QSystemTrayIcon does not take ownership
 
-        # Pulse the red badge while recording — a static red was easy to
-        # miss; a steady blink says "live mic" at a glance.
-        self._pulse_phase = 0
+        self._pulse_phase = False
         self._pulse_timer = QTimer(self)
         self._pulse_timer.setInterval(PULSE_INTERVAL_MS)
         self._pulse_timer.timeout.connect(self._pulse_tick)
@@ -285,18 +287,18 @@ class TrayIcon(QSystemTrayIcon):
         self._command_action.setEnabled(idle)
 
     def _pulse_tick(self) -> None:
-        self._pulse_phase = 1 - self._pulse_phase
+        self._pulse_phase = not self._pulse_phase
         code = self._active_language()
         self.setIcon(make_tray_icon(
             AppState.LISTENING,
             _language_badge(code) if code else "V",
-            _LISTENING_PULSE[self._pulse_phase],
+            pulse=self._pulse_phase,
         ))
 
     def _sync(self) -> None:
         state = self._controller.app_state
         if state is AppState.LISTENING:
-            self._pulse_phase = 0
+            self._pulse_phase = False
             if not self._pulse_timer.isActive():
                 self._pulse_timer.start()
         else:

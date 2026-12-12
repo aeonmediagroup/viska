@@ -5,9 +5,10 @@ import sys
 import uuid
 
 import pytest
-from PySide6.QtCore import QMetaObject, QObject, QPointF
+from PySide6.QtCore import QMetaObject, QObject, QPointF, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
 from test_dictation import FakeRecorder
 
 from viska.app import MAIN_QML, ViskaShell
@@ -194,7 +195,7 @@ class TestShell:
         assert window is not None
         assert window.title() == "Viska"
 
-    def test_language_picker_restores_saved_language_and_tracks_changes(self, qapp, tmp_path):
+    def test_language_switch_restores_saved_language_and_tracks_changes(self, qapp, tmp_path):
         settings = SettingsService(tmp_path / "config.json")
         settings.activeLanguage = "en"
         settings.hotkeysEnabled = False
@@ -207,6 +208,43 @@ class TestShell:
         settings.activeLanguage = "sv"
         qapp.processEvents()
         assert picker.property("currentValue") == "sv"
+
+    def test_language_switch_cycles_from_globe_text_and_arrows(self, qapp, tmp_path, monkeypatch):
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.onboardingDone = True
+        shell.settings.welcomeSeen = True
+        shell.settings.activeLanguage = "sv"
+        choices = ["sv", "en", "de"]
+        monkeypatch.setattr(shell.languages, "available_codes", lambda: choices)
+        shell.languages.refresh()
+        window = shell.window
+        button = window.findChild(QQuickItem, "dictationLanguage")
+        qapp.processEvents()
+        assert button.property("text") == "Svenska"
+        for fraction, code in [(0.12, "en"), (0.5, "de"), (0.88, "sv")]:
+            point = button.mapToScene(QPointF(button.width() * fraction, button.height() / 2))
+            QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=point.toPoint())
+            qapp.processEvents()
+            assert shell.settings.activeLanguage == button.property("currentValue") == code
+        choices[:] = ["sv"]
+        shell.languages.refresh()
+        assert not button.isEnabled()
+        shell.settings.activeLanguage = "en"
+        assert button.isEnabled()
+        button.click()
+        assert shell.settings.activeLanguage == "sv"
+
+    def test_taskbar_icon_restores_the_app_icon_after_recording(self, qapp, tmp_path):
+        shell = make_shell(qapp, tmp_path)
+        shell._updateWindowIcon()
+        idle = shell.window.icon().pixmap(32).toImage()
+        assert not idle.isNull()
+        shell.controller.startListening()
+        shell._updateWindowIcon()
+        assert shell.window.icon().pixmap(32).toImage() != idle
+        shell.controller.startTranscribing()
+        shell._updateWindowIcon()
+        assert shell.window.icon().pixmap(32).toImage() == idle
 
     def test_workspace_switch_preserves_edit_and_transcript(self, qapp, tmp_path) -> None:
         shell = make_shell(qapp, tmp_path)

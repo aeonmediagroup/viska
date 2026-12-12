@@ -63,6 +63,7 @@ modules:
       - install -Dm644 packaging/se.idealvision.viska.desktop /app/share/applications/se.idealvision.viska.desktop
       - install -Dm644 packaging/se.idealvision.viska.metainfo.xml /app/share/metainfo/se.idealvision.viska.metainfo.xml
       - install -Dm644 packaging/icons/se.idealvision.viska.png /app/share/icons/hicolor/256x256/apps/se.idealvision.viska.png
+      - install -Dm644 packaging/icons/se.idealvision.viska.png /app/share/icons/hicolor/256x256/apps/se.idealvision.viska.anslag.png
     sources:
       - type: dir
         path: ../..
