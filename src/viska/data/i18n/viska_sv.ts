@@ -523,6 +523,22 @@ Teknisk information: %1</translation>
 <context>
     <name>Main</name>
     <message>
+        <source>Recording — press the microphone button to stop</source>
+        <translation>Spelar in – tryck på mikrofonknappen för att stoppa</translation>
+    </message>
+    <message>
+        <source>On this computer</source>
+        <translation>På den här datorn</translation>
+    </message>
+    <message>
+        <source>%1 words</source>
+        <translation>%1 ord</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Möte</translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="15"/>
         <location filename="../../ui/Main.qml" line="3055"/>
         <source>Viska</source>
@@ -900,8 +916,8 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2858"/>
-        <source>Viska is ready. Record with the round button or your configured hotkey, then stop recording when you want the text transcribed.</source>
-        <translation>Viska är redo. Spela in med den runda knappen eller ditt inställda kortkommando och stoppa sedan inspelningen när du vill att texten ska transkriberas.</translation>
+        <source>Viska is ready. Record with the microphone button or your configured hotkey, then stop recording when you want the text transcribed.</source>
+        <translation>Viska är redo. Spela in med mikrofonknappen eller ditt inställda kortkommando och stoppa sedan inspelningen när du vill att texten ska transkriberas.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2865"/>
@@ -930,8 +946,8 @@ Teknisk information: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2929"/>
-        <source>Choose an engine and model, press the round record button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
-        <translation>Välj en motor och modell, tryck på den runda inspelningsknappen, tala och stoppa sedan inspelningen. Som standard fortsätter Viska att lyssna tills du stoppar manuellt, så pauser startar inte transkribering om du inte aktiverar automatiskt stopp vid tystnad.</translation>
+        <source>Choose an engine and model, press the microphone button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
+        <translation>Välj en motor och modell, tryck på mikrofonknappen, tala och stoppa sedan inspelningen. Som standard fortsätter Viska att lyssna tills du stoppar manuellt, så pauser startar inte transkribering om du inte aktiverar automatiskt stopp vid tystnad.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2936"/>

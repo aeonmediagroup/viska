@@ -30,10 +30,12 @@ def test_audio_import_uses_native_file_dialog() -> None:
     assert "function openAudio" not in text
 
 
-def test_auto_paste_is_not_in_main_action_grid() -> None:
+def test_auto_paste_is_not_in_editor_toolbar() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
-    action_grid = text.split("id: levelBox", 1)[0].rsplit("GridLayout {", 1)[1]
-    assert "columns: width < 720 ? 2 : 5" in action_grid
+    action_grid = text.split("id: editTools", 1)[1].split("id: meetingSlot", 1)[0]
+    assert "id: levelBox" in action_grid
+    assert "editor.undo()" in action_grid
+    assert "editor.cut()" in action_grid
     assert "Auto-paste after background dictation" not in action_grid
     assert "Copy all" not in action_grid
     assert "Clear" not in action_grid
@@ -141,10 +143,8 @@ def test_macos_uses_native_arrow_instead_of_qml_pixmap_cursors() -> None:
         "root.pointingCursorShape",  # ChoiceCard
         "root.pointingCursorShape",  # ShortcutField's "Clear" link
         "root.pointingCursorShape",  # ShortcutField's "Type it instead" link
-        "root.pointingCursorShape",
-        "root.pointingCursorShape",
+        "root.pointingCursorShape",  # File picker
         "enabled ? root.pointingCursorShape : Qt.ArrowCursor",
-        "root.pointingCursorShape",
     ]
 
 
@@ -330,9 +330,9 @@ def test_macos_recording_overlay_is_non_activating_and_state_bound() -> None:
     assert "interval: 400" in overlay
 
 
-def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> None:
+def test_editor_actions_are_accessible_and_copy_is_labelled() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
-    controls = text.split("id: topControls", 1)[1].split("visible: root.lastError", 1)[0]
+    controls = text.split("id: editorActions", 1)[1].split("id: editorFlick", 1)[0]
     action_component = text.split("component HeaderActionButton: Item", 1)[1].split(
         "// Shared dialog look", 1
     )[0]
@@ -342,9 +342,9 @@ def test_header_actions_are_neutral_icon_only_circles_with_accessibility() -> No
     assert "id: importAudioButton" in controls
     assert "id: saveRecordingButton" in controls
     assert controls.count("HeaderActionButton {") == 4
-    assert "implicitWidth: 52" in action_component
-    assert "implicitHeight: 52" in action_component
-    assert "radius: height / 2" in action_component
+    assert 'kind === "copy" ? copyText.implicitWidth + 44 : 33' in action_component
+    assert "implicitHeight: 33" in action_component
+    assert "text: actionRoot.accessibleName" in action_component
     assert "focusPolicy: Qt.StrongFocus" in action_component
     assert "Accessible.name: actionRoot.accessibleName" in action_component
     assert "Accessible.description: actionRoot.accessibleDescription" in action_component
@@ -689,14 +689,14 @@ def test_record_button_cancels_a_transcription_only_once_armed() -> None:
     assert 'objectName: "transcriptionStopGlyph"' in record
 
 
-def test_meeting_window_shows_turns_and_saves_markdown() -> None:
+def test_meeting_page_shows_turns_and_saves_markdown() -> None:
     text = MAIN_QML.read_text(encoding="utf-8")
     window = text.split('objectName: "meetingDialog"', 1)[1].split("id: modelsDialog", 1)[0]
     assert "ms.turns" in window
     assert "textFormat: html ? TextEdit.RichText : TextEdit.PlainText" in window
     assert 'meetingDialog.ms.chooseAndSave("md")' in window
     assert 'qsTr("Cancelling…")' in window
-    assert "root.meetingLanguage, meetingDialog)" in window
+    assert "root.meetingLanguage, root)" in window
     # Transcript text is escaped before it becomes rich text.
     assert '.replace(/</g, "&lt;")' in window
 

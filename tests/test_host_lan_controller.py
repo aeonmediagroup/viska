@@ -221,7 +221,9 @@ def service_controller(env, tmp_path, monkeypatch, presented, alive=lambda: True
     return c, cert_der, restarts
 
 
-def test_a_background_service_that_serves_the_lan_enables_pairing(env, tmp_path, monkeypatch, qtbot):
+def test_a_background_service_that_serves_the_lan_enables_pairing(
+    env, tmp_path, monkeypatch, qtbot,
+):
     settings, _ = env
     der = b"the service certificate"
     c, _, _ = service_controller(env, tmp_path, monkeypatch, presented=lambda: der)

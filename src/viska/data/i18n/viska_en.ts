@@ -521,6 +521,22 @@ Technical details: %1</source>
 <context>
     <name>Main</name>
     <message>
+        <source>Recording — press the microphone button to stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On this computer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 words</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../ui/Main.qml" line="15"/>
         <location filename="../../ui/Main.qml" line="3055"/>
         <source>Viska</source>
@@ -1089,7 +1105,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2858"/>
-        <source>Viska is ready. Record with the round button or your configured hotkey, then stop recording when you want the text transcribed.</source>
+        <source>Viska is ready. Record with the microphone button or your configured hotkey, then stop recording when you want the text transcribed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1119,7 +1135,7 @@ Technical details: %1</source>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2929"/>
-        <source>Choose an engine and model, press the round record button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
+        <source>Choose an engine and model, press the microphone button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

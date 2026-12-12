@@ -19,38 +19,38 @@ from PySide6.QtGui import QGuiApplication
 
 from viska.core.settings import SettingsService
 
-# Viska's brand color is mint green — distinctive in the tray and panels
+# Viska's brand color is orange — distinctive in the tray and panels
 # (deliberately NOT overridden by the desktop accent color).
 PALETTES: dict[str, dict[str, str]] = {
     "light": {
-        "window": "#f4f7f5",
-        "surface": "#ffffff",
+        "window": "#f8f6f0",
+        "surface": "#fffefa",
         "surfaceElevated": "#ffffff",
-        "border": "#d5dcd8",
-        "text": "#1a1f1c",
-        "textMuted": "#5c655f",
-        "accent": "#14a06e",
+        "border": "#deddd5",
+        "text": "#21211e",
+        "textMuted": "#62625c",
+        "accent": "#bc3307",
         "onAccent": "#ffffff",
         "danger": "#b00020",
         "success": "#2e7d32",
         "onSuccess": "#ffffff",
         "warning": "#a15c00",
-        "selectionText": "#06140f",
+        "selectionText": "#ffffff",
     },
     "dark": {
-        "window": "#1a1e1c",
-        "surface": "#242a27",
-        "surfaceElevated": "#2d3531",
-        "border": "#3c4540",
-        "text": "#e6eae8",
-        "textMuted": "#9aa49e",
-        "accent": "#3ddc97",
-        "onAccent": "#0a2e1f",
+        "window": "#1e1f1d",
+        "surface": "#292a27",
+        "surfaceElevated": "#31322f",
+        "border": "#474842",
+        "text": "#f7f6ef",
+        "textMuted": "#c0c1b9",
+        "accent": "#ff946a",
+        "onAccent": "#26160f",
         "danger": "#ef7a85",
         "success": "#66bb6a",
         "onSuccess": "#0b2410",
         "warning": "#f9a825",
-        "selectionText": "#06140f",
+        "selectionText": "#191a17",
     },
 }
 
@@ -171,7 +171,7 @@ class ThemeController(QObject):
 
     def _get_palette(self) -> dict[str, str]:
         # kdeglobals still decides light/dark, but the accent stays Viska
-        # mint — the brand color must be recognizable everywhere.
+        # orange — the brand color must be recognizable everywhere.
         return dict(PALETTES[self._scheme])
 
     effectiveScheme = Property(str, _get_effective_scheme, notify=effectiveSchemeChanged)

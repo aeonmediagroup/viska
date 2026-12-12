@@ -11,17 +11,17 @@ PYPROJECT = Path("pyproject.toml")
 def test_bundle_uses_cache_busted_vector_derived_icon() -> None:
     spec = (MACOS / "viska.spec").read_text(encoding="utf-8")
     readme = (MACOS / "README.md").read_text(encoding="utf-8")
-    vector_icon = MACOS / "assets" / "viska-icon-final.svg"
-    bundle_icon = MACOS / "assets" / "viska-mint-0548.icns"
+    vector_icon = MACOS / "assets" / "viska-anslag.svg"
+    bundle_icon = MACOS / "assets" / "viska-anslag.icns"
     assert bundle_icon.is_file()
-    assert '"viska-mint-0548.icns"' in spec
-    assert "viska-icon-final.svg" in readme
+    assert '"viska-anslag.icns"' in spec
+    assert "viska-anslag.svg" in readme
     assert "Finder/Dock resource identity" in readme
     # Git for Windows may materialize text assets with CRLF. The SVG rendering
     # and source identity are unchanged, so hash its canonical LF form.
     canonical_svg = vector_icon.read_bytes().replace(b"\r\n", b"\n")
     assert hashlib.sha256(canonical_svg).hexdigest() == (
-            "c0fa1037b4fa599cbc3a5e33992739674db42fe55fede67b15f8b72e411b350e"
+            "6408646315dee6593bc321e62d46edf9b769ef759d7e88401773d2fdfe340a03"
     )
     runtime_icon = Path("src/viska/data/icons/viska.png")
     package_icon = Path("packaging/icons/se.idealvision.viska.png")

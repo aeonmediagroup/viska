@@ -8,7 +8,7 @@ from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 
 ROOT = Path(SPECPATH).parents[1]
-ICON = ROOT / "packaging" / "macos" / "assets" / "viska-mint-0548.icns"
+ICON = ROOT / "packaging" / "macos" / "assets" / "viska-anslag.icns"
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
     "project"
 ]["version"]

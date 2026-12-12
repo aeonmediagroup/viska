@@ -19,6 +19,8 @@ OutputDir=..\..\dist\windows
 OutputBaseFilename=Viska-{#AppVersion}-windows-x64-setup
 Compression=lzma2/max
 SolidCompression=yes
+SetupIconFile=..\..\build\windows\viska.ico
+UninstallDisplayIcon={app}\Viska.exe
 UninstallDisplayName=Viska
 
 [Tasks]

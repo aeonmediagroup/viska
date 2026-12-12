@@ -24,8 +24,10 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.9.3" date="2026-12-08">
+    <release version="0.9.3" date="2026-12-12">
       <description>
+        <p>New orange app icon, live microphone levels and a toolbar for switching
+        between dictation and meetings. Updated light and dark themes.</p>
         <p>Video files can be transcribed directly: Viska takes the sound from the film itself,
         also for meeting transcripts with speakers. A meeting now uses the speech model for the
         language chosen in the meeting window. Seven more dictation languages: Portuguese,

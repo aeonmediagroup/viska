@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.3] - 2026-12-08
+## [0.9.3] - 2026-12-12
+
+### Changed
+
+- **Anslag.** The new orange microphone button shows the input level as you speak.
+  Switch between dictation and meetings in the toolbar. History, settings and the
+  menu stay within reach in both the light and dark themes. The app icon now matches
+  Viska Voice, Viska Brev and Viska Server.
 
 ### Added
 

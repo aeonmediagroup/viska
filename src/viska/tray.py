@@ -15,10 +15,10 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from viska.core.languages import LANGUAGE_NAMES
 from viska.core.state import AppController, AppState
 
-# Mint = idle, red = recording, amber = transcribing. The red pulses
+# Orange = idle, red = recording, amber = transcribing. The red pulses
 # between two shades while listening.
 _STATE_COLORS = {
-    AppState.IDLE: "#14a06e",  # Viska mint — the recognizable brand badge
+    AppState.IDLE: "#fa4b16",  # Viska orange — the recognizable brand badge
     AppState.LISTENING: "#d32f2f",
     AppState.TRANSCRIBING: "#f9a825",
     AppState.ERROR: "#b00020",

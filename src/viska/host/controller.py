@@ -264,7 +264,9 @@ class HostController(QObject):
     def _on_lan_settings_changed(self, _value: object) -> None:
         """Turning the listener on or off, or changing its port, restarts only the listener."""
         if self._external:
-            self._service_lan = "service_restart" if self._settings.host_lan_enabled_value() else "off"
+            self._service_lan = (
+                "service_restart" if self._settings.host_lan_enabled_value() else "off"
+            )
             if self._restart_service is not None:
                 self._restart_service()
             self.lanChanged.emit()

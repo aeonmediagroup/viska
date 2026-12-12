@@ -194,6 +194,44 @@ class TestShell:
         assert window is not None
         assert window.title() == "Viska"
 
+    def test_language_picker_restores_saved_language_and_tracks_changes(self, qapp, tmp_path):
+        settings = SettingsService(tmp_path / "config.json")
+        settings.activeLanguage = "en"
+        settings.hotkeysEnabled = False
+        shell = ViskaShell(qapp, settings=settings, with_tray=False, data_dir=tmp_path)
+        _shells.append(shell)
+        window = shell.window
+        picker = window.findChild(QObject, "dictationLanguage")
+        qapp.processEvents()
+        assert picker.property("currentValue") == "en"
+        settings.activeLanguage = "sv"
+        qapp.processEvents()
+        assert picker.property("currentValue") == "sv"
+
+    def test_workspace_switch_preserves_edit_and_transcript(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.onboardingDone = True
+        shell.settings.welcomeSeen = True
+        window = shell.window
+        editor = window.findChild(QObject, "editor")
+        editor.setProperty("text", "Keep this draft.")
+        for width, height in [(780, 580), (560, 420)]:
+            window.resize(width, height)
+            qapp.processEvents()
+            window.findChild(QObject, "meetingTab").click()
+            assert window.property("meetingPage")
+            page = window.findChild(QObject, "meetingDialog")
+            assert page.property("visible")
+            page.setProperty("documentTitle", "Interview.mp4")
+            window.findChild(QObject, "dictationTab").click()
+            assert not page.property("visible")
+            assert editor.property("text") == "Keep this draft."
+            window.findChild(QObject, "meetingTab").click()
+            assert page.property("documentTitle") == "Interview.mp4"
+            shell.controller.startListening()
+            assert not window.property("meetingPage")
+            shell.controller.stopListening()
+
     def test_models_dialog_opens_with_list_model(self, qapp, tmp_path, qtbot) -> None:
         shell = make_shell(qapp, tmp_path)
         window = shell.window

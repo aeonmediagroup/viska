@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
 import QtQuick.Window
 import Qt.labs.folderlistmodel
@@ -30,16 +31,184 @@ ApplicationWindow {
     readonly property var dictation:
         (typeof dictationService !== "undefined" && dictationService) ? dictationService : null
     readonly property var pal: (typeof theme !== "undefined" && theme) ? theme.palette : ({
-        "window": "#f4f7f5", "surface": "#ffffff", "surfaceElevated": "#ffffff",
-        "border": "#d5dcd8", "text": "#1a1f1c", "textMuted": "#5c655f",
-        "accent": "#14a06e", "onAccent": "#ffffff", "danger": "#b00020",
+        "window": "#f8f6f0", "surface": "#ffffff", "surfaceElevated": "#ffffff",
+        "border": "#deddd5", "text": "#21211e", "textMuted": "#62625c",
+        "accent": "#bc3307", "onAccent": "#ffffff", "danger": "#b00020",
         "success": "#2e7d32", "onSuccess": "#ffffff", "warning": "#a15c00",
-        "selectionText": "#06140f"
+        "selectionText": "#ffffff"
     })
 
     property string partial: ""
     property string lastError: ""
     property string notice: ""  // non-fatal, e.g. the remote host fell back to the local model
+
+    readonly property color orange: "#fa4b16"
+    readonly property color plate: darkPalette ? "#353632" : "#eeece5"
+    readonly property bool compact: height < 515
+    property bool meetingPage: false
+    property double listeningSince: 0
+    property int elapsedSeconds: 0
+    onListeningChanged: {
+        if (listening) {
+            listeningSince = Date.now()
+            elapsedSeconds = 0
+            meetingPage = false
+        }
+    }
+    Timer {
+        interval: 250
+        repeat: true
+        running: root.listening
+        onTriggered: root.elapsedSeconds = Math.max(0, Math.floor((Date.now() - root.listeningSince) / 1000))
+    }
+
+    component KeyButton: Button {
+        id: key
+        property string glyph: ""
+        property string hint: ""
+        property bool quiet: false
+        icon.source: glyph ? Qt.resolvedUrl("icons/" + glyph + ".svg") : ""
+        icon.width: 17
+        icon.height: 17
+        icon.color: highlighted ? root.pal.window : quiet ? root.pal.textMuted : root.pal.text
+        palette.buttonText: highlighted ? root.pal.window : quiet ? root.pal.textMuted : root.pal.text
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        horizontalPadding: display === AbstractButton.IconOnly ? 7 : 11
+        verticalPadding: 6
+        focusPolicy: Qt.StrongFocus
+        opacity: enabled ? 1 : 0.46
+        ToolTip.visible: hovered && hint.length > 0
+        ToolTip.delay: 450
+        ToolTip.text: hint
+        background: Rectangle {
+            implicitHeight: 32
+            radius: 8
+            color: key.highlighted ? root.pal.text
+                 : key.down ? root.pal.border : key.hovered ? root.plate
+                 : key.flat ? "transparent" : root.pal.surface
+            border.width: key.visualFocus ? 2 : 1
+            border.color: key.visualFocus ? root.orange
+                        : key.flat || key.highlighted ? "transparent" : root.pal.border
+            opacity: key.highlighted && key.down ? 0.76 : 1
+        }
+    }
+
+    component ToolKey: KeyButton {
+        flat: true
+        quiet: true
+        display: AbstractButton.IconOnly
+        hint: text
+        Accessible.name: text
+    }
+
+    component Toggle: Switch {
+        id: toggle
+        spacing: 9
+        indicator: Rectangle {
+            implicitWidth: 36
+            implicitHeight: 21
+            x: toggle.mirrored ? toggle.width - width - toggle.rightPadding : toggle.leftPadding
+            y: Math.round((toggle.height - height) / 2)
+            radius: 11
+            color: toggle.checked ? root.orange : root.darkPalette ? "#686a64" : "#c2c3bd"
+            border.width: toggle.visualFocus ? 2 : 0
+            border.color: root.pal.text
+            opacity: toggle.enabled ? 1 : 0.5
+            Rectangle {
+                x: 2 + toggle.visualPosition * (parent.width - width - 4)
+                y: 2
+                width: 17
+                height: 17
+                radius: 9
+                color: "white"
+                Behavior on x { enabled: !toggle.down; NumberAnimation { duration: 100 } }
+            }
+        }
+    }
+
+    component InputField: TextField {
+        id: field
+        padding: 7
+        background: Rectangle {
+            implicitWidth: 100
+            implicitHeight: 32
+            color: root.pal.surface
+            radius: 7
+            border.color: field.activeFocus ? root.orange : root.pal.border
+        }
+    }
+
+    component ActionMenu: Menu {
+        padding: 5
+        margins: 6
+        background: Rectangle {
+            implicitWidth: 210
+            color: root.pal.surfaceElevated
+            radius: 10
+            border.color: root.pal.border
+        }
+    }
+
+    component Picker: ComboBox {
+        id: picker
+        property bool subtle: false
+        property string glyph: ""
+        ControlsImpl.IconImage {
+            anchors.left: parent.left
+            anchors.leftMargin: 9
+            anchors.verticalCenter: parent.verticalCenter
+            source: picker.glyph ? Qt.resolvedUrl("icons/" + picker.glyph + ".svg") : ""
+            color: root.pal.textMuted
+            width: 17; height: 17
+            visible: picker.glyph !== ""
+        }
+        font.pixelSize: 13
+        leftPadding: glyph ? 34 : 10
+        rightPadding: 26
+        background: Rectangle {
+            implicitHeight: 32
+            implicitWidth: 100
+            radius: 8
+            color: picker.hovered ? root.plate : picker.subtle ? "transparent" : root.pal.surface
+            border.width: picker.visualFocus ? 2 : 1
+            border.color: picker.visualFocus ? root.orange : picker.subtle ? "transparent" : root.pal.border
+        }
+    }
+
+    // Track the actual microphone level. Hold a short history so the two
+    // wings decay outwards when the speaker pauses.
+    component LevelWing: Item {
+        id: wing
+        property bool reverse: false
+        property var samples: []
+        readonly property bool active: root.listening && visible && root.visible
+        onActiveChanged: if (!active) samples = []
+        Timer {
+            interval: 55
+            running: wing.active
+            repeat: true
+            onTriggered: {
+                var level = root.dictation ? Math.max(0, root.dictation.level) : 0
+                wing.samples = [Math.min(1, Math.sqrt(level * 3))].concat(wing.samples.slice(0, 40))
+            }
+        }
+        Repeater {
+            model: 41
+            Rectangle {
+                required property int index
+                readonly property real sample: root.listening ? (wing.samples[index] || 0) : 0
+                x: (wing.reverse ? 40 - index : index) * wing.width / 41
+                width: Math.max(2, wing.width / 66)
+                anchors.verticalCenter: parent.verticalCenter
+                height: 3 + (wing.height - 4) * sample * (1 - index / 48)
+                radius: 2
+                color: root.orange
+                opacity: (root.listening ? 1 : 0.46) * Math.min(1, (46 - index) / 21)
+                Behavior on height { NumberAnimation { duration: 52 } }
+            }
+        }
+    }
 
     // All header controls share a precise, 23 px line-icon canvas. Keeping
     // the geometry in one component gives every glyph the same visual weight.
@@ -143,8 +312,8 @@ ApplicationWindow {
         property bool destructive: false
         signal triggered()
 
-        implicitWidth: 52
-        implicitHeight: 52
+        implicitWidth: kind === "copy" ? copyText.implicitWidth + 44 : 33
+        implicitHeight: 33
         width: implicitWidth
         height: implicitHeight
 
@@ -168,7 +337,7 @@ ApplicationWindow {
             }
 
             background: Rectangle {
-                radius: height / 2
+                radius: 8
                 color: {
                     if (actionRoot.destructive) {
                         if (actionButton.down)
@@ -177,9 +346,9 @@ ApplicationWindow {
                             return Qt.tint(pal.surface, Qt.rgba(0.70, 0.18, 0.22, 0.09))
                     } else {
                         if (actionButton.down)
-                            return Qt.tint(pal.surface, Qt.rgba(0.50, 0.70, 0.62, 0.22))
+                            return Qt.tint(pal.surface, Qt.rgba(0.98, 0.35, 0.09, 0.22))
                         if (actionHover.hovered)
-                            return Qt.tint(pal.surface, Qt.rgba(0.50, 0.70, 0.62, 0.12))
+                            return Qt.tint(pal.surface, Qt.rgba(0.98, 0.35, 0.09, 0.12))
                     }
                     return pal.surface
                 }
@@ -187,8 +356,8 @@ ApplicationWindow {
                 border.color: actionButton.activeFocus
                     ? (actionRoot.destructive ? pal.danger : pal.accent)
                     : actionHover.hovered
-                        ? Qt.tint(pal.border, Qt.rgba(0.50, 0.72, 0.62, 0.24))
-                        : pal.border
+                        ? Qt.tint(pal.border, Qt.rgba(0.99, 0.42, 0.20, 0.24))
+                        : actionRoot.kind === "copy" ? pal.border : "transparent"
 
                 Behavior on color {
                     ColorAnimation { duration: 110 }
@@ -199,9 +368,20 @@ ApplicationWindow {
             }
 
             contentItem: Item {
+                Label {
+                    id: copyText
+                    visible: actionRoot.kind === "copy"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: actionRoot.accessibleName
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: pal.text
+                }
                 ToolbarGlyph {
                     anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: opticalOffset.x
+                    anchors.horizontalCenterOffset: opticalOffset.x - (copyText.visible ? (copyText.width + 4) / 2 : 0)
                     anchors.verticalCenterOffset: opticalOffset.y
                     kind: actionRoot.kind
                     // Disabled buttons keep the muted colour and only fade,
@@ -535,18 +715,17 @@ ApplicationWindow {
         active: hovered || pressed || size < 1.0
         interactive: true
         minimumSize: 0.08
-        width: 14
+        width: 11
         padding: 2
         background: Rectangle {
             radius: width / 2
-            color: root.pal.border
-            opacity: 0.68
+            color: "transparent"
         }
         contentItem: Rectangle {
-            implicitWidth: 10
+            implicitWidth: 7
             radius: width / 2
-            color: root.pal.accent
-            opacity: bar.pressed || bar.hovered ? 1.0 : 0.9
+            color: bar.pressed || bar.hovered ? root.orange : root.pal.textMuted
+            opacity: bar.pressed || bar.hovered ? 1.0 : 0.48
         }
     }
 
@@ -713,7 +892,7 @@ ApplicationWindow {
                 }
             }
 
-            TextField {
+            InputField {
                 id: comboText
                 visible: sf.typing
                 Layout.fillWidth: true
@@ -904,7 +1083,7 @@ ApplicationWindow {
             onClicked: permRow.actionTriggered()
         }
 
-        Switch {
+        Toggle {
             Layout.alignment: Qt.AlignTop
             visible: permRow.showSwitch
             focusPolicy: Qt.StrongFocus
@@ -1323,7 +1502,7 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: fileDlg.folderMode ? qsTr("Folder") : qsTr("File name")
                 }
-                TextField {
+                InputField {
                     Layout.fillWidth: true
                     enabled: !fileDlg.folderMode
                     text: fileDlg.folderMode
@@ -1445,6 +1624,7 @@ ApplicationWindow {
         && root.transcriptionCancelArmed && root.dictation !== null
         && root.dictation.canCancelTranscription === true
     onTranscribingChanged: {
+        if (root.transcribing) root.meetingPage = false
         root.transcriptionCancelArmed = false
         if (root.transcribing)
             transcriptionCancelArmTimer.restart()
@@ -1469,8 +1649,8 @@ ApplicationWindow {
     // Speaker colours for meeting transcripts, readable on both themes.
     readonly property bool darkPalette: Qt.color(pal.window).hslLightness < 0.5
     readonly property var speakerColors: darkPalette
-        ? ["#7ab8f5", "#f29a7c", "#7fcf9c", "#c39bef", "#e7b85a", "#6fd0d6"]
-        : ["#1d6aab", "#b0441f", "#2b7a4b", "#8048b0", "#946000", "#0d7a80"]
+        ? ["#ff946a", "#c3b4ff", "#7fcf9c", "#c39bef", "#e7b85a", "#6fd0d6"]
+        : ["#bc3307", "#5951a2", "#2b7a4b", "#8048b0", "#946000", "#0d7a80"]
 
     // Language chosen for the next meeting transcript ("" = dictation language).
     property string meetingLanguage: ""
@@ -1994,7 +2174,7 @@ ApplicationWindow {
         var go = function() {
             meetingDialog.chosenPath = path
             meetingIdentifySpeakers.checked = identify
-            if (ms.start(path, 0, identify, language))
+            if (ms.start(path, 0, identify, language) || ms.status === "error")
                 meetingDialog.open()
         }
         if (ms.unsaved === true) {
@@ -2092,492 +2272,654 @@ ApplicationWindow {
     ColumnLayout {
         id: mainContent
         anchors.fill: parent
-        anchors.margins: 24
-        spacing: 14
-        // The introduction covers the window; keep Tab inside it.
+        spacing: 0
         enabled: !onboardingOverlay.visible
 
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 8
-
-            Label {
-                font.pixelSize: 20
-                color: root.listening ? pal.accent : pal.text
-                text: {
-                    switch (root.dictationState) {
-                    case "listening":
-                        // Say when this recording will be proofread, so the
-                        // second hotkey's effect is visible while speaking.
-                        if (root.dictation && root.dictation.recordingCommands)
-                            return qsTr("Listening… say how to change the selected text")
-                        if (root.dictation && root.dictation.recordingTranslates)
-                            return qsTr("Listening… (translating after)")
-                        return root.dictation && root.dictation.recordingProofreads
-                               ? qsTr("Listening… (proofreading after)")
-                               : qsTr("Listening…")
-                    case "transcribing": return qsTr("Transcribing…")
-                    case "error": return qsTr("Something went wrong")
-                    default: return qsTr("Ready")
-                    }
-                }
-            }
-
-            // Explicit badge while a cloud engine is selected (roadmap S3-6).
-            Rectangle {
-                visible: root.dictation && root.dictation.isCloud
-                radius: height / 2
-                color: pal.accent
-                implicitWidth: cloudBadge.implicitWidth + 14
-                implicitHeight: cloudBadge.implicitHeight + 4
-                Label {
-                    id: cloudBadge
-                    anchors.centerIn: parent
-                    font.pixelSize: 11
-                    font.bold: true
-                    color: pal.onAccent
-                    text: qsTr("cloud")
-                }
-            }
-        }
-
-        // Big everyday controls: keep record visually centered under status.
         Item {
-            id: topControls
             Layout.fillWidth: true
-            Layout.preferredHeight: 96
-            readonly property int sideSpacing: width < 720 ? 12 : 26
-
+            Layout.preferredHeight: root.compact ? 47 : 58
             Row {
-                id: leftTopControls
-                anchors.right: recordButton.left
-                anchors.rightMargin: topControls.sideSpacing
-                anchors.verticalCenter: recordButton.verticalCenter
-                spacing: topControls.sideSpacing
-
-                // Big language switcher — rotates between the mapped languages
-                Rectangle {
-                    id: bigLanguageChip
-                    width: 64
-                    height: 48
-                    radius: 24
-                    color: pal.accent
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 0
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            font.bold: true
-                            font.pixelSize: 17
-                            color: pal.onAccent
-                            text: settingsService
-                                  ? root._languageBadge(settingsService.activeLanguage) : "SV"
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            font.pixelSize: 9
-                            color: pal.onAccent
-                            opacity: 0.8
-                            text: "⇄ " + root._nextLanguage().toUpperCase()
-                            visible: root.availableLanguages.length > 1
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: root.pointingCursorShape
-                        hoverEnabled: true
-                        enabled: root.availableLanguages.length > 1
-                        onClicked: root.toggleLanguage()
-                        ToolTip.visible: containsMouse
-                        ToolTip.text: root.availableLanguages.length > 1
-                            ? qsTr("Dictation language — click to switch (Ctrl+Alt+Shift+L)")
-                            : qsTr("Dictation language — install another model to switch")
-                    }
-                }
-
-                // Compact header actions are all equal-size, icon-only circles.
-                HeaderActionButton {
-                    id: copyButton
-                    kind: "copy"
-                    actionEnabled: editor.length > 0
-                    accessibleName: qsTr("Copy")
-                    accessibleDescription: qsTr("Copy all text to the clipboard")
-                    onTriggered: root.copyEditorText()
-                }
-            }
-
-            // Record button with a state ring
-            Item {
-                id: recordButton
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
-                width: 92
-                height: 92
-                // Keyboard and screen-reader access to the core action.
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Button
-                Accessible.name: root.listening ? qsTr("Stop")
-                               : root.transcriptionCancellable ? qsTr("Cancel transcription")
-                               : qsTr("Record")
-                Accessible.onPressAction: recordButton.activate()
-                Keys.onSpacePressed: recordButton.activate()
-                Keys.onReturnPressed: recordButton.activate()
-                Keys.onEnterPressed: recordButton.activate()
-
-                function activate() {
-                    if (root.transcriptionCancellable)
-                        root.cancelTranscription()
-                    else if (recordMouse.enabled)
-                        root.dictation.toggle()
+                spacing: 4
+                Image {
+                    source: "icons/anslag.svg"
+                    sourceSize: Qt.size(66, 58)
+                    width: 32
+                    height: 28
+                    anchors.verticalCenter: parent.verticalCenter
                 }
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -5
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: 2
-                    border.color: pal.accent
-                    visible: recordButton.activeFocus
+                Label {
+                    text: qsTr("Viska")
+                    color: pal.text
+                    font.pixelSize: 24
+                    font.weight: Font.Bold
+                    font.letterSpacing: -1
                 }
-
-                Rectangle {
-                    id: ring
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: 4
-                    border.color: root.listening ? pal.danger
-                                : root.transcribing ? pal.accent : pal.border
-                    opacity: root.listening ? 0.88 : 1.0
-                    // The ring breathes with the input level while listening.
-                    scale: root.listening && root.dictation
-                           ? 1.0 + Math.min(0.13, 0.025 + root.dictation.level * 0.28) : 1.0
-                    Behavior on scale { NumberAnimation { duration: 80 } }
-                }
-
-                Item {
-                    id: recordingOrbit
-                    anchors.fill: parent
-                    visible: root.listening
-                    opacity: 0.42
-
-                    Rectangle {
-                        width: 7
-                        height: 7
-                        radius: 3.5
-                        color: pal.danger
-                        x: Math.round((parent.width - width) / 2)
-                        y: 3
-                    }
-
-                    RotationAnimation on rotation {
-                        running: root.listening
-                        loops: Animation.Infinite
-                        from: 0
-                        to: 360
-                        duration: 2600
-                    }
-                }
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 64
-                    height: 64
-                    radius: 32
-                    color: root.listening ? pal.danger : pal.accent
-                    opacity: recordMouse.enabled ? 1.0 : 0.5
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: root.listening ? 22 : 26
-                        height: root.listening ? 22 : 26
-                        radius: root.listening ? 4 : 13
-                        color: pal.onAccent
-                        visible: !root.transcribing
-                    }
-
-                    BusyIndicator {
-                        anchors.centerIn: parent
-                        width: 36
-                        height: 36
-                        running: root.transcribing
-                        visible: root.transcribing
-                    }
-
-                    // While a transcription can be cancelled, a stop square
-                    // sits inside the spinner: the button now stops the work.
-                    Rectangle {
-                        objectName: "transcriptionStopGlyph"
-                        anchors.centerIn: parent
-                        width: 12
-                        height: 12
-                        radius: 2
-                        color: pal.onAccent
-                        visible: root.transcriptionCancellable
-                        opacity: recordMouse.containsMouse ? 1.0 : 0.85
-                    }
-                }
-
-                MouseArea {
-                    id: recordMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    enabled: root.dictation !== null
-                             && (!root.transcribing || root.transcriptionCancellable)
-                    cursorShape: enabled ? root.pointingCursorShape : Qt.ArrowCursor
-                    onClicked: recordButton.activate()
-                }
-
-                ToolTip.visible: recordMouse.containsMouse && root.transcriptionCancellable
-                ToolTip.delay: 300
-                ToolTip.text: qsTr("Cancel transcription (Esc)")
             }
 
+            Rectangle {
+                anchors.centerIn: parent
+                width: tabs.implicitWidth + 6
+                height: 38
+                radius: 11
+                color: root.plate
+                border.color: pal.border
+                Row {
+                    id: tabs
+                    anchors.centerIn: parent
+                    spacing: 2
+                    KeyButton {
+                        objectName: "dictationTab"
+                        text: qsTr("Dictation")
+                        glyph: "sound"
+                        flat: root.meetingPage
+                        quiet: flat
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selected: !flat
+                        onClicked: root.meetingPage = false
+                    }
+                    KeyButton {
+                        objectName: "meetingTab"
+                        enabled: !root.listening && !root.transcribing
+                        text: qsTr("Meeting")
+                        glyph: "people"
+                        flat: !root.meetingPage
+                        quiet: flat
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selected: !flat
+                        onClicked: meetingDialog.open()
+                    }
+                }
+            }
             Row {
-                id: rightTopControls
-                anchors.left: recordButton.right
-                anchors.leftMargin: topControls.sideSpacing
-                anchors.verticalCenter: recordButton.verticalCenter
-                spacing: topControls.sideSpacing
-
-                HeaderActionButton {
-                    id: clearButton
-                    kind: "clear"
-                    actionEnabled: editor.length > 0
-                    destructive: true
-                    accessibleName: qsTr("Clear")
-                    accessibleDescription: qsTr("Clear all text from the editor")
-                    onTriggered: editor.clear()
+                anchors.right: parent.right
+                anchors.rightMargin: 15
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                ToolKey {
+                    objectName: "historyButton"
+                    text: qsTr("History")
+                    glyph: "clock"
+                    onClicked: {
+                        if (typeof historyController !== "undefined" && historyController)
+                            historyController.refresh()
+                        historyDialog.open()
+                    }
                 }
-
-                HeaderActionButton {
-                    id: importAudioButton
-                    kind: "import"
-                    actionEnabled: root.dictation && !root.listening && !root.transcribing
-                    accessibleName: qsTr("Import audio or video file")
-                    accessibleDescription: qsTr("Choose an audio or video file to transcribe")
-                    onTriggered: root.transcribeAudioFile()
+                ToolKey {
+                    objectName: "settingsButton"
+                    text: qsTr("Settings")
+                    glyph: "settings"
+                    onClicked: settingsDialog.open()
                 }
+                ToolKey {
+                    id: mainMenuButton
+                    objectName: "mainMenuButton"
+                    glyph: "more"
+                    text: qsTr("Menu")
+                    onClicked: mainMenu.open()
+                    ActionMenu {
+                        id: mainMenu
+                        x: mainMenuButton.width - width
+                        y: mainMenuButton.height + 4
 
-                HeaderActionButton {
-                    id: saveRecordingButton
-                    kind: "save"
-                    actionEnabled: root.dictation && root.dictation.hasLastRecording
-                    accessibleName: qsTr("Save latest recording")
-                    accessibleDescription: qsTr("Save the latest recording")
-                    onTriggered: root.saveLatestRecording()
+                        MenuItem {
+                            // Mirrors the second recording hotkey.
+                            enabled: root.dictation !== null && !root.listening && !root.transcribing
+                            text: settingsService && settingsService.proofreadAuto
+                                  ? qsTr("Record without proofreading")
+                                  : qsTr("Record with proofreading")
+                            onTriggered: if (root.dictation && root.dictation.toggleAlternate)
+                                root.dictation.toggleAlternate()
+                        }
+                        MenuItem {
+                            checkable: true
+                            checked: settingsService ? settingsService.proofreadAuto : false
+                            text: qsTr("Proofread automatically")
+                            onTriggered: if (settingsService) settingsService.proofreadAuto = checked
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            text: qsTr("Recent segments")
+                            onTriggered: recentSegmentsDialog.open()
+                        }
+                        MenuItem {
+                            text: qsTr("History")
+                            onTriggered: {
+                                if (typeof historyController !== "undefined" && historyController)
+                                    historyController.refresh()
+                                historyDialog.open()
+                            }
+                        }
+                        MenuItem {
+                            enabled: !root.listening && !root.transcribing
+                            text: qsTr("Meeting or interview…")
+                            onTriggered: meetingDialog.open()
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            text: qsTr("Models")
+                            onTriggered: {
+                                if (typeof modelsController !== "undefined" && modelsController)
+                                    modelsController.refresh()
+                                modelsDialog.open()
+                            }
+                        }
+                        MenuItem {
+                            text: qsTr("Settings")
+                            onTriggered: settingsDialog.open()
+                        }
+                        MenuItem {
+                            text: qsTr("System-wide dictation…")
+                            onTriggered: root.openSystemDialog(root)
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            text: qsTr("Help")
+                            onTriggered: helpDialog.open()
+                        }
+                        MenuItem {
+                            text: qsTr("Show the introduction again")
+                            onTriggered: if (settingsService) settingsService.onboardingDone = false
+                        }
+                        MenuItem {
+                            text: qsTr("About")
+                            onTriggered: aboutDialog.open()
+                        }
+                    }
                 }
+            }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: pal.border
             }
         }
 
-        RowLayout {
+        ColumnLayout {
+            id: dictationPage
+            visible: !root.meetingPage
             Layout.fillWidth: true
-            visible: root.lastError.length > 0
-            spacing: 10
+            Layout.fillHeight: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            spacing: root.compact ? 5 : 10
+
+            Item {
+                id: topControls
+                Layout.topMargin: root.compact ? 5 : 15
+                Layout.fillWidth: true
+                Layout.preferredHeight: root.compact ? 60 : 88
+                LevelWing {
+                    id: leftTopControls
+                    reverse: true
+                    anchors.right: recordButton.left
+                    anchors.rightMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(242, (parent.width - recordButton.width) / 2 - 30)
+                    height: parent.height - 8
+                }
+                Item {
+                    id: recordButton
+                    objectName: "recordButton"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: root.compact ? 54 : 76
+                    height: width
+                    // Keyboard and screen-reader access to the core action.
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: root.listening ? qsTr("Stop")
+                                   : root.transcriptionCancellable ? qsTr("Cancel transcription")
+                                   : qsTr("Record")
+                    Accessible.onPressAction: recordButton.activate()
+                    Keys.onSpacePressed: recordButton.activate()
+                    Keys.onReturnPressed: recordButton.activate()
+                    Keys.onEnterPressed: recordButton.activate()
+
+                    function activate() {
+                        if (root.transcriptionCancellable)
+                            root.cancelTranscription()
+                        else if (recordMouse.enabled)
+                            root.dictation.toggle()
+                    }
+                    Rectangle {
+                        id: ring
+                        anchors.fill: parent
+                        anchors.margins: -5
+                        radius: 24
+                        color: "transparent"
+                        border.width: 2
+                        border.color: root.orange
+                        visible: recordButton.activeFocus
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width * 0.265
+                        color: "#b63108"
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: parent.height - 5
+                        y: recordMouse.pressed ? 4 : 0
+                        Behavior on y { NumberAnimation { duration: 80 } }
+                        radius: width * 0.26
+                        border.width: 2
+                        border.color: "#53fff9ec"
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: recordMouse.containsMouse ? "#ff8c48" : "#ff7836" }
+                            GradientStop { position: 0.52; color: "#ff5016" }
+                            GradientStop { position: 1; color: "#ed400d" }
+                        }
+                        Image {
+                            anchors.centerIn: parent
+                            width: parent.width * 0.5
+                            height: width
+                            source: "icons/mic.svg"
+                            sourceSize: Qt.size(80, 80)
+                            visible: !root.transcribing && !(root.listening && recordMouse.containsMouse)
+                        }
+                        BusyIndicator {
+                            anchors.centerIn: parent
+                            width: 38
+                            height: 38
+                            running: root.transcribing
+                            visible: running
+                            palette.dark: "white"
+                        }
+                        Rectangle {
+                            objectName: "transcriptionStopGlyph"
+                            anchors.centerIn: parent
+                            width: root.listening ? 23 : 12
+                            height: width
+                            radius: 4
+                            color: "#fffefa"
+                            visible: root.transcriptionCancellable || (root.listening && recordMouse.containsMouse)
+                        }
+                    }
+                    MouseArea {
+                        id: recordMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: root.dictation !== null
+                                 && (!root.transcribing || root.transcriptionCancellable)
+                        cursorShape: enabled ? root.pointingCursorShape : Qt.ArrowCursor
+                        onClicked: recordButton.activate()
+                    }
+
+                    ToolTip.visible: recordMouse.containsMouse
+                    ToolTip.delay: 300
+                    ToolTip.text: root.transcriptionCancellable ? qsTr("Cancel transcription (Esc)") : recordButton.Accessible.name
+                }
+                LevelWing {
+                    id: rightTopControls
+                    anchors.left: recordButton.right
+                    anchors.leftMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: leftTopControls.width
+                    height: leftTopControls.height
+                }
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+
+                Rectangle {
+                    visible: root.listening
+                    width: 7; height: 7; radius: 4
+                    color: root.orange
+                }
+                Label {
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: pal.text
+                    text: {
+                        switch (root.dictationState) {
+                        case "listening":
+                            // Say when this recording will be proofread, so the
+                            // second hotkey's effect is visible while speaking.
+                            if (root.dictation && root.dictation.recordingCommands)
+                                return qsTr("Listening… say how to change the selected text")
+                            if (root.dictation && root.dictation.recordingTranslates)
+                                return qsTr("Listening… (translating after)")
+                            return root.dictation && root.dictation.recordingProofreads
+                                   ? qsTr("Listening… (proofreading after)")
+                                   : qsTr("Listening…")
+                        case "transcribing": return qsTr("Transcribing…")
+                        case "error": return qsTr("Something went wrong")
+                        default: return qsTr("Ready")
+                        }
+                    }
+                }
+
+                Label {
+                    visible: root.listening
+                    font.pixelSize: 13
+                    color: pal.textMuted
+                    text: String(Math.floor(root.elapsedSeconds / 60)).padStart(2, "0")
+                          + ":" + String(root.elapsedSeconds % 60).padStart(2, "0")
+                }
+                // Explicit badge while a cloud engine is selected (roadmap S3-6).
+                Rectangle {
+                    visible: root.dictation && root.dictation.isCloud
+                    radius: height / 2
+                    color: pal.accent
+                    implicitWidth: cloudBadge.implicitWidth + 14
+                    implicitHeight: cloudBadge.implicitHeight + 4
+                    Label {
+                        id: cloudBadge
+                        anchors.centerIn: parent
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: pal.onAccent
+                        text: qsTr("cloud")
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.lastError.length > 0
+                spacing: 10
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.lastError.length > 0
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    color: pal.danger
+                    text: root.lastError
+                }
+
+                // The "no speech model" error comes with its fix.
+                Button {
+                    objectName: "downloadModelButton"
+                    visible: settingsService !== null && settingsService.engine === "local"
+                             && root.dictation !== null && root.dictation.modelName.length === 0
+                    text: qsTr("Download a model")
+                    onClicked: root.openModels()
+                }
+            }
 
             Label {
                 Layout.fillWidth: true
-                visible: root.lastError.length > 0
+                visible: root.notice.length > 0
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
-                color: pal.danger
-                text: root.lastError
+                color: pal.textMuted
+                text: root.notice
             }
+            Rectangle {
+                id: editorBox
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 140
+                radius: 13
+                clip: true
+                color: pal.surface
+                border.color: pal.border
+                RowLayout {
+                    id: editorActions
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 12
+                    height: root.compact ? 40 : 52
+                    spacing: 5
+                    Picker {
+                        id: languagePicker
+                        objectName: "dictationLanguage"
+                        subtle: true
+                        Layout.preferredWidth: 155
+                        textRole: "name"
+                        valueRole: "code"
+                        model: {
+                            var choices = root.availableLanguages
+                            var options = typeof languageController !== "undefined" && languageController
+                                          ? languageController.options : []
+                            var current = settingsService ? settingsService.activeLanguage : "sv"
+                            return options.filter(o => choices.indexOf(o.code) >= 0 || o.code === current)
+                        }
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.activeLanguage : "sv"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        Connections {
+                            target: settingsService
+                            function onActiveLanguageChanged() { languagePicker.sync() }
+                        }
+                        enabled: count > 1 && !root.listening && !root.transcribing
+                        onActivated: if (languageController) languageController.select(currentValue)
+                        glyph: "globe"
+                        Accessible.name: qsTr("Language")
 
-            // The "no speech model" error comes with its fix.
-            Button {
-                objectName: "downloadModelButton"
-                visible: settingsService !== null && settingsService.engine === "local"
-                         && root.dictation !== null && root.dictation.modelName.length === 0
-                text: qsTr("Download a model")
-                onClicked: root.openModels()
+                    }
+                    Item { Layout.fillWidth: true }
+                    HeaderActionButton {
+                        id: importAudioButton
+                        kind: "import"
+                        actionEnabled: root.dictation && !root.listening && !root.transcribing
+                        accessibleName: qsTr("Import audio or video file")
+                        accessibleDescription: qsTr("Choose an audio or video file to transcribe")
+                        onTriggered: root.transcribeAudioFile()
+                    }
+
+                    HeaderActionButton {
+                        id: saveRecordingButton
+                        kind: "save"
+                        actionEnabled: root.dictation && root.dictation.hasLastRecording
+                        accessibleName: qsTr("Save latest recording")
+                        accessibleDescription: qsTr("Save the latest recording")
+                        onTriggered: root.saveLatestRecording()
+                    }
+                    HeaderActionButton {
+                        id: clearButton
+                        kind: "clear"
+                        actionEnabled: editor.length > 0
+                        destructive: true
+                        accessibleName: qsTr("Clear")
+                        accessibleDescription: qsTr("Clear all text from the editor")
+                        onTriggered: editor.clear()
+                    }
+                    Rectangle { width: 1; height: 17; color: pal.border }
+                    HeaderActionButton {
+                        id: copyButton
+                        kind: "copy"
+                        actionEnabled: editor.length > 0
+                        accessibleName: qsTr("Copy")
+                        accessibleDescription: qsTr("Copy all text to the clipboard")
+                        onTriggered: root.copyEditorText()
+                    }
+                }
+                Rectangle { y: editorActions.height; x: 1; width: parent.width - 2; height: 1; color: pal.border }
+                Flickable {
+                    id: editorFlick
+                    anchors.fill: parent
+                    anchors.leftMargin: 21
+                    anchors.rightMargin: 10
+                    anchors.topMargin: editorActions.height + 16
+                    anchors.bottomMargin: editTools.height + 14
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: Math.max(height, editorColumn.implicitHeight)
+                    ScrollBar.vertical: ViskaScrollBar {
+                        policy: editorFlick.contentHeight > editorFlick.height + 1
+                                ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    }
+
+                    function followPreview() {
+                        if (contentHeight > height)
+                            contentY = contentHeight - height
+                    }
+                    onContentHeightChanged: if (livePreview.visible) followPreview()
+
+                    Column {
+                        id: editorColumn
+                        width: Math.max(0, editorFlick.width - 20)
+                        spacing: editor.text.length > 0 ? 6 : 0
+
+                        TextEdit {
+                            id: editor
+                            objectName: "editor"
+                            width: parent.width
+                            // Fill the box while there is no preview, so a click anywhere
+                            // places the cursor; shrink to the text while one streams in.
+                            height: livePreview.visible
+                                    ? (text.length > 0 ? contentHeight : 0)
+                                    : Math.max(editorFlick.height, contentHeight)
+                            wrapMode: TextEdit.Wrap
+                            font.pixelSize: 17
+                            color: pal.text
+                            selectedTextColor: pal.selectionText
+                            selectionColor: pal.accent
+                            cursorVisible: activeFocus
+                            selectByMouse: true
+                            persistentSelection: true
+                            textFormat: TextEdit.PlainText
+                        }
+
+                        Label {
+                            id: livePreview
+                            objectName: "livePreview"
+                            width: parent.width
+                            visible: root.partial.length > 0
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 17
+                            lineHeight: 1.25
+                            color: pal.textMuted
+                            text: root.partial
+                            onTextChanged: Qt.callLater(editorFlick.followPreview)
+                        }
+                    }
+                }
+
+                Label {
+                    anchors.fill: parent
+                    anchors.leftMargin: 21
+                    anchors.rightMargin: 10
+                    anchors.topMargin: editorActions.height + 16
+                    anchors.bottomMargin: editTools.height + 14
+                    visible: editor.text.length === 0 && root.partial.length === 0
+                    text: qsTr("Dictated text appears here…")
+                    color: pal.textMuted
+                    font.pixelSize: 17
+                }
+                Rectangle { y: editTools.y; x: 16; width: parent.width - 32; height: 1; color: pal.border }
+                RowLayout {
+                    id: editTools
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 13
+                    anchors.rightMargin: 13
+                    height: root.compact ? 42 : 55
+                    spacing: 5
+                    ToolKey {
+                        glyph: "undo"
+                        text: qsTr("Undo")
+                        enabled: editor.canUndo
+                        onClicked: editor.undo()
+                    }
+                    ToolKey {
+                        glyph: "cut"
+                        text: qsTr("Cut all")
+                        enabled: editor.length > 0
+                        onClicked: { editor.selectAll(); editor.cut() }
+                    }
+                    Label {
+                        visible: editorBox.width > 600 && editor.length > 0
+                        Layout.leftMargin: 7
+                        color: pal.textMuted
+                        font.pixelSize: 12
+                        text: qsTr("%1 words").arg((editor.text.match(/\S+/g) || []).length)
+                    }
+                    Item { Layout.fillWidth: true }
+                    Picker {
+                        id: levelBox
+                        Layout.preferredWidth: 122
+                        subtle: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: root.proofreadLevelOptions()
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: root.proofreadLevelDescription(currentValue)
+                        function sync() {
+                            currentIndex = Math.max(0, indexOfValue(
+                                settingsService ? settingsService.proofreadLevel : "grammar"))
+                        }
+                        Component.onCompleted: sync()
+                        onModelChanged: sync()
+                        onActivated: if (settingsService) settingsService.proofreadLevel = currentValue
+                        Connections {
+                            target: settingsService
+                            function onProofreadLevelChanged() { levelBox.sync() }
+                        }
+                    }
+                    KeyButton {
+                        highlighted: true
+                        glyph: "pen"
+                        readonly property var pc:
+                            (typeof proofreadController !== "undefined" && proofreadController)
+                            ? proofreadController : null
+                        text: qsTr("Proofread locally")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Ollama on this computer — nothing leaves the machine")
+                        enabled: editor.length > 0 && pc && !pc.busy
+                        onClicked: {
+                            proofreadDialog.mode = "manual"
+                            proofreadDialog.original = editor.text
+                            proofreadDialog.startRequest(editor.text, levelBox.currentValue, "ollama")
+                        }
+                    }
+                    ToolKey {
+                        glyph: "cloud"
+                        readonly property var pc:
+                            (typeof proofreadController !== "undefined" && proofreadController)
+                            ? proofreadController : null
+                        text: qsTr("Cloud proofread")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Sends the text to the cloud provider chosen in Settings")
+                        enabled: editor.length > 0 && pc && !pc.busy
+                        onClicked: {
+                            proofreadDialog.mode = "manual"
+                            proofreadDialog.original = editor.text
+                            proofreadDialog.startRequest(editor.text, levelBox.currentValue,
+                                settingsService ? settingsService.proofreadCloudProvider
+                                                : "ollama-cloud")
+                        }
+                    }
+                }
             }
         }
-
-        Label {
-            Layout.fillWidth: true
-            visible: root.notice.length > 0
-            wrapMode: Text.WordWrap
-            maximumLineCount: 3
-            elide: Text.ElideRight
-            color: pal.textMuted
-            text: root.notice
-        }
-
-        // The editor box keeps its place in the layout whatever arrives: the live
-        // preview scrolls inside it instead of growing below it and squeezing it.
-        Rectangle {
-            id: editorBox
+        Item {
+            id: meetingSlot
+            visible: root.meetingPage
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 140
-            radius: 8
-            clip: true
-            color: pal.surface
-            border.color: pal.border
-            border.width: 1
-
-            Flickable {
-                id: editorFlick
-                anchors.fill: parent
-                anchors.margins: 14
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                flickableDirection: Flickable.VerticalFlick
-                contentWidth: width
-                contentHeight: Math.max(height, editorColumn.implicitHeight)
-                ScrollBar.vertical: ViskaScrollBar {
-                    policy: editorFlick.contentHeight > editorFlick.height + 1
-                            ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                }
-
-                function followPreview() {
-                    if (contentHeight > height)
-                        contentY = contentHeight - height
-                }
-                onContentHeightChanged: if (livePreview.visible) followPreview()
-
-                Column {
-                    id: editorColumn
-                    width: Math.max(0, editorFlick.width - 20)
-                    spacing: editor.text.length > 0 ? 6 : 0
-
-                    TextEdit {
-                        id: editor
-                        objectName: "editor"
-                        width: parent.width
-                        // Fill the box while there is no preview, so a click anywhere
-                        // places the cursor; shrink to the text while one streams in.
-                        height: livePreview.visible
-                                ? (text.length > 0 ? contentHeight : 0)
-                                : Math.max(editorFlick.height, contentHeight)
-                        wrapMode: TextEdit.Wrap
-                        font.pixelSize: 15
-                        color: pal.text
-                        selectedTextColor: pal.selectionText
-                        selectionColor: pal.accent
-                        cursorVisible: false
-                        selectByMouse: true
-                        persistentSelection: true
-                        textFormat: TextEdit.PlainText
-                    }
-
-                    Label {
-                        id: livePreview
-                        objectName: "livePreview"
-                        width: parent.width
-                        visible: root.partial.length > 0
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 15
-                        font.italic: true
-                        color: pal.textMuted
-                        text: root.partial
-                        onTextChanged: Qt.callLater(editorFlick.followPreview)
-                    }
-                }
-            }
-
-            Label {
-                anchors.fill: parent
-                anchors.margins: 14
-                visible: editor.text.length === 0 && root.partial.length === 0
-                text: qsTr("Dictated text appears here…")
-                color: pal.textMuted
-                font.pixelSize: 15
-            }
         }
-
-        GridLayout {
-            Layout.fillWidth: true
-            columns: width < 720 ? 2 : 5
-            columnSpacing: 8
-            rowSpacing: 8
-            uniformCellWidths: true
-
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Cut all")
-                enabled: editor.length > 0
-                onClicked: { editor.selectAll(); editor.cut() }
-            }
-            Button {
-                Layout.fillWidth: true
-                text: qsTr("Undo")
-                enabled: editor.canUndo
-                onClicked: editor.undo()
-            }
-            ComboBox {
-                id: levelBox
-                Layout.fillWidth: true
-                textRole: "label"
-                valueRole: "value"
-                model: root.proofreadLevelOptions()
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: root.proofreadLevelDescription(currentValue)
-                function sync() {
-                    currentIndex = Math.max(0, indexOfValue(
-                        settingsService ? settingsService.proofreadLevel : "grammar"))
-                }
-                Component.onCompleted: sync()
-                onModelChanged: sync()
-                onActivated: if (settingsService) settingsService.proofreadLevel = currentValue
-                Connections {
-                    target: settingsService
-                    function onProofreadLevelChanged() { levelBox.sync() }
-                }
-            }
-            Button {
-                Layout.fillWidth: true
-                readonly property var pc:
-                    (typeof proofreadController !== "undefined" && proofreadController)
-                    ? proofreadController : null
-                text: qsTr("Proofread locally")
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Ollama on this computer — nothing leaves the machine")
-                enabled: editor.length > 0 && pc && !pc.busy
-                onClicked: {
-                    proofreadDialog.mode = "manual"
-                    proofreadDialog.original = editor.text
-                    proofreadDialog.startRequest(editor.text, levelBox.currentValue, "ollama")
-                }
-            }
-            Button {
-                Layout.fillWidth: true
-                readonly property var pc:
-                    (typeof proofreadController !== "undefined" && proofreadController)
-                    ? proofreadController : null
-                text: qsTr("Cloud proofread")
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Sends the text to the cloud provider chosen in Settings")
-                enabled: editor.length > 0 && pc && !pc.busy
-                onClicked: {
-                    proofreadDialog.mode = "manual"
-                    proofreadDialog.original = editor.text
-                    proofreadDialog.startRequest(editor.text, levelBox.currentValue,
-                        settingsService ? settingsService.proofreadCloudProvider
-                                        : "ollama-cloud")
-                }
-            }
-        }
-
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
-
-            Label {
-                color: pal.textMuted
-                text: qsTr("Engine")
-            }
-
-            ComboBox {
+            Layout.leftMargin: 17
+            Layout.rightMargin: 17
+            Layout.preferredHeight: root.compact ? 37 : 48
+            spacing: 5
+            Picker {
                 id: engineBox
                 objectName: "engineBox"
-                Layout.fillWidth: true
+                Layout.preferredWidth: Math.min(256, root.width * 0.39)
+                subtle: true
+                font.pixelSize: 12
+                glyph: "laptop"
+                Accessible.name: qsTr("Engine")
+                displayText: currentValue === "local" ? qsTr("On this computer") : currentText
                 textRole: "label"
                 valueRole: "value"
                 model: {
@@ -2616,151 +2958,30 @@ ApplicationWindow {
                 }
             }
 
-            Button {
+            KeyButton {
                 visible: settingsService && settingsService.engine === "remote-host"
+                flat: true
                 text: qsTr("Host settings…")
                 onClicked: remoteHostDialog.open()
             }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Label {
+            KeyButton {
+                objectName: "currentModel"
                 Layout.fillWidth: true
-                elide: Text.ElideRight
-                color: root.dictation && root.dictation.modelName.length > 0
-                       ? pal.textMuted : pal.danger
-                text: root.dictation && root.dictation.modelName.length > 0
-                      ? qsTr("Model: %1").arg(root.dictation.modelName)
-                      : qsTr("No speech model installed yet — run the setup guide.")
-            }
-
-            Label {
-                font.pixelSize: 11
-                color: pal.textMuted
-                text: typeof appVersion !== "undefined" ? "v" + appVersion : ""
-            }
-
-            // Always-visible dictation-language chip, bottom right (S5-8).
-            Rectangle {
-                id: languageChip
-                radius: height / 2
-                color: pal.accent
-                implicitWidth: chipLabel.implicitWidth + 20
-                implicitHeight: chipLabel.implicitHeight + 8
-
-                Label {
-                    id: chipLabel
-                    anchors.centerIn: parent
-                    font.bold: true
-                    color: pal.onAccent
-                    text: settingsService
-                          ? root._languageBadge(settingsService.activeLanguage) : "SV"
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: root.pointingCursorShape
-                    hoverEnabled: true
-                    enabled: root.availableLanguages.length > 1
-                    onClicked: root.toggleLanguage()
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: root.availableLanguages.length > 1
-                        ? qsTr("Dictation language — click to switch (%1)").arg(
-                              settingsService
-                              ? (root.isMacOS ? settingsService.macosLanguageHotkey
-                                              : settingsService.hotkeyLanguage)
-                              : "ctrl+alt+shift+l")
-                        : qsTr("Dictation language — install another model to switch")
-                }
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            height: 1
-            color: pal.border
-        }
-
-        // Keep the main surface calm; secondary tools live in one menu.
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 10
-
-            Button {
-                id: mainMenuButton
+                Layout.minimumWidth: 70
                 flat: true
-                text: qsTr("Menu")
-                onClicked: mainMenu.open()
-
-                Menu {
-                    id: mainMenu
-                    y: -height
-
-                    MenuItem {
-                        // Mirrors the second recording hotkey.
-                        enabled: root.dictation !== null && !root.listening && !root.transcribing
-                        text: settingsService && settingsService.proofreadAuto
-                              ? qsTr("Record without proofreading")
-                              : qsTr("Record with proofreading")
-                        onTriggered: if (root.dictation && root.dictation.toggleAlternate)
-                            root.dictation.toggleAlternate()
-                    }
-                    MenuItem {
-                        checkable: true
-                        checked: settingsService ? settingsService.proofreadAuto : false
-                        text: qsTr("Proofread automatically")
-                        onTriggered: if (settingsService) settingsService.proofreadAuto = checked
-                    }
-                    MenuSeparator {}
-                    MenuItem {
-                        text: qsTr("Recent segments")
-                        onTriggered: recentSegmentsDialog.open()
-                    }
-                    MenuItem {
-                        text: qsTr("History")
-                        onTriggered: {
-                            if (typeof historyController !== "undefined" && historyController)
-                                historyController.refresh()
-                            historyDialog.open()
-                        }
-                    }
-                    MenuItem {
-                        text: qsTr("Meeting or interview…")
-                        onTriggered: meetingDialog.open()
-                    }
-                    MenuSeparator {}
-                    MenuItem {
-                        text: qsTr("Models")
-                        onTriggered: {
-                            if (typeof modelsController !== "undefined" && modelsController)
-                                modelsController.refresh()
-                            modelsDialog.open()
-                        }
-                    }
-                    MenuItem {
-                        text: qsTr("Settings")
-                        onTriggered: settingsDialog.open()
-                    }
-                    MenuItem {
-                        text: qsTr("System-wide dictation…")
-                        onTriggered: root.openSystemDialog(root)
-                    }
-                    MenuSeparator {}
-                    MenuItem {
-                        text: qsTr("Help")
-                        onTriggered: helpDialog.open()
-                    }
-                    MenuItem {
-                        text: qsTr("Show the introduction again")
-                        onTriggered: if (settingsService) settingsService.onboardingDone = false
-                    }
-                    MenuItem {
-                        text: qsTr("About")
-                        onTriggered: aboutDialog.open()
-                    }
+                quiet: true
+                font.pixelSize: 12
+                text: root.dictation && root.dictation.modelName.length > 0
+                      ? root.dictation.modelName : qsTr("Download a model")
+                hint: qsTr("Models")
+                onClicked: root.openModels()
+                contentItem: Label {
+                    text: parent.text + "  ⌄"
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    color: pal.textMuted
+                    elide: Text.ElideMiddle
+                    font.pixelSize: 12
                 }
             }
         }
@@ -2803,7 +3024,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             radius: 18
-            color: "#e61e1f22"
+            color: "#f01e1f1d"
             border.width: 1
             border.color: root.listening ? pal.danger : pal.accent
 
@@ -2832,7 +3053,9 @@ ApplicationWindow {
                     color: "#ffffff"
                     font.bold: true
                     text: root.listening
-                          ? qsTr("Recording — double-tap Command to stop")
+                          ? (settingsService && settingsService.hotkeysEnabled && settingsService.macosDoubleTapEnabled
+                             ? qsTr("Recording — double-tap Command to stop")
+                             : qsTr("Recording — press the microphone button to stop"))
                           : qsTr("Transcribing…")
                 }
             }
@@ -2859,7 +3082,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 color: pal.text
                 font.pixelSize: 15
-                text: qsTr("Viska is ready. Record with the round button or your configured hotkey, then stop recording when you want the text transcribed.")
+                text: qsTr("Viska is ready. Record with the microphone button or your configured hotkey, then stop recording when you want the text transcribed.")
             }
 
             Label {
@@ -2879,14 +3102,14 @@ ApplicationWindow {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("Open Help")
                     onClicked: {
                         welcomeDialog.close()
                         helpDialog.open()
                     }
                 }
-                Button {
+                KeyButton {
                     highlighted: true
                     text: qsTr("Get started")
                     onClicked: welcomeDialog.close()
@@ -2930,7 +3153,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
-                    text: qsTr("Choose an engine and model, press the round record button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.")
+                    text: qsTr("Choose an engine and model, press the microphone button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.")
                 }
 
                 Label {
@@ -2992,6 +3215,8 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Proofreading")
@@ -3024,7 +3249,7 @@ ApplicationWindow {
                         color: pal.textMuted
                         text: qsTr("Need support? Copy a privacy-safe diagnostics summary.")
                     }
-                    Button {
+                    KeyButton {
                         objectName: "copyDiagnosticsButton"
                         text: qsTr("Copy diagnostics")
                         enabled: typeof diagnosticsController !== "undefined"
@@ -3243,11 +3468,42 @@ ApplicationWindow {
 
         Component.onCompleted: syncReplacements(true)
 
+        RowLayout {
+            id: sectionBar
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 19
+            spacing: 8
+            Image { source: "icons/anslag.svg"; sourceSize: Qt.size(54, 46); Layout.preferredWidth: 27; Layout.preferredHeight: 23 }
+            Label { text: qsTr("Settings"); color: pal.text; font.pixelSize: 21; font.bold: true }
+            Item { Layout.fillWidth: true }
+            Picker {
+                objectName: "settingsSectionPicker"
+                Layout.preferredWidth: 236
+                readonly property var headings: [appearanceHeading, dictationHeading, exportHeading,
+                                                 hotkeysHeading, accelerationHeading, proofreadingHeading,
+                                                 wordsHeading, setupHeading]
+                model: headings.map(item => item.text)
+                currentIndex: {
+                    var top = settingsScroll.contentY + 16
+                    if (settingsScroll.atYEnd) return headings.length - 1
+                    for (var i = headings.length - 1; i > 0; --i)
+                        if (headings[i].y <= top) return i
+                    return 0
+                }
+                onActivated: index => {
+                    var y = headings[index].y - 7
+                    settingsScroll.contentY = Math.max(0, Math.min(y, settingsScroll.contentHeight - settingsScroll.height))
+                }
+            }
+        }
         Flickable {
             id: settingsScroll
             objectName: "settingsFlick"
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: 20
+            anchors.topMargin: 69
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
@@ -3264,6 +3520,9 @@ ApplicationWindow {
                 spacing: 14
 
                 Label {
+                    id: appearanceHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Appearance")
@@ -3276,7 +3535,7 @@ ApplicationWindow {
                     rowSpacing: 10
 
                     Label { color: pal.textMuted; text: qsTr("Theme") }
-                    ComboBox {
+                    Picker {
                         id: themeBox
                         Layout.fillWidth: true
                         textRole: "label"
@@ -3296,7 +3555,7 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Language") }
-                    ComboBox {
+                    Picker {
                         id: languageBox
                         Layout.fillWidth: true
                         textRole: "label"
@@ -3317,6 +3576,9 @@ ApplicationWindow {
                 }
 
                 Label {
+                    id: dictationHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Dictation")
@@ -3328,7 +3590,7 @@ ApplicationWindow {
                     columnSpacing: 10
                     rowSpacing: 10
 
-                    Switch {
+                    Toggle {
                         Layout.fillWidth: true
                         text: qsTr("Beep on start and stop")
                         checked: settingsService ? settingsService.soundCues : true
@@ -3337,7 +3599,7 @@ ApplicationWindow {
 
                     Item { Layout.fillWidth: true; visible: parent.columns > 1 }
 
-                    Switch {
+                    Toggle {
                         Layout.fillWidth: true
                         text: qsTr("Auto-copy")
                         checked: settingsService ? settingsService.autoCopy : true
@@ -3346,7 +3608,7 @@ ApplicationWindow {
 
                     Item { Layout.fillWidth: true; visible: parent.columns > 1 }
 
-                    Switch {
+                    Toggle {
                         Layout.fillWidth: true
                         text: qsTr("Remove stray subtitle lines")
                         checked: settingsService ? settingsService.filterSubtitlePhrases : true
@@ -3356,10 +3618,15 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Drops lines such as “Thanks for watching” when they appear alone at the very start or end. Turn off if you dictate such phrases on purpose.")
                     }
 
-                    Item { Layout.fillWidth: true; visible: parent.columns > 1 }
+                }
 
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width < 560 ? 1 : 2
+                    columnSpacing: 12
+                    rowSpacing: 10
                     Label { color: pal.textMuted; text: qsTr("Silence auto-stop") }
-                    ComboBox {
+                    Picker {
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
@@ -3382,7 +3649,7 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Transcription mode") }
-                    ComboBox {
+                    Picker {
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
@@ -3410,7 +3677,7 @@ ApplicationWindow {
                     text: qsTr("Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.")
                 }
 
-                Switch {
+                Toggle {
                     Layout.fillWidth: true
                     text: qsTr("Transcribe while I speak")
                     checked: settingsService ? settingsService.progressiveTranscription : false
@@ -3427,6 +3694,9 @@ ApplicationWindow {
                 }
 
                 Label {
+                    id: exportHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Recording export")
@@ -3439,7 +3709,7 @@ ApplicationWindow {
                     rowSpacing: 10
 
                     Label { color: pal.textMuted; text: qsTr("Save button") }
-                    ComboBox {
+                    Picker {
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
@@ -3458,7 +3728,7 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Format") }
-                    ComboBox {
+                    Picker {
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
@@ -3486,7 +3756,7 @@ ApplicationWindow {
                             text: root.displayFolder(settingsService
                                 ? settingsService.recordingSaveDir : "")
                         }
-                        Button {
+                        KeyButton {
                             text: qsTr("Choose folder")
                             onClicked: {
                                 fileDialog.openFolder(root.defaultRecordingFolderUrl())
@@ -3505,12 +3775,15 @@ ApplicationWindow {
 
                 Label {
                     objectName: "hotkeysHeading"
+                    id: hotkeysHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Hotkeys")
                 }
 
-                Switch {
+                Toggle {
                     text: qsTr("Global hotkeys (work while other windows have focus)")
                     checked: settingsService ? settingsService.hotkeysEnabled : true
                     onToggled: if (settingsService) settingsService.hotkeysEnabled = checked
@@ -3521,7 +3794,7 @@ ApplicationWindow {
                     visible: root.isMacOS
                     spacing: 8
 
-                    Switch {
+                    Toggle {
                         Layout.fillWidth: true
                         text: qsTr("Enable double-tap left Command to start or stop dictation")
                         checked: settingsService
@@ -3697,7 +3970,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 10
                         Label { color: pal.textMuted; text: qsTr("Translate to") }
-                        ComboBox {
+                        Picker {
                             id: translateToBox
                             objectName: "translateToBox"
                             Layout.preferredWidth: 220
@@ -3730,7 +4003,7 @@ ApplicationWindow {
                     }
                 }
 
-                Switch {
+                Toggle {
                     Layout.fillWidth: true
                     visible: root.isWindows
                     text: qsTr("Double-press Ctrl to dictate")
@@ -3750,7 +4023,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     visible: root.isLinux
                     spacing: 10
-                    Switch {
+                    Toggle {
                         id: settingsEvdevSwitch
                         text: qsTr("Double-tap to dictate")
                         checked: settingsService ? settingsService.evdevEnabled : false
@@ -3767,7 +4040,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         Label { color: pal.textMuted; text: qsTr("Key") }
-                        ComboBox {
+                        Picker {
                             Layout.fillWidth: true
                             textRole: "label"
                             valueRole: "value"
@@ -3799,6 +4072,9 @@ ApplicationWindow {
                 }
 
                 Label {
+                    id: accelerationHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Acceleration")
@@ -3811,7 +4087,7 @@ ApplicationWindow {
                     rowSpacing: 10
 
                     Label { color: pal.textMuted; text: qsTr("Transcription device") }
-                    ComboBox {
+                    Picker {
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "value"
@@ -3862,12 +4138,14 @@ ApplicationWindow {
 
                 Label {
                     id: proofreadingHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Proofreading")
                 }
 
-                Switch {
+                Toggle {
                     id: proofreadAutoSwitch
                     Layout.fillWidth: true
                     text: qsTr("Proofread automatically after each recording")
@@ -3882,7 +4160,7 @@ ApplicationWindow {
                     rowSpacing: 10
 
                     Label { color: pal.textMuted; text: qsTr("Mode") }
-                    ComboBox {
+                    Picker {
                         id: autoProofreadLevelBox
                         Layout.fillWidth: true
                         textRole: "label"
@@ -3911,7 +4189,7 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Where") }
-                    ComboBox {
+                    Picker {
                         id: proofreadTargetBox
                         objectName: "proofreadTargetBox"
                         Layout.fillWidth: true
@@ -3952,7 +4230,7 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Local model (Ollama)") }
-                    TextField {
+                    InputField {
                         Layout.fillWidth: true
                         placeholderText: qsTr("gemma4:e4b (recommended)")
                         text: settingsService ? settingsService.proofreadLocalModel : ""
@@ -3968,7 +4246,7 @@ ApplicationWindow {
                     }
 
                     Label { color: pal.textMuted; text: qsTr("Cloud provider") }
-                    ComboBox {
+                    Picker {
                         id: cloudProviderBox
                         Layout.fillWidth: true
                         textRole: "label"
@@ -4015,7 +4293,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        TextField {
+                        InputField {
                             id: cloudModelField
                             Layout.fillWidth: true
                             placeholderText: qsTr("%1 (default)").arg(cloudProviderBox.defaultModel())
@@ -4030,7 +4308,7 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Button {
+                        KeyButton {
                             id: fetchModelsButton
                             visible: cloudProviderBox.currentValue === "ollama-cloud"
                             text: qsTr("Choose…")
@@ -4039,7 +4317,7 @@ ApplicationWindow {
                                 if (typeof proofreadController !== "undefined" && proofreadController)
                                     proofreadController.fetchCloudModels(cloudProviderBox.currentValue)
                             }
-                            Menu {
+                            ActionMenu {
                                 id: cloudModelMenu
                                 Repeater {
                                     model: fetchModelsButton.names
@@ -4118,7 +4396,7 @@ ApplicationWindow {
                         color: pal.textMuted
                         text: qsTr("API keys for Ollama Cloud and other providers are stored in your system keychain under Cloud providers.")
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Configure API keys")
                         onClicked: {
                             cloudDialog.ownerWindow = settingsDialog
@@ -4194,7 +4472,7 @@ ApplicationWindow {
                               ? qsTr("Custom prompt active")
                               : qsTr("Using the bundled prompt for the chosen level")
                     }
-                    Button {
+                    KeyButton {
                         visible: settingsService && settingsService.proofreadCustomPrompt.length > 0
                         text: qsTr("Reset to bundled prompt")
                         onClicked: {
@@ -4247,7 +4525,7 @@ ApplicationWindow {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
-                                TextField {
+                                InputField {
                                     id: appField
                                     Layout.fillWidth: true
                                     placeholderText: qsTr("App")
@@ -4264,7 +4542,7 @@ ApplicationWindow {
                                         }
                                     }
                                 }
-                                ComboBox {
+                                Picker {
                                     id: styleBox
                                     Layout.preferredWidth: 200
                                     textRole: "name"
@@ -4282,7 +4560,7 @@ ApplicationWindow {
                                     onActivated: if (settingsService)
                                         settingsService.setAppModeStyle(appModeRow.index, currentValue)
                                 }
-                                Button {
+                                KeyButton {
                                     text: qsTr("Remove")
                                     Accessible.description: appField.text
                                     onClicked: if (settingsService)
@@ -4318,14 +4596,14 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Button {
+                        KeyButton {
                             objectName: "addLastAppButton"
                             visible: root.dictation !== null && root.dictation.lastAppId.length > 0
                             text: root.dictation ? qsTr("Add “%1”").arg(root.dictation.lastAppId) : ""
                             onClicked: if (settingsService)
                                 settingsService.addAppMode(root.dictation.lastAppId)
                         }
-                        TextField {
+                        InputField {
                             id: newAppField
                             objectName: "newAppField"
                             Layout.fillWidth: true
@@ -4333,7 +4611,7 @@ ApplicationWindow {
                             Accessible.name: qsTr("App name or ID")
                             onAccepted: addAppButton.clicked()
                         }
-                        Button {
+                        KeyButton {
                             id: addAppButton
                             text: qsTr("Add app")
                             enabled: newAppField.text.trim().length > 0
@@ -4346,6 +4624,8 @@ ApplicationWindow {
                 Label {
                     id: wordsHeading
                     objectName: "wordsHeading"
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Words and punctuation")
@@ -4380,7 +4660,7 @@ ApplicationWindow {
                             spacing: 8
                             function focusSource() { sourceField.forceActiveFocus() }
 
-                            TextField {
+                            InputField {
                                 id: sourceField
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
@@ -4402,7 +4682,7 @@ ApplicationWindow {
                                 text: "→"
                                 Accessible.ignored: true
                             }
-                            TextField {
+                            InputField {
                                 id: targetField
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
@@ -4419,7 +4699,7 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            Button {
+                            KeyButton {
                                 text: qsTr("Remove")
                                 Accessible.description: sourceField.text
                                 onClicked: settingsDialog.removeReplacementRow(index)
@@ -4427,7 +4707,7 @@ ApplicationWindow {
                         }
                     }
 
-                    Button {
+                    KeyButton {
                         objectName: "addReplacementButton"
                         text: qsTr("Add replacement")
                         onClicked: settingsDialog.addReplacementRow()
@@ -4528,7 +4808,7 @@ ApplicationWindow {
                     text: qsTr("With a Remote GPU, the host's speech model does not get this list yet. Replacements still apply.")
                 }
 
-                Switch {
+                Toggle {
                     Layout.fillWidth: true
                     Layout.topMargin: 4
                     text: qsTr("Spoken punctuation")
@@ -4545,7 +4825,7 @@ ApplicationWindow {
                     text: qsTr("Say “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” or “semicolon”. “Period” counts at the end of what you say or before a new line. Intuitive proofreading already understands these; this switch makes them work without proofreading.")
                 }
 
-                Switch {
+                Toggle {
                     objectName: "voiceSubmitSwitch"
                     Layout.fillWidth: true
                     text: qsTr("Say “send” to press Enter")
@@ -4562,7 +4842,7 @@ ApplicationWindow {
                     text: qsTr("End a dictation with “send” (or “skicka” in Swedish) and Viska types the text and then presses Enter, for example to send a chat message. Only when the text is typed into another app.")
                 }
 
-                Switch {
+                Toggle {
                     Layout.fillWidth: true
                     visible: settingsService !== null && settingsService.pauseMediaSupported
                     text: qsTr("Pause music and video while recording")
@@ -4598,7 +4878,7 @@ ApplicationWindow {
                         color: pal.textMuted
                         text: qsTr("Run a command on the text")
                     }
-                    TextField {
+                    InputField {
                         objectName: "postCommandField"
                         Layout.fillWidth: true
                         font.family: "monospace"
@@ -4625,6 +4905,9 @@ ApplicationWindow {
                 }
 
                 Label {
+                    id: setupHeading
+                    font.pixelSize: 17
+                    Layout.topMargin: 7
                     font.bold: true
                     color: pal.accent
                     text: qsTr("Setup & statistics")
@@ -4636,7 +4919,7 @@ ApplicationWindow {
                     columnSpacing: 10
                     rowSpacing: 8
 
-                    Button {
+                    KeyButton {
                         Layout.fillWidth: true
                         text: qsTr("Test microphone")
                         onClicked: {
@@ -4645,7 +4928,7 @@ ApplicationWindow {
                             micDialog.open()
                         }
                     }
-                    Button {
+                    KeyButton {
                         Layout.fillWidth: true
                         text: qsTr("System-wide dictation")
                         onClicked: {
@@ -4653,7 +4936,7 @@ ApplicationWindow {
                             systemDialog.open()
                         }
                     }
-                    Button {
+                    KeyButton {
                         Layout.fillWidth: true
                         text: qsTr("Cloud providers")
                         onClicked: {
@@ -4661,7 +4944,7 @@ ApplicationWindow {
                             cloudDialog.open()
                         }
                     }
-                    Button {
+                    KeyButton {
                         Layout.fillWidth: true
                         objectName: "hostModeButton"
                         text: qsTr("Host mode – share GPU")
@@ -4670,7 +4953,7 @@ ApplicationWindow {
                             hostDialog.open()
                         }
                     }
-                    Button {
+                    KeyButton {
                         Layout.fillWidth: true
                         // Buttons treat "&" as a mnemonic marker; double it to show it.
                         text: qsTr("Usage & costs").replace("&", "&&")
@@ -4681,7 +4964,7 @@ ApplicationWindow {
                             usageDialog.open()
                         }
                     }
-                    Button {
+                    KeyButton {
                         Layout.fillWidth: true
                         objectName: "settingsModelsButton"
                         text: qsTr("Models")
@@ -4766,8 +5049,10 @@ ApplicationWindow {
             if (chosenMode === "meeting")
                 root.startMeeting(chosenPath, importIdentifySpeakers.checked,
                                   root.meetingLanguage, root)
-            else if (root.dictation)
+            else if (root.dictation) {
+                root.meetingPage = false
                 root.dictation.transcribeAudioFile(chosenPath)
+            }
         }
 
         onOpened: importContinueButton.forceActiveFocus()
@@ -4820,7 +5105,7 @@ ApplicationWindow {
                 visible: importChoiceDialog.mode === "meeting"
 
                 Label { text: qsTr("Language"); color: pal.textMuted }
-                ComboBox {
+                Picker {
                     id: importLanguageBox
                     objectName: "importLanguageBox"
                     Layout.fillWidth: true
@@ -4848,11 +5133,11 @@ ApplicationWindow {
                 Layout.topMargin: 6
                 spacing: 8
                 Item { Layout.fillWidth: true }
-                Button {
+                KeyButton {
                     text: qsTr("Cancel")
                     onClicked: importChoiceDialog.close()
                 }
-                Button {
+                KeyButton {
                     id: importContinueButton
                     objectName: "importContinueButton"
                     text: importChoiceDialog.mode === "meeting"
@@ -4888,14 +5173,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 8
                 Item { Layout.fillWidth: true }
-                Button {
+                KeyButton {
                     text: qsTr("Keep it")
                     onClicked: {
                         meetingReplaceDialog.proceed = null
                         meetingReplaceDialog.close()
                     }
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Replace")
                     highlighted: true
                     onClicked: {
@@ -4953,14 +5238,13 @@ ApplicationWindow {
         }
     }
 
-    // Meetings and interviews: a recording becomes a transcript with speakers. Non-modal,
-    // so dictation keeps working while a long file is processed.
-    ViskaAuxiliaryWindow {
+    // Keep the meeting service and its document alive across workspace switches.
+    Item {
         id: meetingDialog
         objectName: "meetingDialog"
-        defaultWindowWidth: 780
-        defaultWindowHeight: 720
-        title: phase === "done" && documentTitle ? documentTitle : qsTr("Meeting or interview")
+        parent: meetingSlot
+        anchors.fill: parent
+        clip: true
 
         readonly property var ms: root.meetingServiceOrNull()
         readonly property string phase: ms ? ms.status : "idle"
@@ -4974,7 +5258,8 @@ ApplicationWindow {
         property string documentTitle: ""
 
         onPhaseChanged: if (phase === "done" && ms) documentTitle = ms.fileName
-        onOpened: {
+        function open() {
+            root.meetingPage = true
             if (ms) ms.refreshRemoteAvailability()
             meetingLanguageBox.reload()
         }
@@ -5005,9 +5290,9 @@ ApplicationWindow {
                 var turn = turns[i]
                 var head = '<span style="color:' + muted + ';">' + escapeHtml(turn.start) + '</span>'
                 if (turn.label)
-                    head += '<span style="color:' + muted + ';">&nbsp;&nbsp;·&nbsp;&nbsp;</span>'
+                    head += '<span style="color:' + muted + ';">&nbsp;&nbsp;</span>'
                           + '<b style="color:' + speakerColor(turn) + ';">'
-                          + escapeHtml(turn.label) + '</b>'
+                          + '●&nbsp; ' + escapeHtml(turn.label) + '</b>'
                 parts.push('<p style="margin-top:' + (i === 0 ? 0 : 18) + 'px; margin-bottom:4px;">'
                            + head + '</p><p style="margin-top:0px; margin-bottom:0px;">'
                            + escapeHtml(turn.text) + '</p>')
@@ -5022,24 +5307,56 @@ ApplicationWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            anchors.topMargin: 20
-            anchors.bottomMargin: 20
-            spacing: 12
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            anchors.topMargin: root.compact ? 8 : 18
+            spacing: root.compact ? 6 : 12
 
-            Label {
+            RowLayout {
                 Layout.fillWidth: true
-                text: meetingDialog.phase === "done" && meetingDialog.documentTitle
-                      ? meetingDialog.documentTitle : qsTr("Transcribe a meeting or interview")
-                font.pixelSize: 20
-                font.weight: Font.DemiBold
-                color: pal.text
-                elide: Text.ElideMiddle
+                spacing: 12
+                Rectangle {
+                    width: 43; height: 43; radius: 12
+                    color: root.darkPalette ? "#4d2e23" : "#ffe7d9"
+                    ControlsImpl.IconImage {
+                        anchors.centerIn: parent
+                        width: 23; height: 23
+                        source: "icons/film.svg"
+                        color: pal.accent
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Label {
+                        Layout.fillWidth: true
+                        text: meetingDialog.phase === "done" && meetingDialog.documentTitle
+                              ? meetingDialog.documentTitle : qsTr("Transcribe a meeting or interview")
+                        font.pixelSize: root.compact ? 16 : 18
+                        font.weight: Font.DemiBold
+                        color: pal.text
+                        elide: Text.ElideMiddle
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: meetingDialog.phase !== "done" || text !== meetingDialog.documentTitle
+                        text: meetingDialog.ms && meetingDialog.ms.fileName
+                              ? meetingDialog.ms.fileName : qsTr("No file chosen")
+                        color: pal.textMuted
+                        elide: Text.ElideMiddle
+                    }
+                }
+                KeyButton {
+                    glyph: "folder"
+                    text: qsTr("Choose file…")
+                    enabled: meetingDialog.ms !== null && !meetingDialog.busy
+                    onClicked: meetingDialog.ms.chooseFile(root.defaultRecordingFolderUrl(),
+                                                           qsTr("Choose a recording or video"))
+                }
             }
             Label {
                 Layout.fillWidth: true
-                visible: meetingDialog.phase !== "done"
+                visible: meetingDialog.phase !== "done" && (!root.compact || !meetingDialog.busy)
                 text: meetingDialog.ms && meetingDialog.ms.remoteAvailable
                       ? qsTr("Choose a recording or a video. Viska writes down what was said and who said it. Your Viska Server does the work; the sound is removed from it afterwards.")
                       : qsTr("Choose a recording or a video. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.")
@@ -5047,35 +5364,19 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
 
-            // ---- the recording and how to transcribe it ----
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                Button {
-                    text: qsTr("Choose file…")
-                    enabled: meetingDialog.ms !== null && !meetingDialog.busy
-                    onClicked: meetingDialog.ms.chooseFile(root.defaultRecordingFolderUrl(),
-                                                           qsTr("Choose a recording or video"))
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: meetingDialog.ms && meetingDialog.ms.fileName
-                          ? meetingDialog.ms.fileName : qsTr("No file chosen")
-                    color: meetingDialog.ms && meetingDialog.ms.fileName ? pal.text : pal.textMuted
-                    elide: Text.ElideMiddle
-                }
-            }
-
             // No speaker-count choice: measured on Riksdag voices, a given count made the
             // clustering worse (73 % against 95 % speaker accuracy detected automatically).
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 12
-                Label { text: qsTr("Language"); color: pal.textMuted }
-                ComboBox {
+                Label { visible: root.width > 640; text: qsTr("Language"); color: pal.textMuted }
+                Picker {
                     id: meetingLanguageBox
+                    Accessible.name: qsTr("Language")
                     objectName: "meetingLanguageBox"
-                    Layout.preferredWidth: 220
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 100
+                    Layout.maximumWidth: 220
                     textRole: "label"
                     valueRole: "code"
                     enabled: !meetingDialog.busy
@@ -5101,7 +5402,7 @@ ApplicationWindow {
                     enabled: !meetingDialog.busy
                 }
                 Item { Layout.fillWidth: true }
-                Button {
+                KeyButton {
                     objectName: "meetingTranscribeButton"
                     text: meetingDialog.phase === "done" ? qsTr("Transcribe again") : qsTr("Transcribe")
                     highlighted: true
@@ -5109,9 +5410,9 @@ ApplicationWindow {
                     enabled: meetingDialog.ms !== null && meetingDialog.chosenPath !== ""
                     onClicked: root.startMeeting(meetingDialog.chosenPath,
                                                  meetingIdentifySpeakers.checked,
-                                                 root.meetingLanguage, meetingDialog)
+                                                 root.meetingLanguage, root)
                 }
-                Button {
+                KeyButton {
                     objectName: "meetingCancelButton"
                     text: meetingDialog.cancelling ? qsTr("Cancelling…") : qsTr("Cancel")
                     visible: meetingDialog.busy
@@ -5171,17 +5472,19 @@ ApplicationWindow {
                     font.weight: Font.DemiBold
                     color: pal.text
                 }
-                Button {
+                KeyButton {
+                    glyph: "copy"
                     text: qsTr("Copy")
                     onClicked: meetingDialog.ms.copyResult()
                 }
-                Button {
+                KeyButton {
                     id: meetingSaveButton
+                    glyph: "save"
                     objectName: "meetingSaveButton"
                     text: qsTr("Save as…")
                     highlighted: meetingDialog.ms !== null && meetingDialog.ms.unsaved === true
                     onClicked: meetingSaveMenu.open()
-                    Menu {
+                    ActionMenu {
                         id: meetingSaveMenu
                         y: meetingSaveButton.height
                         MenuItem {
@@ -5222,13 +5525,15 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 160
+                Layout.minimumHeight: 58
                 visible: meetingDialog.phase === "done"
                 color: pal.surface
                 border.color: pal.border
-                radius: 8
+                radius: 12
                 ScrollView {
                     id: meetingTranscriptScroll
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     anchors.fill: parent
                     anchors.margins: 1
                     ScrollBar.vertical: ViskaScrollBar {
@@ -5613,7 +5918,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            Button {
+                            KeyButton {
                                 visible: modelsDialog.mc
                                          && modelsDialog.mc.acceleratorProfile === "nvidia-cuda"
                                          && modelsDialog.mc.nvidiaSetupAvailable
@@ -5629,7 +5934,7 @@ ApplicationWindow {
                                 }
                             }
                             Item { Layout.fillWidth: true }
-                            Button {
+                            KeyButton {
                                 text: modelsDialog.nvidiaCheckConfirmed
                                       ? qsTr("Acceleration checked") : qsTr("Re-check acceleration")
                                 onClicked: if (modelsDialog.mc) {
@@ -5680,7 +5985,7 @@ ApplicationWindow {
                             font.pixelSize: 15
                             color: pal.accent
                         }
-                        Button {
+                        KeyButton {
                             text: modelsDialog.activeModelsExpanded ? qsTr("Done") : qsTr("Change")
                             Accessible.description: qsTr("Choose languages and models")
                             onClicked: modelsDialog.activeModelsExpanded
@@ -5756,7 +6061,7 @@ ApplicationWindow {
                                 color: pal.textMuted
                                 elide: Text.ElideRight
                             }
-                            Button {
+                            KeyButton {
                                 text: qsTr("Add to rotation")
                                 onClicked: if (settingsService)
                                     settingsService.setLanguageFavorite(modelData.code, true)
@@ -5770,7 +6075,7 @@ ApplicationWindow {
                         spacing: 6
                         RowLayout {
                             Layout.fillWidth: true
-                            ComboBox {
+                            Picker {
                                 id: configLanguageBox
                                 Layout.preferredWidth: 190
                                 model: (typeof languageController !== "undefined" && languageController)
@@ -5811,7 +6116,7 @@ ApplicationWindow {
                                     checked = Qt.binding(function() { return rotationCheck.favorite })
                                 }
                             }
-                            Button {
+                            KeyButton {
                                 text: "↑"
                                 Accessible.name: qsTr("Move language earlier")
                                 onClicked: if (settingsService) {
@@ -5821,7 +6126,7 @@ ApplicationWindow {
                                                                          index - 1)
                                 }
                             }
-                            Button {
+                            KeyButton {
                                 text: "↓"
                                 Accessible.name: qsTr("Move language later")
                                 onClicked: if (settingsService) {
@@ -5846,7 +6151,7 @@ ApplicationWindow {
                             visible: !(typeof languageController !== "undefined" && languageController
                                        && languageController.usesHost)
                             Label { text: qsTr("Preferred model") }
-                            ComboBox {
+                            Picker {
                                 id: preferredLanguageModel
                                 Layout.fillWidth: true
                                 textRole: "label"
@@ -5900,13 +6205,13 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                TextField {
+                InputField {
                     Layout.fillWidth: true
                     placeholderText: qsTr("Search models")
                     text: modelsDialog.modelSearch
                     onTextEdited: modelsDialog.modelSearch = text
                 }
-                ComboBox {
+                Picker {
                     Layout.preferredWidth: 145
                     textRole: "label"
                     valueRole: "value"
@@ -5918,7 +6223,7 @@ ApplicationWindow {
                     currentIndex: Math.max(0, indexOfValue(modelsDialog.modelLanguageFilter))
                     onActivated: modelsDialog.modelLanguageFilter = currentValue
                 }
-                ComboBox {
+                Picker {
                     // Engine formats are an advanced detail: GGML runs everywhere,
                     // CT2 (faster-whisper) is mainly for NVIDIA GPUs.
                     Layout.preferredWidth: 150
@@ -5951,7 +6256,7 @@ ApplicationWindow {
                           ? qsTr("Showing the full catalog. Scroll the list to browse all downloadable models.")
                           : qsTr("Showing recommended and installed models. Expand to browse the full catalog.")
                 }
-                Button {
+                KeyButton {
                     visible: modelsDialog.hiddenModelCount() > 0
                     text: modelsDialog.showAllModels
                           ? qsTr("Show recommended")
@@ -6099,7 +6404,7 @@ ApplicationWindow {
                                                 modelState, progressKnown, progressPercent,
                                                 progressReceivedMb, progressTotalMb) : ""
                                 }
-                                Button {
+                                KeyButton {
                                     visible: downloading
                                     Layout.alignment: Qt.AlignVCenter
                                     text: qsTr("Cancel")
@@ -6129,7 +6434,7 @@ ApplicationWindow {
                                 text: qsTr("✓ Installed")
                             }
                             Item { Layout.fillWidth: true }
-                            Button {
+                            KeyButton {
                                 visible: !installed && !downloading
                                 text: dependencyHint && dependencyHint.length > 0
                                       ? qsTr("Setup required")
@@ -6145,7 +6450,7 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            Button {
+                            KeyButton {
                                 visible: installed && !downloading
                                 text: qsTr("Remove")
                                 onClicked: modelsDialog.mc.remove(modelId)
@@ -6258,7 +6563,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                TextField {
+                InputField {
                     id: historySearchField
                     objectName: "historySearchField"
                     Layout.fillWidth: true
@@ -6267,7 +6572,7 @@ ApplicationWindow {
                     Keys.onReturnPressed: historyDialog.applySearch()
                     Keys.onEnterPressed: historyDialog.applySearch()
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Clear")
                     flat: true
                     visible: historySearchField.text.length > 0
@@ -6283,7 +6588,7 @@ ApplicationWindow {
             Flow {
                 Layout.fillWidth: true
                 spacing: 8
-                Switch {
+                Toggle {
                     text: qsTr("Keep history (stored only on this computer)")
                     checked: settingsService ? settingsService.historyEnabled : false
                     onToggled: if (settingsService) settingsService.historyEnabled = checked
@@ -6343,7 +6648,7 @@ ApplicationWindow {
                             text: modelData.ts + " · " + modelData.source
                         }
                         Item { Layout.fillWidth: true }
-                        Button {
+                        KeyButton {
                             text: qsTr("Insert")
                             flat: true
                             onClicked: root.appendToEditor(modelData.text)
@@ -6358,7 +6663,7 @@ ApplicationWindow {
                 }
             }
 
-            Button {
+            KeyButton {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Delete all history")
                 onClicked: if (historyDialog.hc) historyDialog.hc.purge()
@@ -6392,7 +6697,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Switch {
+                Toggle {
                     text: qsTr("Keep recent segments")
                     checked: settingsService ? settingsService.recentSegmentsEnabled : true
                     onToggled:
@@ -6434,13 +6739,13 @@ ApplicationWindow {
                             color: pal.textMuted
                             text: modelData.ts + " · " + modelData.source
                         }
-                        Button {
+                        KeyButton {
                             text: qsTr("Copy segment")
                             flat: false
                             onClicked:
                                 if (recentSegmentsDialog.rc) recentSegmentsDialog.rc.copy(modelData.text)
                         }
-                        Button {
+                        KeyButton {
                             objectName: "insertRecentSegmentButton"
                             text: qsTr("Insert into Viska")
                             flat: false
@@ -6456,7 +6761,7 @@ ApplicationWindow {
                 }
             }
 
-            Button {
+            KeyButton {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Clear recent segments")
                 onClicked: if (recentSegmentsDialog.rc) recentSegmentsDialog.rc.clear()
@@ -6482,14 +6787,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 8
 
-                Switch {
+                Toggle {
                     text: qsTr("Track usage (local only)")
                     checked: settingsService ? settingsService.usageTrackingEnabled : false
                     onToggled: if (settingsService) settingsService.usageTrackingEnabled = checked
                 }
                 Item { Layout.fillWidth: true }
                 Label { color: pal.textMuted; text: qsTr("Currency") }
-                ComboBox {
+                Picker {
                     id: currencyBox
                     model: ["USD", "SEK", "EUR"]
                     function sync() {
@@ -6558,7 +6863,7 @@ ApplicationWindow {
                       : ""
             }
 
-            Button {
+            KeyButton {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Delete all usage data")
                 onClicked: if (usageDialog.uc) usageDialog.uc.purge()
@@ -6638,7 +6943,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        TextField {
+                        InputField {
                             id: keyField
                             Layout.fillWidth: true
                             echoMode: TextInput.Password
@@ -6646,7 +6951,7 @@ ApplicationWindow {
                                 ? qsTr("Key stored — enter a new one to replace")
                                 : qsTr("API key")
                         }
-                        Button {
+                        KeyButton {
                             text: qsTr("Save")
                             enabled: keyField.text.length > 0
                             onClicked: {
@@ -6654,12 +6959,12 @@ ApplicationWindow {
                                 keyField.clear()
                             }
                         }
-                        Button {
+                        KeyButton {
                             text: qsTr("Test")
                             enabled: modelData.hasKey
                             onClicked: cloudDialog.cp.testConnection(modelData.id)
                         }
-                        Button {
+                        KeyButton {
                             text: qsTr("Remove")
                             enabled: modelData.hasKey
                             onClicked: cloudDialog.cp.deleteKey(modelData.id)
@@ -6714,7 +7019,7 @@ ApplicationWindow {
                 color: pal.text
                 text: qsTr("Host address")
             }
-            TextField {
+            InputField {
                 id: hostUrlField
                 objectName: "hostUrlField"
                 Layout.fillWidth: true
@@ -6756,7 +7061,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                TextField {
+                InputField {
                     id: hostTokenField
                     Layout.fillWidth: true
                     echoMode: TextInput.Password
@@ -6764,7 +7069,7 @@ ApplicationWindow {
                         ? qsTr("Token stored — enter a new one to replace")
                         : qsTr("Token")
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Save")
                     enabled: hostTokenField.text.length > 0
                     onClicked: {
@@ -6772,7 +7077,7 @@ ApplicationWindow {
                         hostTokenField.clear()
                     }
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Remove")
                     enabled: remoteHostDialog.rc && remoteHostDialog.rc.hasToken
                     onClicked: remoteHostDialog.rc.clearToken()
@@ -6790,7 +7095,7 @@ ApplicationWindow {
                 color: pal.text
                 text: qsTr("Proofreading")
             }
-            Switch {
+            Toggle {
                 objectName: "hostProofreadSwitch"
                 Layout.fillWidth: true
                 text: settingsService && settingsService.remoteProofreadWhere === "local"
@@ -6824,7 +7129,7 @@ ApplicationWindow {
                     }
                 }
             }
-            Button {
+            KeyButton {
                 flat: true
                 text: qsTr("Proofreading settings…")
                 onClicked: {
@@ -6836,7 +7141,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("Test connection")
                     onClicked: {
                         if (remoteHostDialog.rc) {
@@ -6965,7 +7270,7 @@ ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Switch {
+                    Toggle {
                         id: hostSwitch
                         objectName: "hostEnabledSwitch"
                         text: qsTr("Share this computer's GPU")
@@ -7012,7 +7317,7 @@ ApplicationWindow {
                         color: pal.text
                         text: hostDialog.hc ? hostDialog.hc.lastErrorCommand : ""
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostCopyErrorCommandButton"
                         text: qsTr("Copy")
                         onClicked: hostDialog.hc.copyErrorCommand()
@@ -7085,7 +7390,7 @@ ApplicationWindow {
                             text: qsTr("English: %1").arg(hostDialog.chosenModelText("en"))
                         }
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostChangeModelsButton"
                         text: qsTr("Change models…")
                         onClicked: hostDialog.openModelPicker()
@@ -7131,7 +7436,7 @@ ApplicationWindow {
 
                 // -- proofreading ----------------------------------------------------
                 Label { font.bold: true; color: pal.accent; text: qsTr("Proofreading") }
-                Switch {
+                Toggle {
                     text: qsTr("Allow proofreading for clients")
                     checked: settingsService ? settingsService.hostAllowProofread : true
                     onToggled: if (settingsService) settingsService.hostAllowProofread = checked
@@ -7141,7 +7446,7 @@ ApplicationWindow {
                     spacing: 8
                     enabled: settingsService ? settingsService.hostAllowProofread : true
                     Label { color: pal.text; text: qsTr("Provider") }
-                    ComboBox {
+                    Picker {
                         id: hostProofreadBox
                         Layout.fillWidth: true
                         textRole: "label"
@@ -7168,7 +7473,7 @@ ApplicationWindow {
                     text: (hostDialog.hs ? hostDialog.hs.proofreadSummary + " " : "")
                           + qsTr("Automatic uses Ollama Cloud when its key is stored under Cloud providers, otherwise your own proofreading settings.")
                 }
-                Switch {
+                Toggle {
                     enabled: settingsService ? settingsService.hostAllowProofread : true
                     text: qsTr("Let clients send their own proofreading prompt")
                     checked: settingsService ? settingsService.hostAllowClientPrompt : true
@@ -7178,7 +7483,7 @@ ApplicationWindow {
                     ToolTip.delay: 600
                     ToolTip.text: qsTr("A phone or another computer may replace this host's proofreading instructions for its own dictations. Without one, the host's prompt is used.")
                 }
-                Switch {
+                Toggle {
                     text: qsTr("Let clients transcribe while they speak")
                     checked: settingsService ? settingsService.hostProgressive : false
                     onToggled: if (settingsService)
@@ -7210,18 +7515,18 @@ ApplicationWindow {
                         text: hostDialog.tokenShown.length > 0
                               ? hostDialog.tokenShown : "••••••••••••••••"
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostShowTokenButton"
                         text: hostDialog.tokenShown.length > 0 ? qsTr("Hide") : qsTr("Show")
                         onClicked: hostDialog.tokenShown = hostDialog.tokenShown.length > 0
                                    ? "" : (hostDialog.hc ? hostDialog.hc.revealToken() : "")
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Copy")
                         onClicked: hostDialog.copyNotice = hostDialog.hc && hostDialog.hc.copyToken()
                                    ? qsTr("Token copied to the clipboard") : qsTr("Could not copy")
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostRenewTokenButton"
                         text: qsTr("Renew")
                         enabled: hostDialog.hc && !hostDialog.hc.tokenFromEnvironment
@@ -7255,7 +7560,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 8
                     Label { color: pal.text; text: qsTr("Public HTTPS port") }
-                    ComboBox {
+                    Picker {
                         objectName: "hostPublicPortBox"
                         model: [443, 8443, 10000]
                         currentIndex: {
@@ -7279,7 +7584,7 @@ ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    Button {
+                    KeyButton {
                         objectName: "hostPublishButton"
                         text: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
                               ? qsTr("Stop publishing") : qsTr("Publish via Tailscale")
@@ -7307,7 +7612,7 @@ ApplicationWindow {
                         color: pal.text
                         text: qsTr("Public address: %1").arg(hostDialog.hs ? hostDialog.hs.publicUrl : "")
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Copy")
                         onClicked: hostDialog.hs.copyText(hostDialog.hs.publicUrl)
                     }
@@ -7330,19 +7635,19 @@ ApplicationWindow {
                         color: pal.text
                         text: hostDialog.hs ? hostDialog.hs.operatorCommand : ""
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostCopyOperatorButton"
                         text: qsTr("Copy")
                         onClicked: hostDialog.hs.copyText(hostDialog.hs.operatorCommand)
                     }
                 }
-                Button {
+                KeyButton {
                     objectName: "hostOverwriteButton"
                     visible: hostDialog.hs && hostDialog.hs.tailscaleCode === "port_in_use"
                     text: qsTr("Overwrite and publish")
                     onClicked: hostDialog.hs.publishOverwrite()
                 }
-                Button {
+                KeyButton {
                     visible: hostDialog.hs && hostDialog.hs.tailscaleHelpUrl.length > 0
                     text: qsTr("Open the Tailscale admin page")
                     onClicked: Qt.openUrlExternally(hostDialog.hs.tailscaleHelpUrl)
@@ -7357,7 +7662,7 @@ ApplicationWindow {
                     color: pal.textMuted
                     text: qsTr("Devices on the same network as this computer can connect directly, without Tailscale. The connection is encrypted with a certificate that this computer creates, and each paired device accepts only this computer's own certificate. It works only on your local network.")
                 }
-                Switch {
+                Toggle {
                     objectName: "hostLanSwitch"
                     text: qsTr("Reachable on the local network (HTTPS)")
                     enabled: hostDialog.hc !== null
@@ -7396,7 +7701,7 @@ ApplicationWindow {
                         }
                     }
                     Label { color: pal.text; text: qsTr("Address") }
-                    TextField {
+                    InputField {
                         objectName: "hostLanAddressField"
                         Layout.fillWidth: true
                         placeholderText: hostDialog.hc && hostDialog.hc.lanAddress.length > 0
@@ -7427,7 +7732,7 @@ ApplicationWindow {
                         color: pal.text
                         text: qsTr("Local address: %1").arg(hostDialog.hc ? hostDialog.hc.lanUrl : "")
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Copy")
                         enabled: hostDialog.hs !== null
                         onClicked: hostDialog.hs.copyText(hostDialog.hc.lanUrl)
@@ -7455,7 +7760,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 8
                     visible: hostDialog.hc && hostDialog.hc.lanEnabled
-                    Button {
+                    KeyButton {
                         objectName: "hostLanShowPairingButton"
                         text: hostDialog.lanQrSource.length > 0
                               ? qsTr("Hide pairing code") : qsTr("Show pairing code")
@@ -7464,7 +7769,7 @@ ApplicationWindow {
                         onClicked: hostDialog.lanQrSource = hostDialog.lanQrSource.length > 0
                                    ? "" : hostDialog.hc.lanPairingQr()
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Copy pairing link")
                         enabled: hostDialog.hc && hostDialog.hc.lanStatus === "running"
                                  && hostDialog.hc.lanUrl.length > 0
@@ -7472,7 +7777,7 @@ ApplicationWindow {
                                    ? qsTr("Pairing link copied to the clipboard (it contains the token)")
                                    : qsTr("Could not copy")
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostRenewCertificateButton"
                         text: qsTr("Renew certificate")
                         onClicked: {
@@ -7523,7 +7828,7 @@ ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    Button {
+                    KeyButton {
                         objectName: "hostShowPairingButton"
                         text: hostDialog.qrSource.length > 0
                               ? qsTr("Hide pairing code") : qsTr("Show pairing code")
@@ -7531,7 +7836,7 @@ ApplicationWindow {
                         onClicked: hostDialog.qrSource = hostDialog.qrSource.length > 0
                                    ? "" : hostDialog.hc.pairingQr(hostDialog.hs.publicUrl)
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Copy pairing link")
                         enabled: hostDialog.hs && hostDialog.hs.publicUrl.length > 0
                         onClicked: hostDialog.copyNotice =
@@ -7570,7 +7875,7 @@ ApplicationWindow {
 
                 // -- background service --------------------------------------------------------------
                 Label { font.bold: true; color: pal.accent; text: qsTr("Background service") }
-                Switch {
+                Toggle {
                     id: serviceSwitch
                     objectName: "hostServiceSwitch"
                     text: qsTr("Run as a background service")
@@ -7611,7 +7916,7 @@ ApplicationWindow {
                         color: pal.textMuted
                         text: qsTr("To keep the service running when you are logged out, run once in a terminal: %1").arg(hostDialog.hs ? hostDialog.hs.lingerCommand : "")
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Copy")
                         onClicked: hostDialog.hs.copyText(hostDialog.hs.lingerCommand)
                     }
@@ -7627,7 +7932,7 @@ ApplicationWindow {
                         color: pal.warning
                         text: qsTr("The service still uses the old token until it is restarted.")
                     }
-                    Button {
+                    KeyButton {
                         objectName: "hostRestartServiceButton"
                         text: qsTr("Restart the service")
                         enabled: hostDialog.hs && !hostDialog.hs.serviceBusy
@@ -7666,11 +7971,11 @@ ApplicationWindow {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("Cancel")
                     onClicked: hostRenewDialog.close()
                 }
-                Button {
+                KeyButton {
                     objectName: "hostRenewConfirmButton"
                     text: qsTr("Renew token")
                     onClicked: {
@@ -7705,11 +8010,11 @@ ApplicationWindow {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("Cancel")
                     onClicked: hostCertDialog.close()
                 }
-                Button {
+                KeyButton {
                     objectName: "hostCertConfirmButton"
                     text: qsTr("Renew certificate")
                     onClicked: {
@@ -7796,7 +8101,7 @@ ApplicationWindow {
                         ? hostModelsDialog.hs.downloadProgress[chosenId] : -1
 
                     Label { font.bold: true; color: pal.text; text: modelData.name }
-                    ComboBox {
+                    Picker {
                         objectName: "hostModelBox_" + code
                         Layout.fillWidth: true
                         textRole: "text"
@@ -7818,7 +8123,7 @@ ApplicationWindow {
                                   ? qsTr("Downloading… %1%").arg(Math.round(progress * 100))
                                   : qsTr("Not installed yet. The host cannot serve this language until it is downloaded.")
                         }
-                        Button {
+                        KeyButton {
                             objectName: "hostDownloadButton_" + code
                             text: qsTr("Download")
                             enabled: progress < 0
@@ -7831,11 +8136,11 @@ ApplicationWindow {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("Close")
                     onClicked: hostModelsDialog.close()
                 }
-                Button {
+                KeyButton {
                     objectName: "hostModelsSaveButton"
                     text: qsTr("Save")
                     highlighted: true
@@ -7919,7 +8224,7 @@ ApplicationWindow {
 
                 // Linux: the second route to automatic paste, with commands
                 // for this system. The permission row links here.
-                Button {
+                KeyButton {
                     visible: root.isLinux && !systemDialog.autoPasteReady
                              && systemDialog.portalState !== "unavailable"
                              && systemDialog.guideState !== "ready"
@@ -7991,7 +8296,7 @@ ApplicationWindow {
                         Flow {
                             Layout.fillWidth: true
                             spacing: 8
-                            Button {
+                            KeyButton {
                                 visible: systemDialog.guideCommands.length > 0
                                 text: systemDialog.commandsCopied ? qsTr("Copied")
                                                                   : qsTr("Copy commands")
@@ -8002,13 +8307,13 @@ ApplicationWindow {
                                     commandsCopiedReset.restart()
                                 }
                             }
-                            Button {
+                            KeyButton {
                                 visible: systemDialog.guide.canEnableService === true
                                 text: qsTr("Start the ydotool service")
                                 onClicked: if (systemDialog.inj)
                                     systemDialog.inj.enableYdotoolService()
                             }
-                            Button {
+                            KeyButton {
                                 text: qsTr("Re-check")
                                 onClicked: systemPermissions.recheck()
                             }
@@ -8044,7 +8349,7 @@ ApplicationWindow {
                         color: pal.text
                         text: qsTr("Output mode")
                     }
-                    ComboBox {
+                    Picker {
                         id: outputModeBox
                         Layout.fillWidth: true
                         textRole: "label"
@@ -8088,12 +8393,12 @@ ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    TextField {
+                    InputField {
                         id: tryItField
                         Layout.fillWidth: true
                         placeholderText: qsTr("Try it here — injected text should appear in this field")
                     }
-                    Button {
+                    KeyButton {
                         text: qsTr("Inject test text")
                         onClicked: {
                             tryItField.forceActiveFocus()
@@ -8236,7 +8541,7 @@ ApplicationWindow {
                         }
                     }
 
-                    Button {
+                    KeyButton {
                         Layout.alignment: Qt.AlignRight
                         text: qsTr("Re-check")
                         onClicked: {
@@ -8291,14 +8596,14 @@ ApplicationWindow {
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("I understand — enable")
                     onClicked: {
                         if (settingsService) settingsService.evdevEnabled = true
                         evdevConsent.close()
                     }
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Cancel")
                     onClicked: evdevConsent.close()
                 }
@@ -8333,14 +8638,14 @@ ApplicationWindow {
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 8
-                Button {
+                KeyButton {
                     text: qsTr("I understand — enable")
                     onClicked: {
                         if (settingsService) settingsService.windowsDoubleTapEnabled = true
                         windowsHookConsent.close()
                     }
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Cancel")
                     onClicked: windowsHookConsent.close()
                 }
@@ -8532,7 +8837,7 @@ ApplicationWindow {
                                     { label: "English", value: "en" },
                                     { label: qsTr("Follow system"), value: "system" }
                                 ]
-                                Button {
+                                KeyButton {
                                     text: modelData.label
                                     focusPolicy: Qt.StrongFocus
                                     highlighted: settingsService
@@ -8598,7 +8903,7 @@ ApplicationWindow {
                             }
                         }
 
-                        Button {
+                        KeyButton {
                             id: tryRecordButton
                             objectName: "tryRecordButton"
                             Layout.alignment: Qt.AlignHCenter
@@ -8688,7 +8993,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.topMargin: 6
                     spacing: 8
-                    Button {
+                    KeyButton {
                         id: onboardingBack
                         flat: true
                         focusPolicy: Qt.StrongFocus
@@ -8705,7 +9010,7 @@ ApplicationWindow {
                                                    .arg(onboardingOverlay.stepCount)
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    KeyButton {
                         id: onboardingPrimary
                         objectName: "onboardingPrimary"
                         highlighted: true
@@ -8733,7 +9038,7 @@ ApplicationWindow {
                         font.pixelSize: 12
                         text: qsTr("Want cleaner text? Turn on proofreading in Settings.")
                     }
-                    Button {
+                    KeyButton {
                         Layout.alignment: Qt.AlignRight
                         flat: true
                         focusPolicy: Qt.StrongFocus
@@ -8793,13 +9098,13 @@ ApplicationWindow {
                 value: onboardingFooter.ob ? onboardingFooter.ob.progress : 0
                 Accessible.name: qsTr("Speech model download")
             }
-            Button {
+            KeyButton {
                 visible: onboardingFooter.failed
                 focusPolicy: Qt.StrongFocus
                 text: qsTr("Try again")
                 onClicked: if (onboardingFooter.ob) onboardingFooter.ob.startDownload()
             }
-            Button {
+            KeyButton {
                 flat: true
                 focusPolicy: Qt.StrongFocus
                 font.pixelSize: 12
@@ -8926,7 +9231,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 8
                 Item { Layout.fillWidth: true }
-                Button {
+                KeyButton {
                     text: qsTr("Accept")
                     highlighted: true
                     enabled: proofreadDialog.corrected.length > 0
@@ -8935,7 +9240,7 @@ ApplicationWindow {
                         proofreadDialog.close()
                     }
                 }
-                Button {
+                KeyButton {
                     text: qsTr("Reject")
                     onClicked: {
                         proofreadDialog.close()
@@ -8971,7 +9276,7 @@ ApplicationWindow {
                     : (typeof micTester !== "undefined" && micTester ? micTester.status : "")
             }
 
-            ComboBox {
+            Picker {
                 id: deviceBox
                 Layout.fillWidth: true
                 enabled: micDialog.micReady && !micDialog.micActive
@@ -8998,7 +9303,7 @@ ApplicationWindow {
                 value: typeof micTester !== "undefined" && micTester ? micTester.level : 0
             }
 
-            Button {
+            KeyButton {
                 Layout.alignment: Qt.AlignHCenter
                 enabled: micDialog.micReady
                 text: micDialog.micActive ? qsTr("Stop test") : qsTr("Start test")
