@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-13
+
+### Added
+
+- **Viska in German, Spanish, French and Brazilian Portuguese.** The whole interface is
+  translated, alongside English and Swedish, and follows the system language (de-AT → German,
+  fr-CA → French, pt-PT → Brazilian Portuguese). Choose it in Settings or on the first page of
+  the introduction, where choosing a language also picks it as the first dictation language.
+  Portuguese joins the dictation languages offered in the introduction. A shared glossary
+  (`docs/i18n/GLOSSARY.md`) keeps the terms consistent; the Command key follows Apple's own
+  name in each language.
+
+### Fixed
+
+- **Spoken commands follow the language you dictate in.** Spoken punctuation ("new line",
+  "ny rad") and the send word ("send", "skicka") used the proofreading prompt language, so
+  German dictation got English commands and a final "send" could press Enter. They now follow
+  the dictation language frozen when the recording starts; only Swedish and English have
+  commands, and any other language leaves the text untouched and never sends.
+- **The introduction suggests a model for every language you choose.** Swedish first keeps
+  KB-Whisper; another language first, or automatic detection, gets a multilingual model, and
+  Cohere Transcribe 2 only when it covers every chosen language.
+- **Updated translations always take effect.** A packaged app uses the translations it ships
+  with and never an older compiled copy from the user cache; when running from source the
+  cache is tied to the translation files' content.
+- **Model descriptions switch language immediately** when you change the interface language.
+
 ## [0.9.4] - 2026-12-12
 
 ### Changed
