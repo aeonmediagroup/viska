@@ -39,6 +39,19 @@ class ProofreadError(RuntimeError):
         self.hint = hint
 
 
+def incomplete_answer_error(name: str, cut_off: bool) -> ProofreadError:
+    """A streamed answer that did not end properly must never replace the dictated text."""
+    if cut_off:
+        return ProofreadError(
+            f"{name}: the answer was cut off by the length limit",
+            hint="Try a shorter text or a model with a larger output limit.",
+        )
+    return ProofreadError(
+        f"{name}: the answer ended before it was complete",
+        hint="The connection was cut or the model stopped early. Try again.",
+    )
+
+
 @dataclass(frozen=True)
 class ProofreadResult:
     text: str
@@ -179,7 +192,10 @@ class ProofreadProvider:
         result = self._request(
             system, wrap_dictation(text), forward if on_chunk is not None else None
         )
-        return replace(result, text=unwrap_dictation(result.text))
+        cleaned = unwrap_dictation(result.text)
+        if not cleaned:  # the model answered with nothing but echoed frame tags
+            raise ProofreadError(f"{self.name}: empty response")
+        return replace(result, text=cleaned)
 
     def _request(
         self, system: str, text: str, on_chunk: ChunkCallback | None

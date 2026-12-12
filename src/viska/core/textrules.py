@@ -17,16 +17,43 @@ _PUNCTUATION = {
 }
 
 
+def _word_search(source: str) -> re.Pattern[str]:
+    return re.compile(r"(?<!\w)" + re.escape(source) + r"(?!\w)", re.IGNORECASE)
+
+
 def apply_replacements(text: str, replacements: list[dict[str, str]]) -> str:
-    """Replace whole Unicode words/phrases, longest source first."""
-    ordered = sorted(replacements, key=lambda row: len(row["from"]), reverse=True)
-    alternatives = [re.escape(entry["from"]) for entry in ordered if entry["from"]]
+    """Replace whole Unicode words/phrases, longest source first.
+
+    Running it again on its own output changes nothing for a target that contains
+    its source ("Viska" -> "Viska AB"): such a target is also a protected
+    alternative that is replaced by itself, unless another rule uses it as source.
+    Chains (A -> B, B -> C) still advance one step per pass.
+    """
+    rules = [(entry["from"], entry["to"]) for entry in replacements if entry["from"]]
+    sources = {source.casefold() for source, _ in rules}
+    # (match text, replacement or None to keep the match as it is)
+    alternatives: list[tuple[str, str | None]] = list(rules)
+    for source, target in rules:
+        if (target and target.casefold() not in sources
+                and _word_search(source).search(target) is not None):
+            alternatives.append((target, None))
     if not alternatives:
         return text
-    lookup = {entry["from"].casefold(): entry["to"] for entry in reversed(ordered)}
-    pattern = re.compile(r"(?<!\w)(?:" + "|".join(alternatives) + r")(?!\w)",
-                         re.IGNORECASE)
-    return pattern.sub(lambda match: lookup[match.group().casefold()], text)
+    # Stable sort: among equal lengths the earlier rule wins, as before.
+    alternatives.sort(key=lambda alternative: len(alternative[0]), reverse=True)
+    pattern = re.compile(
+        r"(?<!\w)(?:" + "|".join(f"({re.escape(match)})" for match, _ in alternatives)
+        + r")(?!\w)",
+        re.IGNORECASE,
+    )
+
+    def replace(match: re.Match[str]) -> str:
+        # Each alternative is its own capture group, so the group that matched
+        # names the rule; no case folding of the matched text is involved.
+        replacement = alternatives[(match.lastindex or 1) - 1][1]
+        return match.group() if replacement is None else replacement
+
+    return pattern.sub(replace, text)
 
 
 _SUBMIT_WORDS = {"sv": ("skicka",), "en": ("send",)}

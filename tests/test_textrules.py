@@ -84,3 +84,57 @@ def test_split_submit_word(text, language, expected):
     from viska.core.textrules import split_submit_word
 
     assert split_submit_word(text, language) == expected
+
+
+def rules(*pairs: tuple[str, str]) -> list[dict[str, str]]:
+    return [{"from": source, "to": target} for source, target in pairs]
+
+
+def test_replacement_whose_target_contains_its_source_is_idempotent() -> None:
+    table = rules(("Viska", "Viska AB"))
+    once = apply_replacements("Hej Viska och viska.", table)
+    assert once == "Hej Viska AB och Viska AB."
+    assert apply_replacements(once, table) == once
+    assert apply_replacements("Viska AB", table) == "Viska AB"
+    assert apply_replacements("viska ab", table) == "viska ab"  # protected as typed
+
+
+def test_replacement_chain_still_advances_one_step_per_pass() -> None:
+    table = rules(("A", "B"), ("B", "C"))
+    assert apply_replacements("A", table) == "B"
+    assert apply_replacements(apply_replacements("A", table), table) == "C"
+
+
+def test_unchanged_model_answer_gives_the_same_text_after_two_passes() -> None:
+    table = rules(("Viska", "Viska AB"), ("gpt", "GPT"))
+    first = apply_replacements("viska använder gpt", table)  # before proofreading
+    after_model = first  # the model returns the text unchanged
+    assert apply_replacements(after_model, table) == first == "Viska AB använder GPT"
+
+
+def test_empty_target_removes_the_word_and_empty_source_is_ignored() -> None:
+    table = rules(("ehm", ""), ("", "x"))
+    assert apply_replacements("Jag ehm tror det", table) == "Jag  tror det"
+    assert apply_replacements(apply_replacements("ehm", table), table) == ""
+
+
+def test_turkish_dotted_capital_i_cannot_raise_key_error() -> None:
+    table = rules(("i", "x"))
+    result = apply_replacements("İ ı i İstanbul", table)  # İ and ı also match the case-blind i
+    assert result.endswith("İstanbul")
+    assert apply_replacements("İstanbul ıı i", table) == "İstanbul ıı x"
+    assert apply_replacements("İ", table) == "x"
+
+
+def test_overlapping_rules_use_the_longest_source_and_keep_user_order() -> None:
+    table = rules(("new york", "NYC"), ("york", "Y"), ("new york city", "NY City"),
+                  ("York", "second"))
+    assert apply_replacements("new york city, new york, york", table) == "NY City, NYC, Y"
+    assert apply_replacements("newyork", table) == "newyork"  # word boundaries stay
+
+
+def test_protected_target_beats_a_shorter_overlapping_rule() -> None:
+    table = rules(("Viska", "Viska AB"), ("AB", "Aktiebolag"))
+    assert apply_replacements("Viska", table) == "Viska AB"
+    assert apply_replacements("Viska AB", table) == "Viska AB"
+    assert apply_replacements("ett AB", table) == "ett Aktiebolag"

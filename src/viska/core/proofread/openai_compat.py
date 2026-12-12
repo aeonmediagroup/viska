@@ -9,7 +9,14 @@ from viska.core.proofread.base import (
     ProofreadError,
     ProofreadProvider,
     ProofreadResult,
+    incomplete_answer_error,
 )
+
+
+def _error_message(error: object) -> str:
+    if isinstance(error, dict):
+        return str(error.get("message") or "the provider reported an error")
+    return str(error)
 
 
 class OpenAICompatProofreader(ProofreadProvider):
@@ -32,6 +39,8 @@ class OpenAICompatProofreader(ProofreadProvider):
         pieces: list[str] = []
         tokens_in = tokens_out = 0
         cost_uusd: int | None = None
+        finished = False
+        finish_reason = ""
         with self.client.stream(
             "POST",
             f"{self.base_url}/chat/completions",
@@ -46,13 +55,22 @@ class OpenAICompatProofreader(ProofreadProvider):
                     continue
                 payload_text = line[len("data:"):].strip()
                 if payload_text == "[DONE]":
+                    finished = True
                     break
                 try:
                     payload = json.loads(payload_text)
                 except json.JSONDecodeError:
                     continue
+                if not isinstance(payload, dict):
+                    continue
+                if payload.get("error"):
+                    raise ProofreadError(f"{self.name}: {_error_message(payload['error'])}")
                 choices = payload.get("choices") or []
                 if choices:
+                    reason = choices[0].get("finish_reason")
+                    if reason:
+                        finished = True
+                        finish_reason = str(reason)
                     piece = (choices[0].get("delta") or {}).get("content") or ""
                     if piece:
                         pieces.append(piece)
@@ -64,6 +82,8 @@ class OpenAICompatProofreader(ProofreadProvider):
                     tokens_out = int(usage.get("completion_tokens") or 0)
                     if usage.get("cost") is not None:  # OpenRouter exact cost
                         cost_uusd = round(float(usage["cost"]) * 1_000_000)
+        if not finished or finish_reason in ("length", "error"):
+            raise incomplete_answer_error(self.name, cut_off=finish_reason == "length")
         result_text = "".join(pieces).strip()
         if not result_text:
             raise ProofreadError(f"{self.name}: empty response")

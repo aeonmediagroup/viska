@@ -166,6 +166,23 @@ class TestEdgeHallucinations:
 
         assert drop_edge_hallucinations(segments) == segments
 
+    def test_only_the_chosen_edge_is_cleaned(self) -> None:
+        from viska.core.engines.base import Segment, drop_blank_edges, drop_edge_hallucinations
+
+        segments = [
+            Segment("<|nospeech|>", 0, 100),
+            Segment("Textning: Stina Hedin", 100, 500),
+            Segment("Hej alla.", 600, 1500),
+            Segment("Tack för att ni tittade.", 1600, 2000),
+        ]
+
+        assert [s.text for s in drop_edge_hallucinations(segments, trailing=False)] == [
+            "Hej alla.", "Tack för att ni tittade."]
+        assert [s.text for s in drop_edge_hallucinations(segments, leading=False)] == [
+            "<|nospeech|>", "Textning: Stina Hedin", "Hej alla."]
+        assert drop_edge_hallucinations(segments, leading=False, trailing=False) == segments
+        assert [s.text for s in drop_blank_edges(segments)] == [s.text for s in segments[1:]]
+
     def test_all_junk_yields_no_segments(self) -> None:
         from viska.core.engines.base import Segment, drop_edge_hallucinations
 

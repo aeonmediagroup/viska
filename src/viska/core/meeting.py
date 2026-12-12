@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QIODevice, QObject, QSaveFile, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from viska.core import diarize, secrets
 from viska.core.dictation import DictationService, _resolve_ffmpeg
-from viska.core.engines.base import drop_edge_hallucinations
+from viska.core.engines.base import Segment, drop_blank_edges, drop_edge_hallucinations
 from viska.core.engines.longform import _plan_long_form_chunks
 from viska.core.engines.manager import EngineCancelled, EngineManager, Priority
 from viska.core.filechooser import VIDEO_EXTENSIONS, NativeAudioFileChooser
@@ -61,6 +61,23 @@ class _Upload:
             yield chunk
 
 
+def _drop_subtitle_phrases_at_the_outer_edges(blocks: list[tuple[float, list[Segment]]]) -> None:
+    """Clean the start of the first and the end of the last block that has text.
+
+    The phrases the filter knows ("Tack för att ni tittade", a web address) are real
+    speech when they sit at an inner block boundary, so those are never touched.
+    """
+    with_text = [index for index, (_, parts) in enumerate(blocks) if parts]
+    if not with_text:
+        return
+    first, last = with_text[0], with_text[-1]
+    offset, parts = blocks[first]
+    blocks[first] = (offset, drop_edge_hallucinations(parts, trailing=first == last))
+    if last != first:
+        offset, parts = blocks[last]
+        blocks[last] = (offset, drop_edge_hallucinations(parts, leading=False))
+
+
 class MeetingService(QObject):
     statusChanged = Signal()
     progressChanged = Signal()
@@ -73,6 +90,7 @@ class MeetingService(QObject):
     unsavedChanged = Signal()
     remoteAvailableChanged = Signal()
     savedToChanged = Signal()
+    saveErrorChanged = Signal()
     fileChosen = Signal(str)
     _update = Signal(int, str, float)
     _finished = Signal(int, object, bool, str)
@@ -101,9 +119,14 @@ class MeetingService(QObject):
         self._turns: list[diarize.Segment] = []
         self._with_speakers = True
         self._speaker_count = 0
+        # The file chosen for the next run, and the file the shown transcript came from.
+        # They differ from the moment another file is chosen until its run starts.
         self._path: Path | None = None
+        self._source: Path | None = None
+        self._running: Path | None = None
         self._error = ""
         self._saved_to = ""
+        self._save_error = ""
         self._remote_available = False
         self._worker: threading.Thread | None = None
         self._busy = False
@@ -188,7 +211,7 @@ class MeetingService(QObject):
         if fmt == "txt":
             return diarize.to_turn_text(self._turns, label, show_speakers=show)
         if fmt == "md":
-            title = self._path.stem if self._path else ""
+            title = self._source.stem if self._source else ""
             return diarize.to_markdown(self._turns, title, label, show_speakers=show)
         if fmt == "srt":
             return diarize.to_subtitle_srt(self._segments, label, show_speakers=show)
@@ -200,7 +223,13 @@ class MeetingService(QObject):
 
     @Property(str, notify=fileNameChanged)
     def fileName(self) -> str:
+        """The file chosen for the next run."""
         return self._path.name if self._path else ""
+
+    @Property(str, notify=resultTextChanged)
+    def resultFileName(self) -> str:
+        """The file the shown transcript came from; empty until a run has finished."""
+        return self._source.name if self._source else ""
 
     @Property(str, notify=errorTextChanged)
     def errorText(self) -> str:
@@ -307,6 +336,8 @@ class MeetingService(QObject):
         generation = self._generation
         self._cancel = threading.Event()
         self._path = source
+        self._running = source
+        self._source = None
         self.fileNameChanged.emit()
         self._segments = []
         self._turns = []
@@ -318,6 +349,7 @@ class MeetingService(QObject):
         self._saved_to = ""
         self.errorTextChanged.emit()
         self.savedToChanged.emit()
+        self._set_save_error("")
         self._set_progress(0)
         self._set_unsaved(False)
         self._set_busy(True)
@@ -327,6 +359,8 @@ class MeetingService(QObject):
             args=(
                 generation, source, numSpeakers, identifySpeakers, self._cancel,
                 language or self._dictation.transcription_language(),
+                # A snapshot: changing the setting mid-run must not change this run.
+                bool(self._settings.filter_subtitle_phrases_value()),
             ),
             name="viska-meeting",
             daemon=True,
@@ -351,13 +385,16 @@ class MeetingService(QObject):
         identify: bool,
         cancelled: threading.Event,
         language: str,
+        filter_phrases: bool = True,
     ) -> None:
         try:
             remote = self._settings.engine_value() == "remote-host" and self._check_remote()
             if remote:
                 segments = self._run_remote(generation, path, count, identify, cancelled, language)
             else:
-                segments = self._run_local(generation, path, count, identify, cancelled, language)
+                segments = self._run_local(
+                    generation, path, count, identify, cancelled, language, filter_phrases
+                )
             if cancelled.is_set():
                 raise _Cancelled
             self._finished.emit(generation, segments, identify, "")
@@ -400,6 +437,7 @@ class MeetingService(QObject):
         identify: bool,
         cancelled: threading.Event,
         language: str,
+        filter_phrases: bool = True,
     ) -> list[diarize.Segment]:
         # The model follows the meeting's language, not the dictation language.
         model = self._dictation.model_for_language(language)
@@ -432,10 +470,7 @@ class MeetingService(QObject):
             priority=Priority.REMOTE,
             cancelled=cancelled.is_set,
         )
-        segments: list[tuple[float, float, str]] = []
-        # (start, end, text, segment index) for engines that time every word.
-        words: list[tuple[float, float, str, int]] = []
-        has_word_times = False
+        blocks: list[tuple[float, list[Segment]]] = []  # (offset in seconds, segments)
         try:
             # Always chunk, even for files shorter than two minutes: a live
             # dictation can acquire the inference lock between meeting chunks.
@@ -445,31 +480,38 @@ class MeetingService(QObject):
                     raise _Cancelled
                 with lease.inference(cancelled=cancelled.is_set):
                     result = lease.engine.transcribe(audio[start:end], language=language)
-                for part in drop_edge_hallucinations(result.segments):
-                    if part.text.strip():
-                        offset = start / RATE
-                        segments.append(
-                            (
-                                offset + part.t0_ms / 1000,
-                                offset + part.t1_ms / 1000,
-                                part.text.strip(),
-                            )
-                        )
-                        if part.words:
-                            has_word_times = True
-                            words.extend(
-                                (offset + w.t0_ms / 1000, offset + w.t1_ms / 1000, w.text,
-                                 len(segments))
-                                for w in part.words
-                            )
-                        else:
-                            # Words were dropped with an edited text: keep the segment whole.
-                            words.append((*segments[-1], len(segments)))
+                blocks.append((start / RATE, drop_blank_edges(result.segments)))
                 self._emit(generation, "transcribing", 0.05 + 0.65 * end / len(audio))
         finally:
             lease.release()
         if cancelled.is_set():
             raise _Cancelled
+        if filter_phrases:
+            _drop_subtitle_phrases_at_the_outer_edges(blocks)
+        segments: list[tuple[float, float, str]] = []
+        # (start, end, text, segment index) for engines that time every word.
+        words: list[tuple[float, float, str, int]] = []
+        has_word_times = False
+        for offset, parts in blocks:
+            for part in parts:
+                if part.text.strip():
+                    segments.append(
+                        (
+                            offset + part.t0_ms / 1000,
+                            offset + part.t1_ms / 1000,
+                            part.text.strip(),
+                        )
+                    )
+                    if part.words:
+                        has_word_times = True
+                        words.extend(
+                            (offset + w.t0_ms / 1000, offset + w.t1_ms / 1000, w.text,
+                             len(segments))
+                            for w in part.words
+                        )
+                    else:
+                        # Words were dropped with an edited text: keep the segment whole.
+                        words.append((*segments[-1], len(segments)))
         if not identify or not segments:
             return [(start, end, 0, text) for start, end, text in segments]
         self._emit(generation, "diarizing", 0.7)
@@ -656,6 +698,7 @@ class MeetingService(QObject):
             self.errorTextChanged.emit()
             self._set_status("error")
             return
+        self._source = self._running
         self._segments = list(cast("list[diarize.Segment]", segments))
         if not identify:
             self._segments = [(start, end, 0, text) for start, end, _, text in self._segments]
@@ -684,9 +727,9 @@ class MeetingService(QObject):
 
     @Slot(str, result=str)
     def defaultSaveUrl(self, fmt: str) -> str:
-        if fmt not in FORMATS or self._path is None:
+        if fmt not in FORMATS or self._source is None:
             return ""
-        return QUrl.fromLocalFile(str(self._path.with_suffix(f".{fmt}"))).toString()
+        return QUrl.fromLocalFile(str(self._source.with_suffix(f".{fmt}"))).toString()
 
     @Slot(str, result=bool)
     def chooseAndSave(self, fmt: str) -> bool:
@@ -707,10 +750,9 @@ class MeetingService(QObject):
             self.tr("Save meeting transcript"), suggested, name_filter)
         if not chosen:
             return False
-        if self.saveResult(QUrl.fromLocalFile(chosen).toString(), fmt):
-            target = Path(chosen)
-            if target.suffix.lower() != f".{fmt}":
-                target = target.with_suffix(f".{fmt}")
+        # The final path, extension included, is known before anything is written.
+        target = self._final_target(QUrl.fromLocalFile(chosen).toString(), fmt)
+        if target is not None and self._write(target, fmt):
             self._saved_to = str(target)
             self.savedToChanged.emit()
             return True
@@ -721,24 +763,46 @@ class MeetingService(QObject):
 
     savedTo = Property(str, _get_saved_to, notify=savedToChanged)
 
+    @Property(str, notify=saveErrorChanged)
+    def saveError(self) -> str:
+        """Why the last save failed; empty after a successful save and at a new run."""
+        return self._save_error
+
+    def _set_save_error(self, value: str) -> None:
+        if self._save_error != value:
+            self._save_error = value
+            self.saveErrorChanged.emit()
+
+    def _final_target(self, url: str, fmt: str) -> Path | None:
+        target = self._path_from_url(url)
+        if target is None:
+            return None
+        if target.suffix.lower() != f".{fmt}":
+            target = target.with_suffix(f".{fmt}")
+        return target
+
     @Slot(str, str, result=bool)
     def saveResult(self, url: str, fmt: str) -> bool:
         if self._status != "done" or fmt not in FORMATS:
             return False
-        target = self._path_from_url(url)
-        if target is None:
-            return False
-        if target.suffix.lower() != f".{fmt}":
-            target = target.with_suffix(f".{fmt}")
-        content = self._render(fmt)
-        try:
-            target.write_text(content + "\n", encoding="utf-8")
-        except OSError:
-            self._error = self.tr("Could not save the meeting transcript.")
-            self.errorTextChanged.emit()
-            return False
-        self._set_unsaved(False)
-        return True
+        target = self._final_target(url, fmt)
+        return target is not None and self._write(target, fmt)
+
+    def _write(self, target: Path, fmt: str) -> bool:
+        """Write the transcript atomically: on failure an existing file is left untouched."""
+        data = (self._render(fmt) + "\n").encode("utf-8")
+        file = QSaveFile(str(target))
+        written = file.open(QIODevice.OpenModeFlag.WriteOnly) and file.write(data) == len(data)
+        if written and file.commit():
+            self._set_save_error("")
+            self._set_unsaved(False)
+            return True
+        file.cancelWriting()
+        if self._saved_to:  # an earlier "Saved" must not stand next to this failure
+            self._saved_to = ""
+            self.savedToChanged.emit()
+        self._set_save_error(self.tr("Could not save the meeting transcript."))
+        return False
 
     def shutdown(self) -> None:
         self.cancel()

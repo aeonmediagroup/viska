@@ -82,25 +82,39 @@ def _with_text(segment: Segment, text: str) -> Segment:
     return replace(segment, text=text, words=())
 
 
-def drop_edge_hallucinations(segments: list[Segment]) -> list[Segment]:
+def drop_blank_edges(segments: list[Segment]) -> list[Segment]:
+    """Remove blank edge segments such as ``<|nospeech|>``; no phrase is ever matched."""
+    start, end = 0, len(segments)
+    while start < end and _is_blank(segments[start].text):
+        start += 1
+    while end > start and _is_blank(segments[end - 1].text):
+        end -= 1
+    return segments if (start, end) == (0, len(segments)) else list(segments[start:end])
+
+
+def drop_edge_hallucinations(
+    segments: list[Segment], *, leading: bool = True, trailing: bool = True
+) -> list[Segment]:
     """Remove known subtitle lines at the very start or end of a transcript.
 
     Whole edge segments go, and so does a first/last sentence glued onto real
     text ("… vi ses. Uppdrag granskning."). Blank edge segments such as
     ``<|nospeech|>`` are skipped so they cannot shield a line behind them.
-    Phrases in the middle of real dictation are never touched.
+    Phrases in the middle of real dictation are never touched. ``leading`` and
+    ``trailing`` choose which edge is cleaned; the other edge is left as it is.
     """
     def junk(segment: Segment) -> bool:
         return _is_blank(segment.text) or is_edge_hallucination(segment.text)
 
     start, end = 0, len(segments)
-    while start < end and junk(segments[start]):
+    while leading and start < end and junk(segments[start]):
         start += 1
-    while end > start and junk(segments[end - 1]):
+    while trailing and end > start and junk(segments[end - 1]):
         end -= 1
     kept = list(segments[start:end])
-    if kept:
+    if kept and leading:
         kept[0] = _with_text(kept[0], strip_edge_sentences(kept[0].text, leading=True))
+    if kept and trailing:
         kept[-1] = _with_text(kept[-1], strip_edge_sentences(kept[-1].text, leading=False))
     if kept == segments:
         return segments
@@ -128,9 +142,13 @@ class Segment:
 class TranscribeResult:
     segments: list[Segment] = field(default_factory=list)
     language: str | None = None
+    # A finished text from a remote host: delivered as is, never cleaned like raw ASR text.
+    final_text: str | None = None
 
     @property
     def text(self) -> str:
+        if self.final_text is not None:
+            return self.final_text
         return strip_non_speech(" ".join(s.text for s in self.segments))
 
 

@@ -46,6 +46,7 @@ class Host:
         self.models: httpx.Response | None = None  # None = 404
         self.transcribe_status = 200
         self.proofread_response: dict = {}
+        self.transcript = " hej från värden "
         self.down = False
         self.requests: list[httpx.Request] = []
         self.forms: list[dict[str, str]] = []
@@ -79,7 +80,7 @@ class Host:
             )
             if self.transcribe_status != 200:
                 return httpx.Response(self.transcribe_status, json={"error": "x"})
-            return httpx.Response(200, json={"text": " hej från värden ",
+            return httpx.Response(200, json={"text": self.transcript,
                                              **self.proofread_response})
         return httpx.Response(404)
 
@@ -1136,3 +1137,65 @@ def test_health_is_public_without_token(qapp, qtbot, tmp_path, fake_keyring, hos
     controller.refreshLanguages()
     qtbot.waitUntil(lambda: controller.proofreadStatus == "ok", timeout=3000)
     assert controller.served_languages() is None
+
+
+HOST_TEXT = "Hej Anna,\n\nVi ses (rum 3) [A].\n\nHälsningar Erik"
+
+
+class _ResultSocket:
+    """The websocket end of a host that answers `end` with one finished result."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.sent: list = []
+
+    def settimeout(self, timeout) -> None:
+        pass
+
+    def send(self, data, opcode=None) -> None:
+        self.sent.append(data)
+
+    def recv(self) -> str:
+        return json.dumps({"type": "result", "text": self.text})
+
+    def close(self) -> None:
+        pass
+
+
+def test_finished_host_text_is_delivered_byte_for_byte_over_http_and_websocket(
+    remote_service, host, qtbot
+) -> None:
+    svc, _, _, _ = remote_service
+    host.transcript = HOST_TEXT
+    over_http = dictate(svc, qtbot)
+
+    audio = np.zeros(16000, dtype=np.float32)
+    job = svc._begin_job(True, "remote-host", FAKE_MODEL)
+    assert job is not None
+    svc._remote_stream = remote_mod.RemoteStream(_ResultSocket(HOST_TEXT), None)
+    svc._remote_frames = []
+    svc._remote_fed_samples = 0
+    svc._remote_ready.set()
+    with qtbot.waitSignal(svc.finalText, timeout=5000) as blocker:
+        svc._transcribe_remote_stream(audio, job)
+    over_websocket = blocker.args[0]
+
+    assert over_http == HOST_TEXT
+    assert over_websocket == HOST_TEXT
+
+
+class TestFinalText:
+    def test_host_result_keeps_brackets_and_line_breaks(self, host) -> None:
+        host.transcript = HOST_TEXT
+        engine = make_engine(host)
+        engine.load()
+        result = engine.transcribe(AUDIO, "sv")
+        assert result.final_text == HOST_TEXT
+        assert result.text == HOST_TEXT
+
+    def test_raw_asr_text_is_still_cleaned(self) -> None:
+        from viska.core.engines.base import Segment, TranscribeResult
+
+        raw = TranscribeResult(segments=[Segment("Hej [MUSIC]\n\n(applause) du", 0, 1)])
+        assert raw.final_text is None
+        assert raw.text == "Hej du"

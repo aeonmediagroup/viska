@@ -266,7 +266,9 @@ def anthropic_handler(request: httpx.Request) -> httpx.Response:
         'data: {"type":"message_start","message":{"usage":{"input_tokens":70}}}',
         'data: {"type":"content_block_delta","delta":{"text":"Rättad "}}',
         'data: {"type":"content_block_delta","delta":{"text":"text."}}',
-        'data: {"type":"message_delta","usage":{"output_tokens":3}}',
+        'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},'
+        '"usage":{"output_tokens":3}}',
+        'data: {"type":"message_stop"}',
     ]
     return httpx.Response(200, text="\n".join(events))
 
@@ -758,3 +760,108 @@ def test_prompt_examples_never_answer_with_a_thought_break() -> None:
                 assert "..." not in answer and "…" not in answer, (language, level, answer)
             assert "Tre punkter allra sist står kvar" not in prompts[level]
             assert "Three dots at the very end stay" not in prompts[level]
+
+
+def _ollama_lines(*objects: dict) -> str:
+    return "\n".join(json.dumps(obj) for obj in objects)
+
+
+def _sse(*events: dict | str) -> str:
+    return "\n".join(
+        event if isinstance(event, str) else f"data: {json.dumps(event)}" for event in events
+    )
+
+
+def _openai_chunk(content: str = "", finish: str | None = None) -> dict:
+    return {"choices": [{"delta": {"content": content}, "finish_reason": finish}]}
+
+
+def _anthropic_text(text: str) -> dict:
+    return {"type": "content_block_delta", "delta": {"text": text}}
+
+
+def _provider(kind: str, body: str):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=body)
+
+    transport = httpx.MockTransport(handler)
+    if kind == "ollama":
+        return OllamaProofreader(transport=transport)
+    if kind == "openai":
+        return OpenRouterProofreader(api_key="k", transport=transport)
+    return AnthropicProofreader(api_key="k", transport=transport)
+
+
+# Streams that ended properly, per adapter.
+GOOD_STREAMS = {
+    "ollama": _ollama_lines(
+        {"message": {"content": "Hej."}, "done": False},
+        {"message": {"content": ""}, "done": True, "done_reason": "stop"},
+    ),
+    "openai": _sse(_openai_chunk("Hej."), _openai_chunk("", "stop"), "data: [DONE]"),
+    "openai-finish-only": _sse(_openai_chunk("Hej."), _openai_chunk("", "stop")),
+    "openai-done-only": _sse(_openai_chunk("Hej."), "data: [DONE]"),
+    "anthropic": _sse(
+        _anthropic_text("Hej."),
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {}},
+        {"type": "message_stop"},
+    ),
+}
+
+# Streams that must be refused: clean EOF after text, length stop, error after text.
+BAD_STREAMS = {
+    "ollama-eof": ("ollama", _ollama_lines({"message": {"content": "Hej"}, "done": False}),
+                   "ended before"),
+    "ollama-length": ("ollama", _ollama_lines(
+        {"message": {"content": "Hej"}, "done": False},
+        {"message": {"content": ""}, "done": True, "done_reason": "length"}), "length limit"),
+    "ollama-error": ("ollama", _ollama_lines(
+        {"message": {"content": "Hej"}, "done": False}, {"error": "out of memory"}),
+        "out of memory"),
+    "openai-eof": ("openai", _sse(_openai_chunk("Hej")), "ended before"),
+    "openai-length": ("openai", _sse(_openai_chunk("Hej"), _openai_chunk("", "length"),
+                                     "data: [DONE]"), "length limit"),
+    "openai-error": ("openai", _sse(_openai_chunk("Hej"),
+                                    {"error": {"message": "upstream failed"}}),
+                     "upstream failed"),
+    "anthropic-eof": ("anthropic", _sse(_anthropic_text("Hej")), "ended before"),
+    "anthropic-max-tokens": ("anthropic", _sse(
+        _anthropic_text("Hej"),
+        {"type": "message_delta", "delta": {"stop_reason": "max_tokens"}, "usage": {}},
+        {"type": "message_stop"}), "length limit"),
+    "anthropic-error": ("anthropic", _sse(
+        _anthropic_text("Hej"),
+        {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
+        "Overloaded"),
+}
+
+
+class TestStreamCompleteness:
+    @pytest.mark.parametrize("name", list(GOOD_STREAMS))
+    def test_properly_ended_stream_is_accepted(self, name: str) -> None:
+        provider = _provider(name.split("-")[0], GOOD_STREAMS[name])
+        assert provider.proofread("hej", "intuitive", "sv").text == "Hej."
+        provider.close()
+
+    @pytest.mark.parametrize("name", list(BAD_STREAMS))
+    def test_incomplete_stream_is_refused(self, name: str) -> None:
+        kind, body, message = BAD_STREAMS[name]
+        provider = _provider(kind, body)
+        with pytest.raises(ProofreadError, match=message) as excinfo:
+            provider.proofread("hej", "intuitive", "sv")
+        if "ended before" in message or "length limit" in message:
+            assert excinfo.value.hint
+        provider.close()
+
+    @pytest.mark.parametrize("kind", ["ollama", "openai", "anthropic"])
+    def test_only_echoed_frame_tags_count_as_empty(self, kind: str) -> None:
+        tags = "<dictation></dictation>"
+        bodies = {
+            "ollama": _ollama_lines({"message": {"content": tags}, "done": True}),
+            "openai": _sse(_openai_chunk(tags), _openai_chunk("", "stop"), "data: [DONE]"),
+            "anthropic": _sse(_anthropic_text(tags), {"type": "message_stop"}),
+        }
+        provider = _provider(kind, bodies[kind])
+        with pytest.raises(ProofreadError, match="empty response"):
+            provider.proofread("hej", "intuitive", "sv")
+        provider.close()
