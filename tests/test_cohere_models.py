@@ -77,9 +77,9 @@ class TestRecommendation:
             (["sv"], 6, "kb-whisper-base-ggml-q5"),
             (["sv"], 32, "kb-whisper-small-ggml-q5"),
             # Swedish together with anything else, or automatic: multilingual Whisper.
-            (["sv", "de"], 2, "whisper-tiny-ggml-q5"),
-            (["sv", "de"], 32, "whisper-large-v3-turbo-ggml-q5"),
-            (["sv", "en"], 12, "whisper-small-ggml-q5"),
+            (["sv", "de"], 2, "kb-whisper-tiny-ggml-q5"),
+            (["sv", "de"], 32, "kb-whisper-small-ggml-q5"),
+            (["sv", "en"], 12, "kb-whisper-small-ggml-q5"),
             (["de", "sv"], 6, "whisper-base-ggml-q5"),
             (["sv", "auto"], 32, "whisper-large-v3-turbo-ggml-q5"),
             # No Swedish, everything inside Cohere's languages, enough RAM: Cohere.
@@ -118,9 +118,11 @@ class TestRecommendation:
     def test_cuda_only_changes_the_swedish_specialist(self, host: Any) -> None:
         catalog = host("linux-x86_64", 4)
         sv = recommend_model(catalog, 16, ["sv"], gpu_kind="cuda")
-        both = recommend_model(catalog, 16, ["sv", "de"], gpu_kind="cuda")
+        swedish_first = recommend_model(catalog, 16, ["sv", "de"], gpu_kind="cuda")
+        german_first = recommend_model(catalog, 16, ["de", "sv"], gpu_kind="cuda")
         assert sv is not None and sv.id == "kb-whisper-small-ct2"
-        assert both is not None and both.id == "whisper-large-v3-turbo-ggml-q5"
+        assert swedish_first is not None and swedish_first.id == "kb-whisper-small-ct2"
+        assert german_first is not None and german_first.id == "whisper-large-v3-turbo-ggml-q5"
 
     def test_too_little_ram_keeps_whisper(self, host: Any) -> None:
         catalog = host("darwin-arm64", 10)

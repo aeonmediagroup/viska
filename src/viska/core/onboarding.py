@@ -83,16 +83,18 @@ def recommend_model(
 ) -> CatalogModel | None:
     """The first-run model for the chosen dictation languages, in this order:
 
-    1. Swedish alone: KB-Whisper, by RAM (and a verified CUDA runtime).
-    2. Swedish with other languages, or automatic detection: multilingual Whisper
-       (the Swedish specialist can be picked later).
+    1. Swedish first (alone, or the main language before others): KB-Whisper, by
+       RAM (and a verified CUDA runtime). Swedish quality matters most to someone
+       who dictates mainly in Swedish; a model for the other languages can follow.
+    2. Swedish after another language, or automatic detection: multilingual
+       Whisper (the Swedish specialist can be picked later).
     3. No Swedish, no automatic detection, no Russian, every language one the
        Cohere model lists, RAM of at least 4 GB and Cohere offered here: Cohere.
     4. Anything else: multilingual Whisper.
     """
     chosen = [languages] if isinstance(languages, str) else list(languages)
     codes = set(chosen)
-    if codes == {"sv"}:
+    if chosen and chosen[0] == "sv" and "auto" not in codes:
         if gpu_kind == "":
             gpu_kind = verified_gpu_kind()
         if gpu_kind == "cuda" and ram_gb >= 8:
