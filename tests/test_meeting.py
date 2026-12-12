@@ -746,3 +746,34 @@ def test_remote_cancel_accepts_202_from_delete_and_does_not_wait(
     assert service.errorText == ""
     service.shutdown()
     manager.shutdown()
+
+
+def test_transcript_belongs_to_its_source_file_after_another_file_is_chosen(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, _settings, manager, path_a, _languages = _local_run(monkeypatch, tmp_path)
+    path_b = tmp_path / "other.wav"
+    path_b.write_bytes(b"fake audio")
+    assert service.start(str(path_a), 0, False, "")
+    await_status(qtbot, service, "done")
+
+    monkeypatch.setattr(
+        "viska.core.filechooser.NativeAudioFileChooser.open",
+        lambda self, title, folder: str(path_b),
+    )
+    assert service.chooseFile("", "Choose")  # chosen, but not started
+    assert service.fileName == "other.wav"
+    assert service.resultFileName == "interview.wav"
+    assert service.defaultSaveUrl("md").endswith("interview.md")
+    assert service.defaultSaveUrl("srt").endswith("interview.srt")
+    out = tmp_path / "saved.md"
+    assert service.saveResult(str(out), "md")
+    assert out.read_text().startswith("# interview\n")
+
+    assert service.start(str(path_b), 0, False, "")  # the new run replaces the document
+    assert service.resultFileName == ""
+    await_status(qtbot, service, "done")
+    assert service.resultFileName == "other.wav"
+    assert service.defaultSaveUrl("md").endswith("other.md")
+    service.shutdown()
+    manager.shutdown()

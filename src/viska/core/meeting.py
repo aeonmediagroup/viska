@@ -101,7 +101,11 @@ class MeetingService(QObject):
         self._turns: list[diarize.Segment] = []
         self._with_speakers = True
         self._speaker_count = 0
+        # The file chosen for the next run, and the file the shown transcript came from.
+        # They differ from the moment another file is chosen until its run starts.
         self._path: Path | None = None
+        self._source: Path | None = None
+        self._running: Path | None = None
         self._error = ""
         self._saved_to = ""
         self._remote_available = False
@@ -188,7 +192,7 @@ class MeetingService(QObject):
         if fmt == "txt":
             return diarize.to_turn_text(self._turns, label, show_speakers=show)
         if fmt == "md":
-            title = self._path.stem if self._path else ""
+            title = self._source.stem if self._source else ""
             return diarize.to_markdown(self._turns, title, label, show_speakers=show)
         if fmt == "srt":
             return diarize.to_subtitle_srt(self._segments, label, show_speakers=show)
@@ -200,7 +204,13 @@ class MeetingService(QObject):
 
     @Property(str, notify=fileNameChanged)
     def fileName(self) -> str:
+        """The file chosen for the next run."""
         return self._path.name if self._path else ""
+
+    @Property(str, notify=resultTextChanged)
+    def resultFileName(self) -> str:
+        """The file the shown transcript came from; empty until a run has finished."""
+        return self._source.name if self._source else ""
 
     @Property(str, notify=errorTextChanged)
     def errorText(self) -> str:
@@ -307,6 +317,8 @@ class MeetingService(QObject):
         generation = self._generation
         self._cancel = threading.Event()
         self._path = source
+        self._running = source
+        self._source = None
         self.fileNameChanged.emit()
         self._segments = []
         self._turns = []
@@ -656,6 +668,7 @@ class MeetingService(QObject):
             self.errorTextChanged.emit()
             self._set_status("error")
             return
+        self._source = self._running
         self._segments = list(cast("list[diarize.Segment]", segments))
         if not identify:
             self._segments = [(start, end, 0, text) for start, end, _, text in self._segments]
@@ -684,9 +697,9 @@ class MeetingService(QObject):
 
     @Slot(str, result=str)
     def defaultSaveUrl(self, fmt: str) -> str:
-        if fmt not in FORMATS or self._path is None:
+        if fmt not in FORMATS or self._source is None:
             return ""
-        return QUrl.fromLocalFile(str(self._path.with_suffix(f".{fmt}"))).toString()
+        return QUrl.fromLocalFile(str(self._source.with_suffix(f".{fmt}"))).toString()
 
     @Slot(str, result=bool)
     def chooseAndSave(self, fmt: str) -> bool:
