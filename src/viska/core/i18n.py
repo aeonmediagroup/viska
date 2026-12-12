@@ -15,13 +15,17 @@ Every UI language in settings.UI_LANGUAGES (except "system" and the English
 source) has one viska_<code>.ts and must be listed on that command. The shared
 terminology is in docs/i18n/GLOSSARY.md.
 
-Only the .ts sources are committed; .qm files are compiled on demand at
-startup (pyside6-lrelease ships with PySide6), so a fresh checkout heals
-itself.
+Only the .ts sources are committed. A packaged app (frozen, or an installed
+package whose read-only directory already holds the .qm files its installer
+built) loads exactly those .qm files and never compiles at startup. A source run
+compiles on demand (pyside6-lrelease ships with PySide6): next to the .ts when
+that directory is writable, otherwise into a user cache directory named after
+the content of the .ts files, so an older catalog can never win over a newer one.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -39,19 +43,67 @@ SOURCE_LANGUAGE = "en"
 I18N_DIR = Path(__file__).parent.parent / "data" / "i18n"
 
 
+def uses_bundled_translations(i18n_dir: Path | None = None) -> bool:
+    """True for a packaged app, whose shipped .qm files are the only catalogs used.
+
+    That is a frozen build (macOS .app, Windows bundle), or an installed package
+    (read-only, e.g. /opt/viska) whose installer already compiled a .qm for every
+    .ts. A checkout is writable and compiles on demand instead, so a changed .ts
+    is never shadowed by an old .qm that happens to sit next to it.
+    """
+    if getattr(sys, "frozen", False):
+        return True
+    directory = I18N_DIR if i18n_dir is None else i18n_dir
+    if os.access(directory, os.W_OK):
+        return False
+    sources = {p.stem for p in directory.glob("viska_*.ts")} - {f"viska_{SOURCE_LANGUAGE}"}
+    compiled = {p.stem for p in directory.glob("viska_*.qm")}
+    return bool(compiled) and sources <= compiled
+
+
+def _catalog_version(directory: Path) -> str:
+    """A short fingerprint of every .ts: the cache directory is named after it."""
+    digest = hashlib.sha256()
+    for ts in sorted(directory.glob("viska_*.ts")):
+        digest.update(ts.name.encode())
+        digest.update(ts.read_bytes())
+    return digest.hexdigest()[:16]
+
+
 def qm_output_dir(i18n_dir: Path | None = None) -> Path:
     """Where compiled .qm files go: next to the .ts in a dev checkout, but
     system installs (/opt/viska, root-owned) are not writable — those
-    compile into the user cache instead. (Found on the first Kubuntu
-    install: silent compile failure left the UI untranslated.)"""
+    compile into the user cache instead, in a directory named after the
+    content of the .ts files. (Found on the first Kubuntu install: silent
+    compile failure left the UI untranslated; and a cache shared between
+    versions let an older catalog shadow a newer one.)"""
     source = I18N_DIR if i18n_dir is None else i18n_dir
-    if os.access(source, os.W_OK):
+    if uses_bundled_translations(source) or os.access(source, os.W_OK):
         return source
-    return Path(platformdirs.user_cache_dir("viska")) / "i18n"
+    return Path(platformdirs.user_cache_dir("viska")) / "i18n" / _catalog_version(source)
+
+
+def _prune_cache(current: Path) -> None:
+    """Drop cached catalogs of other versions (and the unversioned ones of older releases)."""
+    root = current.parent
+    try:
+        for entry in root.iterdir():
+            if entry == current:
+                continue
+            if entry.is_dir():
+                shutil.rmtree(entry, ignore_errors=True)
+            elif entry.suffix == ".qm":
+                entry.unlink(missing_ok=True)
+    except OSError:
+        pass  # a cache that cannot be tidied is harmless; it is never read
 
 
 def available_languages(i18n_dir: Path | None = None) -> set[str]:
-    """The source language plus every compiled .qm (package or cache dir)."""
+    """The source language plus every usable compiled .qm.
+
+    A packaged app counts its own .qm only. Otherwise the package directory and
+    this version's cache directory count.
+    """
     directory = I18N_DIR if i18n_dir is None else i18n_dir
     found = {p.stem.removeprefix("viska_") for p in directory.glob("viska_*.qm")}
     out_dir = qm_output_dir(directory)
@@ -84,10 +136,14 @@ def compile_translations(i18n_dir: Path | None = None) -> bool:
     directory = I18N_DIR if i18n_dir is None else i18n_dir
     out_dir = qm_output_dir(directory)
     all_usable = True
+    bundled = uses_bundled_translations(directory)
     for ts in directory.glob("viska_*.ts"):
         if ts.stem == f"viska_{SOURCE_LANGUAGE}":
             continue  # the source language needs no .qm
         qm = out_dir / f"{ts.stem}.qm"
+        if bundled:
+            all_usable = qm.exists() and all_usable  # shipped as built, never recompiled
+            continue
         if qm.exists() and qm.stat().st_mtime >= ts.stat().st_mtime:
             continue
         lrelease = _find_lrelease()
@@ -102,6 +158,8 @@ def compile_translations(i18n_dir: Path | None = None) -> bool:
             all_usable = (result.returncode == 0 or qm.exists()) and all_usable
         except OSError:
             all_usable = qm.exists() and all_usable
+    if not bundled and out_dir != directory and out_dir.exists():
+        _prune_cache(out_dir)
     return all_usable
 
 

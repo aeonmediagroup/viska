@@ -298,3 +298,130 @@ def test_language_picker_lists_every_ui_language() -> None:
     for code in UI_LANGUAGES:
         if code != "system":
             assert f'value: "{code}"' in qml, f"{code} missing from the language picker"
+
+
+# -- packaged translations beat the cache; the source-run cache is versioned ------------
+
+OLD_TS = MINI_TS.replace("Hej", "Gammal")
+NEW_TS = MINI_TS.replace("Hej", "Ny")
+
+
+def _compile(ts_text: str, out_dir: Path, name: str = "viska_sv") -> None:
+    """Compile a tiny .ts into out_dir/<name>.qm with the real lrelease."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    source = out_dir / f"{name}.src.ts"
+    source.write_text(ts_text)
+    import subprocess
+
+    lrelease = _find_lrelease()
+    assert lrelease is not None
+    subprocess.run([lrelease, str(source), "-qm", str(out_dir / f"{name}.qm")], check=True,
+                   capture_output=True)
+    source.unlink()
+
+
+@pytest.fixture
+def read_only_install(tmp_path, monkeypatch):
+    """A root-owned package directory plus a user cache directory."""
+    import viska.core.i18n as i18n_mod
+
+    package = tmp_path / "package" / "i18n"
+    package.mkdir(parents=True)
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache))
+    monkeypatch.setattr(i18n_mod.os, "access", lambda path, mode: Path(path) != package)
+    return package, cache
+
+
+class TestPackagedTranslations:
+    def _install(self, package: Path, cache: Path, packaged_ts: str, stale_ts: str):
+        (package / "viska_sv.ts").write_text(packaged_ts)
+        _compile(packaged_ts, package)  # what the installer builds
+        # An older version left its own compiled catalog in the user cache, under the
+        # unversioned path that earlier releases used.
+        _compile(stale_ts, cache / "i18n")
+
+    def test_packaged_qm_wins_over_a_stale_cache(self, qapp, tmp_path, read_only_install):
+        package, cache = read_only_install
+        self._install(package, cache, NEW_TS, OLD_TS)
+        settings = settings_with_language(tmp_path, "sv")
+        manager = TranslationManager(settings, qapp, i18n_dir=package)
+        try:
+            assert manager.current == "sv"
+            assert QCoreApplication.translate("X", "Hello") == "Ny"
+        finally:
+            settings.language = "en"
+
+    def test_frozen_app_uses_bundled_qm_and_never_compiles(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        import viska.core.i18n as i18n_mod
+
+        bundle = tmp_path / "bundle"
+        bundle.mkdir()
+        _compile(NEW_TS, bundle)
+        monkeypatch.setattr(i18n_mod.sys, "frozen", True, raising=False)
+        monkeypatch.setattr(i18n_mod.os, "access", lambda path, mode: False)  # a signed bundle
+        monkeypatch.setattr(i18n_mod.subprocess, "run", lambda *a, **k: pytest.fail("compiled"))
+        assert compile_translations(bundle)
+        settings = settings_with_language(tmp_path, "sv")
+        manager = TranslationManager(settings, qapp, i18n_dir=bundle)
+        try:
+            assert manager.current == "sv"
+            assert QCoreApplication.translate("X", "Hello") == "Ny"
+        finally:
+            settings.language = "en"
+
+    def test_frozen_app_ignores_a_cache_entirely(self, qapp, tmp_path, monkeypatch) -> None:
+        import viska.core.i18n as i18n_mod
+
+        bundle = tmp_path / "bundle"
+        bundle.mkdir()
+        cache = tmp_path / "cache"
+        _compile(OLD_TS, cache / "i18n")  # only a stale cache has Swedish
+        monkeypatch.setattr(i18n_mod.platformdirs, "user_cache_dir", lambda app: str(cache))
+        monkeypatch.setattr(i18n_mod.sys, "frozen", True, raising=False)
+        monkeypatch.setattr(i18n_mod.os, "access", lambda path, mode: False)
+        assert "sv" not in available_languages(bundle)
+        assert resolve_language("sv", bundle) == "en"
+
+    def test_source_checkout_still_recompiles_a_changed_ts(self, tmp_path) -> None:
+        (tmp_path / "viska_sv.ts").write_text(OLD_TS)
+        assert compile_translations(tmp_path)
+        qm = tmp_path / "viska_sv.qm"
+        first = qm.read_bytes()
+        ts = tmp_path / "viska_sv.ts"
+        ts.write_text(NEW_TS)
+        import os
+
+        os.utime(ts, (qm.stat().st_mtime + 10, qm.stat().st_mtime + 10))
+        assert compile_translations(tmp_path)
+        assert qm.read_bytes() != first
+
+
+class TestVersionedCache:
+    def test_cache_directory_changes_with_the_ts_content(self, tmp_path, read_only_install):
+        from viska.core.i18n import qm_output_dir
+
+        package, cache = read_only_install
+        (package / "viska_sv.ts").write_text(OLD_TS)
+        old = qm_output_dir(package)
+        (package / "viska_sv.ts").write_text(NEW_TS)
+        new = qm_output_dir(package)
+        assert old != new
+        assert old.parent == new.parent == cache / "i18n"
+
+    def test_source_run_never_loads_an_older_cache(self, qapp, tmp_path, read_only_install):
+        package, cache = read_only_install
+        (package / "viska_sv.ts").write_text(NEW_TS)  # no .qm: a source run
+        _compile(OLD_TS, cache / "i18n")  # unversioned leftover
+        stale_version = cache / "i18n" / "0000stale"
+        _compile(OLD_TS, stale_version)
+        settings = settings_with_language(tmp_path, "sv")
+        manager = TranslationManager(settings, qapp, i18n_dir=package)
+        try:
+            assert manager.current == "sv"
+            assert QCoreApplication.translate("X", "Hello") == "Ny"
+        finally:
+            settings.language = "en"
+        assert not stale_version.exists()  # superseded versions are cleaned up

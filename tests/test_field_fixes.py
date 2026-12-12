@@ -102,9 +102,10 @@ class TestReadOnlyInstallTranslations:
         # not by itself a hermetic simulation of a root-owned installation.
         monkeypatch.setattr(i18n_mod.os, "access", lambda path, mode: path != src)
         try:
-            assert qm_output_dir(src) == cache / "i18n"
+            versioned = qm_output_dir(src)
+            assert versioned.parent == cache / "i18n"  # one directory per catalog version
             assert compile_translations(src)
-            assert (cache / "i18n" / "viska_sv.qm").exists()
+            assert (versioned / "viska_sv.qm").exists()
         finally:
             src.chmod(0o755)
 
