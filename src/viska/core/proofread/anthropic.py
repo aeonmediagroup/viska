@@ -6,8 +6,10 @@ import json
 
 from viska.core.proofread.base import (
     ChunkCallback,
+    ProofreadError,
     ProofreadProvider,
     ProofreadResult,
+    incomplete_answer_error,
 )
 
 API_VERSION = "2023-06-01"
@@ -35,6 +37,8 @@ class AnthropicProofreader(ProofreadProvider):
         }
         pieces: list[str] = []
         tokens_in = tokens_out = 0
+        stopped = False
+        stop_reason = ""
         with self.client.stream(
             "POST", f"{self.base_url}/v1/messages", headers=self._headers(), json=body
         ) as response:
@@ -48,7 +52,15 @@ class AnthropicProofreader(ProofreadProvider):
                     payload = json.loads(line[len("data:"):].strip())
                 except json.JSONDecodeError:
                     continue
+                if not isinstance(payload, dict):
+                    continue
                 kind = payload.get("type", "")
+                if kind == "error":
+                    error = payload.get("error") or {}
+                    message = error.get("message") if isinstance(error, dict) else None
+                    raise ProofreadError(
+                        f"{self.name}: {message or 'the provider reported an error'}"
+                    )
                 if kind == "content_block_delta":
                     piece = (payload.get("delta") or {}).get("text") or ""
                     if piece:
@@ -61,7 +73,15 @@ class AnthropicProofreader(ProofreadProvider):
                 elif kind == "message_delta":
                     usage = payload.get("usage") or {}
                     tokens_out = int(usage.get("output_tokens") or 0)
-        return ProofreadResult("".join(pieces).strip(), tokens_in, tokens_out)
+                    stop_reason = str((payload.get("delta") or {}).get("stop_reason") or "")
+                elif kind == "message_stop":
+                    stopped = True
+        if not stopped or stop_reason == "max_tokens":
+            raise incomplete_answer_error(self.name, cut_off=stop_reason == "max_tokens")
+        result_text = "".join(pieces).strip()
+        if not result_text:
+            raise ProofreadError(f"{self.name}: empty response")
+        return ProofreadResult(result_text, tokens_in, tokens_out)
 
     def test_connection(self) -> tuple[bool, str]:
         try:

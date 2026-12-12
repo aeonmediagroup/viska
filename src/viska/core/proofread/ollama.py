@@ -20,6 +20,7 @@ from viska.core.proofread.base import (
     ProofreadError,
     ProofreadProvider,
     ProofreadResult,
+    incomplete_answer_error,
 )
 
 DEFAULT_BASE_URL = "http://localhost:11434"
@@ -116,6 +117,8 @@ class OllamaProofreader(ProofreadProvider):
         }
         pieces: list[str] = []
         tokens_in = tokens_out = 0
+        done = False
+        done_reason = ""
         try:
             with self.client.stream(
                 "POST", f"{self.base_url}/api/chat", json=body, headers=self._headers()
@@ -135,12 +138,16 @@ class OllamaProofreader(ProofreadProvider):
                         if on_chunk is not None:
                             on_chunk("".join(pieces))
                     if chunk.get("done"):
+                        done = True
+                        done_reason = str(chunk.get("done_reason") or "")
                         tokens_in = int(chunk.get("prompt_eval_count") or 0)
                         tokens_out = int(chunk.get("eval_count") or 0)
         except ProofreadError:
             raise
         except Exception as exc:
             raise self._unreachable_error(exc) from exc
+        if not done or done_reason == "length":
+            raise incomplete_answer_error(self.name, cut_off=done_reason == "length")
         result_text = "".join(pieces).strip()
         if not result_text:
             raise ProofreadError(f"{self.name}: empty response")
