@@ -18,7 +18,7 @@ from PySide6.QtGui import QGuiApplication
 
 from viska.core import diarize, secrets
 from viska.core.dictation import DictationService, _resolve_ffmpeg
-from viska.core.engines.base import drop_edge_hallucinations
+from viska.core.engines.base import Segment, drop_blank_edges, drop_edge_hallucinations
 from viska.core.engines.longform import _plan_long_form_chunks
 from viska.core.engines.manager import EngineCancelled, EngineManager, Priority
 from viska.core.filechooser import VIDEO_EXTENSIONS, NativeAudioFileChooser
@@ -59,6 +59,23 @@ class _Upload:
             if not chunk:
                 return
             yield chunk
+
+
+def _drop_subtitle_phrases_at_the_outer_edges(blocks: list[tuple[float, list[Segment]]]) -> None:
+    """Clean the start of the first and the end of the last block that has text.
+
+    The phrases the filter knows ("Tack för att ni tittade", a web address) are real
+    speech when they sit at an inner block boundary, so those are never touched.
+    """
+    with_text = [index for index, (_, parts) in enumerate(blocks) if parts]
+    if not with_text:
+        return
+    first, last = with_text[0], with_text[-1]
+    offset, parts = blocks[first]
+    blocks[first] = (offset, drop_edge_hallucinations(parts, trailing=first == last))
+    if last != first:
+        offset, parts = blocks[last]
+        blocks[last] = (offset, drop_edge_hallucinations(parts, leading=False))
 
 
 class MeetingService(QObject):
@@ -342,6 +359,8 @@ class MeetingService(QObject):
             args=(
                 generation, source, numSpeakers, identifySpeakers, self._cancel,
                 language or self._dictation.transcription_language(),
+                # A snapshot: changing the setting mid-run must not change this run.
+                bool(self._settings.filter_subtitle_phrases_value()),
             ),
             name="viska-meeting",
             daemon=True,
@@ -366,13 +385,16 @@ class MeetingService(QObject):
         identify: bool,
         cancelled: threading.Event,
         language: str,
+        filter_phrases: bool = True,
     ) -> None:
         try:
             remote = self._settings.engine_value() == "remote-host" and self._check_remote()
             if remote:
                 segments = self._run_remote(generation, path, count, identify, cancelled, language)
             else:
-                segments = self._run_local(generation, path, count, identify, cancelled, language)
+                segments = self._run_local(
+                    generation, path, count, identify, cancelled, language, filter_phrases
+                )
             if cancelled.is_set():
                 raise _Cancelled
             self._finished.emit(generation, segments, identify, "")
@@ -415,6 +437,7 @@ class MeetingService(QObject):
         identify: bool,
         cancelled: threading.Event,
         language: str,
+        filter_phrases: bool = True,
     ) -> list[diarize.Segment]:
         # The model follows the meeting's language, not the dictation language.
         model = self._dictation.model_for_language(language)
@@ -447,10 +470,7 @@ class MeetingService(QObject):
             priority=Priority.REMOTE,
             cancelled=cancelled.is_set,
         )
-        segments: list[tuple[float, float, str]] = []
-        # (start, end, text, segment index) for engines that time every word.
-        words: list[tuple[float, float, str, int]] = []
-        has_word_times = False
+        blocks: list[tuple[float, list[Segment]]] = []  # (offset in seconds, segments)
         try:
             # Always chunk, even for files shorter than two minutes: a live
             # dictation can acquire the inference lock between meeting chunks.
@@ -460,31 +480,38 @@ class MeetingService(QObject):
                     raise _Cancelled
                 with lease.inference(cancelled=cancelled.is_set):
                     result = lease.engine.transcribe(audio[start:end], language=language)
-                for part in drop_edge_hallucinations(result.segments):
-                    if part.text.strip():
-                        offset = start / RATE
-                        segments.append(
-                            (
-                                offset + part.t0_ms / 1000,
-                                offset + part.t1_ms / 1000,
-                                part.text.strip(),
-                            )
-                        )
-                        if part.words:
-                            has_word_times = True
-                            words.extend(
-                                (offset + w.t0_ms / 1000, offset + w.t1_ms / 1000, w.text,
-                                 len(segments))
-                                for w in part.words
-                            )
-                        else:
-                            # Words were dropped with an edited text: keep the segment whole.
-                            words.append((*segments[-1], len(segments)))
+                blocks.append((start / RATE, drop_blank_edges(result.segments)))
                 self._emit(generation, "transcribing", 0.05 + 0.65 * end / len(audio))
         finally:
             lease.release()
         if cancelled.is_set():
             raise _Cancelled
+        if filter_phrases:
+            _drop_subtitle_phrases_at_the_outer_edges(blocks)
+        segments: list[tuple[float, float, str]] = []
+        # (start, end, text, segment index) for engines that time every word.
+        words: list[tuple[float, float, str, int]] = []
+        has_word_times = False
+        for offset, parts in blocks:
+            for part in parts:
+                if part.text.strip():
+                    segments.append(
+                        (
+                            offset + part.t0_ms / 1000,
+                            offset + part.t1_ms / 1000,
+                            part.text.strip(),
+                        )
+                    )
+                    if part.words:
+                        has_word_times = True
+                        words.extend(
+                            (offset + w.t0_ms / 1000, offset + w.t1_ms / 1000, w.text,
+                             len(segments))
+                            for w in part.words
+                        )
+                    else:
+                        # Words were dropped with an edited text: keep the segment whole.
+                        words.append((*segments[-1], len(segments)))
         if not identify or not segments:
             return [(start, end, 0, text) for start, end, text in segments]
         self._emit(generation, "diarizing", 0.7)

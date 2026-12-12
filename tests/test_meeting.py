@@ -57,6 +57,7 @@ def make_service(
     path.write_bytes(b"fake audio")
     settings = SimpleNamespace(
         engine_value=lambda: "local",
+        filter_subtitle_phrases_value=lambda: True,
         remote_host_url_value=lambda: "https://host.example",
         remote_host_pin_value=lambda: "",
         models_dir_value=lambda: str(tmp_path),
@@ -873,5 +874,94 @@ def test_the_extension_is_decided_before_writing(
     assert service.savedTo == str(tmp_path / "notes.md")
     assert (tmp_path / "notes.md").is_file()
     assert not (tmp_path / "notes.doc").exists()
+    service.shutdown()
+    manager.shutdown()
+
+
+def _blocks_run(monkeypatch: Any, tmp_path: Path, filter_on: bool) -> tuple[Any, Any, Path]:
+    """A meeting of three blocks (about 25 s each of audio) with phrases at every block edge."""
+    service, settings, manager, path = make_service(monkeypatch, tmp_path)
+    settings.filter_subtitle_phrases_value = lambda: filter_on
+    service._dictation._decode_audio_file = lambda path, cancelled: np.zeros(
+        16000 * 75, dtype=np.float32
+    )
+    monkeypatch.setattr(
+        "viska.core.meeting._plan_long_form_chunks",
+        lambda audio: [(0, 16000 * 25), (16000 * 25, 16000 * 50), (16000 * 50, 16000 * 75)],
+    )
+    blocks = iter([
+        [Segment("Textning: Stina Hedin", 0, 500), Segment("Välkomna alla.", 600, 1500),
+         Segment("Tack för att ni tittade.", 1600, 2000)],
+        [Segment("Svensktextning.nu", 0, 500), Segment("Nu börjar mitten.", 600, 1500),
+         Segment("Uppdrag granskning.", 1600, 2000)],
+        [Segment("Tack för att ni tittade!", 0, 500), Segment("Sista punkten.", 600, 1500),
+         Segment("www.sdimedia.se", 1600, 2000)],
+    ])
+
+    class Lease:
+        priority = Priority.REMOTE
+        engine = SimpleNamespace(
+            transcribe=lambda audio, language: TranscribeResult(segments=next(blocks))
+        )
+
+        def inference(self, cancelled: Any = None) -> Any:
+            from contextlib import nullcontext
+
+            return nullcontext()
+
+        def release(self) -> None:
+            pass
+
+    monkeypatch.setattr(manager, "acquire", lambda *args, **kwargs: Lease())
+    return service, manager, path
+
+
+def _spoken(service: MeetingService) -> list[str]:
+    return [str(turn["text"]) for turn in service.turns]
+
+
+def test_subtitle_filter_only_trims_the_outer_edges_of_a_meeting(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, manager, path = _blocks_run(monkeypatch, tmp_path, filter_on=True)
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "done")
+    text = " ".join(_spoken(service))
+    # The start of the first block and the end of the last block are cleaned ...
+    assert "Textning: Stina Hedin" not in text
+    assert "www.sdimedia.se" not in text
+    # ... every inner block boundary is real speech and stays.
+    for kept in ("Tack för att ni tittade.", "Svensktextning.nu", "Uppdrag granskning.",
+                 "Tack för att ni tittade!", "Välkomna alla.", "Sista punkten."):
+        assert kept in text
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_subtitle_filter_off_keeps_every_phrase(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, manager, path = _blocks_run(monkeypatch, tmp_path, filter_on=False)
+    assert service.start(str(path), 0, False, "")
+    await_status(qtbot, service, "done")
+    text = " ".join(_spoken(service))
+    for kept in ("Textning: Stina Hedin", "Svensktextning.nu", "Uppdrag granskning.",
+                 "www.sdimedia.se", "Tack för att ni tittade."):
+        assert kept in text
+    service.shutdown()
+    manager.shutdown()
+
+
+def test_subtitle_filter_setting_is_read_once_when_the_run_starts(
+    monkeypatch: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    service, manager, path = _blocks_run(monkeypatch, tmp_path, filter_on=True)
+    settings = service._settings
+    assert service.start(str(path), 0, False, "")
+    settings.filter_subtitle_phrases_value = lambda: False  # changed mid-run: no effect
+    await_status(qtbot, service, "done")
+    text = " ".join(_spoken(service))
+    assert "Textning: Stina Hedin" not in text
+    assert "Svensktextning.nu" in text
     service.shutdown()
     manager.shutdown()
