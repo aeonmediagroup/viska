@@ -57,7 +57,12 @@ class FinalizationPipeline(QObject):
         self._queued: list[_FinalizationRequest] = []
         self._closed = False
         self.command_timeout_ms = 5000
-        self._commands: dict[QProcess, tuple[str, object | None, QTimer, bool]] = {}
+        self._commands: dict[QProcess, tuple[str, object | None, QTimer, bool, int]] = {}
+        # Results leave in the order their jobs finished proofreading, however long a
+        # post-processing command takes: a finished result waits for every earlier one.
+        self._next_sequence = 0
+        self._next_release = 0
+        self._ready: dict[int, tuple[str, object | None, bool]] = {}
         proofread.automaticReady.connect(self._on_automatic_ready)
         proofread.automaticFailed.connect(self._on_automatic_failed)
         proofread.busyChanged.connect(self._on_busy_changed)
@@ -169,20 +174,25 @@ class FinalizationPipeline(QObject):
             self._start_next()
 
     def _finish(self, text: str, request: _FinalizationRequest) -> None:
+        sequence = self._next_sequence
+        self._next_sequence += 1
         if not request.command or self._closed:
-            self._deliver(text, request.context, request.submit)
+            self._release_in_order(sequence, text, request.context, request.submit)
             return
         process = QProcess(self)
         _ACTIVE_PROCESSES.add(process)
         timer = QTimer(process)
         timer.setSingleShot(True)
-        self._commands[process] = (text, request.context, timer, request.submit)
+        self._commands[process] = (text, request.context, timer, request.submit, sequence)
 
         def complete(success: bool) -> None:
+            # Popping the entry is what makes this run exactly once per command, however
+            # it ends (output, failure, start error, timeout or shutdown): the place in
+            # the delivery order is released here and nowhere else.
             original = self._commands.pop(process, None)
             if original is None:
                 return
-            source, context, clock, submit = original
+            source, context, clock, submit, sequence = original
             clock.stop()
             output = bytes(process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
             if not success or not output.strip():
@@ -192,7 +202,7 @@ class FinalizationPipeline(QObject):
                 output = source
             else:
                 output = output.rstrip("\r\n")
-            self._deliver(output, context, submit)
+            self._release_in_order(sequence, output, context, submit)
             if process.state() == QProcess.ProcessState.NotRunning:
                 _ACTIVE_PROCESSES.discard(process)
 
@@ -214,6 +224,15 @@ class FinalizationPipeline(QObject):
         timer.start(self.command_timeout_ms)
         process.write(text.encode("utf-8"))
         process.closeWriteChannel()
+
+    def _release_in_order(
+        self, sequence: int, text: str, context: object | None, submit: bool
+    ) -> None:
+        self._ready[sequence] = (text, context, submit)
+        while self._next_release in self._ready:
+            ready = self._ready.pop(self._next_release)
+            self._next_release += 1  # before delivering: a slot may re-enter this class
+            self._deliver(*ready)
 
     def _deliver(self, text: str, context: object | None, submit: bool = False) -> None:
         if submit and isinstance(context, DeliveryContext):
@@ -264,10 +283,10 @@ class FinalizationPipeline(QObject):
         if self._closed:
             return
         self._closed = True
-        for process, (text, context, timer, submit) in list(self._commands.items()):
+        for process, (text, context, timer, submit, sequence) in list(self._commands.items()):
             timer.stop()
             process.kill()
-            self._deliver(text, context, submit)
+            self._release_in_order(sequence, text, context, submit)
         self._commands.clear()
         requests = ([self._pending] if self._pending is not None else []) + self._queued
         self._pending = None

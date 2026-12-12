@@ -429,3 +429,74 @@ def test_replacement_is_not_applied_twice_when_the_model_returns_the_text_unchan
     assert proofreader.calls[0][0] == "Hej Viska AB"  # first pass, before the model
     proofreader.automaticReady.emit("Hej Viska AB", "Hej Viska AB")  # model changed nothing
     assert delivered == ["Hej Viska AB"]  # second pass, after the model
+
+
+SLOW_FIRST = 'read x; case "$x" in slow*) sleep 1;; esac; echo "$x"'
+
+
+def test_slow_post_command_does_not_let_a_later_result_overtake_it(qapp, qtbot, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.postCommand = SLOW_FIRST
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.finalize("slow A")
+    pipeline.finalize("fast B")
+    qtbot.waitUntil(lambda: len(delivered) == 2, timeout=5000)
+    assert delivered == ["slow A", "fast B"]
+
+
+def test_timed_out_command_delivers_its_fallback_before_the_next_result(
+    qapp, qtbot, tmp_path
+) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    pipeline.command_timeout_ms = 400
+    proofreader.settings.postCommand = 'read x; case "$x" in slow*) sleep 5;; esac; echo "$x!"'
+    delivered: list[str] = []
+    statuses: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.statusChanged.connect(statuses.append)
+    pipeline.finalize("slow A")
+    pipeline.finalize("fast B")
+    qtbot.waitUntil(lambda: len(delivered) == 2, timeout=5000)
+    assert delivered == ["slow A", "fast B!"]  # A's text unchanged, then B's output
+    assert len(statuses) == 1 and "post-processing command failed" in statuses[0]
+    pipeline.finalize("fast C")  # the queue is not stuck
+    qtbot.waitUntil(lambda: len(delivered) == 3, timeout=5000)
+    assert delivered[2] == "fast C!"
+
+
+def test_command_that_cannot_start_frees_its_place_exactly_once(
+    qapp, qtbot, tmp_path, monkeypatch
+) -> None:
+    from PySide6.QtCore import QProcess
+
+    import viska.core.delivery as delivery_module
+
+    class NeverStarts(QProcess):
+        def start(self, *args, **kwargs) -> None:
+            self.errorOccurred.emit(QProcess.ProcessError.FailedToStart)
+            self.errorOccurred.emit(QProcess.ProcessError.FailedToStart)  # reported twice
+
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.postCommand = "cat"
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    monkeypatch.setattr(delivery_module, "QProcess", NeverStarts)
+    pipeline.finalize("A")
+    monkeypatch.setattr(delivery_module, "QProcess", QProcess)
+    pipeline.finalize("B")
+    qtbot.waitUntil(lambda: len(delivered) == 2, timeout=5000)
+    assert delivered == ["A", "B"]
+    qtbot.wait(100)
+    assert delivered == ["A", "B"]  # the repeated error did not deliver A again
+
+
+def test_shutdown_delivers_running_commands_in_order(qapp, qtbot, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="off")
+    proofreader.settings.postCommand = SLOW_FIRST
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.finalize("slow A")
+    pipeline.finalize("fast B")
+    pipeline.shutdown()
+    assert delivered == ["slow A", "fast B"]
