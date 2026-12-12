@@ -1,13 +1,14 @@
-"""Onboarding: recommend a model from RAM + language, download it, finish.
+"""Onboarding: recommend a model from RAM + dictation languages, download it, finish.
 
-Swedish UI → kb-whisper (small as the default per the roadmap); other
-languages → multilingual Whisper. RAM decides the tier so weak machines
-get something that actually runs.
+Swedish alone → kb-whisper (small as the default per the roadmap); languages Cohere
+covers → Cohere; everything else → multilingual Whisper. RAM decides the tier so weak
+machines get something that actually runs.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
@@ -52,18 +53,48 @@ def recommended_cohere_id(ram_gb: float, platform: str, cpu_count: int) -> str:
     return COHERE_NANO_ID
 
 
+def default_dictation_languages(ui_language: str) -> list[str]:
+    """The dictation languages the introduction preselects for an interface language.
+
+    Mirrors ``defaultDictationLanguages()`` in ui/Main.qml, which is what the user sees.
+    """
+    code = ui_language.replace("-", "_")
+    if code in ("pt", "pt_BR"):
+        return ["pt"]
+    if code == "sv":
+        return ["sv", "en"]
+    if code in ("en", "de", "fr", "es"):
+        return [code]
+    return ["en"]
+
+
+def _whisper_tier(ram_gb: float) -> str:
+    if ram_gb < 4:
+        return "whisper-tiny-ggml-q5"
+    if ram_gb < 8:
+        return "whisper-base-ggml-q5"
+    if ram_gb < 16:
+        return "whisper-small-ggml-q5"
+    return "whisper-large-v3-turbo-ggml-q5"
+
+
 def recommend_model(
-    catalog: Catalog, ram_gb: float, ui_language: str, gpu_kind: str = ""
+    catalog: Catalog, ram_gb: float, languages: Sequence[str], gpu_kind: str = ""
 ) -> CatalogModel | None:
-    if ui_language != "sv" and ram_gb >= 4:
-        cohere = catalog.by_id(
-            recommended_cohere_id(ram_gb, current_platform(), os.cpu_count() or 1)
-        )
-        if cohere is not None:
-            return cohere
-    if gpu_kind == "":
-        gpu_kind = verified_gpu_kind()
-    if ui_language == "sv":
+    """The first-run model for the chosen dictation languages, in this order:
+
+    1. Swedish alone: KB-Whisper, by RAM (and a verified CUDA runtime).
+    2. Swedish with other languages, or automatic detection: multilingual Whisper
+       (the Swedish specialist can be picked later).
+    3. No Swedish, no automatic detection, no Russian, every language one the
+       Cohere model lists, RAM of at least 4 GB and Cohere offered here: Cohere.
+    4. Anything else: multilingual Whisper.
+    """
+    chosen = [languages] if isinstance(languages, str) else list(languages)
+    codes = set(chosen)
+    if codes == {"sv"}:
+        if gpu_kind == "":
+            gpu_kind = verified_gpu_kind()
         if gpu_kind == "cuda" and ram_gb >= 8:
             tier = "kb-whisper-small-ct2"  # GPU-ready format for NVIDIA
         elif ram_gb < 4:
@@ -72,16 +103,14 @@ def recommend_model(
             tier = "kb-whisper-base-ggml-q5"
         else:
             tier = "kb-whisper-small-ggml-q5"  # the Swedish default
-    else:
-        if ram_gb < 4:
-            tier = "whisper-tiny-ggml-q5"
-        elif ram_gb < 8:
-            tier = "whisper-base-ggml-q5"
-        elif ram_gb < 16:
-            tier = "whisper-small-ggml-q5"
-        else:
-            tier = "whisper-large-v3-turbo-ggml-q5"
-    return catalog.by_id(tier)
+        return catalog.by_id(tier)
+    if codes and not codes & {"sv", "auto", "ru"} and ram_gb >= 4:
+        cohere = catalog.by_id(
+            recommended_cohere_id(ram_gb, current_platform(), os.cpu_count() or 1)
+        )
+        if cohere is not None and all(cohere.supports_language(code) for code in codes):
+            return cohere
+    return catalog.by_id(_whisper_tier(ram_gb))
 
 
 class OnboardingController(QObject):
@@ -111,7 +140,10 @@ class OnboardingController(QObject):
         self._progress = 0.0
         self._state = ""
         self._error = ""
-        self._recommended = recommend_model(self._catalog, self._ram_gb, ui_language)
+        # Until the user picks dictation languages: what the introduction preselects.
+        self._recommended = recommend_model(
+            self._catalog, self._ram_gb, default_dictation_languages(ui_language)
+        )
 
     # -- wizard actions ----------------------------------------------------
 
@@ -132,9 +164,8 @@ class OnboardingController(QObject):
     def chooseDictationLanguages(self, codes: list[str]) -> None:
         """The languages the user dictates in become the language rotation.
 
-        The first choice becomes the active language; Swedish in the set
-        steers the recommendation to a KB-Whisper model, otherwise a
-        multilingual model covers everything.
+        The first choice becomes the active language; the whole set decides the
+        recommended model (see ``recommend_model``).
         """
         chosen = [str(code) for code in codes if code]
         if not chosen:
@@ -147,8 +178,7 @@ class OnboardingController(QObject):
         for index, code in enumerate(chosen):
             self._settings.moveLanguageFavorite(code, index)
         self._settings.setProperty("activeLanguage", chosen[0])
-        effective = "sv" if "sv" in chosen else "en"
-        self._retarget(recommend_model(self._catalog, self._ram_gb, effective))
+        self._retarget(recommend_model(self._catalog, self._ram_gb, chosen))
 
     def _retarget(self, model: CatalogModel | None) -> None:
         """Switch the recommendation; a download already begun follows it.

@@ -271,12 +271,12 @@ class TestEngineDevice:
 class TestRecommendationDeviceAware:
     def test_cuda_swedish_gets_ct2(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")
-        model = recommend_model(catalog, 16, "sv", gpu_kind="cuda")
+        model = recommend_model(catalog, 16, ["sv"], gpu_kind="cuda")
         assert model is not None and model.id == "kb-whisper-small-ct2"
 
     def test_cpu_swedish_gets_ggml(self, tmp_path) -> None:
         catalog = load_catalog(user_path=tmp_path / "none.json")
-        model = recommend_model(catalog, 16, "sv", gpu_kind="none")
+        model = recommend_model(catalog, 16, ["sv"], gpu_kind="none")
         assert model is not None and model.id == "kb-whisper-small-ggml-q5"
 
 

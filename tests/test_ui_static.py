@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 MAIN_QML = Path("src/viska/ui/Main.qml")
 
 
@@ -723,3 +725,58 @@ def test_meeting_save_error_is_shown_in_the_finished_document() -> None:
     block = qml[start:start + 400]
     assert "meetingDialog.ms.saveError" in block
     assert 'meetingDialog.phase === "done"' in block
+
+
+def _default_dictation_languages(ui_language: str, system_locale: str) -> list[str]:  # needs qapp
+    """Run the introduction's real defaultDictationLanguages() from Main.qml."""
+    import re
+
+    from PySide6.QtQml import QJSEngine
+
+    text = MAIN_QML.read_text(encoding="utf-8")
+    match = re.search(
+        r"function defaultDictationLanguages\(\) \{\n.*?\n        \}\n", text, re.DOTALL
+    )
+    assert match is not None
+    engine = QJSEngine()
+    engine.evaluate(
+        f"var settingsService = {{ language: '{ui_language}' }};"
+        f"var Qt = {{ locale: function() {{ return {{ name: '{system_locale}' }} }} }};"
+        f"var fn = {match.group(0).replace('function defaultDictationLanguages', 'function')};"
+    )
+    result = engine.evaluate("fn().join(',')")
+    assert not result.isError(), result.toString()
+    return str(result.toString()).split(",")
+
+
+@pytest.mark.parametrize(("ui_language", "system_locale", "expected"), [
+    ("pt_BR", "en_US", ["pt"]),
+    ("system", "pt_BR", ["pt"]),
+    ("system", "pt_PT", ["pt"]),
+    ("de", "en_US", ["de"]),
+    ("es", "en_US", ["es"]),
+    ("fr", "en_US", ["fr"]),
+    ("system", "de_AT", ["de"]),
+    ("sv", "en_US", ["sv", "en"]),
+    ("en", "sv_SE", ["en"]),
+    ("system", "ja_JP", ["en"]),
+])
+def test_onboarding_preselects_dictation_languages_from_the_interface(
+    qapp, ui_language, system_locale, expected
+) -> None:
+    assert _default_dictation_languages(ui_language, system_locale) == expected
+
+
+def test_onboarding_preselection_follows_the_interface_until_the_user_chooses() -> None:
+    text = MAIN_QML.read_text(encoding="utf-8")
+    onboarding = text.split("id: onboardingOverlay", 1)[1].split("id: proofreadDialog", 1)[0]
+    follow = onboarding.split("target: settingsService", 1)[1].split("}\n        }", 1)[0]
+    assert "!onboardingOverlay.dictationLanguagesChosen" in follow
+    assert "function onLanguageChanged()" in follow
+    assert "defaultDictationLanguages()" in follow
+    toggle = onboarding.split("function toggleDictationLanguage", 1)[1].split(
+        "function finish", 1)[0]
+    assert "dictationLanguagesChosen = true" in toggle
+    # A new visit to the introduction starts from the interface again.
+    shown = onboarding.split("onVisibleChanged:", 1)[1].split("Component.onCompleted", 1)[0]
+    assert "dictationLanguagesChosen = false" in shown

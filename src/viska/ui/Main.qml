@@ -8819,6 +8819,9 @@ ApplicationWindow {
         readonly property int stepCount: 3
         property int step: 0
         property var dictationLanguages: defaultDictationLanguages()
+        // Set once the user ticks or unticks a dictation language: from then on
+        // a change of interface language no longer replaces their choice.
+        property bool dictationLanguagesChosen: false
         property string tryFinal: ""
         property string tryPartial: ""
         readonly property string downloadState: ob ? ob.downloadState : ""
@@ -8834,6 +8837,7 @@ ApplicationWindow {
             step = 0
             tryFinal = ""
             tryPartial = ""
+            dictationLanguagesChosen = false
             dictationLanguages = defaultDictationLanguages()
             Qt.callLater(ensureDownload)
         }
@@ -8844,6 +8848,8 @@ ApplicationWindow {
         function defaultDictationLanguages() {
             var code = settingsService && settingsService.language !== "system"
                        ? settingsService.language : Qt.locale().name.substring(0, 2)
+            if (code === "pt_BR" || code === "pt")
+                return ["pt"]
             if (code === "sv")
                 return ["sv", "en"]
             if (["en", "de", "fr", "es"].indexOf(code) >= 0)
@@ -8865,6 +8871,16 @@ ApplicationWindow {
             if (!on && index >= 0 && codes.length > 1)
                 codes.splice(index, 1)
             dictationLanguages = codes
+            dictationLanguagesChosen = true
+        }
+
+        // The preselection follows the interface language until the user chooses.
+        Connections {
+            target: settingsService
+            enabled: onboardingOverlay.visible && !onboardingOverlay.dictationLanguagesChosen
+            function onLanguageChanged() {
+                onboardingOverlay.dictationLanguages = onboardingOverlay.defaultDictationLanguages()
+            }
         }
 
         function finish() {

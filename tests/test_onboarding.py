@@ -33,11 +33,11 @@ class TestRecommendation:
         ],
     )
     def test_swedish_tiers(self, ram, expected) -> None:
-        model = recommend_model(catalog(), ram, "sv", gpu_kind="none")
+        model = recommend_model(catalog(), ram, ["sv"], gpu_kind="none")
         assert model is not None and model.id == expected
 
     def test_swedish_cuda_prefers_ct2(self) -> None:
-        model = recommend_model(catalog(), 16, "sv", gpu_kind="cuda")
+        model = recommend_model(catalog(), 16, ["sv"], gpu_kind="cuda")
         assert model is not None and model.id == "kb-whisper-small-ct2"
 
     @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ class TestRecommendation:
         import viska.core.onboarding as onboarding_mod
 
         monkeypatch.setattr(onboarding_mod, "current_platform", lambda: "linux-arm64")
-        model = recommend_model(load_catalog(platform="linux-arm64"), ram, "en")
+        model = recommend_model(load_catalog(platform="linux-arm64"), ram, ["en"])
         assert model is not None and model.id == expected
 
 
@@ -137,7 +137,7 @@ class TestDictationLanguages:
         monkeypatch.setattr(
             onboarding_mod,
             "recommend_model",
-            lambda catalog, ram, language, *a, **kw: seen.append(language) or None,
+            lambda catalog, ram, languages, *a, **kw: seen.append(list(languages)) or None,
         )
         monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": tmp_path)
         settings = SettingsService(tmp_path / "config.json")
@@ -147,11 +147,11 @@ class TestDictationLanguages:
             controller.chooseDictationLanguages(["en", "sv", "de"])
             assert settings.language_favorites_value() == ["en", "sv", "de"]
             assert settings.activeLanguage == "en"
-            assert seen[-1] == "sv"  # Swedish in the set → KB-Whisper recommendation
+            assert seen[-1] == ["en", "sv", "de"]  # the whole set decides the model
 
             controller.chooseDictationLanguages(["en"])
             assert settings.language_favorites_value() == ["en"]
-            assert seen[-1] == "en"
+            assert seen[-1] == ["en"]
         finally:
             manager.shutdown()
 
@@ -169,12 +169,12 @@ class TestVerifiedCuda:
 
     def test_nvidia_without_runtime_gets_cpu_model(self, monkeypatch) -> None:
         self._accel(monkeypatch, "detected", False)
-        model = recommend_model(catalog(), 16, "sv")
+        model = recommend_model(catalog(), 16, ["sv"])
         assert model is not None and model.id == "kb-whisper-small-ggml-q5"
 
     def test_verified_runtime_gets_ct2(self, monkeypatch) -> None:
         self._accel(monkeypatch, "active", True)
-        model = recommend_model(catalog(), 16, "sv")
+        model = recommend_model(catalog(), 16, ["sv"])
         assert model is not None and model.id == "kb-whisper-small-ct2"
 
     def test_detection_error_falls_back_to_cpu(self, monkeypatch) -> None:
@@ -184,7 +184,7 @@ class TestVerifiedCuda:
             raise RuntimeError("no driver")
 
         monkeypatch.setattr(gpu_mod, "detect_acceleration", boom)
-        model = recommend_model(catalog(), 16, "sv")
+        model = recommend_model(catalog(), 16, ["sv"])
         assert model is not None and model.id == "kb-whisper-small-ggml-q5"
 
 
@@ -218,9 +218,11 @@ class TestRetarget:
             "sv": make_model("https://example.org/sv.bin", model_id="sv-model"),
             "en": make_model("https://example.org/en.bin", model_id="en-model"),
         }
+        # Swedish alone gets the Swedish model; any other set the multilingual one.
         monkeypatch.setattr(
             onboarding_mod, "recommend_model",
-            lambda catalog, ram, language, *a, **kw: models[language],
+            lambda catalog, ram, languages, *a, **kw: models[
+                "sv" if list(languages) == ["sv"] else "en"],
         )
         monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": tmp_path)
         settings = SettingsService(tmp_path / "config.json")
@@ -230,9 +232,10 @@ class TestRetarget:
 
     def test_running_download_follows_the_new_recommendation(self, setup) -> None:
         controller, downloads = setup
+        controller.chooseDictationLanguages(["sv"])
         controller.startDownload()
         assert downloads.enqueued == ["sv-model"]
-        controller.chooseDictationLanguages(["en"])
+        controller.chooseDictationLanguages(["sv", "de"])
         assert downloads.canceled == ["sv-model"]
         assert downloads.enqueued == ["sv-model", "en-model"]
         assert controller.downloadState == "downloading"
@@ -240,10 +243,10 @@ class TestRetarget:
 
     def test_same_recommendation_keeps_the_download(self, setup) -> None:
         controller, downloads = setup
-        controller.startDownload()
+        controller.startDownload()  # the Swedish interface starts from sv + en
         controller.chooseDictationLanguages(["sv", "en"])
         assert downloads.canceled == []
-        assert downloads.enqueued == ["sv-model"]
+        assert downloads.enqueued == ["en-model"]
 
     def test_no_download_before_the_wizard_starts_one(self, setup) -> None:
         controller, downloads = setup
@@ -256,7 +259,28 @@ class TestRetarget:
         controller.startDownload()
         controller.chooseLanguage("en")
         assert downloads.canceled == []
-        assert downloads.enqueued == ["sv-model"]
+        assert downloads.enqueued == ["en-model"]
+
+    def test_initial_recommendation_follows_the_interface_defaults(
+        self, qapp, tmp_path, monkeypatch
+    ) -> None:
+        import viska.core.onboarding as onboarding_mod
+
+        seen: list[list[str]] = []
+        monkeypatch.setattr(
+            onboarding_mod, "recommend_model",
+            lambda catalog, ram, languages, *a, **kw: seen.append(list(languages)) or None,
+        )
+        monkeypatch.setattr(onboarding_mod, "models_dir", lambda override="": tmp_path)
+        for ui, expected in [("sv", ["sv", "en"]), ("en", ["en"]), ("de", ["de"]),
+                             ("pt_BR", ["pt"]), ("pt", ["pt"]), ("ja", ["en"])]:
+            manager = DownloadManager(tmp_path)
+            try:
+                OnboardingController(
+                    SettingsService(tmp_path / f"{ui}.json"), downloads=manager, ui_language=ui)
+            finally:
+                manager.shutdown()
+            assert seen[-1] == expected, ui
 
     def test_new_interface_languages_also_pick_the_dictation_language(self, setup) -> None:
         controller, _downloads = setup

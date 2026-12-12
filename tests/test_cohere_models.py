@@ -63,25 +63,78 @@ class TestRecommendation:
 
     def test_english_ui_gets_cohere_by_ram(self, host: Any) -> None:
         catalog = host("darwin-arm64", 10)
-        big = recommend_model(catalog, 16, "en", gpu_kind="none")
-        small = recommend_model(catalog, 8, "en", gpu_kind="none")
+        big = recommend_model(catalog, 16, ["en"], gpu_kind="none")
+        small = recommend_model(catalog, 8, ["en"], gpu_kind="none")
         assert big is not None and big.id == BIG
         assert small is not None and small.id == NANO
-        assert recommend_model(catalog, 4, "de", gpu_kind="none").id == NANO
+        assert recommend_model(catalog, 4, ["de"], gpu_kind="none").id == NANO
+
+    @pytest.mark.parametrize(
+        ("languages", "ram", "expected"),
+        [
+            # Swedish alone: the Swedish specialist, by today's RAM ladder.
+            (["sv"], 2, "kb-whisper-tiny-ggml-q5"),
+            (["sv"], 6, "kb-whisper-base-ggml-q5"),
+            (["sv"], 32, "kb-whisper-small-ggml-q5"),
+            # Swedish together with anything else, or automatic: multilingual Whisper.
+            (["sv", "de"], 2, "whisper-tiny-ggml-q5"),
+            (["sv", "de"], 32, "whisper-large-v3-turbo-ggml-q5"),
+            (["sv", "en"], 12, "whisper-small-ggml-q5"),
+            (["de", "sv"], 6, "whisper-base-ggml-q5"),
+            (["sv", "auto"], 32, "whisper-large-v3-turbo-ggml-q5"),
+            # No Swedish, everything inside Cohere's languages, enough RAM: Cohere.
+            (["de"], 3.9, "whisper-tiny-ggml-q5"),
+            (["de"], 16, BIG),
+            (["pt"], 16, BIG),
+            (["pt"], 8, NANO),
+            (["en"], 2, "whisper-tiny-ggml-q5"),
+            (["en"], 32, BIG),
+            (["en", "fr", "es"], 8, NANO),
+            # Russian and automatic detection are not Cohere languages.
+            (["de", "ru"], 32, "whisper-large-v3-turbo-ggml-q5"),
+            (["ru"], 8, "whisper-small-ggml-q5"),
+            (["auto"], 32, "whisper-large-v3-turbo-ggml-q5"),
+            (["auto"], 2, "whisper-tiny-ggml-q5"),
+            (["de", "auto"], 8, "whisper-small-ggml-q5"),
+        ],
+    )
+    def test_recommendation_follows_all_chosen_languages(
+        self, host: Any, languages: list[str], ram: float, expected: str
+    ) -> None:
+        catalog = host("darwin-arm64", 10)
+        model = recommend_model(catalog, ram, languages, gpu_kind="none")
+        assert model is not None and model.id == expected
+
+    def test_a_single_code_is_not_split_into_letters(self, host: Any) -> None:
+        catalog = host("darwin-arm64", 10)
+        model = recommend_model(catalog, 8, "sv", gpu_kind="none")  # type: ignore[arg-type]
+        assert model is not None and model.id == "kb-whisper-small-ggml-q5"
+
+    def test_cohere_only_where_the_platform_offers_it(self, host: Any) -> None:
+        catalog = host("linux-arm64", 8)
+        model = recommend_model(catalog, 32, ["de"], gpu_kind="none")
+        assert model is not None and model.id == "whisper-large-v3-turbo-ggml-q5"
+
+    def test_cuda_only_changes_the_swedish_specialist(self, host: Any) -> None:
+        catalog = host("linux-x86_64", 4)
+        sv = recommend_model(catalog, 16, ["sv"], gpu_kind="cuda")
+        both = recommend_model(catalog, 16, ["sv", "de"], gpu_kind="cuda")
+        assert sv is not None and sv.id == "kb-whisper-small-ct2"
+        assert both is not None and both.id == "whisper-large-v3-turbo-ggml-q5"
 
     def test_too_little_ram_keeps_whisper(self, host: Any) -> None:
         catalog = host("darwin-arm64", 10)
-        model = recommend_model(catalog, 3.9, "en", gpu_kind="none")
+        model = recommend_model(catalog, 3.9, ["en"], gpu_kind="none")
         assert model is not None and model.id == "whisper-tiny-ggml-q5"
 
     def test_swedish_ui_keeps_kb_whisper(self, host: Any) -> None:
         catalog = host("darwin-arm64", 10)
-        model = recommend_model(catalog, 16, "sv", gpu_kind="none")
+        model = recommend_model(catalog, 16, ["sv"], gpu_kind="none")
         assert model is not None and model.id == "kb-whisper-small-ggml-q5"
 
     def test_unsupported_platform_keeps_whisper(self, host: Any) -> None:
         catalog = host("linux-arm64", 8)
-        model = recommend_model(catalog, 32, "en", gpu_kind="none")
+        model = recommend_model(catalog, 32, ["en"], gpu_kind="none")
         assert model is not None and model.id == "whisper-large-v3-turbo-ggml-q5"
 
     def test_cohere_missing_from_the_catalog_keeps_whisper(self, host: Any) -> None:
@@ -91,7 +144,7 @@ class TestRecommendation:
                 user_path=NO_USER_CATALOG, platform="darwin-arm64").models
                 if m.engine != "cohere"),
             problems=())
-        model = recommend_model(trimmed, 32, "en", gpu_kind="none")
+        model = recommend_model(trimmed, 32, ["en"], gpu_kind="none")
         assert model is not None and model.engine == "whispercpp"
 
 
