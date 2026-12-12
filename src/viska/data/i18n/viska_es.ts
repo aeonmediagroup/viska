@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
-<TS version="2.1" language="es_ES">
+<TS version="2.1" language="es">
 <context>
     <name>AudioRecorder</name>
     <message>
@@ -128,7 +128,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="1277"/>
         <source>Choose an existing audio or video file.</source>
-        <translation>Elige un archivo de audio o vídeo existente.</translation>
+        <translation>Elige un archivo de audio o video existente.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1337"/>
@@ -179,7 +179,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="1461"/>
         <source>FFmpeg is required to import audio and video files.</source>
-        <translation>Para importar archivos de audio y vídeo se necesita FFmpeg.</translation>
+        <translation>Para importar archivos de audio y video se necesita FFmpeg.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1524"/>
@@ -201,7 +201,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="1553"/>
         <source>Choose another audio or video file.</source>
-        <translation>Elige otro archivo de audio o vídeo.</translation>
+        <translation>Elige otro archivo de audio o video.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1658"/>
@@ -211,7 +211,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="1664"/>
         <source>Add one under Cloud providers.</source>
-        <translation>Añade uno en Proveedores en la nube.</translation>
+        <translation>Añade una en Proveedores en la nube.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1697"/>
@@ -343,7 +343,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../host/controller.py" line="426"/>
         <source>Port %1 is used by the old standalone Viska Remote server. Stop it with:</source>
-        <translation>El puerto %1 lo usa el antiguo servidor independiente Viska Remote. Deténlo con:</translation>
+        <translation>El puerto %1 lo usa el antiguo servidor independiente Viska Remote. Detenlo con:</translation>
     </message>
     <message>
         <location filename="../../host/controller.py" line="434"/>
@@ -539,7 +539,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="439"/>
         <source>OK</source>
-        <translation>OK</translation>
+        <translation>Aceptar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="792"/>
@@ -623,7 +623,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1129"/>
         <source>Optional. Viska then reads the keyboard directly, so it asks you first.</source>
-        <translation>Opcional. Viska lee entonces el teclado directamente, por eso te lo pregunta antes.</translation>
+        <translation>Opcional. En ese caso, Viska lee el teclado directamente, por eso te lo pregunta primero.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1132"/>
@@ -682,7 +682,7 @@ Detalles técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="1286"/>
         <location filename="../../ui/Main.qml" line="4047"/>
         <source>Double-tap to dictate</source>
-        <translation>Pulsa dos veces para dictar</translation>
+        <translation>Pulsar dos veces para dictar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1323"/>
@@ -752,7 +752,7 @@ Detalles técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="1757"/>
         <location filename="../../ui/Main.qml" line="3883"/>
         <source>Toggle dictation</source>
-        <translation>Activar o desactivar el dictado</translation>
+        <translation>Iniciar o detener el dictado</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1758"/>
@@ -890,7 +890,7 @@ Detalles técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="1855"/>
         <location filename="../../ui/Main.qml" line="1982"/>
         <source>Double-tap %1</source>
-        <translation>Pulsa dos veces %1</translation>
+        <translation>Pulsar dos veces %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1857"/>
@@ -927,7 +927,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1878"/>
         <source>Allow Input Monitoring so that Viska notices the shortcut in other apps.</source>
-        <translation>Permite la monitorización de entrada para que Viska detecte el atajo en otras aplicaciones.</translation>
+        <translation>Permite Monitorización de entrada para que Viska detecte el atajo en otras aplicaciones.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1879"/>
@@ -958,7 +958,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1907"/>
         <source>Allow Accessibility so that Viska can paste the text for you.</source>
-        <translation>Permite la accesibilidad para que Viska pueda pegar el texto por ti.</translation>
+        <translation>Permite Accesibilidad para que Viska pueda pegar el texto por ti.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1913"/>
@@ -1073,14 +1073,14 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2124"/>
         <source>Videos</source>
-        <translation>Vídeos</translation>
+        <translation>Videos</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2149"/>
         <location filename="../../ui/Main.qml" line="2722"/>
         <location filename="../../ui/Main.qml" line="5044"/>
         <source>Import audio or video file</source>
-        <translation>Importar archivo de audio o vídeo</translation>
+        <translation>Importar archivo de audio o video</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2191"/>
@@ -1254,7 +1254,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2723"/>
         <source>Choose an audio or video file to transcribe</source>
-        <translation>Elige un archivo de audio o vídeo para transcribir</translation>
+        <translation>Elige un archivo de audio o video para transcribir</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2731"/>
@@ -1311,17 +1311,17 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2887"/>
         <source>Proofread locally</source>
-        <translation>Corregir en local</translation>
+        <translation>Corregir localmente</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2889"/>
         <source>Ollama on this computer — nothing leaves the machine</source>
-        <translation>Ollama en este equipo: nada sale del equipo</translation>
+        <translation>Ollama en este equipo: nada sale de él</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2902"/>
         <source>Cloud proofread</source>
-        <translation>Corrección en la nube</translation>
+        <translation>Corregir en la nube</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2904"/>
@@ -1393,7 +1393,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3129"/>
         <source>Get started</source>
-        <translation>Primeros pasos</translation>
+        <translation>Empezar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3165"/>
@@ -1413,7 +1413,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3185"/>
         <source>On macOS, finished text is copied to the clipboard for Command+V. The double-press gestures and shortcuts require Input Monitoring; Viska explains the permission under System-wide dictation.</source>
-        <translation>En macOS, el texto terminado se copia al portapapeles para pegarlo con Comando+V. Los gestos de doble pulsación y los atajos requieren la monitorización de entrada; Viska explica el permiso en Dictado en todo el sistema.</translation>
+        <translation>En macOS, el texto terminado se copia al portapapeles para pegarlo con Comando+V. Los gestos de doble pulsación y los atajos requieren Monitorización de entrada; Viska explica el permiso en Dictado en todo el sistema.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3187"/>
@@ -1547,7 +1547,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3637"/>
         <source>Drops lines such as “Thanks for watching” when they appear alone at the very start or end. Turn off if you dictate such phrases on purpose.</source>
-        <translation>Elimina líneas como «Gracias por ver el vídeo» cuando aparecen solas al principio o al final. Desactívalo si dictas esas frases a propósito.</translation>
+        <translation>Elimina líneas como «Gracias por ver el video» cuando aparecen solas al principio o al final. Desactívalo si dictas esas frases a propósito.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3647"/>
@@ -1557,7 +1557,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3653"/>
         <source>Off — stop with button or hotkey</source>
-        <translation>No: detener con el botón o el atajo</translation>
+        <translation>Desactivada: detener con el botón o el atajo</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3654"/>
@@ -1592,7 +1592,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3696"/>
         <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
-        <translation>La vista previa muestra texto parcial mientras Viska procesa la grabación terminada. El modo por lotes espera e inserta solo la transcripción final.</translation>
+        <translation>La vista previa muestra texto parcial mientras Viska procesa la grabación terminada. «Solo el resultado final» espera e inserta únicamente la transcripción final.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3701"/>
@@ -1662,12 +1662,12 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3818"/>
         <source>Enable double-tap left Command to start or stop dictation</source>
-        <translation>Activar la doble pulsación de Comando izquierda para iniciar o detener el dictado</translation>
+        <translation>Activar la doble pulsación de la tecla Comando izquierda para iniciar o detener el dictado</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3872"/>
         <source>Double-press left Command to record; hold Shift while doing it for the other proofreading choice; double-press right Command to switch language. The shortcuts above remain available as fallbacks. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
-        <translation>Pulsa dos veces Comando izquierda para grabar; mantén Shift mientras lo haces para la otra opción de corrección; pulsa dos veces Comando derecha para cambiar de idioma. Los atajos anteriores siguen disponibles como alternativa. La monitorización de entrada es necesaria para escuchar el teclado en toda la aplicación. Como alternativa sin escucha, asigna un atajo de macOS a «viska --toggle».</translation>
+        <translation>Pulsa dos veces la tecla Comando izquierda para grabar; mantén Shift mientras lo haces para la otra opción de corrección; pulsa dos veces la tecla Comando derecha para cambiar de idioma. Los atajos anteriores siguen disponibles como alternativa. Monitorización de entrada es necesaria para escuchar el teclado en todas las aplicaciones. Como alternativa sin escucha, asigna un atajo en Atajos de macOS a «viska --toggle».</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3934"/>
@@ -1683,12 +1683,12 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3963"/>
         <source>Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. On Wayland this needs wl-clipboard. You can also start it from the tray menu or with “viska --command”.</source>
-        <translation>Selecciona texto en otra aplicación, pulsa el atajo y di qué hacer, por ejemplo «hazlo más corto» o «más educado», y vuelve a pulsarlo. El modelo elegido en Corrección reescribe el texto y Viska lo pega sobre la selección. En Wayland se necesita wl-clipboard. También puedes iniciarlo desde el menú de la bandeja o con «viska --command».</translation>
+        <translation>Selecciona texto en otra aplicación, pulsa el atajo y di qué hacer, por ejemplo «hazlo más corto» o «más cortés», y vuelve a pulsarlo. El modelo elegido en Corrección reescribe el texto y Viska lo pega sobre la selección. En Wayland se necesita wl-clipboard. También puedes iniciarlo desde el menú de la bandeja o con «viska --command».</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3964"/>
         <source>Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. You can also start it from the tray menu or with “viska --command”.</source>
-        <translation>Selecciona texto en otra aplicación, pulsa el atajo y di qué hacer, por ejemplo «hazlo más corto» o «más educado», y vuelve a pulsarlo. El modelo elegido en Corrección reescribe el texto y Viska lo pega sobre la selección. También puedes iniciarlo desde el menú de la bandeja o con «viska --command».</translation>
+        <translation>Selecciona texto en otra aplicación, pulsa el atajo y di qué hacer, por ejemplo «hazlo más corto» o «más cortés», y vuelve a pulsarlo. El modelo elegido en Corrección reescribe el texto y Viska lo pega sobre la selección. También puedes iniciarlo desde el menú de la bandeja o con «viska --command».</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3991"/>
@@ -1704,7 +1704,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4028"/>
         <source>Double-press Ctrl to dictate</source>
-        <translation>Pulsa dos veces Ctrl para dictar</translation>
+        <translation>Pulsar dos veces Ctrl para dictar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4061"/>
@@ -1862,7 +1862,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4392"/>
         <source>locally with Ollama (%1)</source>
-        <translation>en local con Ollama (%1)</translation>
+        <translation>localmente con Ollama (%1)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4396"/>
@@ -1877,7 +1877,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4401"/>
         <source>The provider&apos;s data and cost terms apply.</source>
-        <translation>Se aplican los términos de datos y costes del proveedor.</translation>
+        <translation>Se aplican los términos de datos y costos del proveedor.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4403"/>
@@ -2071,7 +2071,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4844"/>
         <source>Say “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” or “semicolon”. “Period” counts at the end of what you say or before a new line. Intuitive proofreading already understands these; this switch makes them work without proofreading.</source>
-        <translation>Di «new line», «new paragraph», «question mark», «exclamation mark», «comma», «colon» o «semicolon» (palabras en inglés). «Period» cuenta al final de lo que dices o antes de un salto de línea. La corrección intuitiva ya entiende esto; este interruptor hace que funcione también sin corrección.</translation>
+        <translation>Di «new line», «new paragraph», «question mark», «exclamation mark», «comma», «colon» o «semicolon» (palabras en inglés). «Period» cuenta al final de lo que dices o antes de un salto de línea. La corrección en modo Intuitivo ya entiende esto; este interruptor hace que funcione también sin corrección.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4850"/>
@@ -2086,7 +2086,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4867"/>
         <source>Pause music and video while recording</source>
-        <translation>Pausar música y vídeo mientras se graba</translation>
+        <translation>Pausar música y video mientras se graba</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4879"/>
@@ -2147,7 +2147,7 @@ Detalles técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="4978"/>
         <location filename="../../ui/Main.qml" line="6926"/>
         <source>Usage &amp; costs</source>
-        <translation>Uso y costes</translation>
+        <translation>Uso y costos</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5004"/>
@@ -2243,17 +2243,17 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5373"/>
         <source>Choose a recording or video</source>
-        <translation>Elige una grabación o un vídeo</translation>
+        <translation>Elige una grabación o un video</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5380"/>
         <source>Choose a recording or a video. Viska writes down what was said and who said it. Your Viska Server does the work; the sound is removed from it afterwards.</source>
-        <translation>Elige una grabación o un vídeo. Viska escribe lo que se dijo y quién lo dijo. Tu Viska Server hace el trabajo; después se elimina el sonido de él.</translation>
+        <translation>Elige una grabación o un video. Viska escribe lo que se dijo y quién lo dijo. Tu Viska Server hace el trabajo y después elimina el audio.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5381"/>
         <source>Choose a recording or a video. Viska writes down what was said and who said it. Everything happens on this computer; the first time, about 47 MB of speaker models are downloaded.</source>
-        <translation>Elige una grabación o un vídeo. Viska escribe lo que se dijo y quién lo dijo. Todo ocurre en este equipo; la primera vez se descargan unos 47 MB de modelos de hablantes.</translation>
+        <translation>Elige una grabación o un video. Viska escribe lo que se dijo y quién lo dijo. Todo ocurre en este equipo; la primera vez se descargan unos 47 MB de modelos de hablantes.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5426"/>
@@ -2368,7 +2368,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5684"/>
         <source>Downloading %1% — %2 / %3 MB</source>
-        <translation>Descargando %1 %: %2 / %3 MB</translation>
+        <translation>Descargando %1 % — %2 / %3 MB</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5689"/>
@@ -2681,7 +2681,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6941"/>
         <source>Track usage (local only)</source>
-        <translation>Registrar el uso (solo en local)</translation>
+        <translation>Registrar el uso (solo localmente)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6946"/>
@@ -2701,17 +2701,17 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6999"/>
         <source>rate date: %1</source>
-        <translation>fecha de la tasa: %1</translation>
+        <translation>fecha del tipo de cambio: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7011"/>
         <source>Pricing snapshot: %1.</source>
-        <translation>Instantánea de precios: %1.</translation>
+        <translation>Precios de referencia: %1.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7012"/>
         <source>Rates by frankfurter.dev (ECB) with open.er-api.com as fallback.</source>
-        <translation>Tasas de frankfurter.dev (BCE), con open.er-api.com como alternativa.</translation>
+        <translation>Tipos de cambio de frankfurter.dev (BCE), con open.er-api.com como alternativa.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7018"/>
@@ -2960,7 +2960,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7561"/>
         <source>Unload idle models after (minutes, 0 = never)</source>
-        <translation>Descargar los modelos inactivos tras (minutos, 0 = nunca)</translation>
+        <translation>Liberar los modelos inactivos tras (minutos, 0 = nunca)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7574"/>
@@ -3006,7 +3006,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7634"/>
         <source>A phone or another computer may replace this host&apos;s proofreading instructions for its own dictations. Without one, the host&apos;s prompt is used.</source>
-        <translation>Un teléfono u otro equipo puede reemplazar las instrucciones de corrección de este host para sus propios dictados. Si no envía ninguno, se usa el prompt del host.</translation>
+        <translation>Un teléfono u otro equipo puede reemplazar las instrucciones de corrección de este host para sus propios dictados. Si no envía un prompt propio, se usa el del host.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7637"/>
@@ -3138,7 +3138,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7873"/>
         <source>Leave the address empty to use the detected one. Give this computer a fixed address in your router, so that paired devices keep finding it. The firewall may ask once whether Viska may accept connections: allow it for private networks only.</source>
-        <translation>Deja la dirección vacía para usar la detectada. Asigna a este equipo una dirección fija en tu router para que los dispositivos emparejados sigan encontrándolo. Es posible que el cortafuegos pregunte una vez si Viska puede aceptar conexiones: permítelo solo para redes privadas.</translation>
+        <translation>Deja la dirección vacía para usar la detectada. Asigna a este equipo una dirección fija en tu router para que los dispositivos emparejados sigan encontrándolo. Es posible que el firewall pregunte una vez si Viska puede aceptar conexiones: permítelo solo para redes privadas.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7907"/>
@@ -3304,7 +3304,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8230"/>
         <source>The host serves one model per language. The suggestion fits your GPU; larger models are more accurate but need more video memory. Models that are not installed can be downloaded here.</source>
-        <translation>El host ofrece un modelo por idioma. La sugerencia se ajusta a tu GPU; los modelos más grandes son más precisos, pero necesitan más memoria de vídeo. Los modelos que no están instalados se pueden descargar aquí.</translation>
+        <translation>El host ofrece un modelo por idioma. La sugerencia se ajusta a tu GPU; los modelos más grandes son más precisos, pero necesitan más memoria de video. Los modelos que no están instalados se pueden descargar aquí.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8273"/>
@@ -3524,7 +3524,7 @@ Detalles técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="8750"/>
         <location filename="../../ui/Main.qml" line="8792"/>
         <source>I understand — enable</source>
-        <translation>Lo entiendo: activar</translation>
+        <translation>Lo entiendo — activar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8768"/>
@@ -3776,7 +3776,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/meeting.py" line="331"/>
         <source>Choose a valid audio or video file and speaker count (0–10).</source>
-        <translation>Elige un archivo de audio o vídeo válido y un número de hablantes (0–10).</translation>
+        <translation>Elige un archivo de audio o video válido y un número de hablantes (0–10).</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="411"/>
@@ -3801,7 +3801,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/meeting.py" line="576"/>
         <source>FFmpeg is required to import audio and video files.</source>
-        <translation>Para importar archivos de audio y vídeo se necesita FFmpeg.</translation>
+        <translation>Para importar archivos de audio y video se necesita FFmpeg.</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="600"/>
@@ -4018,7 +4018,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/hotkeys/portal.py" line="108"/>
         <source>Toggle dictation</source>
-        <translation>Activar o desactivar el dictado</translation>
+        <translation>Iniciar o detener el dictado</translation>
     </message>
     <message>
         <location filename="../../core/hotkeys/portal.py" line="109"/>
@@ -4052,7 +4052,7 @@ Detalles técnicos: %1</translation>
         <location filename="../../core/proofread/controller.py" line="167"/>
         <location filename="../../core/proofread/controller.py" line="290"/>
         <source>Add one under Cloud providers.</source>
-        <translation>Añade uno en Proveedores en la nube.</translation>
+        <translation>Añade una en Proveedores en la nube.</translation>
     </message>
     <message>
         <location filename="../../core/proofread/controller.py" line="278"/>
@@ -4095,7 +4095,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../core/engines/remote.py" line="170"/>
         <source>The host does not answer on the local network. Check that both computers are on the same network and that the host&apos;s firewall allows port 8766.</source>
-        <translation>El host no responde en la red local. Comprueba que ambos equipos estén en la misma red y que el cortafuegos del host permita el puerto 8766.</translation>
+        <translation>El host no responde en la red local. Comprueba que ambos equipos estén en la misma red y que el firewall del host permita el puerto 8766.</translation>
     </message>
     <message>
         <location filename="../../core/engines/remote.py" line="229"/>
@@ -4238,7 +4238,7 @@ Detalles técnicos: %1</translation>
     <message>
         <location filename="../../tray.py" line="309"/>
         <source>Viska — %1</source>
-        <translation>Viska: %1</translation>
+        <translation>Viska — %1</translation>
     </message>
     <message>
         <location filename="../../tray.py" line="322"/>

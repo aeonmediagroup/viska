@@ -298,29 +298,29 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../core/delivery.py" line="168"/>
         <source>Translation was unavailable; delivered the original text.</source>
-        <translation>Übersetzung nicht verfügbar; der Originaltext wurde geliefert.</translation>
+        <translation>Übersetzung war nicht verfügbar; der Originaltext wurde ausgegeben.</translation>
     </message>
     <message>
         <location filename="../../core/delivery.py" line="170"/>
         <source>Automatic proofreading was unavailable; delivered original text.</source>
-        <translation>Automatisches Korrekturlesen war nicht verfügbar; der Originaltext wurde geliefert.</translation>
+        <translation>Automatisches Korrekturlesen war nicht verfügbar; der Originaltext wurde ausgegeben.</translation>
     </message>
     <message>
         <location filename="../../core/delivery.py" line="200"/>
         <source>The post-processing command failed; delivered the text unchanged.</source>
-        <translation>Der Nachbearbeitungsbefehl ist fehlgeschlagen; der Text wurde unverändert geliefert.</translation>
+        <translation>Der Nachbearbeitungsbefehl ist fehlgeschlagen; der Text wurde unverändert ausgegeben.</translation>
     </message>
     <message>
         <location filename="../../core/delivery.py" line="269"/>
         <location filename="../../core/delivery.py" line="299"/>
         <source>Translation failed; delivered the original text.</source>
-        <translation>Übersetzung fehlgeschlagen; der Originaltext wurde geliefert.</translation>
+        <translation>Übersetzung fehlgeschlagen; der Originaltext wurde ausgegeben.</translation>
     </message>
     <message>
         <location filename="../../core/delivery.py" line="271"/>
         <location filename="../../core/delivery.py" line="301"/>
         <source>Automatic proofreading failed; delivered original text.</source>
-        <translation>Automatisches Korrekturlesen fehlgeschlagen; der Originaltext wurde geliefert.</translation>
+        <translation>Automatisches Korrekturlesen fehlgeschlagen; der Originaltext wurde ausgegeben.</translation>
     </message>
 </context>
 <context>
@@ -421,7 +421,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../host/setup.py" line="317"/>
         <source>Public port %1 is already used by another Tailscale Serve entry (%2). Choose another port, or overwrite it.</source>
-        <translation>Der öffentliche Port %1 wird bereits von einem anderen Tailscale-Serve-Eintrag (%2) verwendet. Wähle einen anderen Port oder überschreibe ihn.</translation>
+        <translation>Der öffentliche Port %1 wird bereits von einem anderen Tailscale-Serve-Eintrag (%2) verwendet. Wähle einen anderen Port oder überschreibe den Eintrag.</translation>
     </message>
     <message>
         <location filename="../../host/setup.py" line="421"/>
@@ -628,7 +628,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1132"/>
         <source>Double-tap %1 to start or stop.</source>
-        <translation>%1 doppelt tippen zum Starten oder Stoppen.</translation>
+        <translation>%1 doppelt drücken zum Starten oder Stoppen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1135"/>
@@ -682,7 +682,7 @@ Technische Details: %1</translation>
         <location filename="../../ui/Main.qml" line="1286"/>
         <location filename="../../ui/Main.qml" line="4047"/>
         <source>Double-tap to dictate</source>
-        <translation>Zum Diktieren doppelt tippen</translation>
+        <translation>Zum Diktieren doppelt drücken</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1323"/>
@@ -890,7 +890,7 @@ Technische Details: %1</translation>
         <location filename="../../ui/Main.qml" line="1855"/>
         <location filename="../../ui/Main.qml" line="1982"/>
         <source>Double-tap %1</source>
-        <translation>%1 doppelt tippen</translation>
+        <translation>%1 doppelt drücken</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1857"/>
@@ -927,7 +927,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1878"/>
         <source>Allow Input Monitoring so that Viska notices the shortcut in other apps.</source>
-        <translation>Erlaube die Eingabeüberwachung, damit Viska das Tastenkürzel in anderen Apps bemerkt.</translation>
+        <translation>Erlaube den Zugriff unter Eingabeüberwachung, damit Viska das Tastenkürzel in anderen Apps erkennt.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1879"/>
@@ -958,7 +958,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1907"/>
         <source>Allow Accessibility so that Viska can paste the text for you.</source>
-        <translation>Erlaube die Bedienungshilfen, damit Viska den Text für dich einfügen kann.</translation>
+        <translation>Erlaube den Zugriff unter Bedienungshilfen, damit Viska den Text für dich einfügen kann.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1913"/>
@@ -1043,7 +1043,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2118"/>
         <source>Home</source>
-        <translation>Home</translation>
+        <translation>Benutzerordner</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2119"/>
@@ -1202,22 +1202,22 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2585"/>
         <source>Listening… say how to change the selected text</source>
-        <translation>Ich höre zu … Sag, wie der ausgewählte Text geändert werden soll</translation>
+        <translation>Höre zu … Sag, wie der ausgewählte Text geändert werden soll</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2587"/>
         <source>Listening… (translating after)</source>
-        <translation>Ich höre zu … (danach wird übersetzt)</translation>
+        <translation>Höre zu … (danach wird übersetzt)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2589"/>
         <source>Listening… (proofreading after)</source>
-        <translation>Ich höre zu … (danach wird korrekturgelesen)</translation>
+        <translation>Höre zu … (danach wird korrekturgelesen)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2590"/>
         <source>Listening…</source>
-        <translation>Ich höre zu …</translation>
+        <translation>Höre zu …</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2591"/>
@@ -1357,12 +1357,12 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3072"/>
         <source>Recording — double-tap Command to stop</source>
-        <translation>Aufnahme läuft – zum Stoppen Befehlstaste doppelt tippen</translation>
+        <translation>Aufnahme läuft – zum Stoppen Befehlstaste doppelt drücken</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3073"/>
         <source>Recording — press the microphone button to stop</source>
-        <translation>Aufnahme läuft – zum Stoppen die Mikrofontaste drücken</translation>
+        <translation>Aufnahme läuft – zum Stoppen die Mikrofon-Schaltfläche drücken</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3084"/>
@@ -1373,7 +1373,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3100"/>
         <source>Viska is ready. Record with the microphone button or your configured hotkey, then stop recording when you want the text transcribed.</source>
-        <translation>Viska ist bereit. Nimm mit der Mikrofontaste oder deinem eingestellten Tastenkürzel auf und beende die Aufnahme, wenn der Text transkribiert werden soll.</translation>
+        <translation>Viska ist bereit. Nimm mit der Mikrofon-Schaltfläche oder deinem eingestellten Tastenkürzel auf und beende die Aufnahme, wenn der Text transkribiert werden soll.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3107"/>
@@ -1393,7 +1393,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3129"/>
         <source>Get started</source>
-        <translation>Erste Schritte</translation>
+        <translation>Loslegen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3165"/>
@@ -1403,7 +1403,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3171"/>
         <source>Choose an engine and model, press the microphone button, speak, then stop recording. By default Viska keeps listening until you stop manually, so pauses do not start transcription unless you enable silence auto-stop.</source>
-        <translation>Wähle eine Engine und ein Modell, drücke die Mikrofontaste, sprich und beende dann die Aufnahme. Standardmäßig hört Viska zu, bis du manuell stoppst – Pausen starten die Transkription also nicht, solange du den automatischen Stopp bei Stille nicht aktivierst.</translation>
+        <translation>Wähle eine Engine und ein Modell, drücke die Mikrofon-Schaltfläche, sprich und beende dann die Aufnahme. Standardmäßig hört Viska zu, bis du manuell stoppst – Pausen starten die Transkription also nicht, solange du den automatischen Stopp bei Stille nicht aktivierst.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3178"/>
@@ -1423,7 +1423,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3188"/>
         <source>Use Settings to choose whether text is typed into the active window, copied to the clipboard, both, or kept in the app. On Wayland, system-wide shortcuts may require the portal setup shown under System-wide dictation.</source>
-        <translation>Wähle in den Einstellungen, ob der Text ins aktive Fenster getippt, in die Zwischenablage kopiert, beides oder in der App behalten wird. Unter Wayland benötigen systemweite Tastenkürzel eventuell die Portal-Einrichtung, die unter Systemweites Diktat angezeigt wird.</translation>
+        <translation>Wähle in den Einstellungen, ob der Text ins aktive Fenster getippt, in die Zwischenablage kopiert, getippt und kopiert oder in der App behalten wird. Unter Wayland benötigen systemweite Tastenkürzel eventuell die Portal-Einrichtung, die unter Systemweites Diktat angezeigt wird.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3222"/>
@@ -1512,7 +1512,7 @@ Technische Details: %1</translation>
         <location filename="../../ui/Main.qml" line="3559"/>
         <location filename="../../ui/Main.qml" line="8988"/>
         <source>Follow system</source>
-        <translation>System folgen</translation>
+        <translation>Wie System</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3560"/>
@@ -1557,7 +1557,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3653"/>
         <source>Off — stop with button or hotkey</source>
-        <translation>Aus – mit Taste oder Tastenkürzel stoppen</translation>
+        <translation>Aus – mit Schaltfläche oder Tastenkürzel stoppen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3654"/>
@@ -1592,7 +1592,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3696"/>
         <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
-        <translation>Die Vorschau zeigt Teiltext, während Viska die fertige Aufnahme verarbeitet. Beim Batch-Modus wird gewartet und nur das fertige Transkript eingefügt.</translation>
+        <translation>Die Vorschau zeigt Teiltext, während Viska die fertige Aufnahme verarbeitet. „Nur Endergebnis“ wartet und fügt nur das fertige Transkript ein.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3701"/>
@@ -1612,7 +1612,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3730"/>
         <source>Save button</source>
-        <translation>Speichern-Taste</translation>
+        <translation>Speichern-Schaltfläche</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3736"/>
@@ -1662,17 +1662,17 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3818"/>
         <source>Enable double-tap left Command to start or stop dictation</source>
-        <translation>Linke Befehlstaste doppelt tippen, um das Diktat zu starten oder zu stoppen</translation>
+        <translation>Linke Befehlstaste doppelt drücken, um das Diktat zu starten oder zu stoppen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3872"/>
         <source>Double-press left Command to record; hold Shift while doing it for the other proofreading choice; double-press right Command to switch language. The shortcuts above remain available as fallbacks. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
-        <translation>Linke Befehlstaste doppelt drücken zum Aufnehmen; dabei Shift halten für die andere Korrekturoption; rechte Befehlstaste doppelt drücken zum Wechseln der Sprache. Die obigen Tastenkürzel bleiben als Ersatz verfügbar. Für das Mithören der Tastatur in allen Apps ist die Eingabeüberwachung erforderlich. Als Alternative ohne Mithören kannst du ein macOS-Kurzbefehl auf „viska --toggle“ legen.</translation>
+        <translation>Linke Befehlstaste doppelt drücken zum Aufnehmen; dabei Shift halten für die andere Korrekturoption; rechte Befehlstaste doppelt drücken zum Wechseln der Sprache. Die obigen Tastenkürzel bleiben als Ersatz verfügbar. Für das Mithören der Tastatur in allen Apps ist die Eingabeüberwachung erforderlich. Als Alternative ohne Mithören kannst du einen macOS-Kurzbefehl auf „viska --toggle“ legen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3934"/>
         <source>Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.</source>
-        <translation>Push-to-Talk mit gehaltener Taste funktioniert über die Portal- oder X11-Backends. Das evdev-Backend unterstützt nur doppeltes Drücken.</translation>
+        <translation>Push-to-Talk mit gehaltener Taste funktioniert über die Portal- oder X11-Backends. Das evdev-Backend unterstützt nur doppeltes Tippen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3948"/>
@@ -1683,12 +1683,12 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3963"/>
         <source>Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. On Wayland this needs wl-clipboard. You can also start it from the tray menu or with “viska --command”.</source>
-        <translation>Wähle Text in einer anderen App aus, drücke das Tastenkürzel und sag, was zu tun ist, zum Beispiel „mach es kürzer“ oder „höflicher“, und drücke es dann noch einmal. Das unter Korrekturlesen gewählte Modell schreibt den Text um und Viska fügt ihn über der Auswahl ein. Unter Wayland wird wl-clipboard benötigt. Du kannst es auch über das Tray-Menü oder mit „viska --command“ starten.</translation>
+        <translation>Wähle Text in einer anderen App aus, drücke das Tastenkürzel und sag, was zu tun ist, zum Beispiel „mach es kürzer“ oder „höflicher“, und drücke es dann noch einmal. Das unter Korrekturlesen gewählte Modell schreibt den Text um und Viska fügt ihn anstelle der Auswahl ein. Unter Wayland wird wl-clipboard benötigt. Du kannst die Funktion auch über das Tray-Menü oder mit „viska --command“ starten.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3964"/>
         <source>Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. You can also start it from the tray menu or with “viska --command”.</source>
-        <translation>Wähle Text in einer anderen App aus, drücke das Tastenkürzel und sag, was zu tun ist, zum Beispiel „mach es kürzer“ oder „höflicher“, und drücke es dann noch einmal. Das unter Korrekturlesen gewählte Modell schreibt den Text um und Viska fügt ihn über der Auswahl ein. Du kannst es auch über das Tray-Menü oder mit „viska --command“ starten.</translation>
+        <translation>Wähle Text in einer anderen App aus, drücke das Tastenkürzel und sag, was zu tun ist, zum Beispiel „mach es kürzer“ oder „höflicher“, und drücke es dann noch einmal. Das unter Korrekturlesen gewählte Modell schreibt den Text um und Viska fügt ihn anstelle der Auswahl ein. Du kannst die Funktion auch über das Tray-Menü oder mit „viska --command“ starten.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3991"/>
@@ -1847,12 +1847,12 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4384"/>
         <source>The host always proofreads in Intuitive mode; the mode above applies on this computer.</source>
-        <translation>Der Host korrekturliest immer im Modus Intuitiv; der Modus oben gilt auf diesem Computer.</translation>
+        <translation>Der Host liest immer im Modus Intuitiv Korrektur; der Modus oben gilt auf diesem Computer.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4386"/>
         <source>Off: recordings are delivered as transcribed. The second recording hotkey asks your Viska host to proofread.</source>
-        <translation>Aus: Aufnahmen werden so geliefert, wie sie transkribiert wurden. Das zweite Aufnahme-Tastenkürzel bittet deinen Viska-Host um Korrekturlesen.</translation>
+        <translation>Aus: Aufnahmen werden so ausgegeben, wie sie transkribiert wurden. Das zweite Aufnahme-Tastenkürzel lässt deinen Viska-Host korrekturlesen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4387"/>
@@ -1882,7 +1882,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4403"/>
         <source>Off: recordings are delivered as transcribed. The second recording hotkey proofreads %1.</source>
-        <translation>Aus: Aufnahmen werden so geliefert, wie sie transkribiert wurden. Das zweite Aufnahme-Tastenkürzel korrekturliest %1.</translation>
+        <translation>Aus: Aufnahmen werden so ausgegeben, wie sie transkribiert wurden. Mit dem zweiten Aufnahme-Tastenkürzel wird %1 korrekturgelesen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4404"/>
@@ -1927,7 +1927,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4518"/>
         <source>Proofread differently depending on the app you dictate in. Viska looks at which app is active when you start recording. Chat, Email and Notes adjust the Intuitive level; No proofreading and Own prompt work with every level.</source>
-        <translation>Korrigiere je nach App, in der du diktierst, unterschiedlich. Viska prüft, welche App beim Start der Aufnahme aktiv ist. Chat, E-Mail und Notizen passen die Stufe Intuitiv an; Kein Korrekturlesen und Eigener Prompt funktionieren mit allen Stufen.</translation>
+        <translation>Lass je nach App, in der du diktierst, unterschiedlich korrekturlesen. Viska prüft, welche App beim Start der Aufnahme aktiv ist. Chat, E-Mail und Notizen passen die Stufe Intuitiv an; Kein Korrekturlesen und Eigener Prompt funktionieren mit allen Stufen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4527"/>
@@ -1993,7 +1993,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4612"/>
         <source>Last app you dictated in: %1</source>
-        <translation>Zuletzt diktierte App: %1</translation>
+        <translation>Zuletzt diktiert in: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4621"/>
@@ -2051,7 +2051,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4803"/>
         <source>One per line. Viska gives these to the speech model and the proofreader so that they are spelled right more often.</source>
-        <translation>Eine pro Zeile. Viska gibt sie an das Spracherkennungsmodell und das Korrekturlesen weiter, damit sie häufiger richtig geschrieben werden.</translation>
+        <translation>Ein Eintrag pro Zeile. Viska gibt sie an das Spracherkennungsmodell und das Korrekturlesen weiter, damit sie häufiger richtig geschrieben werden.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4817"/>
@@ -2071,12 +2071,12 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4844"/>
         <source>Say “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” or “semicolon”. “Period” counts at the end of what you say or before a new line. Intuitive proofreading already understands these; this switch makes them work without proofreading.</source>
-        <translation>Sag „new line“, „new paragraph“, „question mark“, „exclamation mark“, „comma“, „colon“ oder „semicolon“ (englische Wörter). „Period“ zählt am Ende dessen, was du sagst, oder vor einer neuen Zeile. Intuitives Korrekturlesen versteht das bereits; dieser Schalter sorgt dafür, dass es auch ohne Korrekturlesen funktioniert.</translation>
+        <translation>Sag „new line“, „new paragraph“, „question mark“, „exclamation mark“, „comma“, „colon“ oder „semicolon“ (englische Wörter). „Period“ zählt am Ende dessen, was du sagst, oder vor einer neuen Zeile. Das Korrekturlesen im Modus Intuitiv versteht das bereits; dieser Schalter sorgt dafür, dass es auch ohne Korrekturlesen funktioniert.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4850"/>
         <source>Say “send” to press Enter</source>
-        <translation>„Send“ sagen, um Enter zu drücken</translation>
+        <translation>Sag „send“, um Enter zu drücken</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4861"/>
@@ -2091,7 +2091,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4879"/>
         <source>Players that were playing are paused when you start dictating and resume when you stop.</source>
-        <translation>Wiedergaben, die liefen, werden pausiert, wenn du mit dem Diktieren beginnst, und fortgesetzt, wenn du aufhörst.</translation>
+        <translation>Laufende Wiedergaben werden pausiert, wenn du mit dem Diktieren beginnst, und fortgesetzt, wenn du aufhörst.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4884"/>
@@ -2113,7 +2113,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4922"/>
         <source>For advanced users. The finished text is sent to this shell command, and what it prints replaces the text. If it fails or takes more than five seconds, the text is delivered unchanged.</source>
-        <translation>Für fortgeschrittene Nutzer. Der fertige Text wird an diesen Shell-Befehl gesendet, und seine Ausgabe ersetzt den Text. Schlägt er fehl oder dauert länger als fünf Sekunden, wird der Text unverändert geliefert.</translation>
+        <translation>Für fortgeschrittene Nutzer. Der fertige Text wird an diesen Shell-Befehl gesendet, und seine Ausgabe ersetzt den Text. Schlägt er fehl oder dauert länger als fünf Sekunden, wird der Text unverändert ausgegeben.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4932"/>
@@ -2162,7 +2162,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5100"/>
         <source>Insert text in the editor</source>
-        <translation>Text im Editor einfügen</translation>
+        <translation>Text in den Editor einfügen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5101"/>
@@ -2223,7 +2223,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5252"/>
         <source>Drop to import the file</source>
-        <translation>Zum Importieren der Datei hier ablegen</translation>
+        <translation>Datei zum Importieren hier ablegen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5353"/>
@@ -2409,7 +2409,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6022"/>
         <source>Copy setup command</source>
-        <translation>Setup-Befehl kopieren</translation>
+        <translation>Einrichtungsbefehl kopieren</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6034"/>
@@ -2464,7 +2464,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6136"/>
         <source>No dictation language has an installed model yet. Download one from the list below.</source>
-        <translation>Für keine Diktiersprache ist schon ein Modell installiert. Lade unten in der Liste eines herunter.</translation>
+        <translation>Für keine Diktiersprache ist bisher ein Modell installiert. Lade unten in der Liste eines herunter.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6156"/>
@@ -2812,7 +2812,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7277"/>
         <source>The host&apos;s keyring is locked, so it cannot proofread right now.</source>
-        <translation>Der Schlüsselbund des Hosts ist gesperrt, daher kann er gerade nicht korrekturlesen.</translation>
+        <translation>Der Schlüsselbund des Hosts ist gesperrt, daher kann der Host gerade nicht korrekturlesen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7278"/>
@@ -2882,7 +2882,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7409"/>
         <source>Lend this computer&apos;s GPU to your other devices: the Viska Voice keyboard on your phone or Viska on another computer send speech here and get text back. The host only listens on this computer (localhost) and is published privately through Tailscale, never on the open internet.</source>
-        <translation>Leihe die GPU dieses Computers deinen anderen Geräten: Die Tastatur Viska Voice auf deinem Handy oder Viska auf einem anderen Computer schicken Sprache hierher und erhalten Text zurück. Der Host lauscht nur auf diesem Computer (localhost) und wird privat über Tailscale veröffentlicht, nie im offenen Internet.</translation>
+        <translation>Stelle die GPU dieses Computers deinen anderen Geräten zur Verfügung: Die Tastatur Viska Voice auf deinem Handy oder Viska auf einem anderen Computer senden Sprache hierher und erhalten Text zurück. Der Host lauscht nur auf diesem Computer (localhost) und wird privat über Tailscale veröffentlicht, nie im offenen Internet.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7417"/>
@@ -3279,7 +3279,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8158"/>
         <source>A new certificate is created. Every device paired over the local network stops connecting and must scan the new pairing code. Devices that connect through Tailscale are not affected.</source>
-        <translation>Es wird ein neues Zertifikat erstellt. Alle Geräte, die über das lokale Netzwerk gekoppelt sind, können sich nicht mehr verbinden und müssen den neuen Kopplungscode scannen. Geräte, die über Tailscale verbinden, sind nicht betroffen.</translation>
+        <translation>Es wird ein neues Zertifikat erstellt. Alle Geräte, die über das lokale Netzwerk gekoppelt sind, können sich nicht mehr verbinden und müssen den neuen Kopplungscode scannen. Geräte, die sich über Tailscale verbinden, sind nicht betroffen.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8174"/>
@@ -3407,12 +3407,12 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8512"/>
         <source>Clipboard + optional auto-paste</source>
-        <translation>Zwischenablage + optionales Einfügen</translation>
+        <translation>Zwischenablage + optionales Auto-Einfügen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8513"/>
         <source>Type into the focused window</source>
-        <translation>Ins fokussierte Fenster tippen</translation>
+        <translation>Ins aktive Fenster tippen</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8516"/>
@@ -3437,7 +3437,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8538"/>
         <source>Windows copies the transcript, then sends Ctrl+V only if the same external window is still foreground. No Windows accessibility permission is required.</source>
-        <translation>Windows kopiert das Transkript und sendet dann Ctrl+V, aber nur, wenn dasselbe externe Fenster noch im Vordergrund ist. Eine Windows-Berechtigung für Bedienungshilfen ist nicht nötig.</translation>
+        <translation>Windows kopiert das Transkript und sendet dann Ctrl+V, aber nur, wenn dasselbe externe Fenster noch im Vordergrund ist. Eine Windows-Berechtigung für Barrierefreiheit ist nicht nötig.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8539"/>
@@ -3580,7 +3580,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9049"/>
         <source>Double-tap %1 and say a sentence. Double-tap it again when you are done.</source>
-        <translation>Tippe %1 doppelt und sag einen Satz. Tippe doppelt, wenn du fertig bist.</translation>
+        <translation>Tippe %1 doppelt und sag einen Satz. Tippe noch einmal doppelt, wenn du fertig bist.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9051"/>
@@ -3590,7 +3590,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9052"/>
         <source>Use the Record button below.</source>
-        <translation>Nutze unten die Taste „Aufnehmen“.</translation>
+        <translation>Nutze unten die Schaltfläche „Aufnehmen“.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9067"/>
@@ -3992,7 +3992,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../core/models/controller.py" line="648"/>
         <source>Copy and run the fixed setup command in a terminal. It installs CUDA libraries only inside Viska.</source>
-        <translation>Kopiere den festen Einrichtungsbefehl und führe ihn in einem Terminal aus. Er installiert CUDA-Bibliotheken nur innerhalb von Viska.</translation>
+        <translation>Kopiere den vorgegebenen Einrichtungsbefehl und führe ihn in einem Terminal aus. Er installiert CUDA-Bibliotheken nur innerhalb von Viska.</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="652"/>
@@ -4168,7 +4168,7 @@ Technische Details: %1</translation>
     <message>
         <location filename="../../tray.py" line="173"/>
         <source>Idle</source>
-        <translation>Ruhe</translation>
+        <translation>Bereit</translation>
     </message>
     <message>
         <location filename="../../tray.py" line="174"/>

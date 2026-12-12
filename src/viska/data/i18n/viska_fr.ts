@@ -8,7 +8,7 @@
         <source>Could not start the selected microphone. Check that it is connected and selected. In Windows Settings, open Privacy &amp; security &gt; Microphone and check microphone access for desktop apps.
 
 Technical details: %1</source>
-        <translation>Impossible de démarrer le microphone sélectionné. Vérifiez qu’il est branché et sélectionné. Dans les Paramètres de Windows, ouvrez Confidentialité et sécurité &gt; Microphone et vérifiez l’accès au microphone pour les applications de bureau.
+        <translation>Impossible d’activer le microphone sélectionné. Vérifiez qu’il est branché et sélectionné. Dans les Paramètres de Windows, ouvrez Confidentialité et sécurité &gt; Microphone et vérifiez l’accès au microphone pour les applications de bureau.
 
 Détails techniques : %1</translation>
     </message>
@@ -46,7 +46,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="655"/>
         <source>No text was selected</source>
-        <translation>Aucun texte n’était sélectionné</translation>
+        <translation>Aucun texte sélectionné</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="656"/>
@@ -211,7 +211,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="1664"/>
         <source>Add one under Cloud providers.</source>
-        <translation>Ajoutez-en un sous Fournisseurs cloud.</translation>
+        <translation>Ajoutez-en une sous Fournisseurs cloud.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1697"/>
@@ -261,12 +261,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="2065"/>
         <source>proofreading timed out on the host</source>
-        <translation>la relecture a expiré sur l’hôte</translation>
+        <translation>le délai de relecture a expiré sur l’hôte</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="2069"/>
         <source>The host could not proofread (%1). The text was inserted without proofreading.</source>
-        <translation>L’hôte n’a pas pu relire le texte (%1). Le texte a été inséré sans relecture.</translation>
+        <translation>L’hôte n’a pas pu effectuer la relecture (%1). Le texte a été inséré sans relecture.</translation>
     </message>
 </context>
 <context>
@@ -361,7 +361,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../host/setup.py" line="142"/>
         <source>No GPU detected (using the CPU)</source>
-        <translation>Aucun GPU détecté (le processeur est utilisé)</translation>
+        <translation>Aucun GPU détecté (CPU utilisé)</translation>
     </message>
     <message>
         <location filename="../../host/setup.py" line="166"/>
@@ -386,7 +386,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../host/setup.py" line="284"/>
         <source>Tailscale needs a one-time permission for your user. Run this command in a terminal, then try again:</source>
-        <translation>Tailscale a besoin d’une autorisation unique pour votre utilisateur. Exécutez cette commande dans un terminal, puis réessayez :</translation>
+        <translation>Tailscale a besoin d’une autorisation unique pour votre compte utilisateur. Exécutez cette commande dans un terminal, puis réessayez :</translation>
     </message>
     <message>
         <location filename="../../host/setup.py" line="288"/>
@@ -426,7 +426,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../host/setup.py" line="421"/>
         <source>A background service is not supported on this system.</source>
-        <translation>Un service en arrière-plan n’est pas pris en charge sur ce système.</translation>
+        <translation>Les services en arrière-plan ne sont pas pris en charge sur ce système.</translation>
     </message>
     <message>
         <location filename="../../host/setup.py" line="422"/>
@@ -518,7 +518,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/hotkeys/macos.py" line="491"/>
         <source>macOS did not re-enable the event tap</source>
-        <translation>macOS n’a pas réactivé l’event tap</translation>
+        <translation>macOS n’a pas réactivé la surveillance du clavier</translation>
     </message>
 </context>
 <context>
@@ -592,7 +592,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="968"/>
         <source>Type it instead</source>
-        <translation>Le saisir à la place</translation>
+        <translation>Saisir au clavier</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1001"/>
@@ -623,7 +623,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1129"/>
         <source>Optional. Viska then reads the keyboard directly, so it asks you first.</source>
-        <translation>Facultatif. Viska lit alors directement le clavier ; il vous le demande donc d’abord.</translation>
+        <translation>Facultatif. Viska lit alors directement le clavier ; il vous demande donc votre accord au préalable.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1132"/>
@@ -633,7 +633,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1135"/>
         <source>Viska cannot read the keyboard yet. Add your user to the input group, then log out and back in.</source>
-        <translation>Viska ne peut pas encore lire le clavier. Ajoutez votre utilisateur au groupe input, puis fermez la session et rouvrez-la.</translation>
+        <translation>Viska ne peut pas encore lire le clavier. Ajoutez votre compte utilisateur au groupe input, puis fermez la session et rouvrez-la.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1248"/>
@@ -752,7 +752,7 @@ Détails techniques : %1</translation>
         <location filename="../../ui/Main.qml" line="1757"/>
         <location filename="../../ui/Main.qml" line="3883"/>
         <source>Toggle dictation</source>
-        <translation>Activer/désactiver la dictée</translation>
+        <translation>Démarrer/arrêter la dictée</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1758"/>
@@ -927,7 +927,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1878"/>
         <source>Allow Input Monitoring so that Viska notices the shortcut in other apps.</source>
-        <translation>Autorisez la surveillance de l’entrée pour que Viska détecte le raccourci dans d’autres applications.</translation>
+        <translation>Autorisez « Surveillance de l’entrée » pour que Viska détecte le raccourci dans d’autres applications.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1879"/>
@@ -958,7 +958,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1907"/>
         <source>Allow Accessibility so that Viska can paste the text for you.</source>
-        <translation>Autorisez l’accessibilité pour que Viska puisse coller le texte à votre place.</translation>
+        <translation>Autorisez « Accessibilité » pour que Viska puisse coller le texte à votre place.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1913"/>
@@ -1097,7 +1097,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2198"/>
         <source>Understands context: removes filler words, false starts and cut-off sentences, and fills in words that are clearly missing.</source>
-        <translation>Comprend le contexte : supprime les mots de remplissage, les faux départs et les phrases interrompues, et complète les mots manifestement manquants.</translation>
+        <translation>Comprend le contexte : supprime les mots parasites, les faux départs et les phrases interrompues, et ajoute les mots manifestement manquants.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2199"/>
@@ -1321,7 +1321,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2902"/>
         <source>Cloud proofread</source>
-        <translation>Relecture dans le cloud</translation>
+        <translation>Relire dans le cloud</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2904"/>
@@ -1388,12 +1388,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3121"/>
         <source>Open Help</source>
-        <translation>Ouvrir l’aide</translation>
+        <translation>Ouvrir l’Aide</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3129"/>
         <source>Get started</source>
-        <translation>Premiers pas</translation>
+        <translation>Commencer</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3165"/>
@@ -1413,7 +1413,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3185"/>
         <source>On macOS, finished text is copied to the clipboard for Command+V. The double-press gestures and shortcuts require Input Monitoring; Viska explains the permission under System-wide dictation.</source>
-        <translation>Sous macOS, le texte terminé est copié dans le presse-papiers pour Commande+V. Les gestes de double appui et les raccourcis nécessitent la surveillance de l’entrée ; Viska explique cette autorisation sous Dictée sur tout le système.</translation>
+        <translation>Sous macOS, le texte terminé est copié dans le presse-papiers pour Commande+V. Les gestes de double appui et les raccourcis nécessitent l’autorisation « Surveillance de l’entrée » ; Viska explique cette autorisation sous Dictée sur tout le système.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3187"/>
@@ -1433,7 +1433,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3228"/>
         <source>Local speech models (Whisper and Cohere Transcribe) run on this computer. Optional cloud providers such as Deepgram, OpenAI, OpenRouter, xAI, Gemini and Mistral can be configured from Cloud providers when you want their models inside the same desktop workflow.</source>
-        <translation>Les modèles vocaux locaux (Whisper et Cohere Transcribe) s’exécutent sur cet ordinateur. Des fournisseurs cloud facultatifs comme Deepgram, OpenAI, OpenRouter, xAI, Gemini et Mistral peuvent être configurés sous Fournisseurs cloud si vous voulez utiliser leurs modèles dans le même flux de travail de bureau.</translation>
+        <translation>Les modèles vocaux locaux (Whisper et Cohere Transcribe) s’exécutent sur cet ordinateur. Des fournisseurs cloud facultatifs comme Deepgram, OpenAI, OpenRouter, xAI, Gemini et Mistral peuvent être configurés sous Fournisseurs cloud si vous souhaitez utiliser leurs modèles dans la même application.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3237"/>
@@ -1446,7 +1446,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3243"/>
         <source>Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, DeepSeek V4.1 Flash on Ollama Cloud, does not log or train on your text.</source>
-        <translation>Deux modes : Grammaire corrige l’orthographe, la ponctuation et la grammaire avec un minimum de modifications ; Intuitif supprime en plus les mots de remplissage, les faux départs et les phrases interrompues. Activez la relecture automatique dans les Réglages, ou utilisez le second raccourci d’enregistrement pour relire un seul enregistrement. La relecture locale passe par Ollama sur cet ordinateur ; l’option cloud recommandée, DeepSeek V4.1 Flash sur Ollama Cloud, ne conserve pas votre texte dans ses journaux et ne s’en sert pas pour s’entraîner.</translation>
+        <translation>Deux modes : Grammaire corrige l’orthographe, la ponctuation et la grammaire avec un minimum de modifications ; Intuitif supprime en plus les mots parasites, les faux départs et les phrases interrompues. Activez la relecture automatique dans les Réglages, ou utilisez le second raccourci d’enregistrement pour relire un seul enregistrement. La relecture locale passe par Ollama sur cet ordinateur ; l’option cloud recommandée, DeepSeek V4.1 Flash sur Ollama Cloud, ne journalise pas votre texte et ne l’utilise pas pour l’entraînement.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3250"/>
@@ -1481,7 +1481,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3306"/>
         <source>Local-first speech-to-text for Linux, Windows and macOS, with local Whisper and Cohere Transcribe models and optional cloud engines.</source>
-        <translation>Dictée vocale d’abord locale pour Linux, Windows et macOS, avec des modèles Whisper et Cohere Transcribe locaux et des moteurs cloud facultatifs.</translation>
+        <translation>Dictée vocale avant tout locale pour Linux, Windows et macOS, avec des modèles locaux Whisper et Cohere Transcribe et des moteurs cloud facultatifs.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3315"/>
@@ -1527,7 +1527,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3579"/>
         <source>System default</source>
-        <translation>Par défaut du système</translation>
+        <translation>Langue du système</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3614"/>
@@ -1537,7 +1537,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3623"/>
         <source>Auto-copy</source>
-        <translation>Copie auto</translation>
+        <translation>Copie automatique</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3632"/>
@@ -1592,7 +1592,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3696"/>
         <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
-        <translation>L’aperçu affiche du texte partiel pendant que Viska traite l’enregistrement terminé. Le mode par lot attend et n’insère que la transcription finale.</translation>
+        <translation>L’aperçu affiche du texte partiel pendant que Viska traite l’enregistrement terminé. L’option « Résultat final uniquement » attend et n’insère que la transcription finale.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3701"/>
@@ -1657,7 +1657,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3806"/>
         <source>Global hotkeys (work while other windows have focus)</source>
-        <translation>Raccourcis globaux (fonctionnent lorsque d’autres fenêtres ont le focus)</translation>
+        <translation>Raccourcis globaux (fonctionnent lorsque d’autres fenêtres sont actives)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3818"/>
@@ -1667,12 +1667,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3872"/>
         <source>Double-press left Command to record; hold Shift while doing it for the other proofreading choice; double-press right Command to switch language. The shortcuts above remain available as fallbacks. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
-        <translation>Double appui sur Commande gauche pour enregistrer ; maintenez Shift en même temps pour l’autre option de relecture ; double appui sur Commande droite pour changer de langue. Les raccourcis ci-dessus restent disponibles en secours. La surveillance de l’entrée est nécessaire pour écouter le clavier dans toute l’application. Comme alternative sans écoute, associez un raccourci macOS à « viska --toggle ».</translation>
+        <translation>Double appui sur Commande gauche pour enregistrer ; maintenez Shift en même temps pour l’autre option de relecture ; double appui sur Commande droite pour changer de langue. Les raccourcis ci-dessus restent disponibles en secours. L’autorisation « Surveillance de l’entrée » est nécessaire pour écouter le clavier dans toutes les applications. Comme alternative sans écoute, associez un raccourci macOS à « viska --toggle ».</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3934"/>
         <source>Push-to-talk hold works through the portal or X11 backends. The evdev backend is double-tap only.</source>
-        <translation>Le maintien pour parler fonctionne via les backends portail ou X11. Le backend evdev ne gère que le double appui.</translation>
+        <translation>Le mode « appuyer pour parler » fonctionne via les moteurs portail ou X11. Le moteur evdev ne gère que le double appui.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3948"/>
@@ -1683,12 +1683,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3963"/>
         <source>Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. On Wayland this needs wl-clipboard. You can also start it from the tray menu or with “viska --command”.</source>
-        <translation>Sélectionnez du texte dans une autre application, appuyez sur le raccourci et dites quoi faire, par exemple « raccourcis-le » ou « plus poli », puis appuyez de nouveau. Le modèle choisi sous Relecture réécrit le texte et Viska le colle par-dessus la sélection. Sous Wayland, wl-clipboard est nécessaire. Vous pouvez aussi le lancer depuis le menu de la zone de notification ou avec « viska --command ».</translation>
+        <translation>Sélectionnez du texte dans une autre application, appuyez sur le raccourci et dites quoi faire, par exemple « plus court » ou « plus poli », puis appuyez de nouveau. Le modèle choisi sous Relecture réécrit le texte et Viska le colle à la place de la sélection. Sous Wayland, wl-clipboard est nécessaire. Vous pouvez aussi le lancer depuis le menu de la zone de notification ou avec « viska --command ».</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3964"/>
         <source>Select text in another app, press the shortcut and say what to do, for example “make it shorter” or “more polite”, then press it again. The model chosen under Proofreading rewrites the text and Viska pastes it over the selection. You can also start it from the tray menu or with “viska --command”.</source>
-        <translation>Sélectionnez du texte dans une autre application, appuyez sur le raccourci et dites quoi faire, par exemple « raccourcis-le » ou « plus poli », puis appuyez de nouveau. Le modèle choisi sous Relecture réécrit le texte et Viska le colle par-dessus la sélection. Vous pouvez aussi le lancer depuis le menu de la zone de notification ou avec « viska --command ».</translation>
+        <translation>Sélectionnez du texte dans une autre application, appuyez sur le raccourci et dites quoi faire, par exemple « plus court » ou « plus poli », puis appuyez de nouveau. Le modèle choisi sous Relecture réécrit le texte et Viska le colle à la place de la sélection. Vous pouvez aussi le lancer depuis le menu de la zone de notification ou avec « viska --command ».</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3991"/>
@@ -1714,7 +1714,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4090"/>
         <source>Double-tap the key to start, double-tap again to stop. If you just added your user to the input group, log out and back in before testing. Backend status and fix hints live under System-wide dictation below.</source>
-        <translation>Appuyez deux fois sur la touche pour démarrer, puis deux fois de nouveau pour arrêter. Si vous venez d’ajouter votre utilisateur au groupe input, fermez la session et rouvrez-la avant de tester. L’état du backend et les conseils de dépannage se trouvent plus bas, sous Dictée sur tout le système.</translation>
+        <translation>Appuyez deux fois sur la touche pour démarrer, puis deux fois de nouveau pour arrêter. Si vous venez d’ajouter votre compte utilisateur au groupe input, fermez la session et rouvrez-la avant de tester. L’état du moteur et les conseils de dépannage se trouvent plus bas, sous Dictée sur tout le système.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4099"/>
@@ -1772,7 +1772,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4155"/>
         <source>CPU works on all supported machines and is the safe fallback. Apple Silicon uses Metal with GGML models. AMD Radeon and compatible Ryzen graphics use Viska&apos;s Vulkan GGML runtime when it is verified. NVIDIA CUDA is used by faster-whisper CT2 models.</source>
-        <translation>Le CPU fonctionne sur tous les ordinateurs pris en charge et constitue le repli sûr. Apple Silicon utilise Metal avec des modèles GGML. AMD Radeon et les graphiques Ryzen compatibles utilisent le runtime Vulkan GGML de Viska lorsqu’il est vérifié. NVIDIA CUDA est utilisé par les modèles CT2 de faster-whisper.</translation>
+        <translation>Le CPU fonctionne sur tous les ordinateurs pris en charge et constitue l’option de secours la plus sûre. Apple Silicon utilise Metal avec des modèles GGML. AMD Radeon et les processeurs graphiques Ryzen compatibles utilisent l’environnement d’exécution Vulkan GGML de Viska lorsqu’il est vérifié. NVIDIA CUDA est utilisé par les modèles CT2 de faster-whisper.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4170"/>
@@ -1872,7 +1872,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4399"/>
         <source>Ollama does not log or train on your text.</source>
-        <translation>Ollama ne conserve pas votre texte dans ses journaux et ne s’en sert pas pour s’entraîner.</translation>
+        <translation>Ollama ne journalise pas votre texte et ne l’utilise pas pour l’entraînement.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4401"/>
@@ -1927,7 +1927,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4518"/>
         <source>Proofread differently depending on the app you dictate in. Viska looks at which app is active when you start recording. Chat, Email and Notes adjust the Intuitive level; No proofreading and Own prompt work with every level.</source>
-        <translation>Relisez différemment selon l’application dans laquelle vous dictez. Viska regarde quelle application est active au début de l’enregistrement. Chat, E-mail et Notes ajustent le niveau Intuitif ; Aucune relecture et Prompt personnel fonctionnent avec tous les niveaux.</translation>
+        <translation>Adaptez la relecture selon l’application dans laquelle vous dictez. Viska détecte quelle application est active au début de l’enregistrement. Chat, E-mail et Notes ajustent le niveau Intuitif ; Aucune relecture et Prompt personnel fonctionnent avec tous les niveaux.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4527"/>
@@ -2029,13 +2029,13 @@ Détails techniques : %1</translation>
         <location filename="../../ui/Main.qml" line="4686"/>
         <location filename="../../ui/Main.qml" line="4687"/>
         <source>Heard as</source>
-        <translation>Entendu comme</translation>
+        <translation>Texte entendu</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4708"/>
         <location filename="../../ui/Main.qml" line="4709"/>
         <source>Write as</source>
-        <translation>Écrire comme</translation>
+        <translation>Remplacer par</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4731"/>
@@ -2071,7 +2071,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4844"/>
         <source>Say “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” or “semicolon”. “Period” counts at the end of what you say or before a new line. Intuitive proofreading already understands these; this switch makes them work without proofreading.</source>
-        <translation>Dites « new line », « new paragraph », « question mark », « exclamation mark », « comma », « colon » ou « semicolon » (mots en anglais). « Period » compte à la fin de ce que vous dites ou avant un retour à la ligne. La relecture intuitive comprend déjà ces mots ; cet interrupteur les fait fonctionner aussi sans relecture.</translation>
+        <translation>Dites « new line », « new paragraph », « question mark », « exclamation mark », « comma », « colon » ou « semicolon » (mots en anglais). « Period » compte à la fin de ce que vous dites ou avant un retour à la ligne. La relecture en mode Intuitif comprend déjà ces mots ; cette option les fait fonctionner aussi sans relecture.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4850"/>
@@ -2208,7 +2208,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5187"/>
         <source>The current meeting transcript has not been saved. A new transcript replaces it.</source>
-        <translation>La transcription de réunion actuelle n’a pas été sauvegardée. Une nouvelle transcription la remplacera.</translation>
+        <translation>La transcription de la réunion actuelle n’a pas été enregistrée. Une nouvelle transcription la remplacera.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5196"/>
@@ -2248,7 +2248,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5380"/>
         <source>Choose a recording or a video. Viska writes down what was said and who said it. Your Viska Server does the work; the sound is removed from it afterwards.</source>
-        <translation>Choisissez un enregistrement ou une vidéo. Viska note ce qui a été dit et qui l’a dit. Votre Viska Server fait le travail ; le son y est supprimé ensuite.</translation>
+        <translation>Choisissez un enregistrement ou une vidéo. Viska note ce qui a été dit et qui l’a dit. Votre Viska Server fait le travail ; le fichier audio en est ensuite supprimé.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5381"/>
@@ -2409,7 +2409,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6022"/>
         <source>Copy setup command</source>
-        <translation>Copier la commande de configuration</translation>
+        <translation>Copier la commande</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6034"/>
@@ -2509,7 +2509,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6306"/>
         <source>Automatic uses any installed compatible model. One multilingual model can serve several languages without separate assignments.</source>
-        <translation>Automatique utilise n’importe quel modèle compatible installé. Un modèle multilingue peut servir plusieurs langues sans attributions distinctes.</translation>
+        <translation>Automatique utilise n’importe quel modèle compatible installé. Un modèle multilingue peut prendre en charge plusieurs langues sans attributions distinctes.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6323"/>
@@ -2554,12 +2554,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6382"/>
         <source>Show recommended</source>
-        <translation>Afficher les recommandés</translation>
+        <translation>Modèles recommandés</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6383"/>
         <source>Show all models</source>
-        <translation>Afficher tous les modèles</translation>
+        <translation>Tous les modèles</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6442"/>
@@ -2596,7 +2596,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6629"/>
         <source>Optional runtime setup is required before this model can be used.</source>
-        <translation>Une configuration facultative du runtime est nécessaire avant de pouvoir utiliser ce modèle.</translation>
+        <translation>La configuration d’un environnement d’exécution facultatif est nécessaire avant de pouvoir utiliser ce modèle.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6642"/>
@@ -2646,7 +2646,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6844"/>
         <source>Saved only for this session. Recent segments are not stored in History or on disk.</source>
-        <translation>Conservé uniquement pour cette session. Les segments récents ne sont stockés ni dans l’Historique ni sur le disque.</translation>
+        <translation>Conservés uniquement pour cette session. Les segments récents ne sont stockés ni dans l’Historique ni sur le disque.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6851"/>
@@ -2706,7 +2706,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7011"/>
         <source>Pricing snapshot: %1.</source>
-        <translation>Instantané des tarifs : %1.</translation>
+        <translation>Tarifs au : %1.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7012"/>
@@ -2716,7 +2716,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7018"/>
         <source>Delete all usage data</source>
-        <translation>Supprimer toutes les données d’utilisation</translation>
+        <translation>Effacer les données d’utilisation</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7053"/>
@@ -2812,7 +2812,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7277"/>
         <source>The host&apos;s keyring is locked, so it cannot proofread right now.</source>
-        <translation>Le trousseau de l’hôte est verrouillé ; il ne peut donc pas relire pour le moment.</translation>
+        <translation>Le trousseau de l’hôte est verrouillé ; la relecture est donc impossible pour le moment.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7278"/>
@@ -2842,7 +2842,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7348"/>
         <source>The local network could not be started. Try switching it off and on again.</source>
-        <translation>Le réseau local n’a pas pu démarrer. Essayez de le désactiver puis de le réactiver.</translation>
+        <translation>L’accès sur le réseau local n’a pas pu démarrer. Essayez de le désactiver puis de le réactiver.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7350"/>
@@ -2852,7 +2852,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7352"/>
         <source>The background service is being restarted so that it serves the local network. If this stays, restart the service below.</source>
-        <translation>Le service en arrière-plan redémarre pour desservir le réseau local. Si ce message persiste, redémarrez le service ci-dessous.</translation>
+        <translation>Le service en arrière-plan redémarre pour répondre sur le réseau local. Si ce message persiste, redémarrez le service ci-dessous.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7357"/>
@@ -2882,7 +2882,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7409"/>
         <source>Lend this computer&apos;s GPU to your other devices: the Viska Voice keyboard on your phone or Viska on another computer send speech here and get text back. The host only listens on this computer (localhost) and is published privately through Tailscale, never on the open internet.</source>
-        <translation>Prêtez le GPU de cet ordinateur à vos autres appareils : le clavier Viska Voice de votre téléphone ou Viska sur un autre ordinateur envoient la voix ici et reçoivent du texte en retour. L’hôte n’écoute que sur cet ordinateur (localhost) et est publié en privé via Tailscale, jamais sur l’internet ouvert.</translation>
+        <translation>Prêtez le GPU de cet ordinateur à vos autres appareils : le clavier Viska Voice de votre téléphone ou Viska sur un autre ordinateur y envoient l’audio et reçoivent du texte en retour. L’hôte n’écoute que sur cet ordinateur (localhost) et est publié en privé via Tailscale, jamais sur l’Internet public.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7417"/>
@@ -2918,7 +2918,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7492"/>
         <source>Requests: %1 (%2 failed)</source>
-        <translation>Requêtes : %1 (%2 échouées)</translation>
+        <translation>Requêtes : %1 (%2 en échec)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7500"/>
@@ -3006,7 +3006,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7634"/>
         <source>A phone or another computer may replace this host&apos;s proofreading instructions for its own dictations. Without one, the host&apos;s prompt is used.</source>
-        <translation>Un téléphone ou un autre ordinateur peut remplacer les instructions de relecture de cet hôte pour ses propres dictées. Sans prompt de ce type, le prompt de l’hôte est utilisé.</translation>
+        <translation>Un téléphone ou un autre ordinateur peut remplacer les instructions de relecture de cet hôte pour ses propres dictées. À défaut, le prompt de l’hôte est utilisé.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7637"/>
@@ -3103,7 +3103,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7802"/>
         <source>Open the Tailscale admin page</source>
-        <translation>Ouvrir la page d’administration de Tailscale</translation>
+        <translation>Ouvrir la console Tailscale</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7807"/>
@@ -3123,7 +3123,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7832"/>
         <source>The background service serves the local network.</source>
-        <translation>Le service en arrière-plan dessert le réseau local.</translation>
+        <translation>Le service en arrière-plan répond sur le réseau local.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7853"/>
@@ -3219,7 +3219,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8047"/>
         <source>A background service is not supported on this system.</source>
-        <translation>Un service en arrière-plan n’est pas pris en charge sur ce système.</translation>
+        <translation>Les services en arrière-plan ne sont pas pris en charge sur ce système.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8048"/>
@@ -3229,7 +3229,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8067"/>
         <source>To keep the service running when you are logged out, run once in a terminal: %1</source>
-        <translation>Pour que le service continue de fonctionner lorsque vous êtes déconnecté, exécutez une fois dans un terminal : %1</translation>
+        <translation>Pour que le service continue de fonctionner lorsque votre session est fermée, exécutez une fois dans un terminal : %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8083"/>
@@ -3304,7 +3304,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8230"/>
         <source>The host serves one model per language. The suggestion fits your GPU; larger models are more accurate but need more video memory. Models that are not installed can be downloaded here.</source>
-        <translation>L’hôte utilise un modèle par langue. La suggestion convient à votre GPU ; les modèles plus grands sont plus précis mais demandent plus de mémoire vidéo. Les modèles non installés peuvent être téléchargés ici.</translation>
+        <translation>L’hôte utilise un modèle par langue. Le modèle suggéré convient à votre GPU ; les modèles plus grands sont plus précis mais demandent plus de mémoire vidéo. Les modèles non installés peuvent être téléchargés ici.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8273"/>
@@ -3314,7 +3314,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8274"/>
         <source>Not installed yet. The host cannot serve this language until it is downloaded.</source>
-        <translation>Pas encore installé. L’hôte ne peut pas servir cette langue tant qu’il n’est pas téléchargé.</translation>
+        <translation>Pas encore installé. L’hôte ne peut pas prendre en charge cette langue tant que le modèle n’est pas téléchargé.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8331"/>
@@ -3370,7 +3370,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8421"/>
         <source>Install ydotool 1.0 or later from your distribution, give your user access to /dev/uinput, then run: systemctl --user enable --now ydotool.service</source>
-        <translation>Installez ydotool 1.0 ou une version ultérieure depuis votre distribution, donnez à votre utilisateur l’accès à /dev/uinput, puis exécutez : systemctl --user enable --now ydotool.service</translation>
+        <translation>Installez ydotool 1.0 ou une version ultérieure depuis votre distribution, donnez à votre compte utilisateur l’accès à /dev/uinput, puis exécutez : systemctl --user enable --now ydotool.service</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8452"/>
@@ -3472,7 +3472,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8587"/>
         <source>Delivered to Viska&apos;s own editor.</source>
-        <translation>Remis à l’éditeur de Viska.</translation>
+        <translation>Inséré dans l’éditeur de Viska.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8594"/>
@@ -3508,7 +3508,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8721"/>
         <source>The double-tap hotkey reads raw keyboard events from /dev/input — technically the same capability as a keylogger. Viska only reacts to the chosen modifier key and discards everything else, but enabling this means trusting that claim; the source code is open for inspection.</source>
-        <translation>Le raccourci à double appui lit les événements bruts du clavier depuis /dev/input — techniquement la même capacité qu’un keylogger. Viska ne réagit qu’à la touche de modification choisie et ignore tout le reste, mais l’activer suppose de croire cette affirmation ; le code source est ouvert et peut être inspecté.</translation>
+        <translation>Le raccourci à double appui lit les événements bruts du clavier depuis /dev/input — techniquement la même capacité qu’un enregistreur de frappe. Viska ne réagit qu’à la touche de modification choisie et ignore tout le reste, mais l’activer suppose de faire confiance à cette affirmation ; le code source est ouvert et peut être inspecté.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8728"/>
@@ -3534,7 +3534,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8778"/>
         <source>Double-press gestures need a Windows keyboard hook that sees every key you press, in every app — technically the same capability as a keylogger. Viska only looks at when Ctrl and Shift go up and down, ignores its own paste keystrokes, and never stores or sends any keys. The source code is open for inspection.</source>
-        <translation>Les gestes de double appui nécessitent un hook clavier Windows qui voit chaque touche que vous pressez, dans toutes les applications — techniquement la même capacité qu’un keylogger. Viska observe seulement quand Ctrl et Shift sont enfoncées et relâchées, ignore ses propres frappes de collage et ne stocke ni n’envoie jamais aucune touche. Le code source est ouvert et peut être inspecté.</translation>
+        <translation>Les gestes de double appui nécessitent un intercepteur clavier Windows (hook) qui voit chaque touche sur laquelle vous appuyez, dans toutes les applications — techniquement la même capacité qu’un enregistreur de frappe. Viska observe seulement quand Ctrl et Shift sont enfoncées et relâchées, ignore ses propres frappes de collage et ne stocke ni n’envoie aucune touche. Le code source est ouvert et peut être inspecté.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8785"/>
@@ -3580,7 +3580,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9049"/>
         <source>Double-tap %1 and say a sentence. Double-tap it again when you are done.</source>
-        <translation>Appuyez deux fois sur %1 et dites une phrase. Appuyez de nouveau deux fois quand vous avez terminé.</translation>
+        <translation>Appuyez deux fois sur %1 et dites une phrase. Faites un nouveau double appui quand vous avez terminé.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9051"/>
@@ -3637,12 +3637,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9189"/>
         <source>Want cleaner text? Turn on proofreading in Settings.</source>
-        <translation>Envie d’un texte plus propre ? Activez la relecture dans les Réglages.</translation>
+        <translation>Envie d’un texte plus soigné ? Activez la relecture dans les Réglages.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9196"/>
         <source>Open proofreading settings</source>
-        <translation>Ouvrir les réglages de la relecture</translation>
+        <translation>Réglages de relecture</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9231"/>
@@ -3707,7 +3707,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9425"/>
         <source>Speak — the bar should move.</source>
-        <translation>Parlez — la barre doit bouger.</translation>
+        <translation>Parlez — la barre devrait bouger.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9459"/>
@@ -3818,12 +3818,12 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/meeting.py" line="667"/>
         <source>The Viska Server could not transcribe the meeting.</source>
-        <translation>Le Viska Server n’a pas pu transcrire la réunion.</translation>
+        <translation>Viska Server n’a pas pu transcrire la réunion.</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="682"/>
         <source>The Viska Server is unavailable. Check its connection.</source>
-        <translation>Le Viska Server est indisponible. Vérifiez sa connexion.</translation>
+        <translation>Viska Server est indisponible. Vérifiez la connexion.</translation>
     </message>
     <message>
         <location filename="../../core/meeting.py" line="744"/>
@@ -3863,14 +3863,14 @@ Détails techniques : %1</translation>
         <source>This model uses an optional local NVIDIA runtime. Install it under your user account with:
 
 %1</source>
-        <translation>Ce modèle utilise un runtime NVIDIA local facultatif. Installez-le dans votre compte utilisateur avec :
+        <translation>Ce modèle utilise un environnement d’exécution NVIDIA local facultatif. Installez-le pour votre compte utilisateur avec :
 
 %1</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="237"/>
         <source>Nemotron requires the optional sherpa-onnx runtime. Install the Viska package that includes Nemotron support, or in a source install run: pip install &quot;viska[nemotron]&quot;.</source>
-        <translation>Nemotron nécessite le runtime facultatif sherpa-onnx. Installez le paquet Viska qui inclut la prise en charge de Nemotron ou, pour une installation depuis les sources, exécutez : pip install "viska[nemotron]".</translation>
+        <translation>Nemotron nécessite l’environnement d’exécution facultatif sherpa-onnx. Installez le paquet Viska qui inclut la prise en charge de Nemotron ou, pour une installation depuis les sources, exécutez : pip install &quot;viska[nemotron]&quot;.</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="488"/>
@@ -3947,7 +3947,7 @@ Détails techniques : %1</translation>
         <location filename="../../core/models/controller.py" line="573"/>
         <location filename="../../core/models/controller.py" line="584"/>
         <source>detected, backend unavailable</source>
-        <translation>détecté, backend indisponible</translation>
+        <translation>détecté, moteur indisponible</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="576"/>
@@ -3962,7 +3962,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/models/controller.py" line="593"/>
         <source>NVIDIA GPU detected: %1. The optional Viska CUDA runtime is not ready yet.</source>
-        <translation>GPU NVIDIA détecté : %1. Le runtime CUDA facultatif de Viska n’est pas encore prêt.</translation>
+        <translation>GPU NVIDIA détecté : %1. L’environnement d’exécution CUDA facultatif de Viska n’est pas encore prêt.</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="597"/>
@@ -3982,7 +3982,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/models/controller.py" line="639"/>
         <source>The guided NVIDIA accelerator is available in the Linux Debian package.</source>
-        <translation>L’accélérateur NVIDIA guidé est disponible dans le paquet Debian pour Linux.</translation>
+        <translation>La configuration guidée de l’accélération NVIDIA est disponible dans le paquet Debian pour Linux.</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="643"/>
@@ -3992,7 +3992,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/models/controller.py" line="648"/>
         <source>Copy and run the fixed setup command in a terminal. It installs CUDA libraries only inside Viska.</source>
-        <translation>Copiez et exécutez la commande de configuration fixe dans un terminal. Elle installe les bibliothèques CUDA uniquement à l’intérieur de Viska.</translation>
+        <translation>Copiez et exécutez la commande de configuration prédéfinie dans un terminal. Elle installe les bibliothèques CUDA uniquement dans Viska.</translation>
     </message>
     <message>
         <location filename="../../core/models/controller.py" line="652"/>
@@ -4010,7 +4010,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/inject/router.py" line="296"/>
         <source>Automatic paste was not attempted. Your text remains in Recent segments if enabled. Check System-wide setup and try Copy segment again.</source>
-        <translation>Le collage automatique n’a pas été tenté. Votre texte reste dans Segments récents s’ils sont activés. Vérifiez Dictée sur tout le système et réessayez avec Copier le segment.</translation>
+        <translation>Le collage automatique n’a pas été tenté. Votre texte reste dans Segments récents si cette option est activée. Vérifiez Dictée sur tout le système et réessayez avec Copier le segment.</translation>
     </message>
 </context>
 <context>
@@ -4018,7 +4018,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../core/hotkeys/portal.py" line="108"/>
         <source>Toggle dictation</source>
-        <translation>Activer/désactiver la dictée</translation>
+        <translation>Démarrer/arrêter la dictée</translation>
     </message>
     <message>
         <location filename="../../core/hotkeys/portal.py" line="109"/>
@@ -4052,7 +4052,7 @@ Détails techniques : %1</translation>
         <location filename="../../core/proofread/controller.py" line="167"/>
         <location filename="../../core/proofread/controller.py" line="290"/>
         <source>Add one under Cloud providers.</source>
-        <translation>Ajoutez-en un sous Fournisseurs cloud.</translation>
+        <translation>Ajoutez-en une sous Fournisseurs cloud.</translation>
     </message>
     <message>
         <location filename="../../core/proofread/controller.py" line="278"/>
@@ -4173,7 +4173,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../tray.py" line="174"/>
         <source>Listening</source>
-        <translation>Écoute</translation>
+        <translation>En écoute</translation>
     </message>
     <message>
         <location filename="../../tray.py" line="175"/>
@@ -4243,7 +4243,7 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../tray.py" line="322"/>
         <source>Language: %1 — switch to %2</source>
-        <translation>Langue : %1 — passer à %2</translation>
+        <translation>Langue : %1 — basculer vers %2</translation>
     </message>
     <message>
         <location filename="../../tray.py" line="332"/>

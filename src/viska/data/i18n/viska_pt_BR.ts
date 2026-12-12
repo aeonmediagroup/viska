@@ -98,7 +98,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="759"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
-        <translation>Instale o extra de áudio: pip install "viska[stt]"</translation>
+        <translation>Instale o complemento de áudio: pip install &quot;viska[stt]&quot;</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1070"/>
@@ -211,7 +211,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../core/dictation.py" line="1664"/>
         <source>Add one under Cloud providers.</source>
-        <translation>Adicione um em Provedores de nuvem.</translation>
+        <translation>Adicione uma em Provedores de nuvem.</translation>
     </message>
     <message>
         <location filename="../../core/dictation.py" line="1697"/>
@@ -338,7 +338,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../host/controller.py" line="411"/>
         <source>The host server could not be started. See the log.</source>
-        <translation>Não foi possível iniciar o servidor host. Veja o registro.</translation>
+        <translation>Não foi possível iniciar o servidor host. Veja o log.</translation>
     </message>
     <message>
         <location filename="../../host/controller.py" line="426"/>
@@ -353,7 +353,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../host/controller.py" line="487"/>
         <source>The host server stopped unexpectedly. See the log.</source>
-        <translation>O servidor host parou inesperadamente. Veja o registro.</translation>
+        <translation>O servidor host parou inesperadamente. Veja o log.</translation>
     </message>
 </context>
 <context>
@@ -426,7 +426,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../host/setup.py" line="421"/>
         <source>A background service is not supported on this system.</source>
-        <translation>Um serviço em segundo plano não é compatível com este sistema.</translation>
+        <translation>Serviços em segundo plano não são compatíveis com este sistema.</translation>
     </message>
     <message>
         <location filename="../../host/setup.py" line="422"/>
@@ -446,7 +446,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../host/setup.py" line="428"/>
         <source>The service manager reported an error. See the log for details.</source>
-        <translation>O gerenciador de serviços informou um erro. Veja o registro para mais detalhes.</translation>
+        <translation>O gerenciador de serviços informou um erro. Veja o log para mais detalhes.</translation>
     </message>
     <message>
         <location filename="../../host/setup.py" line="431"/>
@@ -490,7 +490,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../core/inject/backends.py" line="484"/>
         <source>Paste with Command+V.</source>
-        <translation>Cole com Comando+V.</translation>
+        <translation>Cole com Command+V.</translation>
     </message>
     <message>
         <location filename="../../core/inject/backends.py" line="485"/>
@@ -628,7 +628,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1132"/>
         <source>Double-tap %1 to start or stop.</source>
-        <translation>Toque duas vezes em %1 para iniciar ou parar.</translation>
+        <translation>Pressione %1 duas vezes para iniciar ou parar.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1135"/>
@@ -682,7 +682,7 @@ Detalhes técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="1286"/>
         <location filename="../../ui/Main.qml" line="4043"/>
         <source>Double-tap to dictate</source>
-        <translation>Toque duas vezes para ditar</translation>
+        <translation>Toque duplo para ditar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1323"/>
@@ -890,7 +890,7 @@ Detalhes técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="1855"/>
         <location filename="../../ui/Main.qml" line="1982"/>
         <source>Double-tap %1</source>
-        <translation>Toque duas vezes em %1</translation>
+        <translation>Pressione duas vezes %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1857"/>
@@ -927,7 +927,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="1878"/>
         <source>Allow Input Monitoring so that Viska notices the shortcut in other apps.</source>
-        <translation>Permita o Monitoramento de Entrada para que o Viska perceba o atalho em outros aplicativos.</translation>
+        <translation>Permita o Monitoramento de Entrada para que o Viska detecte o atalho em outros aplicativos.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="1879"/>
@@ -1048,7 +1048,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2119"/>
         <source>Desktop</source>
-        <translation>Mesa</translation>
+        <translation>Área de Trabalho</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2120"/>
@@ -1063,7 +1063,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2122"/>
         <source>Music</source>
-        <translation>Música</translation>
+        <translation>Músicas</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2123"/>
@@ -1097,7 +1097,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="2198"/>
         <source>Understands context: removes filler words, false starts and cut-off sentences, and fills in words that are clearly missing.</source>
-        <translation>Entende o contexto: remove palavras de preenchimento, falsos começos e frases interrompidas e completa palavras que claramente faltam.</translation>
+        <translation>Entende o contexto: remove vícios de linguagem, recomeços e frases interrompidas e completa palavras que claramente faltam.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="2199"/>
@@ -1357,7 +1357,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3072"/>
         <source>Recording — double-tap Command to stop</source>
-        <translation>Gravando — toque duas vezes em Comando para parar</translation>
+        <translation>Gravando — pressione Command duas vezes para parar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3073"/>
@@ -1393,7 +1393,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3129"/>
         <source>Get started</source>
-        <translation>Primeiros passos</translation>
+        <translation>Começar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3165"/>
@@ -1413,7 +1413,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3185"/>
         <source>On macOS, finished text is copied to the clipboard for Command+V. The double-press gestures and shortcuts require Input Monitoring; Viska explains the permission under System-wide dictation.</source>
-        <translation>No macOS, o texto pronto é copiado para a área de transferência para colar com Comando+V. Os gestos de toque duplo e os atalhos exigem o Monitoramento de Entrada; o Viska explica a permissão em Ditado em todo o sistema.</translation>
+        <translation>No macOS, o texto pronto é copiado para a área de transferência para colar com Command+V. Os gestos de toque duplo e os atalhos exigem o Monitoramento de Entrada; o Viska explica a permissão em Ditado em todo o sistema.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3187"/>
@@ -1446,7 +1446,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3243"/>
         <source>Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, DeepSeek V4.1 Flash on Ollama Cloud, does not log or train on your text.</source>
-        <translation>Dois modos: Gramática corrige ortografia, pontuação e gramática com o mínimo de alterações; Intuitivo também remove palavras de preenchimento, falsos começos e frases interrompidas. Ative a revisão automática em Configurações ou use o segundo atalho de gravação para revisar uma única gravação. A revisão local roda pelo Ollama neste computador; a opção de nuvem recomendada, o DeepSeek V4.1 Flash no Ollama Cloud, não registra seu texto nem treina com ele.</translation>
+        <translation>Dois modos: Gramática corrige ortografia, pontuação e gramática com o mínimo de alterações; Intuitivo também remove vícios de linguagem, recomeços e frases interrompidas. Ative a revisão automática em Configurações ou use o segundo atalho de gravação para revisar uma única gravação. A revisão local roda pelo Ollama neste computador; a opção de nuvem recomendada, o DeepSeek V4.1 Flash no Ollama Cloud, não registra seu texto nem treina com ele.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3250"/>
@@ -1592,7 +1592,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3692"/>
         <source>Preview shows partial text while Viska processes the finished recording. Batch waits and inserts only the final transcript.</source>
-        <translation>A prévia mostra texto parcial enquanto o Viska processa a gravação concluída. O modo em lote espera e insere apenas a transcrição final.</translation>
+        <translation>A prévia mostra texto parcial enquanto o Viska processa a gravação concluída. A opção “Somente o resultado final” espera e insere apenas a transcrição final.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3697"/>
@@ -1662,12 +1662,12 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="3814"/>
         <source>Enable double-tap left Command to start or stop dictation</source>
-        <translation>Ativar toque duplo em Comando esquerdo para iniciar ou parar o ditado</translation>
+        <translation>Ativar toque duplo em Command esquerdo para iniciar ou parar o ditado</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3868"/>
         <source>Double-press left Command to record; hold Shift while doing it for the other proofreading choice; double-press right Command to switch language. The shortcuts above remain available as fallbacks. Input Monitoring is required for app-wide keyboard listening. For a no-listener alternative, bind a macOS Shortcut to “viska --toggle”.</source>
-        <translation>Pressione duas vezes Comando esquerdo para gravar; segure Shift ao fazer isso para a outra opção de revisão; pressione duas vezes Comando direito para trocar de idioma. Os atalhos acima continuam disponíveis como alternativa. O Monitoramento de Entrada é necessário para ouvir o teclado em todo o aplicativo. Como alternativa sem escuta, associe um atalho do macOS a “viska --toggle”.</translation>
+        <translation>Pressione duas vezes Command esquerdo para gravar; segure Shift ao fazer isso para a outra opção de revisão; pressione duas vezes Command direito para trocar de idioma. Os atalhos acima continuam disponíveis como alternativa. O Monitoramento de Entrada é necessário para ouvir o teclado em todos os aplicativos. Como alternativa sem escuta, associe um atalho no app Atalhos do macOS a “viska --toggle”.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3930"/>
@@ -1704,7 +1704,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4024"/>
         <source>Double-press Ctrl to dictate</source>
-        <translation>Pressione Ctrl duas vezes para ditar</translation>
+        <translation>Pressionar Ctrl duas vezes para ditar</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4057"/>
@@ -1714,7 +1714,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4086"/>
         <source>Double-tap the key to start, double-tap again to stop. If you just added your user to the input group, log out and back in before testing. Backend status and fix hints live under System-wide dictation below.</source>
-        <translation>Toque duas vezes na tecla para iniciar e toque duas vezes de novo para parar. Se você acabou de adicionar seu usuário ao grupo input, saia da sessão e entre novamente antes de testar. O status do backend e as dicas de correção estão mais abaixo, em Ditado em todo o sistema.</translation>
+        <translation>Pressione a tecla duas vezes para iniciar e pressione duas vezes novamente para parar. Se você acabou de adicionar seu usuário ao grupo input, saia da sessão e entre novamente antes de testar. O status do backend e as dicas de correção estão mais abaixo, em Ditado em todo o sistema.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4095"/>
@@ -1867,7 +1867,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4392"/>
         <source>by %1 (%2)</source>
-        <translation>por %1 (%2)</translation>
+        <translation>com %1 (%2)</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4395"/>
@@ -1902,7 +1902,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4428"/>
         <source>Prompt sent to the model. Editing this creates a custom prompt that replaces the bundled prompts for all levels:</source>
-        <translation>Prompt enviado ao modelo. Se você editá-lo, será criado um prompt próprio que substitui os prompts incluídos em todos os níveis:</translation>
+        <translation>Prompt enviado ao modelo. Se você editá-lo, será criado um prompt próprio que substitui os prompts padrão em todos os níveis:</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4487"/>
@@ -1912,12 +1912,12 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4488"/>
         <source>Using the bundled prompt for the chosen level</source>
-        <translation>Usando o prompt incluído para o nível escolhido</translation>
+        <translation>Usando o prompt padrão para o nível escolhido</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4492"/>
         <source>Reset to bundled prompt</source>
-        <translation>Restaurar o prompt incluído</translation>
+        <translation>Restaurar o prompt padrão</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4505"/>
@@ -2071,7 +2071,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="4840"/>
         <source>Say “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” or “semicolon”. “Period” counts at the end of what you say or before a new line. Intuitive proofreading already understands these; this switch makes them work without proofreading.</source>
-        <translation>Diga “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” ou “semicolon” (palavras em inglês). “Period” vale no fim do que você diz ou antes de uma nova linha. A revisão intuitiva já entende isso; esta chave faz funcionar também sem revisão.</translation>
+        <translation>Diga “new line”, “new paragraph”, “question mark”, “exclamation mark”, “comma”, “colon” ou “semicolon” (palavras em inglês). “Period” vale no fim do que você diz ou antes de uma nova linha. O modo Intuitivo de revisão já entende isso; esta opção faz funcionar também sem revisão.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4846"/>
@@ -2141,7 +2141,7 @@ Detalhes técnicos: %1</translation>
         <location filename="../../ui/Main.qml" line="4965"/>
         <location filename="../../ui/Main.qml" line="7317"/>
         <source>Host mode – share GPU</source>
-        <translation>Modo host — compartilhar a GPU</translation>
+        <translation>Modo host – compartilhar a GPU</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="4974"/>
@@ -2152,7 +2152,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="5000"/>
         <source>Log file: %1</source>
-        <translation>Arquivo de registro: %1</translation>
+        <translation>Arquivo de log: %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="5088"/>
@@ -2459,7 +2459,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6131"/>
         <source>The host serves none of your rotation languages yet.</source>
-        <translation>O host ainda não oferece nenhum dos idiomas do seu rodízio.</translation>
+        <translation>O host ainda não oferece nenhum dos idiomas da sua alternância.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6132"/>
@@ -2474,12 +2474,12 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6157"/>
         <source>Add to rotation</source>
-        <translation>Adicionar ao rodízio</translation>
+        <translation>Adicionar à alternância</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6205"/>
         <source>In language rotation</source>
-        <translation>No rodízio de idiomas</translation>
+        <translation>Na alternância de idiomas</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6223"/>
@@ -2646,7 +2646,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="6840"/>
         <source>Saved only for this session. Recent segments are not stored in History or on disk.</source>
-        <translation>Guardado apenas nesta sessão. Os segmentos recentes não são armazenados no Histórico nem no disco.</translation>
+        <translation>Mantidos apenas nesta sessão. Os segmentos recentes não são armazenados no Histórico nem no disco.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="6847"/>
@@ -2706,7 +2706,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="7007"/>
         <source>Pricing snapshot: %1.</source>
-        <translation>Instantâneo de preços: %1.</translation>
+        <translation>Preços de referência: %1.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7008"/>
@@ -3219,7 +3219,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8043"/>
         <source>A background service is not supported on this system.</source>
-        <translation>Um serviço em segundo plano não é compatível com este sistema.</translation>
+        <translation>Serviços em segundo plano não são compatíveis com este sistema.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8044"/>
@@ -3498,7 +3498,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="8672"/>
         <source>not used on this desktop</source>
-        <translation>não usado neste desktop</translation>
+        <translation>não usado neste ambiente de trabalho</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8707"/>
@@ -3580,7 +3580,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9045"/>
         <source>Double-tap %1 and say a sentence. Double-tap it again when you are done.</source>
-        <translation>Toque duas vezes em %1 e diga uma frase. Toque duas vezes de novo quando terminar.</translation>
+        <translation>Pressione %1 duas vezes e diga uma frase. Pressione duas vezes novamente quando terminar.</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9047"/>
@@ -3687,7 +3687,7 @@ Detalhes técnicos: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="9319"/>
         <source>Review changes</source>
-        <translation>Revisar alterações</translation>
+        <translation>Conferir alterações</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="9381"/>
@@ -4052,7 +4052,7 @@ Detalhes técnicos: %1</translation>
         <location filename="../../core/proofread/controller.py" line="167"/>
         <location filename="../../core/proofread/controller.py" line="290"/>
         <source>Add one under Cloud providers.</source>
-        <translation>Adicione um em Provedores de nuvem.</translation>
+        <translation>Adicione uma em Provedores de nuvem.</translation>
     </message>
     <message>
         <location filename="../../core/proofread/controller.py" line="278"/>

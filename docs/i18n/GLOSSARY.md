@@ -21,6 +21,10 @@ Never translate:
   Whisper, KB-Whisper, Cohere Transcribe 2, Ollama, Ollama Cloud, OpenRouter,
   DeepSeek, Gemma, Tailscale, Metal, CUDA, Vulkan, FFmpeg, Markdown, SRT, VTT.
 - Key names (⌘, Ctrl, Shift, Alt, Enter, Esc), file extensions, commands, paths.
+- The Command key follows Apple's own name for it in each language: sv "Kommando", de "Befehlstaste", es "Comando" (feminine with "tecla": "la tecla Comando izquierda"), fr "Commande", pt_BR "Command". Other key names stay as above.
+- Double-tap on a keyboard key is a press, not a touch: de "doppelt drücken", es "pulsar dos veces / doble pulsación", fr "double appui", pt_BR "pressionar duas vezes".
+- "Get started" on the welcome button means start using the app: de "Loslegen", es "Empezar", fr "Commencer", pt_BR "Começar".
+- Mode names are proper names: write "Intuitiv / Intuitivo / Intuitif" as the mode, not as a loose adjective.
 - Placeholders (`%1`, `%2`, `%n`, `%L1`, ...), HTML tags, `&` mnemonics and
   line breaks are kept exactly as in the source.
 - Use the language's own typographic quotes and keep the source's ellipsis
@@ -43,13 +47,13 @@ Never translate:
 | meeting transcript | mötesutskrift | Meeting-Transkript | transcripción de la reunión | transcription de la réunion | transcrição da reunião |
 | speaker(s) (a person talking) | talare | Sprecher | hablante(s) | intervenant(s) | falante(s) |
 | speech model | taligenkänningsmodell / talmodell | Spracherkennungsmodell | modelo de voz | modèle vocal | modelo de voz |
-| language rotation (cycling dictation languages) | språkväxling | Sprachwechsel | rotación de idiomas | rotation des langues | rodízio de idiomas |
+| language rotation (cycling dictation languages) | språkväxling | Sprachwechsel | rotación de idiomas | rotation des langues | alternância de idiomas |
 | replacements | ersättningar | Ersetzungen | reemplazos | remplacements | substituições |
 | names and terms | namn och termer | Namen und Begriffe | nombres y términos | noms et termes | nomes e termos |
 | spoken punctuation | talade skiljetecken | Gesprochene Satzzeichen | puntuación hablada | ponctuation dictée | pontuação falada |
 | push-to-talk | tryck-och-tala | Push-to-Talk | pulsar para hablar | appuyer pour parler | pressionar para falar |
 | double-press (a key twice) | dubbeltryck | doppelt drücken | doble pulsación | double appui | pressionar duas vezes |
-| double-tap | dubbeltryck | doppelt tippen | doble toque | double appui | toque duplo |
+| double-tap | dubbeltryck | doppelt drücken | doble pulsación | double appui | pressionar duas vezes |
 | cloud | moln | Cloud | nube | cloud | nuvem |
 | cloud provider | molnleverantör | Cloud-Anbieter | proveedor en la nube | fournisseur cloud | provedor de nuvem |
 | local (on this computer) | lokal | lokal | local | local | local |
