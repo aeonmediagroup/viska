@@ -371,7 +371,11 @@ class RemoteHostEngine(STTEngine):
         segment = Segment(text.strip(), 0, int(audio.size / 16))
         if on_segment is not None and segment.text:
             on_segment(segment)
-        return TranscribeResult(segments=[segment], language=None if lang == "auto" else lang)
+        return TranscribeResult(
+            segments=[segment],
+            language=None if lang == "auto" else lang,
+            final_text=segment.text,
+        )
 
     def open_stream(self, on_partial: Any = None, language: str = "auto", *,
                     proofread: bool | None = None, prompt: str | None = None) -> Any:

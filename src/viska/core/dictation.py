@@ -1947,7 +1947,8 @@ class DictationService(QObject):
                     emit_preview if preview else None,
                     inference=lambda: lease.inference(cancelled=cancelled),
                 )
-            if job.filter_subtitle_phrases:
+            # A host's finished text is delivered as it came; the host filters its own.
+            if job.filter_subtitle_phrases and result.final_text is None:
                 kept = drop_edge_hallucinations(result.segments)
                 if kept != result.segments:
                     log.info(

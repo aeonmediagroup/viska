@@ -128,9 +128,13 @@ class Segment:
 class TranscribeResult:
     segments: list[Segment] = field(default_factory=list)
     language: str | None = None
+    # A finished text from a remote host: delivered as is, never cleaned like raw ASR text.
+    final_text: str | None = None
 
     @property
     def text(self) -> str:
+        if self.final_text is not None:
+            return self.final_text
         return strip_non_speech(" ".join(s.text for s in self.segments))
 
 
