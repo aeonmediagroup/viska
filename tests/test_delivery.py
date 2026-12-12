@@ -415,3 +415,17 @@ def test_app_mode_off_translate_and_no_app(qapp, tmp_path) -> None:
     pipeline.finalize("translate", context=DeliveryContext(external=True, app_id="Slack"),
                       translate=True)
     assert reader.calls[-1][0] == "translate"
+
+
+def test_replacement_is_not_applied_twice_when_the_model_returns_the_text_unchanged(
+    qapp, tmp_path
+) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    settings = proofreader.settings
+    assert settings.addReplacement("Viska", "Viska AB")
+    delivered: list[str] = []
+    pipeline.finalText.connect(delivered.append)
+    pipeline.finalize("Hej Viska")
+    assert proofreader.calls[0][0] == "Hej Viska AB"  # first pass, before the model
+    proofreader.automaticReady.emit("Hej Viska AB", "Hej Viska AB")  # model changed nothing
+    assert delivered == ["Hej Viska AB"]  # second pass, after the model
