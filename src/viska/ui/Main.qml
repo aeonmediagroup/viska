@@ -5211,6 +5211,14 @@ ApplicationWindow {
                 color: pal.success
                 elide: Text.ElideMiddle
             }
+            Label {
+                objectName: "meetingSaveErrorLabel"
+                Layout.fillWidth: true
+                visible: text !== "" && meetingDialog.phase === "done"
+                text: meetingDialog.ms ? meetingDialog.ms.saveError : ""
+                color: pal.danger
+                wrapMode: Text.WordWrap
+            }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true

@@ -709,3 +709,12 @@ def test_cohere_vocabulary_gap_is_shown_where_it_matters() -> None:
     settings = text.split('objectName: "vocabularyUnsupportedNote"', 1)[1][:800]
     assert "modelsController.vocabularyUnsupported" in settings
     assert "visible: names.length > 0" in settings
+
+
+def test_meeting_save_error_is_shown_in_the_finished_document() -> None:
+    path = Path(__file__).resolve().parents[1] / "src/viska/ui/Main.qml"
+    qml = path.read_text(encoding="utf-8")
+    start = qml.index('objectName: "meetingSaveErrorLabel"')
+    block = qml[start:start + 400]
+    assert "meetingDialog.ms.saveError" in block
+    assert 'meetingDialog.phase === "done"' in block
