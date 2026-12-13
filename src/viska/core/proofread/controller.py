@@ -16,6 +16,7 @@ from viska.core.proofread import (
     PROOFREAD_PROVIDERS,
     RECOMMENDED_CLOUD_PROOFREAD_PROVIDER,
     ZERO_RETENTION_PROVIDERS,
+    provider_options,
 )
 from viska.core.proofread.diffview import diff_html
 from viska.core.settings import SettingsService
@@ -34,6 +35,7 @@ class AutomaticProofreadConfig:
     prompt_language: str
     custom_prompt: str
     vocabulary: tuple[str, ...] = ()
+    openrouter_provider: str = ""  # fixed OpenRouter provider; "" = any
 
 
 class ProofreadController(QObject):
@@ -75,7 +77,12 @@ class ProofreadController(QObject):
             self._busy = value
             self.busyChanged.emit(value)
 
-    def _build_provider(self, provider_id: str, model: str | None = None) -> Any:
+    def _build_provider(
+        self,
+        provider_id: str,
+        model: str | None = None,
+        openrouter_provider: str | None = None,
+    ) -> Any:
         cls = PROOFREAD_PROVIDERS.get(provider_id)
         if cls is None:
             raise ValueError(f"unknown proofread provider: {provider_id}")
@@ -93,7 +100,13 @@ class ProofreadController(QObject):
                 model = self._settings.proofread_local_model_value()
             else:
                 model = self._settings.proofread_model_value()
-        return cls(api_key=key, model=model or None)
+        if openrouter_provider is None:
+            openrouter_provider = self._settings.proofread_openrouter_provider_value()
+        return cls(
+            api_key=key,
+            model=model or None,
+            **provider_options(provider_id, openrouter_provider),
+        )
 
     def _prompt_language(self) -> str:
         hint = self._settings.proofread_prompt_language()
@@ -127,6 +140,7 @@ class ProofreadController(QObject):
             prompt_language=self._prompt_language(),
             custom_prompt=self._settings.proofread_custom_prompt_value(),
             vocabulary=tuple(self._settings.vocabulary_value()),
+            openrouter_provider=self._settings.proofread_openrouter_provider_value(),
         )
 
     @Slot(str, str)
@@ -161,7 +175,9 @@ class ProofreadController(QObject):
             provider = (
                 self._factory(config.provider_id)
                 if self._factory is not None
-                else self._build_provider(config.provider_id, config.model)
+                else self._build_provider(
+                    config.provider_id, config.model, config.openrouter_provider
+                )
             )
         except PermissionError as exc:
             hint = self.tr("Add one under Cloud providers.")
@@ -230,6 +246,7 @@ class ProofreadController(QObject):
             prompt_language=self._prompt_language(),
             custom_prompt=self._settings.proofread_custom_prompt_value(),
             vocabulary=tuple(self._settings.vocabulary_value()),
+            openrouter_provider=self._settings.proofread_openrouter_provider_value(),
         )
 
     def _emit_preview_chunk(self, text: str) -> None:

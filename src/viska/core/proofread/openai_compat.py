@@ -119,14 +119,36 @@ class OpenRouterProofreader(OpenAICompatProofreader):
     id = "openrouter"
     name = "OpenRouter"
     base_url = "https://openrouter.ai/api/v1"
-    default_model = "google/gemma-3-12b-it"
+    default_model = "moonshotai/kimi-k3"
+
+    def __init__(
+        self,
+        api_key: str = "",
+        model: str | None = None,
+        transport: httpx.BaseTransport | None = None,
+        only_provider: str = "",
+    ) -> None:
+        super().__init__(api_key=api_key, model=model, transport=transport)
+        # A provider slug or endpoint tag ("river", "nebius/fp4"); "" = any provider.
+        self.only_provider = only_provider.strip()
 
     def _extra_body(self) -> dict[str, object]:
         # Dictated text must only reach providers that do not retain data.
-        return {"provider": {"zdr": True}}
+        routing: dict[str, object] = {"zdr": True}
+        if self.only_provider:
+            routing["only"] = [self.only_provider]
+            routing["allow_fallbacks"] = False
+        return {"provider": routing}
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         if response.status_code in (400, 404) and _no_zdr_endpoint(response):
+            if self.only_provider:
+                raise ProofreadError(
+                    f"{self.name} has no zero-data-retention endpoint for "
+                    f"{self.model} at {self.only_provider}",
+                    hint="Check the provider name, or leave it empty to let OpenRouter "
+                    "choose. See https://getviska.app/proofreading/",
+                )
             raise ProofreadError(
                 f"{self.name} has no zero-data-retention provider for {self.model}",
                 hint="Choose another model. See https://getviska.app/proofreading/",
@@ -135,10 +157,18 @@ class OpenRouterProofreader(OpenAICompatProofreader):
 
 
 def _no_zdr_endpoint(response: httpx.Response) -> bool:
-    """True for OpenRouter's "No endpoints found matching your data policy" answer."""
+    """True for OpenRouter's "No endpoints found matching your data policy" answer.
+
+    A fixed provider that does not serve the model (or is misspelt) is answered with
+    "No allowed providers are available for the selected model" instead.
+    """
     try:
         message = _error_message(response.json().get("error"))
     except Exception:
         message = response.text
     lowered = message.lower()
-    return "no endpoints found" in lowered or "data policy" in lowered
+    return (
+        "no endpoints found" in lowered
+        or "data policy" in lowered
+        or "no allowed providers" in lowered
+    )

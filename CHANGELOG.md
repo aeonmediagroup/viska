@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Choose a fixed OpenRouter provider, for example River (Finland and Iceland) or Nebius (the
+  Netherlands), for steadier response times; zero data retention still applies.
+
+### Changed
+
+- Kimi K3 is the default OpenRouter model.
+
 ## [0.9.6] - 2026-12-13
 
 ### Added

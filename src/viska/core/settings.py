@@ -108,6 +108,9 @@ class Settings:
     display_currency: str = "USD"  # USD | SEK | EUR (display only)
     proofread_cloud_provider: str = "ollama-cloud"  # the cloud quick-button target
     proofread_model: str = ""  # cloud model; "" = the provider's default
+    # OpenRouter provider slug or endpoint tag ("river", "nebius/fp4"); "" = any
+    # provider with zero data retention.
+    proofread_openrouter_provider: str = ""
     proofread_local_model: str = ""  # Ollama tag; "" = best installed model
     replacements: list[dict[str, str]] = field(default_factory=list)
     app_modes: list[dict[str, str]] = field(default_factory=list)
@@ -212,6 +215,20 @@ def _accepted(default: object, value: object) -> object | None:
     return value if type(value) is type(default) else None
 
 
+OPENROUTER_PROVIDER_MAX_LENGTH = 80
+_OPENROUTER_PROVIDER = re.compile(r"[a-z0-9._/-]+")
+
+
+def clean_openrouter_provider(value: object) -> str:
+    """A valid OpenRouter provider slug or endpoint tag, or "" (any provider)."""
+    if not isinstance(value, str):
+        return ""
+    cleaned = value.strip().lower()
+    if len(cleaned) > OPENROUTER_PROVIDER_MAX_LENGTH or not _OPENROUTER_PROVIDER.fullmatch(cleaned):
+        return ""
+    return cleaned
+
+
 def _valid_replacement(source: object, target: object) -> dict[str, str] | None:
     if not isinstance(source, str) or not isinstance(target, str):
         return None
@@ -290,6 +307,9 @@ def _coerced(raw: dict[str, object]) -> Settings:
         settings.host_public_port = defaults.host_public_port
     if settings.host_proofread_provider not in HOST_PROOFREAD_PROVIDERS:
         settings.host_proofread_provider = defaults.host_proofread_provider
+    settings.proofread_openrouter_provider = clean_openrouter_provider(
+        settings.proofread_openrouter_provider
+    )
     settings.remote_host_url = normalize_remote_host_url(settings.remote_host_url)
     if not 1 <= settings.host_lan_port <= 65535:
         settings.host_lan_port = defaults.host_lan_port
@@ -449,6 +469,7 @@ class SettingsService(QObject):
     displayCurrencyChanged = Signal(str)
     proofreadProviderChanged = Signal(str)
     proofreadModelChanged = Signal(str)
+    proofreadOpenRouterProviderChanged = Signal(str)
     proofreadLocalModelChanged = Signal(str)
     proofreadAutoLevelChanged = Signal(str)
     autoProofreadModeChanged = Signal(str)
@@ -665,6 +686,9 @@ class SettingsService(QObject):
 
     def proofread_model_value(self) -> str:
         return self._settings.proofread_model
+
+    def proofread_openrouter_provider_value(self) -> str:
+        return self._settings.proofread_openrouter_provider
 
     def replacements_value(self) -> list[dict[str, str]]:
         return [dict(entry) for entry in self._settings.replacements]
@@ -1281,6 +1305,17 @@ class SettingsService(QObject):
         self.save()
         self.proofreadModelChanged.emit(cleaned)
 
+    def _get_proofread_openrouter_provider(self) -> str:
+        return self._settings.proofread_openrouter_provider
+
+    def _set_proofread_openrouter_provider(self, value: str) -> None:
+        cleaned = clean_openrouter_provider(value)  # invalid input means "any provider"
+        if cleaned == self._settings.proofread_openrouter_provider:
+            return
+        self._settings.proofread_openrouter_provider = cleaned
+        self.save()
+        self.proofreadOpenRouterProviderChanged.emit(cleaned)
+
     def _get_proofread_local_model(self) -> str:
         return self._settings.proofread_local_model
 
@@ -1644,6 +1679,12 @@ class SettingsService(QObject):
     )
     proofreadModel = Property(
         str, _get_proofread_model, _set_proofread_model, notify=proofreadModelChanged
+    )
+    proofreadOpenRouterProvider = Property(
+        str,
+        _get_proofread_openrouter_provider,
+        _set_proofread_openrouter_provider,
+        notify=proofreadOpenRouterProviderChanged,
     )
     proofreadLocalModel = Property(
         str,

@@ -785,7 +785,11 @@ class TestController:
         settings.proofreadCustomPrompt = "Old prompt"
         controller = ProofreadController(settings)
 
-        def build_provider(provider_id: str, model: str | None = None):
+        def build_provider(
+            provider_id: str,
+            model: str | None = None,
+            openrouter_provider: str | None = None,
+        ):
             built.append((provider_id, model))
             return next(providers)
 

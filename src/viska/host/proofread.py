@@ -23,7 +23,7 @@ import httpx
 
 from viska.core import secrets
 from viska.core.keyring_guard import last_failure_reason
-from viska.core.proofread import PROOFREAD_PROVIDERS
+from viska.core.proofread import PROOFREAD_PROVIDERS, provider_options
 from viska.core.proofread.ollama import DEFAULT_BASE_URL as LOCAL_OLLAMA_URL
 from viska.core.settings import SettingsService
 from viska.host.executors import IO, run
@@ -140,7 +140,7 @@ class ProviderProofreader:
         self._local_reachable = local_reachable or CachedProbe(ollama_reachable)
         self._lock = threading.RLock()
         self._cached: Any = None
-        self._cache_id: tuple[str, str | None, str] | None = None
+        self._cache_id: tuple[str, str | None, str, str] | None = None
         self._retry_at = 0.0
 
     def _key(self, account: str) -> str | None:
@@ -182,7 +182,14 @@ class ProviderProofreader:
             raise ProofreadFailed("no api key")
         if self._factory is not None:
             return self._factory(provider_id, key, model)
-        return cls(api_key=key, model=model)
+        return cls(
+            api_key=key,
+            model=model,
+            **provider_options(provider_id, self._openrouter_provider()),
+        )
+
+    def _openrouter_provider(self) -> str:
+        return str(self._settings.proofread_openrouter_provider_value())
 
     def _provider(self) -> Any:
         """The cached provider; rebuilt only when the target or key change.
@@ -200,7 +207,7 @@ class ProviderProofreader:
             cls = PROOFREAD_PROVIDERS.get(provider_id)
             key = self._key(provider_id) if cls is not None and cls.requires_key else ""
             fingerprint = hashlib.sha256((key or "").encode()).hexdigest()
-            identity = (provider_id, model, fingerprint)
+            identity = (provider_id, model, fingerprint, self._openrouter_provider())
             if self._cached is None or identity != self._cache_id:
                 _close_quietly(self._cached)
                 self._cached = None
