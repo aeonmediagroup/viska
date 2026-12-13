@@ -3251,7 +3251,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: pal.textMuted
-                    text: qsTr("Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, DeepSeek V4.1 Flash on Ollama Cloud, does not log or train on your text.")
+                    text: qsTr("Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, Kimi K3 on Ollama Cloud, does not log or train on your text.")
                 }
 
                 Label {
@@ -4426,8 +4426,10 @@ ApplicationWindow {
                                     ? cloudModelField.text : cloudProviderBox.defaultModel()
                             where = qsTr("by %1 (%2)").arg(cloudProviderBox.currentText).arg(cloudModel)
                         }
-                        var zdr = proofreadTargetBox.currentValue === "cloud" && !cloudWithoutZdr
-                                  ? " " + qsTr("Ollama does not log or train on your text.") : ""
+                        var zdr = proofreadTargetBox.currentValue !== "cloud" || cloudWithoutZdr ? ""
+                                  : cloudProviderBox.currentValue === "openrouter"
+                                    ? " " + qsTr("Viska only lets OpenRouter use providers that keep no copy of your text.")
+                                    : " " + qsTr("Ollama does not log or train on your text.")
                         var terms = cloudWithoutZdr
                                   ? " " + qsTr("The provider's data and cost terms apply.") : ""
                         if (!proofreadAutoSwitch.checked)
@@ -4453,6 +4455,20 @@ ApplicationWindow {
                             cloudDialog.open()
                         }
                     }
+                }
+
+                Label {
+                    objectName: "proofreadGuideLink"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    textFormat: Text.RichText
+                    color: pal.textMuted
+                    linkColor: pal.accent
+                    // The URL is translatable so each language opens its own page.
+                    text: qsTr("New to cloud proofreading? <a href=\"%1\">Read the guide</a> to accounts, API keys, costs and the models we recommend.")
+                          .arg(qsTr("https://getviska.app/proofreading/"))
+                    onLinkActivated: function(link) { Qt.openUrlExternally(link) }
                 }
 
                 Label {

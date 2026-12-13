@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used the previous default (DeepSeek V4.1 Flash) switch to it automatically. Intuitive
   proofreading has a new prompt that rebuilds stilted spoken sentences more reliably.
 - OpenRouter is only used through providers with zero data retention.
+- Settings link to a new guide at getviska.app/proofreading/ on cloud accounts, API keys,
+  costs and the recommended models.
 - Intuitive proofreading rebuilds stilted spoken sentences into plain written ones,
   drops padding words such as "ju", "då" and "basically", and no longer joins clauses
   with dashes. Hesitation dots that slip through are turned into real punctuation.
