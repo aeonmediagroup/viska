@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Tab from "Heard as" in a new replacement now moves on to "Write as" instead of
+  adding a duplicate row.
+- Settings scroll about three lines per mouse-wheel notch instead of a few pixels.
 - Proofreading with Ollama Cloud now retries once and gives up after 30 seconds of silence
   instead of 120, and a timeout no longer tells you to check your API key.
 

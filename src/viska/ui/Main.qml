@@ -2209,11 +2209,18 @@ ApplicationWindow {
         })
     }
 
+    // Pixels to scroll for one wheel event. A touchpad reports pixels; a mouse wheel
+    // notch (120 units) moves about three lines, as elsewhere on the desktop.
+    function wheelDelta(pixelDelta, angleDelta) {
+        if (pixelDelta && pixelDelta.y !== 0)
+            return pixelDelta.y
+        return angleDelta ? angleDelta.y * 0.6 : 0
+    }
+
     function scrollSettingsBy(pixelDelta, angleDelta) {
         if (!settingsScroll)
             return
-        var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
-                  : (angleDelta ? angleDelta.y / 8 : 0)
+        var delta = root.wheelDelta(pixelDelta, angleDelta)
         if (delta === 0)
             return
         var maxY = Math.max(0, settingsScroll.contentHeight - settingsScroll.height)
@@ -3379,8 +3386,7 @@ ApplicationWindow {
         }
 
         function scrollPromptThenSettings(pixelDelta, angleDelta) {
-            var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
-                      : (angleDelta ? angleDelta.y / 8 : 0)
+            var delta = root.wheelDelta(pixelDelta, angleDelta)
             if (delta === 0)
                 return
             var maxY = Math.max(0, customPromptFlick.contentHeight - customPromptFlick.height)
@@ -3466,9 +3472,13 @@ ApplicationWindow {
             if (wasSaved) {
                 if (!settingsService.setReplacement(index, source, target))
                     syncReplacements(true)  // e.g. "Heard as" emptied: show the saved value
-            } else if (source.trim().length > 0
-                       && settingsService.addReplacement(source, target)) {
+            } else if (source.trim().length > 0) {
+                // Mark the row saved first: addReplacement() notifies synchronously, and
+                // a draft still marked unsaved would be rebuilt as a second row, which
+                // also took the focus away from Tab into "Write as".
                 replacementRows.setProperty(index, "saved", true)
+                if (!settingsService.addReplacement(source, target))
+                    replacementRows.setProperty(index, "saved", false)
             }
         }
 
@@ -3482,8 +3492,7 @@ ApplicationWindow {
         }
 
         function scrollInnerThenSettings(flick, pixelDelta, angleDelta) {
-            var delta = pixelDelta && pixelDelta.y !== 0 ? pixelDelta.y
-                      : (angleDelta ? angleDelta.y / 8 : 0)
+            var delta = root.wheelDelta(pixelDelta, angleDelta)
             if (delta === 0)
                 return
             var maxY = Math.max(0, flick.contentHeight - flick.height)
@@ -3541,6 +3550,14 @@ ApplicationWindow {
             ScrollBar.vertical: ViskaScrollBar {
                 policy: settingsScroll.contentHeight > settingsScroll.height + 1
                         ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
+            // Same step as the fields inside the page, instead of Flickable's slow default.
+            WheelHandler {
+                target: null
+                onWheel: event => {
+                    root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                    event.accepted = true
+                }
             }
 
             ColumnLayout {
@@ -4686,6 +4703,7 @@ ApplicationWindow {
 
                     Repeater {
                         id: replacementRepeater
+                        objectName: "replacementRepeater"
                         model: replacementRows
                         delegate: RowLayout {
                             id: replacementRow

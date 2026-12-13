@@ -698,3 +698,32 @@ class TestReplacementEditor:
         call("removeReplacementRow", 0)
         assert settings.replacements == [{"from": "kub", "to": "Kubernetes"}]
         dialog.close()
+
+    def test_tab_from_heard_as_keeps_one_row(self, qapp, tmp_path) -> None:
+        """Leaving "Heard as" with Tab saves the row without duplicating it."""
+        from PySide6.QtCore import Q_ARG, QMetaObject
+        from test_app_shell import make_shell
+
+        shell = make_shell(qapp, tmp_path)
+        settings = shell.settings
+        window = shell.window
+        assert window is not None
+        dialog = window.findChild(QObject, "settingsDialog")
+        dialog.open()
+        qapp.processEvents()
+        repeater = window.findChild(QObject, "replacementRepeater")
+
+        def call(name, *args):
+            QMetaObject.invokeMethod(dialog, name, *[Q_ARG("QVariant", value) for value in args])
+            qapp.processEvents()
+
+        call("addReplacementRow")
+        call("commitReplacement", 0, "gpt", "")  # Tab out of "Heard as"
+        assert repeater.property("count") == 1
+        assert settings.replacements == [{"from": "gpt", "to": ""}]
+        call("commitReplacement", 0, "gpt", "GPT")  # then "Write as" is left
+        assert repeater.property("count") == 1
+        assert settings.replacements == [{"from": "gpt", "to": "GPT"}]
+        call("addReplacementRow")
+        assert repeater.property("count") == 2
+        dialog.close()
