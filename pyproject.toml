@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viska"
-version = "0.9.6"
+version = "0.9.7"
 description = "System-wide speech-to-text for Linux, macOS and Windows. Local Whisper models, cloud providers, proofreading."
 readme = "README.md"
 license = { text = "GPL-3.0-only" }

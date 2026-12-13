@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-14
+
 ### Added
 
 - Choose a fixed OpenRouter provider, for example River (Finland and Iceland) or Nebius (the

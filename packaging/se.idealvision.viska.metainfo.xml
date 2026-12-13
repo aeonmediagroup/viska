@@ -24,6 +24,14 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.7" date="2026-12-14">
+      <description>
+        <p>OpenRouter proofreading can use a fixed provider, for example River (Finland and
+        Iceland) or Nebius (the Netherlands), for steadier response times with zero data
+        retention. Kimi K3 is the default OpenRouter model, and reasoning is switched off so
+        proofreading answers in about a second and is not cut off.</p>
+      </description>
+    </release>
     <release version="0.9.6" date="2026-12-13">
       <description>
         <p>Kimi K3 on Ollama Cloud is the new recommended proofreading model, and installations
