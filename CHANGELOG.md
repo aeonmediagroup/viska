@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-13
+
+### Added
+
+- A "Support the developer" item in the tray menu and a line in About lead to
+  getviska.app/about/#support. Viska never shows donation pop-ups.
+
 ### Changed
 
 - Kimi K3 on Ollama Cloud is the new recommended proofreading model, and installations that
