@@ -322,3 +322,54 @@ class TestHost:
         assert asyncio.run(reader.proofread("text", "en", 5.0)) == "Fixed."
         assert seen[0]["provider"]["only"] == ["nebius/fp4"]
         reader.close()
+
+
+class TestReasoningOff:
+    """Proofreading asks OpenRouter for no reasoning; models that insist get a little."""
+
+    def test_reasoning_is_switched_off(self) -> None:
+        seen: list[dict] = []
+        make(seen=seen).proofread("hej", "intuitive", "sv")
+        assert seen[0]["reasoning"] == {"enabled": False}
+
+    def test_mandatory_reasoning_retries_once_with_low_effort(self) -> None:
+        seen: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            seen.append(body)
+            if body["reasoning"] == {"enabled": False}:
+                return httpx.Response(400, json={"error": {
+                    "message": "Reasoning is mandatory for this endpoint and cannot be disabled.",
+                    "code": 400}})
+            return httpx.Response(200, text=STREAM)
+
+        provider = OpenRouterProofreader(api_key="k", transport=httpx.MockTransport(handler))
+        assert provider.proofread("hej", "intuitive", "sv").text == "Fixed."
+        assert [b["reasoning"] for b in seen] == [
+            {"enabled": False}, {"effort": "low", "exclude": True}]
+
+    def test_provider_raw_message_also_counts(self) -> None:
+        calls = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return httpx.Response(400, json={"error": {
+                    "message": "Provider returned error", "code": 400,
+                    "metadata": {"raw": "reasoning_effort none is not supported for this model"}}})
+            return httpx.Response(200, text=STREAM)
+
+        provider = OpenRouterProofreader(api_key="k", transport=httpx.MockTransport(handler))
+        assert provider.proofread("hej", "intuitive", "sv").text == "Fixed."
+        assert calls == 2
+
+    def test_a_second_refusal_is_an_error(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(400, json={"error": {
+                "message": "Reasoning is mandatory for this endpoint and cannot be disabled."}})
+
+        provider = OpenRouterProofreader(api_key="k", transport=httpx.MockTransport(handler))
+        with pytest.raises(ProofreadError):
+            provider.proofread("hej", "intuitive", "sv")

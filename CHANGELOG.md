@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Kimi K3 is the default OpenRouter model.
+- OpenRouter requests switch reasoning off, so proofreading answers in about a second and
+  is not cut off.
 
 ## [0.9.6] - 2026-12-13
 

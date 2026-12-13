@@ -4393,6 +4393,45 @@ ApplicationWindow {
                             }
                         }
                     }
+
+                    Label {
+                        visible: cloudProviderBox.currentValue === "openrouter"
+                        color: pal.textMuted
+                        text: qsTr("Provider")
+                    }
+                    InputField {
+                        id: openRouterProviderField
+                        objectName: "openRouterProviderField"
+                        visible: cloudProviderBox.currentValue === "openrouter"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Any provider with zero data retention")
+                        text: settingsService ? settingsService.proofreadOpenRouterProvider : ""
+                        onEditingFinished: {
+                            if (!settingsService)
+                                return
+                            settingsService.proofreadOpenRouterProvider = text
+                            text = settingsService.proofreadOpenRouterProvider
+                        }
+                        WheelHandler {
+                            target: null
+                            onWheel: event => {
+                                root.scrollSettingsBy(event.pixelDelta, event.angleDelta)
+                                event.accepted = true
+                            }
+                        }
+                    }
+                    Item {
+                        visible: cloudProviderBox.currentValue === "openrouter" && parent.columns > 1
+                        implicitWidth: 1
+                    }
+                    Label {
+                        visible: cloudProviderBox.currentValue === "openrouter"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pal.textMuted
+                        text: qsTr("Fix one provider for steady response times, for example river (Finland and Iceland) or nebius (the Netherlands). Both keep no copy of your text.")
+                    }
                 }
 
                 Label {

@@ -131,6 +131,9 @@ class OpenRouterProofreader(OpenAICompatProofreader):
         super().__init__(api_key=api_key, model=model, transport=transport)
         # A provider slug or endpoint tag ("river", "nebius/fp4"); "" = any provider.
         self.only_provider = only_provider.strip()
+        # Proofreading needs no chain of thought: it only adds delay, cost and cut-off
+        # answers. Models that cannot switch it off get the least of it instead.
+        self._reasoning: dict[str, object] = {"enabled": False}
 
     def _extra_body(self) -> dict[str, object]:
         # Dictated text must only reach providers that do not retain data.
@@ -138,9 +141,22 @@ class OpenRouterProofreader(OpenAICompatProofreader):
         if self.only_provider:
             routing["only"] = [self.only_provider]
             routing["allow_fallbacks"] = False
-        return {"provider": routing}
+        return {"provider": routing, "reasoning": dict(self._reasoning)}
+
+    def _request(
+        self, system: str, text: str, on_chunk: ChunkCallback | None
+    ) -> ProofreadResult:
+        try:
+            return super()._request(system, text, on_chunk)
+        except _ReasoningRequired:
+            if self._reasoning.get("enabled") is not False:
+                raise
+            self._reasoning = {"effort": "low", "exclude": True}
+            return super()._request(system, text, on_chunk)
 
     def _raise_for_status(self, response: httpx.Response) -> None:
+        if response.status_code == 400 and _reasoning_required(response):
+            raise _ReasoningRequired(f"{self.name}: {self.model} cannot run without reasoning")
         if response.status_code in (400, 404) and _no_zdr_endpoint(response):
             if self.only_provider:
                 raise ProofreadError(
@@ -154,6 +170,22 @@ class OpenRouterProofreader(OpenAICompatProofreader):
                 hint="Choose another model. See https://getviska.app/proofreading/",
             )
         super()._raise_for_status(response)
+
+
+class _ReasoningRequired(ProofreadError):
+    """The model refuses requests with reasoning switched off; retried with a little."""
+
+
+def _reasoning_required(response: httpx.Response) -> bool:
+    try:
+        message = _error_message(response.json().get("error"))
+        raw = str((response.json().get("error") or {}).get("metadata", {}).get("raw", ""))
+    except Exception:
+        message, raw = response.text, ""
+    lowered = f"{message} {raw}".lower()
+    return "reasoning" in lowered and any(
+        phrase in lowered for phrase in ("mandatory", "cannot be disabled", "not supported")
+    )
 
 
 def _no_zdr_endpoint(response: httpx.Response) -> bool:
