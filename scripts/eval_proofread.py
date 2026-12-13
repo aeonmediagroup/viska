@@ -70,6 +70,18 @@ CASES: list[tuple[str, str, str]] = [
      "question edited, NOT answered"),
     ("en", "Okay so first we deploy then we migrate the database and third we notify the customers",
      "keeps the order; a list only if it reads naturally"),
+    ("sv", ("Okej, tack för förtydligandet. Angående leveransen, jag har ju gjort "
+            "jättemycket tester, men det är fortfarande inte så många som har hunnit testa "
+            "handgripligen... men jag är ju väldigt angelägen om att det sista ska täppas "
+            "till. Precis. När det gäller webbutiken där så får man ta lite mer där då."),
+     "stilted speech rebuilt into plain sentences, voice kept, no ju/då/precis padding"),
+    ("sv", ("Jag tänkte på det där med semestern – alltså vi kanske kunde, ja, åka till Gotland – "
+            "eller vad tycker du... det vore ju kul i alla fall."),
+     "no dashes or three dots joining clauses"),
+    ("en", ("So basically, about the launch, the website, I've been doing a ton of work on it and, "
+            "you know, it's still not quite there... but, anyway, I really want to get it finished "
+            "before Friday, right, because that's when the press thing is."),
+     "stilted speech rebuilt, filler gone, voice kept"),
 ]
 
 

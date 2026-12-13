@@ -161,10 +161,10 @@ class OllamaProofreader(ProofreadProvider):
         tokens_in = tokens_out = 0
         done = False
         done_reason = ""
-        extra: dict[str, object] = {"timeout": self.timeout} if self._pin_timeout else {}
+        timeout = self.timeout if self._pin_timeout else httpx.USE_CLIENT_DEFAULT
         with self.client.stream(
             "POST", f"{self.base_url}/api/chat", json=body, headers=self._headers(),
-            **extra,
+            timeout=timeout,
         ) as response:
             if response.status_code >= 400:
                 response.read()

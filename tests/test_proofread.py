@@ -1026,3 +1026,24 @@ class TestStreamCompleteness:
         with pytest.raises(ProofreadError, match="empty response"):
             provider.proofread("hej", "intuitive", "sv")
         provider.close()
+
+
+# --- Hesitation dots in Intuitive output -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Vi får väl se...", "Vi får väl se."),
+        ("Jag tänkte... Mötet flyttas.", "Jag tänkte. Mötet flyttas."),
+        ("har du… hunnit läsa den?", "har du hunnit läsa den?"),
+        ("Klart?...", "Klart?"),
+        ("Rad ett...\nRad två", "Rad ett.\nRad två"),
+        ("Se src/...", "Se src/..."),
+        ("Inga punkter här.", "Inga punkter här."),
+    ],
+)
+def test_tidy_ellipses(raw: str, expected: str) -> None:
+    from viska.core.proofread.base import tidy_ellipses
+
+    assert tidy_ellipses(raw) == expected

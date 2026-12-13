@@ -134,6 +134,28 @@ def unwrap_dictation(text: str) -> str:
     return _ECHOED_TAGS.sub("", text).strip()
 
 
+# Three dots after a word (not after "/" as in a path) and before a space or the end.
+_ELLIPSIS = re.compile(r"(?<=[\w\"”’)])[ \t]*(?:\.{3,}|…)(?=\s|$)")
+# Three dots right after other punctuation add nothing: "Klart?..." is "Klart?".
+_PUNCT_ELLIPSIS = re.compile(r"(?<=[.?!:;,])(?:\.{3,}|…)(?=\s|$)")
+
+
+def tidy_ellipses(text: str) -> str:
+    """Replace hesitation dots a model left in Intuitive output with real punctuation.
+
+    The prompt forbids three dots, but small models still copy them from the
+    recognizer. Before a capital letter or at the end they become a period; before a
+    lowercase word the sentence simply continues.
+    """
+
+    def fix(match: re.Match[str]) -> str:
+        rest = text[match.end():].lstrip()
+        return "" if rest and not rest[0].isupper() else "."
+
+    text = _PUNCT_ELLIPSIS.sub("", text)
+    return _ELLIPSIS.sub(fix, text)
+
+
 class ProofreadProvider:
     """Subclasses implement _request(); everything else is shared."""
 
@@ -196,6 +218,8 @@ class ProofreadProvider:
         cleaned = unwrap_dictation(result.text)
         if not cleaned:  # the model answered with nothing but echoed frame tags
             raise ProofreadError(f"{self.name}: empty response")
+        if level == "intuitive" and not system_override.strip():
+            cleaned = tidy_ellipses(cleaned)
         return replace(result, text=cleaned)
 
     def _request(

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Intuitive proofreading rebuilds stilted spoken sentences into plain written ones,
+  drops padding words such as "ju", "då" and "basically", and no longer joins clauses
+  with dashes. Hesitation dots that slip through are turned into real punctuation.
+
 ### Fixed
 
 - Proofreading with Ollama Cloud now retries once and gives up after 30 seconds of silence
