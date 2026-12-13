@@ -29,6 +29,11 @@
       "gemini-2.5-flash-lite": { "uusd_per_mtok_in": 100000, "uusd_per_mtok_out": 400000 }
     },
     "ollama-cloud": {
+      "proofread:kimi-k3": {
+        "note": "Per-token rate, verified 2026-12-13 on ollama.com/pricing; no off-peak discount listed.",
+        "uusd_per_mtok_in": 3000000,
+        "uusd_per_mtok_out": 15000000
+      },
       "proofread:deepseek-v4.1-flash:1017": {
         "note": "Peak rate, verified 2026-10-20 on ollama.com; off-peak is half price.",
         "uusd_per_mtok_in": 300000,

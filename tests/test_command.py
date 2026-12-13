@@ -22,7 +22,7 @@ from viska.tray import TrayIcon
 def test_settings_round_trip_and_conflicts(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
     settings = SettingsService(path)
-    assert Settings().schema_version == 26
+    assert Settings().schema_version == 27
     assert settings.hotkeyCommand == ""
     settings.hotkeyCommand = " ctrl+alt+shift+r "
     assert SettingsService(path).hotkeyCommand == "ctrl+alt+shift+r"

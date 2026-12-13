@@ -57,7 +57,7 @@ WINDOW_DIMENSION_MAX = 7680
 class Settings:
     """Everything Viska persists between runs. One field per setting."""
 
-    schema_version: int = 26
+    schema_version: int = 27
     language: str = "system"  # UI language: one of UI_LANGUAGES
     theme: str = "system"  # one of THEMES
     audio_device: str = "default"  # input device name, "default" = system default
@@ -400,6 +400,15 @@ def _coerced(raw: dict[str, object]) -> Settings:
         # for everyone, also when this machine serves other devices as a host.
         settings.progressive_transcription = True
         settings.host_progressive = True
+    if (
+        isinstance(raw_schema, int)
+        and raw_schema < 27
+        and settings.proofread_cloud_provider == "ollama-cloud"
+        and settings.proofread_model in ("deepseek-v4.1-flash:1017", "deepseek-v4.1-flash", "")
+    ):
+        # Kimi K3 replaced DeepSeek V4.1 Flash as the recommended Ollama Cloud model;
+        # a model the user picked themselves is left alone.
+        settings.proofread_model = "kimi-k3"
     # 26 (0.9.0) added host_lan_* and remote_host_pin; older files take their defaults.
     # New fields use dataclass defaults for older files.
     settings.schema_version = defaults.schema_version

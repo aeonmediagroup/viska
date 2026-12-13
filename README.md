@@ -54,7 +54,7 @@ code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/R
 - **Built-in proofreading.** Two modes — Grammar (minimal corrections) and Intuitive
   (removes filler words, false starts and cut-off sentences) — run on demand with a diff
   preview, or automatically after every recording. Local Ollama stays the default;
-  DeepSeek V4.1 Flash on Ollama Cloud is the recommended zero-retention cloud option.
+  Kimi K3 on Ollama Cloud is the recommended zero-retention cloud option.
 - **Polished UI.** Qt 6 / QML, dark/light/system theme, English base with complete Swedish
   translation (auto-selected from your locale).
 - **Privacy by default.** Audio never leaves the machine unless you explicitly pick a cloud

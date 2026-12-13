@@ -669,7 +669,7 @@ def test_provider_proofreader_cloud_uses_configured_provider_and_key(tmp_path, m
 
     assert p.available is True
     assert asyncio.run(p.proofread("hej eh", "sv", 2.0)) == "Hej."
-    assert ids == [("ollama-cloud", "k", None)]  # provider default = deepseek-v4.1-flash:1017
+    assert ids == [("ollama-cloud", "k", None)]  # provider default = kimi-k3
     assert made[0].seen == [("hej eh", "intuitive", "sv")]
 
 

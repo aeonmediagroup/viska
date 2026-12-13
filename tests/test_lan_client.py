@@ -85,13 +85,13 @@ def test_defaults_keep_the_lan_listener_off() -> None:
     defaults = Settings()
     assert (defaults.host_lan_enabled, defaults.host_lan_port, defaults.host_lan_address,
             defaults.remote_host_pin) == (False, 8766, "", "")
-    assert defaults.schema_version == 26
+    assert defaults.schema_version == 27
 
 
 def test_an_older_settings_file_gets_the_new_defaults() -> None:
     migrated = _coerced({"schema_version": 25, "host_enabled": True, "host_port": 9000,
                          "remote_host_url": "https://gpu.ts.net"})
-    assert migrated.schema_version == 26
+    assert migrated.schema_version == 27
     assert migrated.host_enabled is True and migrated.host_port == 9000
     assert (migrated.host_lan_enabled, migrated.host_lan_port, migrated.host_lan_address,
             migrated.remote_host_pin) == (False, 8766, "", "")

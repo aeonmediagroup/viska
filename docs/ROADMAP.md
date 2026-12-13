@@ -125,7 +125,7 @@ Status: `[ ]` pending · `[x]` done
 - [x] S6-1 Two proofreading modes (Grammar, Intuitive) with an automatic switch, one shared
       level, local/cloud target and injection-safe `<dictation>` framing; prompts follow the
       dictation language. Live-tested against DeepSeek V4.1 Flash.
-- [x] S6-2 Ollama Cloud provider (DeepSeek V4.1 Flash default, `think: false`, ZDR) as the
+- [x] S6-2 Ollama Cloud provider (DeepSeek V4.1 Flash default at the time, Kimi K3 since December 2026, `think: false`, ZDR) as the
       recommended cloud path; pricing in `pricing.json`.
 - [x] S6-3 Hotkeys: alternate recording (Shift + left double-tap / combo), right-modifier
       double-tap for language, Windows RegisterHotKey per action and opt-in LL hook.

@@ -370,7 +370,7 @@ class TestOllamaCloud:
         def tags(request: httpx.Request) -> httpx.Response:
             assert request.headers["authorization"] == "Bearer sk-test"
             return httpx.Response(
-                200, json={"models": [{"name": "deepseek-v4.1-flash:latest"}]}
+                200, json={"models": [{"name": "kimi-k3:latest"}]}
             )
 
         provider = OllamaCloudProofreader(
@@ -417,6 +417,61 @@ class TestOpenRouter:
         assert result.tokens_in == 90
         assert result.cost_uusd == 10
         assert chunks[-1] == "Fixed text."
+        provider.close()
+
+    def test_requests_zero_data_retention_providers_only(self) -> None:
+        seen: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(json.loads(request.content))
+            return sse_handler(request)
+
+        provider = OpenRouterProofreader(api_key="k", transport=httpx.MockTransport(handler))
+        provider.proofread("text", "grammar", "en")
+        assert seen[0]["provider"] == {"zdr": True}
+        provider.close()
+
+    def test_openai_requests_carry_no_provider_routing(self) -> None:
+        from viska.core.proofread.openai_compat import OpenAIProofreader
+
+        seen: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(json.loads(request.content))
+            return sse_handler(request)
+
+        provider = OpenAIProofreader(api_key="k", transport=httpx.MockTransport(handler))
+        provider.proofread("text", "grammar", "en")
+        assert "provider" not in seen[0]
+        provider.close()
+
+    @pytest.mark.parametrize("status", [404, 400])
+    def test_no_zdr_endpoint_is_a_clear_error(self, status: int) -> None:
+        body = {"error": {
+            "message": "No endpoints found matching your data policy (Zero data retention). "
+                       "Configure: https://openrouter.ai/settings/privacy",
+            "code": status,
+        }}
+        provider = OpenRouterProofreader(
+            api_key="k", model="vendor/model",
+            transport=httpx.MockTransport(lambda r: httpx.Response(status, json=body)),
+        )
+        with pytest.raises(ProofreadError) as excinfo:
+            provider.proofread("text", "grammar", "en")
+        assert str(excinfo.value) == (
+            "OpenRouter has no zero-data-retention provider for vendor/model"
+        )
+        assert excinfo.value.hint == "Choose another model. See https://getviska.app/proofreading/"
+        provider.close()
+
+    def test_other_404_is_not_reported_as_zdr(self) -> None:
+        body = {"error": {"message": "vendor/model cannot be used here", "code": 404}}
+        provider = OpenRouterProofreader(
+            api_key="k", transport=httpx.MockTransport(lambda r: httpx.Response(404, json=body)),
+        )
+        with pytest.raises(ProofreadError) as excinfo:
+            provider.proofread("text", "grammar", "en")
+        assert "zero-data-retention" not in str(excinfo.value)
         provider.close()
 
 
@@ -802,7 +857,8 @@ class TestCloudProviders:
         assert rows[0]["id"] == "ollama-cloud"
         assert rows[0]["recommended"] is True
         assert rows[0]["zeroRetention"] is True
-        assert rows[0]["defaultModel"] == "deepseek-v4.1-flash:1017"
+        assert {r["id"] for r in rows if r["zeroRetention"]} == {"ollama-cloud", "openrouter"}
+        assert rows[0]["defaultModel"] == "kimi-k3"
         assert {row["id"] for row in rows} == {
             "ollama-cloud", "openrouter", "openai", "anthropic",
         }
@@ -1047,3 +1103,12 @@ def test_tidy_ellipses(raw: str, expected: str) -> None:
     from viska.core.proofread.base import tidy_ellipses
 
     assert tidy_ellipses(raw) == expected
+
+
+def test_intuitive_mode_still_tidies_ellipses_but_custom_prompt_does_not() -> None:
+    body = _sse(_openai_chunk("Vi får väl se..."), _openai_chunk("", "stop"), "data: [DONE]")
+    provider = _provider("openai", body)
+    assert provider.proofread("vi får väl se", "intuitive", "sv").text == "Vi får väl se."
+    custom = provider.proofread("vi får väl se", "intuitive", "sv", system_override="Mine.")
+    assert custom.text == "Vi får väl se..."
+    provider.close()

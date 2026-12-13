@@ -68,6 +68,14 @@ class TestPricing:
             tokens_in=1_000_000, tokens_out=1_000_000,
         ) == 1_500_000
 
+    def test_ollama_cloud_kimi_k3_token_estimate(self, tmp_path) -> None:
+        pricing = load_pricing(user_path=tmp_path / "none.json")
+        # 1M in @3000000 + 1M out @15000000 = 18000000 µUSD (2026-12-13)
+        assert estimate_uusd(
+            pricing, "ollama-cloud", "proofread:kimi-k3",
+            tokens_in=1_000_000, tokens_out=1_000_000,
+        ) == 18_000_000
+
     def test_unknown_model_returns_none(self, tmp_path) -> None:
         pricing = load_pricing(user_path=tmp_path / "none.json")
         assert estimate_uusd(pricing, "groq", "unknown-model", audio_ms=1000) is None

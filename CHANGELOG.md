@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Kimi K3 on Ollama Cloud is the new recommended proofreading model, and installations that
+  used the previous default (DeepSeek V4.1 Flash) switch to it automatically. Intuitive
+  proofreading has a new prompt that rebuilds stilted spoken sentences more reliably.
+- OpenRouter is only used through providers with zero data retention.
 - Intuitive proofreading rebuilds stilted spoken sentences into plain written ones,
   drops padding words such as "ju", "då" and "basically", and no longer joins clauses
   with dashes. Hesitation dots that slip through are turned into real punctuation.

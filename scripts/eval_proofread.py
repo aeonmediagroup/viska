@@ -1,6 +1,6 @@
 """Run the bundled intuitive prompt over typical Whisper output and print the results.
 
-Usage: OLLAMA_API_KEY=... python scripts/eval_proofread.py [--model deepseek-v4.1-flash:1017]
+Usage: OLLAMA_API_KEY=... python scripts/eval_proofread.py [--model kimi-k3]
 
 A manual check, not a test: it calls Ollama Cloud and needs a key. Each case lists what a
 good answer must do, so a reader can judge the output quickly. The key is read from the

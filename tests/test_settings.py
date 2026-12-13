@@ -228,7 +228,7 @@ class TestSignals:
 
 
 def test_schema_version_is_pinned() -> None:
-    assert Settings().schema_version == 26
+    assert Settings().schema_version == 27
 
 
 def test_stt_device_accepts_platform_accelerators(qapp, tmp_path) -> None:
@@ -466,28 +466,47 @@ class TestHostSettings:
         assert loaded.hostPort == 8765 and loaded.host_models_value() == {}
 
 
-def test_untagged_deepseek_default_moves_to_1017(qapp, tmp_path) -> None:
-    path = tmp_path / "config.json"
-    path.write_text(json.dumps({
-        "schema_version": 15,
-        "proofread_cloud_provider": "ollama-cloud",
-        "proofread_model": "deepseek-v4.1-flash",
-    }))
-    assert SettingsService(path=path).proofreadModel == "deepseek-v4.1-flash:1017"
+def test_deepseek_defaults_move_to_kimi_k3(qapp, tmp_path) -> None:
+    # The September build, the 1017 build and "provider default" all end at Kimi K3.
+    for schema, model in (
+        (15, "deepseek-v4.1-flash"),
+        (16, "deepseek-v4.1-flash"),
+        (26, "deepseek-v4.1-flash:1017"),
+        (26, ""),
+    ):
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps({
+            "schema_version": schema,
+            "proofread_cloud_provider": "ollama-cloud",
+            "proofread_model": model,
+        }))
+        assert SettingsService(path=path).proofreadModel == "kimi-k3", (schema, model)
 
 
-def test_other_deepseek_choices_are_kept(qapp, tmp_path) -> None:
+def test_other_model_choices_are_kept(qapp, tmp_path) -> None:
     for raw in (
         {"schema_version": 15, "proofread_cloud_provider": "ollama-cloud",
          "proofread_model": "deepseek-v4-pro:0813"},
-        {"schema_version": 16, "proofread_cloud_provider": "ollama-cloud",
+        {"schema_version": 26, "proofread_cloud_provider": "ollama-cloud",
+         "proofread_model": "gpt-oss:120b"},
+        {"schema_version": 27, "proofread_cloud_provider": "ollama-cloud",
+         "proofread_model": "deepseek-v4.1-flash:1017"},
+        {"schema_version": 26, "proofread_cloud_provider": "openrouter",
          "proofread_model": "deepseek-v4.1-flash"},
-        {"schema_version": 15, "proofread_cloud_provider": "openrouter",
-         "proofread_model": "deepseek-v4.1-flash"},
+        {"schema_version": 26, "proofread_cloud_provider": "openrouter",
+         "proofread_model": ""},
     ):
         path = tmp_path / "config.json"
         path.write_text(json.dumps(raw))
         assert SettingsService(path=path).proofreadModel == raw["proofread_model"]
+
+
+def test_fresh_install_has_no_pinned_proofread_model(qapp, tmp_path) -> None:
+    # A new install stores "" and the provider default (Kimi K3) applies.
+    from viska.core.proofread.ollama import OllamaCloudProofreader
+
+    assert SettingsService(path=tmp_path / "config.json").proofreadModel == ""
+    assert OllamaCloudProofreader.default_model == "kimi-k3"
 
 
 def test_voice_submit_defaults_off_and_round_trips(qapp, tmp_path) -> None:
@@ -514,7 +533,7 @@ def test_app_modes_validate_and_persist(qapp, tmp_path) -> None:
         {"app": "SLACK", "style": "email", "prompt": "x" * 4000},
         {"app": "bad", "style": "chat", "prompt": ""},
     ]
-    assert Settings().schema_version == 26
+    assert Settings().schema_version == 27
     settings.app_modes_value()[0]["app"] = "changed"
     assert settings.app_modes_value()[0]["app"] == "SLACK"
 

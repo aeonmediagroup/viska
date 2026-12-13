@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import httpx
+
 from viska.core.proofread.base import (
     ChunkCallback,
     ProofreadError,
@@ -35,6 +37,7 @@ class OpenAICompatProofreader(ProofreadProvider):
                 {"role": "system", "content": system},
                 {"role": "user", "content": text},
             ],
+            **self._extra_body(),
         }
         pieces: list[str] = []
         tokens_in = tokens_out = 0
@@ -89,6 +92,10 @@ class OpenAICompatProofreader(ProofreadProvider):
             raise ProofreadError(f"{self.name}: empty response")
         return ProofreadResult(result_text, tokens_in, tokens_out, cost_uusd)
 
+    def _extra_body(self) -> dict[str, object]:
+        """Provider-specific request fields; empty for plain OpenAI."""
+        return {}
+
     def test_connection(self) -> tuple[bool, str]:
         try:
             response = self.client.get(
@@ -113,3 +120,25 @@ class OpenRouterProofreader(OpenAICompatProofreader):
     name = "OpenRouter"
     base_url = "https://openrouter.ai/api/v1"
     default_model = "google/gemma-3-12b-it"
+
+    def _extra_body(self) -> dict[str, object]:
+        # Dictated text must only reach providers that do not retain data.
+        return {"provider": {"zdr": True}}
+
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        if response.status_code in (400, 404) and _no_zdr_endpoint(response):
+            raise ProofreadError(
+                f"{self.name} has no zero-data-retention provider for {self.model}",
+                hint="Choose another model. See https://getviska.app/proofreading/",
+            )
+        super()._raise_for_status(response)
+
+
+def _no_zdr_endpoint(response: httpx.Response) -> bool:
+    """True for OpenRouter's "No endpoints found matching your data policy" answer."""
+    try:
+        message = _error_message(response.json().get("error"))
+    except Exception:
+        message = response.text
+    lowered = message.lower()
+    return "no endpoints found" in lowered or "data policy" in lowered

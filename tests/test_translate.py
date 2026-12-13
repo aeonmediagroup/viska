@@ -33,7 +33,7 @@ def test_translation_prompt_and_language_normalization() -> None:
 def test_translation_settings_round_trip(qapp, tmp_path) -> None:
     path = tmp_path / "config.json"
     settings = SettingsService(path)
-    assert Settings().schema_version == 26
+    assert Settings().schema_version == 27
     assert settings.hotkeyTranslate == ""
     assert settings.translateTo == "en"
     settings.translateTo = " FR "
