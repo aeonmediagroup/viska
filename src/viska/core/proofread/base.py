@@ -141,6 +141,7 @@ class ProofreadProvider:
     name: str = "Base"
     default_model: str = ""
     requires_key = True
+    timeout: httpx.Timeout = DEFAULT_TIMEOUT
 
     def __init__(
         self,
@@ -156,7 +157,7 @@ class ProofreadProvider:
     @property
     def client(self) -> httpx.Client:
         if self._client is None:
-            self._client = httpx.Client(timeout=DEFAULT_TIMEOUT, transport=self._transport)
+            self._client = httpx.Client(timeout=self.timeout, transport=self._transport)
         return self._client
 
     def close(self) -> None:

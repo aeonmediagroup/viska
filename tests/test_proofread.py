@@ -100,6 +100,39 @@ class TestOllama:
         assert "ollama" in excinfo.value.hint.lower()
         provider.close()
 
+    def test_read_timeout_does_not_retry_and_keeps_local_wording(self) -> None:
+        calls: list[int] = []
+
+        def silent(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            raise httpx.ReadTimeout("The read operation timed out")
+
+        provider = OllamaProofreader(model="gemma4:e4b", transport=httpx.MockTransport(silent))
+        with pytest.raises(ProofreadError) as excinfo:
+            provider.proofread("text", "grammar", "en")
+        assert len(calls) == 1
+        assert str(excinfo.value) == "Ollama (local) did not answer in time"
+        assert excinfo.value.hint == "Check that Ollama is running and the model is loaded."
+        provider.close()
+
+    def test_connect_error_does_not_retry(self) -> None:
+        calls: list[int] = []
+
+        def offline(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            raise httpx.ConnectError("refused")
+
+        provider = OllamaProofreader(model="gemma4:e4b", transport=httpx.MockTransport(offline))
+        with pytest.raises(ProofreadError):
+            provider.proofread("text", "grammar", "en")
+        assert len(calls) == 1
+        provider.close()
+
+    def test_local_timeout_stays_120_seconds(self) -> None:
+        provider = OllamaProofreader(model="gemma4:e4b")
+        assert provider.client.timeout == httpx.Timeout(120.0, connect=10.0)
+        provider.close()
+
     def test_empty_response_fails_instead_of_replacing_text(self) -> None:
         def empty(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, text=json.dumps({"done": True}))
@@ -164,8 +197,136 @@ class TestOllamaCloud:
             provider.proofread("text", "grammar", "en")
         assert "ollama pull" not in excinfo.value.hint.lower()
         assert "is ollama running" not in excinfo.value.hint.lower()
-        assert "ollama.com" in excinfo.value.hint.lower()
+        assert excinfo.value.hint == "Check your internet connection."
+        assert "api key" not in excinfo.value.hint.lower()
         assert "unreachable" in str(excinfo.value).lower()
+        provider.close()
+
+    def test_read_timeout_is_not_called_unreachable_or_blamed_on_the_key(self) -> None:
+        def silent(request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadTimeout("The read operation timed out")
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(silent))
+        with pytest.raises(ProofreadError) as excinfo:
+            provider.proofread("text", "grammar", "en")
+        assert str(excinfo.value) == "Ollama Cloud did not answer in time"
+        assert excinfo.value.hint == (
+            "Try again. If it keeps happening, check https://status.ollama.com."
+        )
+        message = f"{excinfo.value} {excinfo.value.hint}".lower()
+        assert "api key" not in message and "unreachable" not in message
+        assert isinstance(excinfo.value.__cause__, httpx.ReadTimeout)
+        provider.close()
+
+    def test_connect_error_says_unreachable_without_key_tip(self) -> None:
+        def offline(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("refused")
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(offline))
+        with pytest.raises(ProofreadError) as excinfo:
+            provider.proofread("text", "grammar", "en")
+        assert "unreachable" in str(excinfo.value)
+        assert "api key" not in f"{excinfo.value} {excinfo.value.hint}".lower()
+        provider.close()
+
+    def test_other_errors_do_not_mention_the_api_key(self) -> None:
+        def broken(request: httpx.Request) -> httpx.Response:
+            raise httpx.DecodingError("garbled")
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(broken))
+        with pytest.raises(ProofreadError) as excinfo:
+            provider.proofread("text", "grammar", "en")
+        assert "unreachable" in str(excinfo.value)
+        assert "api key" not in f"{excinfo.value} {excinfo.value.hint}".lower()
+        assert "subscription" not in f"{excinfo.value} {excinfo.value.hint}".lower()
+        provider.close()
+
+    def test_retries_once_and_succeeds_on_the_second_attempt(self) -> None:
+        calls: list[int] = []
+
+        def flaky(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            if len(calls) == 1:
+                raise httpx.ReadTimeout("The read operation timed out")
+            return ollama_cloud_stream_handler(request)
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(flaky))
+        result = provider.proofread("text", "grammar", "en")
+        assert result.text == "Fixed text."
+        assert len(calls) == 2
+        provider.close()
+
+    @pytest.mark.parametrize("error", [
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectTimeout("slow"),
+        httpx.ConnectError("refused"),
+        httpx.RemoteProtocolError("closed"),
+    ])
+    def test_gives_up_after_two_failed_attempts(self, error: Exception) -> None:
+        calls: list[int] = []
+
+        def failing(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            raise error
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(failing))
+        with pytest.raises(ProofreadError):
+            provider.proofread("text", "grammar", "en")
+        assert len(calls) == 2
+        provider.close()
+
+    def test_does_not_retry_when_text_has_already_streamed(self) -> None:
+        calls: list[int] = []
+
+        class CutStream(httpx.SyncByteStream):
+            def __iter__(self):
+                line = json.dumps({"message": {"content": "Fixed "}, "done": False})
+                yield f"{line}\n".encode()
+                raise httpx.ReadTimeout("The read operation timed out")
+
+        def cut(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            return httpx.Response(200, stream=CutStream())
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(cut))
+        chunks: list[str] = []
+        with pytest.raises(ProofreadError, match="did not answer in time"):
+            provider.proofread("text", "grammar", "en", on_chunk=chunks.append)
+        assert len(calls) == 1
+        assert chunks == ["Fixed "]
+        provider.close()
+
+    def test_does_not_retry_authentication_failures(self) -> None:
+        calls: list[int] = []
+
+        def unauthorized(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            return httpx.Response(401, text="unauthorized")
+
+        provider = OllamaCloudProofreader(
+            api_key="sk-test", transport=httpx.MockTransport(unauthorized)
+        )
+        with pytest.raises(ProofreadError, match="authentication failed"):
+            provider.proofread("text", "grammar", "en")
+        assert len(calls) == 1
+        provider.close()
+
+    def test_timeout_is_30_seconds_read_and_10_connect(self) -> None:
+        provider = OllamaCloudProofreader(api_key="sk-test")
+        assert provider.client.timeout == httpx.Timeout(30.0, connect=10.0)
+        provider.close()
+
+    def test_request_timeout_survives_a_replaced_client_default(self) -> None:
+        seen: list[dict[str, object]] = []
+
+        def record(request: httpx.Request) -> httpx.Response:
+            seen.append(dict(request.extensions["timeout"]))
+            return ollama_cloud_stream_handler(request)
+
+        provider = OllamaCloudProofreader(api_key="sk-test", transport=httpx.MockTransport(record))
+        provider.client.timeout = httpx.Timeout(600.0, connect=5.0)
+        provider.proofread("text", "grammar", "en")
+        assert seen[0]["read"] == 30.0 and seen[0]["connect"] == 10.0
         provider.close()
 
     def test_401_gives_api_key_hint(self) -> None:

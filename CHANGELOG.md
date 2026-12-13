@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Proofreading with Ollama Cloud now retries once and gives up after 30 seconds of silence
+  instead of 120, and a timeout no longer tells you to check your API key.
+
 ## [0.9.5] - 2026-12-13
 
 ### Added

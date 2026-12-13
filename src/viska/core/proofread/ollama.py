@@ -28,6 +28,16 @@ OLLAMA_CLOUD_BASE_URL = "https://ollama.com"
 _TAG_CACHE: dict[str, tuple[float, list[str]]] = {}
 _TAG_LOCK = threading.Lock()
 
+# Ollama Cloud answers in about a second; 30 s of silence means the request is lost.
+CLOUD_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
+# Failures that say nothing about the key or the text: worth one more try.
+_RETRYABLE = (
+    httpx.ReadTimeout,
+    httpx.ConnectTimeout,
+    httpx.ConnectError,
+    httpx.RemoteProtocolError,
+)
+
 
 def pick_local_model(installed: list[str]) -> str:
     """Select the best installed local model without choosing the small e2b variant."""
@@ -50,6 +60,11 @@ class OllamaProofreader(ProofreadProvider):
     name = "Ollama (local)"
     default_model = "gemma4:e4b"
     requires_key = False
+    # Extra attempts after a transient failure before any text has streamed.
+    max_retries = 0
+    # Apply ``timeout`` per request, so a client whose default was changed (the
+    # host shares one client) cannot loosen it.
+    _pin_timeout = False
 
     def __init__(self, api_key: str = "", model: str | None = None, transport=None,
                  base_url: str = DEFAULT_BASE_URL) -> None:
@@ -92,6 +107,17 @@ class OllamaProofreader(ProofreadProvider):
             f"`ollama pull {self.model}`.",
         )
 
+    def _no_answer_hint(self) -> str:
+        return "Check that Ollama is running and the model is loaded."
+
+    def _classify_error(self, exc: Exception) -> ProofreadError:
+        """Say what actually went wrong: silence is not the same as unreachable."""
+        if isinstance(exc, (httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)):
+            return ProofreadError(
+                f"{self.name} did not answer in time", hint=self._no_answer_hint()
+            )
+        return self._unreachable_error(exc)
+
     def _raise_for_status(self, response: httpx.Response) -> None:
         if response.status_code == 404:
             raise ProofreadError(
@@ -115,37 +141,50 @@ class OllamaProofreader(ProofreadProvider):
             "options": {"temperature": 0},
             **self._extra_body(),
         }
-        pieces: list[str] = []
+        for attempt in range(self.max_retries + 1):
+            pieces: list[str] = []
+            try:
+                return self._stream_once(body, pieces, on_chunk)
+            except ProofreadError:
+                raise
+            except Exception as exc:
+                # Retry only while nothing has streamed, so text is never duplicated.
+                if (attempt < self.max_retries and not pieces
+                        and isinstance(exc, _RETRYABLE)):
+                    continue
+                raise self._classify_error(exc) from exc
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _stream_once(
+        self, body: dict[str, object], pieces: list[str], on_chunk: ChunkCallback | None
+    ) -> ProofreadResult:
         tokens_in = tokens_out = 0
         done = False
         done_reason = ""
-        try:
-            with self.client.stream(
-                "POST", f"{self.base_url}/api/chat", json=body, headers=self._headers()
-            ) as response:
-                if response.status_code >= 400:
-                    response.read()
-                self._raise_for_status(response)
-                for line in response.iter_lines():
-                    if not line.strip():
-                        continue
-                    chunk = json.loads(line)
-                    if chunk.get("error"):
-                        raise ProofreadError(str(chunk["error"]))
-                    piece = (chunk.get("message") or {}).get("content", "")
-                    if piece:
-                        pieces.append(piece)
-                        if on_chunk is not None:
-                            on_chunk("".join(pieces))
-                    if chunk.get("done"):
-                        done = True
-                        done_reason = str(chunk.get("done_reason") or "")
-                        tokens_in = int(chunk.get("prompt_eval_count") or 0)
-                        tokens_out = int(chunk.get("eval_count") or 0)
-        except ProofreadError:
-            raise
-        except Exception as exc:
-            raise self._unreachable_error(exc) from exc
+        extra: dict[str, object] = {"timeout": self.timeout} if self._pin_timeout else {}
+        with self.client.stream(
+            "POST", f"{self.base_url}/api/chat", json=body, headers=self._headers(),
+            **extra,
+        ) as response:
+            if response.status_code >= 400:
+                response.read()
+            self._raise_for_status(response)
+            for line in response.iter_lines():
+                if not line.strip():
+                    continue
+                chunk = json.loads(line)
+                if chunk.get("error"):
+                    raise ProofreadError(str(chunk["error"]))
+                piece = (chunk.get("message") or {}).get("content", "")
+                if piece:
+                    pieces.append(piece)
+                    if on_chunk is not None:
+                        on_chunk("".join(pieces))
+                if chunk.get("done"):
+                    done = True
+                    done_reason = str(chunk.get("done_reason") or "")
+                    tokens_in = int(chunk.get("prompt_eval_count") or 0)
+                    tokens_out = int(chunk.get("eval_count") or 0)
         if not done or done_reason == "length":
             raise incomplete_answer_error(self.name, cut_off=done_reason == "length")
         result_text = "".join(pieces).strip()
@@ -179,6 +218,9 @@ class OllamaCloudProofreader(OllamaProofreader):
     name = "Ollama Cloud"
     default_model = "deepseek-v4.1-flash:1017"
     requires_key = True
+    timeout = CLOUD_TIMEOUT
+    max_retries = 1
+    _pin_timeout = True
 
     def __init__(self, api_key: str = "", model: str | None = None, transport=None,
                  base_url: str = OLLAMA_CLOUD_BASE_URL) -> None:
@@ -200,11 +242,17 @@ class OllamaCloudProofreader(OllamaProofreader):
         super()._raise_for_status(response)
 
     def _unreachable_error(self, exc: Exception) -> ProofreadError:
-        return ProofreadError(
-            f"Ollama Cloud unreachable: {exc}",
-            hint="Check your internet connection and your API key and "
-            "subscription at ollama.com.",
-        )
+        if isinstance(exc, (httpx.ConnectTimeout, httpx.ConnectError)):
+            return ProofreadError(
+                f"Ollama Cloud unreachable: {exc}",
+                hint="Check your internet connection.",
+            )
+        # Authentication failures (401/403) are reported before this point, so a
+        # key or subscription tip does not belong here.
+        return ProofreadError(f"Ollama Cloud unreachable: {exc}")
+
+    def _no_answer_hint(self) -> str:
+        return "Try again. If it keeps happening, check https://status.ollama.com."
 
     def test_connection(self) -> tuple[bool, str]:
         try:
