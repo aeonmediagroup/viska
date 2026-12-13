@@ -606,11 +606,15 @@ class TestTray:
         # the language action is hidden without a settings service
         actions = [a.text() for a in tray.contextMenu().actions()
                    if not a.isSeparator() and a.isVisible()]
-        assert actions == ["Idle", "Start dictation", "Show window", "Quit"]
+        assert actions == [
+            "Idle", "Start dictation", "Show window", "Support the developer…", "Quit",
+        ]
         controller.startListening()
         actions = [a.text() for a in tray.contextMenu().actions()
                    if not a.isSeparator() and a.isVisible()]
-        assert actions == ["Listening", "Stop dictation", "Show window", "Quit"]
+        assert actions == [
+            "Listening", "Stop dictation", "Show window", "Support the developer…", "Quit",
+        ]
 
     def test_icon_renders_per_state(self, qapp) -> None:
         for state in AppState:

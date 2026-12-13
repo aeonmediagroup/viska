@@ -167,7 +167,9 @@ class TestTranslationManager:
             tray.retranslate()
             texts = [a.text() for a in tray.contextMenu().actions()
                      if not a.isSeparator() and a.isVisible()]
-            assert texts == ["Vilar", "Starta diktering", "Visa fönstret", "Avsluta"]
+            assert texts == [
+                "Vilar", "Starta diktering", "Visa fönstret", "Stöd utvecklaren…", "Avsluta",
+            ]
         finally:
             settings.language = "en"
         tray.retranslate()
@@ -177,6 +179,12 @@ class TestTranslationManager:
 TRANSLATED_LANGUAGES = [code for code in UI_LANGUAGES if code not in ("system", "en")]
 PLACEHOLDER = re.compile(r"%(?:L?\d+|n)")
 HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
+# Links may point at a localized page, so compare tags without their href value.
+HREF_VALUE = re.compile(r'(href=)"[^"]*"')
+
+
+def html_tags(text: str) -> list[str]:
+    return sorted(HREF_VALUE.sub(r"\1", tag) for tag in HTML_TAG.findall(text))
 
 
 def translated_messages(code: str) -> list[tuple[str, ET.Element]]:
@@ -209,7 +217,7 @@ def test_translation_keeps_placeholders_and_markup(code: str) -> None:
         assert sorted(PLACEHOLDER.findall(text)) == sorted(PLACEHOLDER.findall(source)), (
             f"{code}: placeholders differ: {source!r} -> {text!r}"
         )
-        assert sorted(HTML_TAG.findall(text)) == sorted(HTML_TAG.findall(source)), (
+        assert html_tags(text) == html_tags(source), (
             f"{code}: HTML tags differ: {source!r} -> {text!r}"
         )
         assert text.count("\n") == source.count("\n"), (
@@ -425,3 +433,15 @@ class TestVersionedCache:
         finally:
             settings.language = "en"
         assert not stale_version.exists()  # superseded versions are cleaned up
+
+
+def test_support_the_developer_entry_and_about_line() -> None:
+    qml = (Path(__file__).parents[1] / "src" / "viska" / "ui" / "Main.qml").read_text()
+    support = qml.index('text: qsTr("Support the developer…")')
+    about = qml.index('text: qsTr("About")')
+    assert support < about
+    assert 'Qt.openUrlExternally(qsTr("https://getviska.app/about/#support"))' in qml[support:about]
+    assert (
+        "support the developer</a>" in qml
+        and 'href=\\"https://getviska.app/about/#support\\"' in qml
+    )

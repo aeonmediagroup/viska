@@ -8,8 +8,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QColor,
+    QDesktopServices,
+    QFont,
+    QIcon,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from viska.core.languages import LANGUAGE_NAMES
@@ -146,6 +155,9 @@ class TrayIcon(QSystemTrayIcon):
         self._show_action = QAction(menu)
         self._show_action.triggered.connect(self.showWindowRequested)
         menu.addAction(self._show_action)
+        self._support_action = QAction(menu)
+        self._support_action.triggered.connect(self._open_support_page)
+        menu.addAction(self._support_action)
         menu.addSeparator()
         self._quit_action = QAction(menu)
         self._quit_action.triggered.connect(self.quitRequested)
@@ -166,7 +178,11 @@ class TrayIcon(QSystemTrayIcon):
         """Re-fetch every visible string; called after a language switch."""
         self._show_action.setText(self.tr("Show window"))
         self._quit_action.setText(self.tr("Quit"))
+        self._support_action.setText(self.tr("Support the developer…"))
         self._sync()
+
+    def _open_support_page(self) -> None:
+        QDesktopServices.openUrl(QUrl(self.tr("https://getviska.app/about/#support")))
 
     def _state_label(self, state: AppState) -> str:
         labels = {

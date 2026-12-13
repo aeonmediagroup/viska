@@ -2425,6 +2425,10 @@ ApplicationWindow {
                             onTriggered: if (settingsService) settingsService.onboardingDone = false
                         }
                         MenuItem {
+                            text: qsTr("Support the developer…")
+                            onTriggered: Qt.openUrlExternally(qsTr("https://getviska.app/about/#support"))
+                        }
+                        MenuItem {
                             text: qsTr("About")
                             onTriggered: aboutDialog.open()
                         }
@@ -3323,6 +3327,16 @@ ApplicationWindow {
                 color: pal.textMuted
                 linkColor: pal.accent
                 text: qsTr("Built by <a href=\"https://aeonmedia.group/\">Aeon Media Group</a>.")
+                onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.RichText
+                color: pal.textMuted
+                linkColor: pal.accent
+                text: qsTr("Viska is free. If it saves you time, you can <a href=\"https://getviska.app/about/#support\">support the developer</a>.")
                 onLinkActivated: function(link) { Qt.openUrlExternally(link) }
             }
 
