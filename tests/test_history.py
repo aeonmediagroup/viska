@@ -141,3 +141,81 @@ class TestSearch:
         controller.searchText = ""
         assert len(controller._get_rows()) == 4
         controller.close()
+
+
+class TestOriginalText:
+    def test_raw_is_stored_only_when_it_differs(self, tmp_path) -> None:
+        store = HistoryStore(tmp_path / "history.db")
+        base = datetime.now(UTC)
+        store.add("Hej världen.", "m", 30, ts=base, raw="hej världen")
+        store.add("oförändrad", "m", 30, ts=base + timedelta(seconds=1), raw="oförändrad")
+        store.add("utan raw", "m", 30, ts=base + timedelta(seconds=2))
+        entries = {e.text: e.raw for e in store.recent()}
+        assert entries == {"Hej världen.": "hej världen", "oförändrad": "", "utan raw": ""}
+        store.close()
+
+    def test_old_database_is_migrated_and_keeps_its_rows(self, tmp_path) -> None:
+        import sqlite3
+
+        path = tmp_path / "history.db"
+        old = sqlite3.connect(str(path))
+        old.executescript(
+            "CREATE TABLE history (id INTEGER PRIMARY KEY, ts TEXT NOT NULL,"
+            " source TEXT NOT NULL, text TEXT NOT NULL);"
+            "INSERT INTO history (ts, source, text)"
+            " VALUES ('2026-12-01T10:00:00+00:00', 'old', 'gammal rad');"
+        )
+        old.commit()
+        old.close()
+        store = HistoryStore(path)
+        assert [(e.text, e.raw) for e in store.recent()] == [("gammal rad", "")]
+        store.add("ny rad.", "m", 36500, raw="ny rad")
+        assert store.recent()[0].raw == "ny rad"
+        store.close()
+        # Opening an already migrated database again must not fail.
+        HistoryStore(path).close()
+
+    def test_search_matches_the_original_text(self, tmp_path) -> None:
+        store = HistoryStore(tmp_path / "history.db")
+        store.add("Vi ses i Örebro.", "m", 30, raw="vi ses i öbro")
+        store.add("något annat", "m", 30)
+        assert [e.text for e in store.search("ÖBRO")] == ["Vi ses i Örebro."]
+        assert [e.text for e in store.search("örebro")] == ["Vi ses i Örebro."]
+        assert store.search("saknas") == []
+        store.close()
+
+    def test_retention_removes_the_original_with_its_entry(self, tmp_path) -> None:
+        import sqlite3
+
+        path = tmp_path / "history.db"
+        store = HistoryStore(path)
+        old = datetime.now(UTC) - timedelta(days=60)
+        store.add("gammal.", "m", 30, ts=old, raw="gammal")
+        store.add("ny.", "m", 30, raw="ny")
+        store.close()
+        rows = sqlite3.connect(str(path)).execute("SELECT raw_text FROM history").fetchall()
+        assert rows == [("ny",)]
+
+    def test_purge_removes_the_original(self, tmp_path) -> None:
+        import sqlite3
+
+        path = tmp_path / "history.db"
+        store = HistoryStore(path)
+        store.add("a.", "m", 30, raw="a")
+        store.purge()
+        store.close()
+        assert sqlite3.connect(str(path)).execute("SELECT * FROM history").fetchall() == []
+
+    def test_controller_rows_expose_raw(self, qapp, tmp_path) -> None:
+        settings = SettingsService(tmp_path / "config.json")
+        settings.historyEnabled = True
+        controller = HistoryController(settings, store=HistoryStore(tmp_path / "history.db"))
+        controller.record("Rättad text.", "m", raw="rattad text")
+        controller.record("Ingen ändring", "m")
+        rows = controller._get_rows()
+        assert [(r["text"], r["raw"]) for r in rows] == [
+            ("Ingen ändring", ""), ("Rättad text.", "rattad text"),
+        ]
+        controller.searchText = "rattad"
+        assert [r["text"] for r in controller._get_rows()] == ["Rättad text."]
+        controller.close()

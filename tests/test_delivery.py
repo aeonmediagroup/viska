@@ -573,3 +573,90 @@ def test_spoken_punctuation_follows_the_dictation_language(
     delivered = _delivered(pipeline)
     pipeline.finalize(text, language=language)
     assert delivered[0][0] == expected
+
+
+def _release(proofreader) -> None:
+    proofreader.busy = False
+    proofreader.busyChanged.emit(False)
+
+
+def test_last_result_after_a_proofread_dictation(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    pairs: list[tuple[str, str]] = []
+    pipeline.finalTextWithOriginal.connect(lambda t, o: pairs.append((t, o)))
+    seen: list[tuple[str, bool]] = []
+    pipeline.finalText.connect(lambda _t: seen.append((pipeline.lastRawText,
+                                                       pipeline.lastWasProofread)))
+    assert pipeline.lastRawText == "" and pipeline.lastWasProofread is False
+    pipeline.finalize("hej varlden")
+    proofreader.automaticReady.emit("hej varlden", "Hej världen.")
+    assert pairs == [("Hej världen.", "hej varlden")]
+    assert pipeline.lastRawText == "hej varlden"
+    assert pipeline.lastWasProofread is True
+    assert pipeline.lastFinalText == "Hej världen."
+    # The properties already describe this dictation when finalText is emitted.
+    assert seen == [("hej varlden", True)]
+
+
+def test_original_is_after_replacements_and_before_the_model(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    assert proofreader.settings.addReplacement("viska", "Viska AB")
+    pipeline.finalize("hej viska")
+    sent = proofreader.calls[0][0]
+    assert sent == "hej Viska AB"
+    proofreader.automaticReady.emit(sent, "Hej, Viska AB.")
+    assert pipeline.lastRawText == "hej Viska AB"
+
+
+def test_unchanged_proofread_keeps_no_original(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    pairs: list[tuple[str, str]] = []
+    pipeline.finalTextWithOriginal.connect(lambda t, o: pairs.append((t, o)))
+    pipeline.finalize("Redan rätt.")
+    proofreader.automaticReady.emit("Redan rätt.", "Redan rätt.")
+    assert pairs == [("Redan rätt.", "")]
+    assert pipeline.lastRawText == ""
+    assert pipeline.lastWasProofread is True
+    assert pipeline.restoreOriginal() is False
+
+
+def test_last_result_without_proofreading_clears_the_previous_original(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    pipeline.finalize("ett")
+    proofreader.automaticReady.emit("ett", "Ett.")
+    _release(proofreader)
+    assert pipeline.lastRawText == "ett"
+    pipeline.finalize("två", proofread=False)
+    assert pipeline.lastRawText == ""
+    assert pipeline.lastWasProofread is False
+    assert pipeline.lastFinalText == "två"
+
+
+def test_failed_proofreading_has_no_original(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    pipeline.finalize("fel")
+    proofreader.automaticFailed.emit("fel", "boom", "")
+    assert pipeline.lastRawText == ""
+    assert pipeline.lastWasProofread is False
+    assert pipeline.lastFinalText == "fel"
+
+
+def test_restore_original_requests_the_text_once(qapp, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    requested: list[str] = []
+    pipeline.originalRestoreRequested.connect(requested.append)
+    assert pipeline.restoreOriginal() is False
+    pipeline.finalize("hej")
+    proofreader.automaticReady.emit("hej", "Hej.")
+    assert pipeline.restoreOriginal() is True
+    assert requested == ["hej"]
+
+
+def test_original_survives_a_post_command(qapp, qtbot, tmp_path) -> None:
+    pipeline, proofreader = make_pipeline(qapp, tmp_path, mode="local")
+    proofreader.settings.postCommand = "cat"
+    pipeline.finalize("hej")
+    proofreader.automaticReady.emit("hej", "Hej.")
+    qtbot.waitUntil(lambda: pipeline.lastFinalText == "Hej.", timeout=5000)
+    assert pipeline.lastRawText == "hej"
+    assert pipeline.lastWasProofread is True

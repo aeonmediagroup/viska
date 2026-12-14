@@ -257,9 +257,12 @@ class ViskaShell:
         history_store = HistoryStore(data_dir / "history.db") if data_dir is not None else None
         self.history = HistoryController(self.settings, store=history_store, parent=app)
         self.recentSegments = RecentSegmentsController(self.settings, parent=app)
-        self.finalization.finalText.connect(
-            lambda text: self.history.record(text, self.dictation._get_model_name())
+        self.finalization.finalTextWithOriginal.connect(
+            lambda text, original: self.history.record(
+                text, self.dictation._get_model_name(), original
+            )
         )
+        self.finalization.originalRestoreRequested.connect(self._restoreOriginalText)
         self.finalization.finalText.connect(
             lambda text: self.recentSegments.record(text, self.dictation._get_model_name())
         )
@@ -394,6 +397,16 @@ class ViskaShell:
             translate=getattr(context, "translate", False),
             language=command_language,
         )
+
+    def _restoreOriginalText(self, text: str) -> None:
+        """Show the pre-proofreading text in Viska's editor and copy it.
+
+        Uses the router's editor path (the one a delivery to Viska's own window takes) and
+        the clipboard mechanism behind Copy; it never types into another application."""
+        if self._shutdown_started or not text:
+            return
+        self.router.editorReady.emit(text)
+        set_clipboard(text)
 
     def _deliverFinalText(self, text: str, context: object) -> None:
         if self._shutdown_started:
