@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A transcription that never finishes now stops after a time limit and keeps the recording,
   instead of waiting forever.
 - The Test button for a cloud API key shows that it is testing and then the result.
+- Voice detection no longer uses onnxruntime's KleidiAI kernels, whose SME path could crash Viska on Apple M4 Macs.
 
 ## [0.9.7] - 2026-12-14
 

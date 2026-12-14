@@ -9,6 +9,7 @@ then gone quiet for the configured time.
 
 from __future__ import annotations
 
+import contextlib
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -85,6 +86,12 @@ class SileroVad(VadBackend):
         options = onnxruntime.SessionOptions()
         options.inter_op_num_threads = 1
         options.intra_op_num_threads = 1
+        # The tiny LSTM gains nothing from Arm's KleidiAI kernels, and their SME path has
+        # crashed with SIGILL on Apple M4 while a signal arrived mid-kernel (onnxruntime
+        # 1.31). Plain MLAS kernels are fast enough for 32 ms frames.
+        # An older runtime without the key still works.
+        with contextlib.suppress(Exception):
+            options.add_session_config_entry("mlas.disable_kleidiai", "1")
         self._session = onnxruntime.InferenceSession(
             str(path), options, providers=["CPUExecutionProvider"]
         )
