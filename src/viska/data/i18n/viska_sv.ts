@@ -34,257 +34,267 @@ Teknisk information: %1</translation>
 <context>
     <name>DictationService</name>
     <message>
-        <location filename="../../core/dictation.py" line="776"/>
-        <location filename="../../core/dictation.py" line="1371"/>
+        <location filename="../../core/dictation.py" line="796"/>
+        <location filename="../../core/dictation.py" line="1459"/>
         <source>No speech model installed</source>
         <translation>Ingen taligenkänningsmodell installerad</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="777"/>
-        <location filename="../../core/dictation.py" line="1372"/>
+        <location filename="../../core/dictation.py" line="797"/>
+        <location filename="../../core/dictation.py" line="1460"/>
         <source>Run the setup guide or download a model first.</source>
         <translation>Kör installationsguiden eller ladda ner en modell först.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="791"/>
+        <location filename="../../core/dictation.py" line="811"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation>Installera ljudtillägget: pip install &quot;viska[stt]&quot;</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1423"/>
+        <location filename="../../core/dictation.py" line="1511"/>
         <source>No recording available</source>
         <translation>Ingen inspelning tillgänglig</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1424"/>
+        <location filename="../../core/dictation.py" line="1512"/>
         <source>Record something first, then save the latest recording.</source>
         <translation>Spela in något först och spara sedan den senaste inspelningen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1430"/>
+        <location filename="../../core/dictation.py" line="1518"/>
         <source>Unsupported recording format</source>
         <translation>Inspelningsformatet stöds inte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1431"/>
+        <location filename="../../core/dictation.py" line="1519"/>
         <source>Choose WAV or OGG.</source>
         <translation>Välj WAV eller OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1436"/>
+        <location filename="../../core/dictation.py" line="1524"/>
         <source>Choose a file name for the recording.</source>
         <translation>Välj ett filnamn för inspelningen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1445"/>
+        <location filename="../../core/dictation.py" line="1533"/>
         <source>Pick another location and try again.</source>
         <translation>Välj en annan plats och försök igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1448"/>
+        <location filename="../../core/dictation.py" line="1536"/>
         <source>Recording saved</source>
         <translation>Inspelningen sparades</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1499"/>
+        <location filename="../../core/dictation.py" line="1587"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation>FFmpeg krävs för OGG-export. Installera ffmpeg.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1535"/>
-        <location filename="../../core/dictation.py" line="1538"/>
+        <location filename="../../core/dictation.py" line="1623"/>
+        <location filename="../../core/dictation.py" line="1626"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation>FFmpeg kunde inte exportera OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1340"/>
-        <location filename="../../core/dictation.py" line="1378"/>
-        <location filename="../../core/dictation.py" line="1395"/>
+        <location filename="../../core/dictation.py" line="1428"/>
+        <location filename="../../core/dictation.py" line="1466"/>
+        <location filename="../../core/dictation.py" line="1483"/>
         <source>Viska is busy</source>
         <translation>Viska är upptaget</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="415"/>
+        <location filename="../../core/dictation.py" line="435"/>
         <source>Remote GPU (Viska host)</source>
         <translation>Fjärr-GPU (Viska-värd)</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="686"/>
+        <location filename="../../core/dictation.py" line="706"/>
         <source>No text was selected</source>
         <translation>Ingen text var markerad</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="687"/>
+        <location filename="../../core/dictation.py" line="707"/>
         <source>Select the text you want to change, then press the shortcut again.</source>
         <translation>Markera texten du vill ändra och tryck sedan på kortkommandot igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="691"/>
+        <location filename="../../core/dictation.py" line="711"/>
         <source>Select text in another app</source>
         <translation>Markera text i en annan app</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="692"/>
+        <location filename="../../core/dictation.py" line="712"/>
         <source>Rewrite selection works on text in other apps.</source>
         <translation>Skriv om markering fungerar på text i andra appar.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="696"/>
+        <location filename="../../core/dictation.py" line="716"/>
         <source>Viska could not read the selected text</source>
         <translation>Viska kunde inte läsa den markerade texten</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="697"/>
+        <location filename="../../core/dictation.py" line="717"/>
         <source>Install wl-clipboard (wl-paste) to rewrite selected text. GNOME on Wayland does not allow it.</source>
         <translation>Installera wl-clipboard (wl-paste) för att kunna skriva om markerad text. GNOME på Wayland tillåter det inte.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="700"/>
+        <location filename="../../core/dictation.py" line="720"/>
         <source>Allow Viska under System Settings → Privacy &amp; Security → Accessibility, then try again.</source>
         <translation>Tillåt Viska under Systeminställningar → Integritet och säkerhet → Hjälpmedel och försök sedan igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="703"/>
+        <location filename="../../core/dictation.py" line="723"/>
         <source>Keep the text selected and try again.</source>
         <translation>Låt texten vara markerad och försök igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1103"/>
-        <location filename="../../core/dictation.py" line="2179"/>
+        <location filename="../../core/dictation.py" line="1129"/>
+        <location filename="../../core/dictation.py" line="2267"/>
         <source>Rewrite failed; nothing was changed.</source>
         <translation>Omskrivningen misslyckades; ingenting ändrades.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1313"/>
+        <location filename="../../core/dictation.py" line="1240"/>
+        <source>Transcription timed out</source>
+        <translation>Transkriberingen tog för lång tid</translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1241"/>
+        <source>Transcription did not finish in time; the recording is kept so you can try again.</source>
+        <translation>Transkriberingen blev inte klar i tid. Inspelningen finns kvar så att du kan försöka igen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1401"/>
         <source>Same as dictation (%1)</source>
         <translation>Samma som diktering (%1)</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1341"/>
-        <location filename="../../core/dictation.py" line="1379"/>
-        <location filename="../../core/dictation.py" line="1396"/>
+        <location filename="../../core/dictation.py" line="1429"/>
+        <location filename="../../core/dictation.py" line="1467"/>
+        <location filename="../../core/dictation.py" line="1484"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation>Stoppa den aktuella inspelningen eller vänta tills transkriberingen är klar.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1347"/>
+        <location filename="../../core/dictation.py" line="1435"/>
         <source>File not found</source>
         <translation>Filen hittades inte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1348"/>
+        <location filename="../../core/dictation.py" line="1436"/>
         <source>Choose an existing audio or video file.</source>
         <translation>Välj en befintlig ljud- eller videofil.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1355"/>
+        <location filename="../../core/dictation.py" line="1443"/>
         <source>Unknown language</source>
         <translation>Okänt språk</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1356"/>
+        <location filename="../../core/dictation.py" line="1444"/>
         <source>Choose one of the languages in the list.</source>
         <translation>Välj ett av språken i listan.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1365"/>
+        <location filename="../../core/dictation.py" line="1453"/>
         <source>No speech model installed for %1</source>
         <translation>Ingen talmodell installerad för %1</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1367"/>
+        <location filename="../../core/dictation.py" line="1455"/>
         <source>Download a model for this language or choose another language.</source>
         <translation>Ladda ner en modell för det här språket eller välj ett annat språk.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1547"/>
+        <location filename="../../core/dictation.py" line="1635"/>
         <source>FFmpeg is required to import audio and video files.</source>
         <translation>FFmpeg krävs för att importera ljud- och videofiler.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1610"/>
-        <location filename="../../core/dictation.py" line="1617"/>
+        <location filename="../../core/dictation.py" line="1698"/>
+        <location filename="../../core/dictation.py" line="1705"/>
         <source>Could not read the sound in this file.</source>
         <translation>Kunde inte läsa ljudet i filen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1624"/>
+        <location filename="../../core/dictation.py" line="1712"/>
         <source>The sound in this file is too short to transcribe.</source>
         <translation>Ljudet i filen är för kort för att transkriberas.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1616"/>
-        <location filename="../../core/dictation.py" line="1619"/>
+        <location filename="../../core/dictation.py" line="1704"/>
+        <location filename="../../core/dictation.py" line="1707"/>
         <source>This file has no sound to transcribe.</source>
         <translation>Filen har inget ljud att transkribera.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1639"/>
+        <location filename="../../core/dictation.py" line="1727"/>
         <source>Choose another audio or video file.</source>
         <translation>Välj en annan ljud- eller videofil.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1744"/>
+        <location filename="../../core/dictation.py" line="1832"/>
         <source>Pick an engine in the selector.</source>
         <translation>Välj en motor i väljaren.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1750"/>
+        <location filename="../../core/dictation.py" line="1838"/>
         <source>Add one under Cloud providers.</source>
         <translation>Lägg till en under Molnleverantörer.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1783"/>
+        <location filename="../../core/dictation.py" line="1871"/>
         <source>Enter the host address under Remote GPU settings.</source>
         <translation>Ange värdens adress under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1791"/>
+        <location filename="../../core/dictation.py" line="1879"/>
         <source>Add the host token under Remote GPU settings.</source>
         <translation>Lägg till värdens token under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1861"/>
+        <location filename="../../core/dictation.py" line="1949"/>
         <source>Recording too long for the host — using the local model</source>
         <translation>Inspelningen är för lång för värden – använder lokal modell</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1863"/>
+        <location filename="../../core/dictation.py" line="1951"/>
         <source>The host rejected the token.</source>
         <translation>Värden godtog inte token.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1865"/>
+        <location filename="../../core/dictation.py" line="1953"/>
         <source>This host&apos;s certificate has changed. Scan its QR code again.</source>
         <translation>Värdens certifikat har ändrats. Skanna dess QR-kod igen.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1867"/>
+        <location filename="../../core/dictation.py" line="1955"/>
         <source>Host unreachable — using the local model</source>
         <translation>Värden nås inte – använder lokal modell</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1868"/>
+        <location filename="../../core/dictation.py" line="1956"/>
         <source>Enter the current token under Remote GPU settings.</source>
         <translation>Ange den aktuella token under inställningarna för Fjärr-GPU.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2169"/>
+        <location filename="../../core/dictation.py" line="2257"/>
         <source>no proofreading is set up on the host</source>
         <translation>värden har ingen korrekturläsning inställd</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2170"/>
+        <location filename="../../core/dictation.py" line="2258"/>
         <source>proofreading failed on the host</source>
         <translation>korrekturläsningen misslyckades på värden</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2171"/>
+        <location filename="../../core/dictation.py" line="2259"/>
         <source>proofreading timed out on the host</source>
         <translation>korrekturläsningen tog för lång tid på värden</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2175"/>
+        <location filename="../../core/dictation.py" line="2263"/>
         <source>The host could not proofread (%1). The text was inserted without proofreading.</source>
         <translation>Värden kunde inte korrekturläsa (%1). Texten infogades utan korrektur.</translation>
     </message>
@@ -571,7 +581,6 @@ Teknisk information: %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="16"/>
         <location filename="../../ui/Main.qml" line="2339"/>
-        <location filename="../../ui/Main.qml" line="3363"/>
         <source>Viska</source>
         <translation>Viska</translation>
     </message>
@@ -1030,9 +1039,8 @@ Teknisk information: %1</translation>
         <translation>Om Viska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3362"/>
         <source>Viska %1</source>
-        <translation>Viska %1</translation>
+        <translation type="vanished">Viska %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3379"/>
@@ -3304,6 +3312,16 @@ Teknisk information: %1</translation>
         <location filename="../../ui/Main.qml" line="3307"/>
         <source>Two modes: Grammar fixes spelling, punctuation and grammar with minimal changes; Intuitive also removes filler words, false starts and cut-off sentences. Turn on automatic proofreading in Settings, or use the second recording hotkey to proofread a single recording. Local proofreading runs through Ollama on this computer; the recommended cloud option, Kimi K3 on Ollama Cloud, does not log or train on your text.</source>
         <translation>Två lägen: Grammatik rättar stavning, interpunktion och grammatik med minsta möjliga ändringar; Intuitiv tar dessutom bort utfyllnadsord, felstarter och avhuggna meningar. Slå på automatisk korrekturläsning i Inställningar, eller använd det andra inspelningskortkommandot för att korrekturläsa en enstaka inspelning. Lokal korrekturläsning körs via Ollama på den här datorn; det rekommenderade molnalternativet, Kimi K3 på Ollama Cloud, varken loggar eller tränar på din text.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3362"/>
+        <source>Viska %1 beta</source>
+        <translation>Viska %1 beta</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3363"/>
+        <source>Viska beta</source>
+        <translation>Viska beta</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="8038"/>

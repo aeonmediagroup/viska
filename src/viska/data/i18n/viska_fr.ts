@@ -39,257 +39,267 @@ Détails techniques : %1</translation>
         <translation>Transcription prête</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="415"/>
+        <location filename="../../core/dictation.py" line="435"/>
         <source>Remote GPU (Viska host)</source>
         <translation>GPU distant (hôte Viska)</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="686"/>
+        <location filename="../../core/dictation.py" line="706"/>
         <source>No text was selected</source>
         <translation>Aucun texte sélectionné</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="687"/>
+        <location filename="../../core/dictation.py" line="707"/>
         <source>Select the text you want to change, then press the shortcut again.</source>
         <translation>Sélectionnez le texte à modifier, puis appuyez de nouveau sur le raccourci.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="691"/>
+        <location filename="../../core/dictation.py" line="711"/>
         <source>Select text in another app</source>
         <translation>Sélectionnez du texte dans une autre application</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="692"/>
+        <location filename="../../core/dictation.py" line="712"/>
         <source>Rewrite selection works on text in other apps.</source>
         <translation>La réécriture de la sélection fonctionne avec le texte d’autres applications.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="696"/>
+        <location filename="../../core/dictation.py" line="716"/>
         <source>Viska could not read the selected text</source>
         <translation>Viska n’a pas pu lire le texte sélectionné</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="697"/>
+        <location filename="../../core/dictation.py" line="717"/>
         <source>Install wl-clipboard (wl-paste) to rewrite selected text. GNOME on Wayland does not allow it.</source>
         <translation>Installez wl-clipboard (wl-paste) pour réécrire le texte sélectionné. GNOME sous Wayland ne le permet pas.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="700"/>
+        <location filename="../../core/dictation.py" line="720"/>
         <source>Allow Viska under System Settings → Privacy &amp; Security → Accessibility, then try again.</source>
         <translation>Autorisez Viska dans Réglages Système → Confidentialité et sécurité → Accessibilité, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="703"/>
+        <location filename="../../core/dictation.py" line="723"/>
         <source>Keep the text selected and try again.</source>
         <translation>Gardez le texte sélectionné et réessayez.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="776"/>
-        <location filename="../../core/dictation.py" line="1371"/>
+        <location filename="../../core/dictation.py" line="796"/>
+        <location filename="../../core/dictation.py" line="1459"/>
         <source>No speech model installed</source>
         <translation>Aucun modèle vocal installé</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="777"/>
-        <location filename="../../core/dictation.py" line="1372"/>
+        <location filename="../../core/dictation.py" line="797"/>
+        <location filename="../../core/dictation.py" line="1460"/>
         <source>Run the setup guide or download a model first.</source>
         <translation>Lancez l’assistant de configuration ou téléchargez d’abord un modèle.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="791"/>
+        <location filename="../../core/dictation.py" line="811"/>
         <source>Install the audio extra: pip install &quot;viska[stt]&quot;</source>
         <translation>Installez le module audio : pip install &quot;viska[stt]&quot;</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1103"/>
-        <location filename="../../core/dictation.py" line="2179"/>
+        <location filename="../../core/dictation.py" line="1129"/>
+        <location filename="../../core/dictation.py" line="2267"/>
         <source>Rewrite failed; nothing was changed.</source>
         <translation>Échec de la réécriture ; rien n’a été modifié.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1313"/>
+        <location filename="../../core/dictation.py" line="1240"/>
+        <source>Transcription timed out</source>
+        <translation>Délai de transcription dépassé</translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1241"/>
+        <source>Transcription did not finish in time; the recording is kept so you can try again.</source>
+        <translation>La transcription ne s’est pas terminée à temps ; l’enregistrement est conservé pour que vous puissiez réessayer.</translation>
+    </message>
+    <message>
+        <location filename="../../core/dictation.py" line="1401"/>
         <source>Same as dictation (%1)</source>
         <translation>Comme pour la dictée (%1)</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1340"/>
-        <location filename="../../core/dictation.py" line="1378"/>
-        <location filename="../../core/dictation.py" line="1395"/>
+        <location filename="../../core/dictation.py" line="1428"/>
+        <location filename="../../core/dictation.py" line="1466"/>
+        <location filename="../../core/dictation.py" line="1483"/>
         <source>Viska is busy</source>
         <translation>Viska est occupé</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1341"/>
-        <location filename="../../core/dictation.py" line="1379"/>
-        <location filename="../../core/dictation.py" line="1396"/>
+        <location filename="../../core/dictation.py" line="1429"/>
+        <location filename="../../core/dictation.py" line="1467"/>
+        <location filename="../../core/dictation.py" line="1484"/>
         <source>Stop the current recording or wait for transcription to finish.</source>
         <translation>Arrêtez l’enregistrement en cours ou attendez la fin de la transcription.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1347"/>
+        <location filename="../../core/dictation.py" line="1435"/>
         <source>File not found</source>
         <translation>Fichier introuvable</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1348"/>
+        <location filename="../../core/dictation.py" line="1436"/>
         <source>Choose an existing audio or video file.</source>
         <translation>Choisissez un fichier audio ou vidéo existant.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1355"/>
+        <location filename="../../core/dictation.py" line="1443"/>
         <source>Unknown language</source>
         <translation>Langue inconnue</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1356"/>
+        <location filename="../../core/dictation.py" line="1444"/>
         <source>Choose one of the languages in the list.</source>
         <translation>Choisissez l’une des langues de la liste.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1365"/>
+        <location filename="../../core/dictation.py" line="1453"/>
         <source>No speech model installed for %1</source>
         <translation>Aucun modèle vocal installé pour %1</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1367"/>
+        <location filename="../../core/dictation.py" line="1455"/>
         <source>Download a model for this language or choose another language.</source>
         <translation>Téléchargez un modèle pour cette langue ou choisissez une autre langue.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1423"/>
+        <location filename="../../core/dictation.py" line="1511"/>
         <source>No recording available</source>
         <translation>Aucun enregistrement disponible</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1424"/>
+        <location filename="../../core/dictation.py" line="1512"/>
         <source>Record something first, then save the latest recording.</source>
         <translation>Enregistrez d’abord quelque chose, puis sauvegardez le dernier enregistrement.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1430"/>
+        <location filename="../../core/dictation.py" line="1518"/>
         <source>Unsupported recording format</source>
         <translation>Format d’enregistrement non pris en charge</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1431"/>
+        <location filename="../../core/dictation.py" line="1519"/>
         <source>Choose WAV or OGG.</source>
         <translation>Choisissez WAV ou OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1436"/>
+        <location filename="../../core/dictation.py" line="1524"/>
         <source>Choose a file name for the recording.</source>
         <translation>Choisissez un nom de fichier pour l’enregistrement.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1445"/>
+        <location filename="../../core/dictation.py" line="1533"/>
         <source>Pick another location and try again.</source>
         <translation>Choisissez un autre emplacement et réessayez.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1448"/>
+        <location filename="../../core/dictation.py" line="1536"/>
         <source>Recording saved</source>
         <translation>Enregistrement sauvegardé</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1499"/>
+        <location filename="../../core/dictation.py" line="1587"/>
         <source>FFmpeg is required for OGG export. Install ffmpeg.</source>
         <translation>FFmpeg est nécessaire pour l’export OGG. Installez ffmpeg.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1535"/>
-        <location filename="../../core/dictation.py" line="1538"/>
+        <location filename="../../core/dictation.py" line="1623"/>
+        <location filename="../../core/dictation.py" line="1626"/>
         <source>FFmpeg failed to export OGG.</source>
         <translation>FFmpeg n’a pas pu exporter en OGG.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1547"/>
+        <location filename="../../core/dictation.py" line="1635"/>
         <source>FFmpeg is required to import audio and video files.</source>
         <translation>FFmpeg est nécessaire pour importer des fichiers audio et vidéo.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1610"/>
-        <location filename="../../core/dictation.py" line="1617"/>
+        <location filename="../../core/dictation.py" line="1698"/>
+        <location filename="../../core/dictation.py" line="1705"/>
         <source>Could not read the sound in this file.</source>
         <translation>Impossible de lire le son de ce fichier.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1616"/>
-        <location filename="../../core/dictation.py" line="1619"/>
+        <location filename="../../core/dictation.py" line="1704"/>
+        <location filename="../../core/dictation.py" line="1707"/>
         <source>This file has no sound to transcribe.</source>
         <translation>Ce fichier ne contient aucun son à transcrire.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1624"/>
+        <location filename="../../core/dictation.py" line="1712"/>
         <source>The sound in this file is too short to transcribe.</source>
         <translation>Le son de ce fichier est trop court pour être transcrit.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1639"/>
+        <location filename="../../core/dictation.py" line="1727"/>
         <source>Choose another audio or video file.</source>
         <translation>Choisissez un autre fichier audio ou vidéo.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1744"/>
+        <location filename="../../core/dictation.py" line="1832"/>
         <source>Pick an engine in the selector.</source>
         <translation>Choisissez un moteur dans le sélecteur.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1750"/>
+        <location filename="../../core/dictation.py" line="1838"/>
         <source>Add one under Cloud providers.</source>
         <translation>Ajoutez-en une sous Fournisseurs cloud.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1783"/>
+        <location filename="../../core/dictation.py" line="1871"/>
         <source>Enter the host address under Remote GPU settings.</source>
         <translation>Saisissez l’adresse de l’hôte dans les réglages du GPU distant.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1791"/>
+        <location filename="../../core/dictation.py" line="1879"/>
         <source>Add the host token under Remote GPU settings.</source>
         <translation>Ajoutez le jeton de l’hôte dans les réglages du GPU distant.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1861"/>
+        <location filename="../../core/dictation.py" line="1949"/>
         <source>Recording too long for the host — using the local model</source>
         <translation>Enregistrement trop long pour l’hôte — le modèle local est utilisé</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1863"/>
+        <location filename="../../core/dictation.py" line="1951"/>
         <source>The host rejected the token.</source>
         <translation>L’hôte a refusé le jeton.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1865"/>
+        <location filename="../../core/dictation.py" line="1953"/>
         <source>This host&apos;s certificate has changed. Scan its QR code again.</source>
         <translation>Le certificat de cet hôte a changé. Scannez de nouveau son code QR.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1867"/>
+        <location filename="../../core/dictation.py" line="1955"/>
         <source>Host unreachable — using the local model</source>
         <translation>Hôte injoignable — le modèle local est utilisé</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="1868"/>
+        <location filename="../../core/dictation.py" line="1956"/>
         <source>Enter the current token under Remote GPU settings.</source>
         <translation>Saisissez le jeton actuel dans les réglages du GPU distant.</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2169"/>
+        <location filename="../../core/dictation.py" line="2257"/>
         <source>no proofreading is set up on the host</source>
         <translation>aucune relecture n’est configurée sur l’hôte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2170"/>
+        <location filename="../../core/dictation.py" line="2258"/>
         <source>proofreading failed on the host</source>
         <translation>la relecture a échoué sur l’hôte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2171"/>
+        <location filename="../../core/dictation.py" line="2259"/>
         <source>proofreading timed out on the host</source>
         <translation>le délai de relecture a expiré sur l’hôte</translation>
     </message>
     <message>
-        <location filename="../../core/dictation.py" line="2175"/>
+        <location filename="../../core/dictation.py" line="2263"/>
         <source>The host could not proofread (%1). The text was inserted without proofreading.</source>
         <translation>L’hôte n’a pas pu effectuer la relecture (%1). Le texte a été inséré sans relecture.</translation>
     </message>
@@ -551,7 +561,6 @@ Détails techniques : %1</translation>
     <message>
         <location filename="../../ui/Main.qml" line="16"/>
         <location filename="../../ui/Main.qml" line="2339"/>
-        <location filename="../../ui/Main.qml" line="3363"/>
         <source>Viska</source>
         <translation>Viska</translation>
     </message>
@@ -1534,9 +1543,8 @@ Détails techniques : %1</translation>
         <translation>À propos de Viska</translation>
     </message>
     <message>
-        <location filename="../../ui/Main.qml" line="3362"/>
         <source>Viska %1</source>
-        <translation>Viska %1</translation>
+        <translation type="vanished">Viska %1</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="3370"/>
@@ -3093,6 +3101,16 @@ Détails techniques : %1</translation>
         <location filename="../../ui/Main.qml" line="7804"/>
         <source>Provider</source>
         <translation>Fournisseur</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3362"/>
+        <source>Viska %1 beta</source>
+        <translation>Viska %1 beta</translation>
+    </message>
+    <message>
+        <location filename="../../ui/Main.qml" line="3363"/>
+        <source>Viska beta</source>
+        <translation>Viska beta</translation>
     </message>
     <message>
         <location filename="../../ui/Main.qml" line="7811"/>
