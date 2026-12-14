@@ -465,6 +465,31 @@ class TestShell:
 
         assert QGuiApplication.clipboard().text() == "background result"
 
+    def test_original_text_reaches_history_and_can_be_restored(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        import viska.app as app_mod
+        from viska.core.delivery import _Outcome
+
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.historyEnabled = True
+        copied: list[str] = []
+        monkeypatch.setattr(app_mod, "set_clipboard", lambda text: copied.append(text) or True)
+        injected: list[str] = []
+        monkeypatch.setattr(shell.router.ladder, "inject", lambda *a, **k: injected.append(a))
+        editor_texts: list[str] = []
+        shell.router.editorReady.connect(editor_texts.append)
+
+        shell.finalization._deliver("Hej världen.", None, outcome=_Outcome(True, "hej varlden"))
+        rows = shell.history._get_rows()
+        assert [(r["text"], r["raw"]) for r in rows] == [("Hej världen.", "hej varlden")]
+        assert shell.finalization.lastRawText == "hej varlden"
+
+        assert shell.finalization.restoreOriginal() is True
+        assert editor_texts == ["hej varlden"]
+        assert copied == ["hej varlden"]
+        assert injected == []  # never typed into another application
+
     @pytest.mark.parametrize("existing", ["", "Gammal text\nÅäö\n"])
     @pytest.mark.parametrize("auto_copy", [True, False])
     @pytest.mark.parametrize("injection_succeeds", [True, False])

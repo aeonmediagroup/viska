@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY,
     ts TEXT NOT NULL,
     source TEXT NOT NULL,
-    text TEXT NOT NULL
+    text TEXT NOT NULL,
+    raw_text TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_history_ts ON history (ts);
 """
@@ -54,6 +55,12 @@ class HistoryEntry:
     ts: str
     source: str
     text: str
+    # The text as it was before proofreading; "" when proofreading changed nothing
+    # or never ran (and for entries written before this was recorded).
+    raw: str = ""
+
+
+_COLUMNS = "id, ts, source, text, COALESCE(raw_text, '')"
 
 
 def default_history_path() -> Path:
@@ -69,18 +76,26 @@ class HistoryStore:
         with self._lock:
             self._conn.create_function("viska_casefold", 1, _casefold, deterministic=True)
             self._conn.executescript(_SCHEMA)
+            self._migrate()
             self._conn.commit()
 
+    def _migrate(self) -> None:
+        """Bring a database created by an older version up to the current schema."""
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(history)")}
+        if "raw_text" not in columns:
+            self._conn.execute("ALTER TABLE history ADD COLUMN raw_text TEXT")
+
     def add(self, text: str, source: str, retention_days: int,
-            ts: datetime | None = None) -> None:
+            ts: datetime | None = None, raw: str = "") -> None:
+        """Store *text*; *raw* (the text before proofreading) only if it differs."""
         stamp = (ts or datetime.now(UTC)).isoformat(timespec="seconds")
         cutoff = (
             (ts or datetime.now(UTC)) - timedelta(days=max(1, retention_days))
         ).isoformat(timespec="seconds")
         with self._lock:
             self._conn.execute(
-                "INSERT INTO history (ts, source, text) VALUES (?, ?, ?)",
-                (stamp, source, text),
+                "INSERT INTO history (ts, source, text, raw_text) VALUES (?, ?, ?, ?)",
+                (stamp, source, text, raw if raw and raw != text else None),
             )
             self._conn.execute("DELETE FROM history WHERE ts < ?", (cutoff,))
             self._conn.commit()
@@ -88,21 +103,22 @@ class HistoryStore:
     def recent(self, limit: int = 200) -> list[HistoryEntry]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, ts, source, text FROM history ORDER BY ts DESC, id DESC"
+                f"SELECT {_COLUMNS} FROM history ORDER BY ts DESC, id DESC"
                 " LIMIT ?",
                 (limit,),
             ).fetchall()
         return [HistoryEntry(*row) for row in rows]
 
     def search(self, query: str, limit: int = 200) -> list[HistoryEntry]:
-        """Case-insensitive substring search in the text, newest first."""
+        """Case-insensitive substring search in the text or the original, newest first."""
         if not query.strip():
             return self.recent(limit)
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, ts, source, text FROM history"
-                " WHERE viska_casefold(text) LIKE ? ESCAPE ?"
-                " ORDER BY ts DESC, id DESC LIMIT ?",
+                f"SELECT {_COLUMNS} FROM history"
+                " WHERE viska_casefold(text) LIKE ?1 ESCAPE ?2"
+                " OR viska_casefold(raw_text) LIKE ?1 ESCAPE ?2"
+                " ORDER BY ts DESC, id DESC LIMIT ?3",
                 (like_pattern(query), _LIKE_ESCAPE, limit),
             ).fetchall()
         return [HistoryEntry(*row) for row in rows]
@@ -137,11 +153,15 @@ class HistoryController(QObject):
         self._search_text = ""
         self._entryAdded.connect(self.refresh)
 
-    def record(self, text: str, source: str) -> None:
-        """Called on every final transcript; writes only when opted in."""
+    def record(self, text: str, source: str, raw: str = "") -> None:
+        """Called on every final transcript; writes only when opted in.
+
+        *raw* is the text before proofreading; it is kept only if it differs."""
         if not text or not self._settings.history_enabled_value():
             return
-        self._store.add(text, source, self._settings.history_retention_days_value())
+        self._store.add(
+            text, source, self._settings.history_retention_days_value(), raw=raw
+        )
         self._entryAdded.emit()
 
     @Slot()
@@ -151,6 +171,7 @@ class HistoryController(QObject):
                 "ts": e.ts.replace("T", " ")[:16],
                 "source": e.source,
                 "text": e.text,
+                "raw": e.raw,
             }
             for e in self._store.search(self._search_text)
         ]

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 
 from viska.core.appmodes import disables_proofreading, match_app_mode, style_prompt
 from viska.core.inject.router import DeliveryContext
@@ -29,6 +29,19 @@ class _FinalizationRequest:
     rewrite: bool = False
 
 
+@dataclass(frozen=True)
+class _Outcome:
+    """What proofreading did to one result (nothing, unless it ran and succeeded)."""
+
+    proofread: bool = False
+    # The text handed to the proofreader (after spoken punctuation and replacements,
+    # before the model), kept only when the model changed it.
+    original: str = ""
+
+
+_NO_PROOFREAD = _Outcome()
+
+
 class FinalizationPipeline(QObject):
     """Turns a raw transcript into exactly one effective final transcript.
 
@@ -42,7 +55,15 @@ class FinalizationPipeline(QObject):
     # The opaque context travels with a recording through asynchronous
     # proofreading so output routing never uses a later recording's target.
     finalTextWithContext = Signal(str, object)
+    # Final text together with the text as it was before proofreading ("" when
+    # proofreading did not change it). History records this one.
+    finalTextWithOriginal = Signal(str, str)
     statusChanged = Signal(str)
+    lastRawTextChanged = Signal()
+    lastWasProofreadChanged = Signal()
+    lastFinalTextChanged = Signal()
+    # restoreOriginal() asks the app shell to show and copy this text.
+    originalRestoreRequested = Signal(str)
 
     def __init__(
         self,
@@ -57,12 +78,17 @@ class FinalizationPipeline(QObject):
         self._queued: list[_FinalizationRequest] = []
         self._closed = False
         self.command_timeout_ms = 5000
-        self._commands: dict[QProcess, tuple[str, object | None, QTimer, bool, int]] = {}
+        self._commands: dict[
+            QProcess, tuple[str, object | None, QTimer, bool, int, _Outcome]
+        ] = {}
+        self._last_raw = ""
+        self._last_proofread = False
+        self._last_final = ""
         # Results leave in the order their jobs finished proofreading, however long a
         # post-processing command takes: a finished result waits for every earlier one.
         self._next_sequence = 0
         self._next_release = 0
-        self._ready: dict[int, tuple[str, object | None, bool]] = {}
+        self._ready: dict[int, tuple[str, object | None, bool, _Outcome]] = {}
         proofread.automaticReady.connect(self._on_automatic_ready)
         proofread.automaticFailed.connect(self._on_automatic_failed)
         proofread.busyChanged.connect(self._on_busy_changed)
@@ -179,17 +205,21 @@ class FinalizationPipeline(QObject):
                 self._finish(request.raw_text, request)
             self._start_next()
 
-    def _finish(self, text: str, request: _FinalizationRequest) -> None:
+    def _finish(
+        self, text: str, request: _FinalizationRequest, outcome: _Outcome = _NO_PROOFREAD
+    ) -> None:
         sequence = self._next_sequence
         self._next_sequence += 1
         if not request.command or self._closed:
-            self._release_in_order(sequence, text, request.context, request.submit)
+            self._release_in_order(sequence, text, request.context, request.submit, outcome)
             return
         process = QProcess(self)
         _ACTIVE_PROCESSES.add(process)
         timer = QTimer(process)
         timer.setSingleShot(True)
-        self._commands[process] = (text, request.context, timer, request.submit, sequence)
+        self._commands[process] = (
+            text, request.context, timer, request.submit, sequence, outcome
+        )
 
         def complete(success: bool) -> None:
             # Popping the entry is what makes this run exactly once per command, however
@@ -198,7 +228,7 @@ class FinalizationPipeline(QObject):
             original = self._commands.pop(process, None)
             if original is None:
                 return
-            source, context, clock, submit, sequence = original
+            source, context, clock, submit, sequence, result = original
             clock.stop()
             output = bytes(process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
             if not success or not output.strip():
@@ -208,7 +238,7 @@ class FinalizationPipeline(QObject):
                 output = source
             else:
                 output = output.rstrip("\r\n")
-            self._release_in_order(sequence, output, context, submit)
+            self._release_in_order(sequence, output, context, submit, result)
             if process.state() == QProcess.ProcessState.NotRunning:
                 _ACTIVE_PROCESSES.discard(process)
 
@@ -232,19 +262,60 @@ class FinalizationPipeline(QObject):
         process.closeWriteChannel()
 
     def _release_in_order(
-        self, sequence: int, text: str, context: object | None, submit: bool
+        self, sequence: int, text: str, context: object | None, submit: bool,
+        outcome: _Outcome = _NO_PROOFREAD,
     ) -> None:
-        self._ready[sequence] = (text, context, submit)
+        self._ready[sequence] = (text, context, submit, outcome)
         while self._next_release in self._ready:
             ready = self._ready.pop(self._next_release)
             self._next_release += 1  # before delivering: a slot may re-enter this class
             self._deliver(*ready)
 
-    def _deliver(self, text: str, context: object | None, submit: bool = False) -> None:
+    def _deliver(
+        self, text: str, context: object | None, submit: bool = False,
+        outcome: _Outcome = _NO_PROOFREAD,
+    ) -> None:
         if submit and isinstance(context, DeliveryContext):
             context = replace(context, submit=True)
+        # Settle the latest-result state first, so every consumer of the signals
+        # below reads the properties of the dictation it was just told about.
+        self._set_last(text, outcome)
         self.finalText.emit(text)
+        self.finalTextWithOriginal.emit(text, outcome.original)
         self.finalTextWithContext.emit(text, context)
+
+    def _set_last(self, text: str, outcome: _Outcome) -> None:
+        if text != self._last_final:
+            self._last_final = text
+            self.lastFinalTextChanged.emit()
+        if outcome.original != self._last_raw:
+            self._last_raw = outcome.original
+            self.lastRawTextChanged.emit()
+        if outcome.proofread != self._last_proofread:
+            self._last_proofread = outcome.proofread
+            self.lastWasProofreadChanged.emit()
+
+    @Slot(result=bool)
+    def restoreOriginal(self) -> bool:
+        """Ask the app shell to put the latest dictation's pre-proofreading text in the
+        editor and on the clipboard. Never types into another application."""
+        if not self._last_raw:
+            return False
+        self.originalRestoreRequested.emit(self._last_raw)
+        return True
+
+    def _get_last_raw_text(self) -> str:
+        return self._last_raw
+
+    def _get_last_was_proofread(self) -> bool:
+        return self._last_proofread
+
+    def _get_last_final_text(self) -> str:
+        return self._last_final
+
+    lastRawText = Property(str, _get_last_raw_text, notify=lastRawTextChanged)
+    lastWasProofread = Property(bool, _get_last_was_proofread, notify=lastWasProofreadChanged)
+    lastFinalText = Property(str, _get_last_final_text, notify=lastFinalTextChanged)
 
     def _on_automatic_ready(self, original: str, corrected: str) -> None:
         if self._closed or self._pending is None or original != self._pending.raw_text:
@@ -261,7 +332,9 @@ class FinalizationPipeline(QObject):
         text = corrected or original
         # A model may "correct" a replaced term back; apply the user's spelling again.
         text = apply_replacements(text, self._settings.replacements_value())
-        self._finish(text, request)
+        self._finish(text, request, _Outcome(
+            proofread=True, original=request.raw_text if text != request.raw_text else ""
+        ))
         self._start_next()
 
     def _on_automatic_failed(self, original: str, message: str, hint: str) -> None:
@@ -289,10 +362,12 @@ class FinalizationPipeline(QObject):
         if self._closed:
             return
         self._closed = True
-        for process, (text, context, timer, submit, sequence) in list(self._commands.items()):
+        for process, (text, context, timer, submit, sequence, outcome) in list(
+            self._commands.items()
+        ):
             timer.stop()
             process.kill()
-            self._release_in_order(sequence, text, context, submit)
+            self._release_in_order(sequence, text, context, submit, outcome)
         self._commands.clear()
         requests = ([self._pending] if self._pending is not None else []) + self._queued
         self._pending = None
