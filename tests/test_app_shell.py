@@ -591,6 +591,47 @@ class TestShell:
 
         assert editor.property("text") == "existing Viska text new in-app segment"
 
+    def test_editor_swaps_proofread_text_for_the_original_in_place(
+        self, qapp, tmp_path
+    ) -> None:
+        from viska.core.delivery import _Outcome
+
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "in_app"
+        window = shell.window
+        assert window is not None
+        editor = window.findChild(QObject, "editor")
+        assert editor is not None
+        editor.setProperty("text", "Earlier text.")
+        shell.finalization._deliver(
+            "Hello, world.", DeliveryContext(external=False),
+            outcome=_Outcome(proofread=True, original="hello world"),
+        )
+        qapp.processEvents()
+        assert editor.property("text") == "Earlier text. Hello, world."
+        assert window.property("originalOfferValid") is True
+
+        assert QMetaObject.invokeMethod(window, "swapOriginal")
+        assert editor.property("text") == "Earlier text. hello world"
+        assert QGuiApplication.clipboard().text() == "hello world"
+        assert QMetaObject.invokeMethod(window, "swapOriginal")
+        assert editor.property("text") == "Earlier text. Hello, world."
+
+        # Once the user edits the end, the offer no longer applies and nothing is swapped.
+        editor.setProperty("text", "Earlier text. Hello, world. More.")
+        assert window.property("originalOfferValid") is False
+        assert QMetaObject.invokeMethod(window, "swapOriginal")
+        assert editor.property("text") == "Earlier text. Hello, world. More."
+
+    def test_unproofread_delivery_offers_no_original(self, qapp, tmp_path) -> None:
+        shell = make_shell(qapp, tmp_path)
+        shell.settings.outputMode = "in_app"
+        window = shell.window
+        assert window is not None
+        shell.finalization._deliver("plain text", DeliveryContext(external=False))
+        qapp.processEvents()
+        assert window.property("originalOfferValid") is False
+
     def test_aborted_recording_context_is_not_reused_for_a_file_import(
         self, qapp, tmp_path
     ) -> None:

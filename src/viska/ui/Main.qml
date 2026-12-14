@@ -39,6 +39,13 @@ ApplicationWindow {
     })
 
     property string partial: ""
+    // The latest proofread dictation that landed in the editor, kept so it can be
+    // swapped for the text as dictated. Valid only while the editor still ends with it.
+    property string offerFinal: ""
+    property string offerRaw: ""
+    property bool offerShowingOriginal: false
+    readonly property bool originalOfferValid: offerRaw.length > 0
+        && editor.text.endsWith(offerShowingOriginal ? offerRaw : offerFinal)
     property string lastError: ""
     property string notice: ""  // non-fatal, e.g. the remote host fell back to the local model
 
@@ -1676,6 +1683,34 @@ ApplicationWindow {
         editor.insert(editor.length, text)
     }
 
+    function rememberOriginal(text) {
+        var fp = (typeof finalizationPipeline !== "undefined" && finalizationPipeline)
+                 ? finalizationPipeline : null
+        if (fp && fp.lastWasProofread && fp.lastRawText.length > 0
+                && fp.lastRawText !== text && fp.lastFinalText === text) {
+            offerFinal = text
+            offerRaw = fp.lastRawText
+        } else {
+            offerFinal = ""
+            offerRaw = ""
+        }
+        offerShowingOriginal = false
+    }
+
+    // Swap the end of the editor between the proofread text and the text as it was
+    // dictated, in place, and put what is now shown on the clipboard.
+    function swapOriginal() {
+        var from = offerShowingOriginal ? offerRaw : offerFinal
+        var to = offerShowingOriginal ? offerFinal : offerRaw
+        if (from.length === 0 || !editor.text.endsWith(from)) return
+        editor.remove(editor.length - from.length, editor.length)
+        editor.insert(editor.length, to)
+        offerShowingOriginal = !offerShowingOriginal
+        var rc = (typeof recentSegmentsController !== "undefined" && recentSegmentsController)
+                 ? recentSegmentsController : null
+        if (rc) rc.copy(to)
+    }
+
     function copyEditorText() {
         // Copy the full current editor value directly.  Using the shared
         // clipboard controller avoids a focus/selection-dependent TextArea
@@ -2255,7 +2290,10 @@ ApplicationWindow {
     Connections {
         target: (typeof outputRouter !== "undefined" && outputRouter)
                 ? outputRouter : null
-        function onEditorReady(text) { root.appendToEditor(text) }
+        function onEditorReady(text) {
+            root.appendToEditor(text)
+            root.rememberOriginal(text)
+        }
         function onDeliveryFailed(message, hint) {
             root.lastError = hint.length > 0 ? message + " — " + hint : message
         }
@@ -2858,6 +2896,21 @@ ApplicationWindow {
                         text: qsTr("Cut all")
                         enabled: editor.length > 0
                         onClicked: { editor.selectAll(); editor.cut() }
+                    }
+                    KeyButton {
+                        objectName: "originalSwapButton"
+                        visible: root.originalOfferValid
+                        flat: true
+                        quiet: true
+                        glyph: "swap"
+                        display: root.compact ? AbstractButton.IconOnly
+                                              : AbstractButton.TextBesideIcon
+                        text: root.offerShowingOriginal ? qsTr("Show proofread")
+                                                        : qsTr("Show original")
+                        hint: root.offerShowingOriginal
+                              ? qsTr("Put the proofread text back")
+                              : qsTr("Show the text as you dictated it, before proofreading")
+                        onClicked: root.swapOriginal()
                     }
                     Label {
                         visible: editorBox.width > 600 && editor.length > 0
@@ -6884,8 +6937,11 @@ ApplicationWindow {
                 model: historyDialog.hc ? historyDialog.hc.rows : []
                 ScrollBar.vertical: ViskaScrollBar {}
                 delegate: ColumnLayout {
+                    id: historyRow
                     width: ListView.view.width
                     spacing: 2
+                    readonly property string raw: modelData.raw || ""
+                    property bool showRaw: false
                     RowLayout {
                         Layout.fillWidth: true
                         Label {
@@ -6894,6 +6950,15 @@ ApplicationWindow {
                             text: modelData.ts + " · " + modelData.source
                         }
                         Item { Layout.fillWidth: true }
+                        KeyButton {
+                            visible: historyRow.raw.length > 0
+                            flat: true
+                            quiet: !historyRow.showRaw
+                            glyph: "swap"
+                            text: historyRow.showRaw ? qsTr("Hide original")
+                                                     : qsTr("Before proofreading")
+                            onClicked: historyRow.showRaw = !historyRow.showRaw
+                        }
                         KeyButton {
                             text: qsTr("Insert")
                             flat: true
@@ -6905,6 +6970,40 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         color: pal.text
                         text: modelData.text
+                    }
+                    Rectangle {
+                        visible: historyRow.showRaw
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        implicitHeight: rawColumn.implicitHeight + 16
+                        radius: 8
+                        color: root.plate
+                        ColumnLayout {
+                            id: rawColumn
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 4
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    font.pixelSize: 11
+                                    color: pal.textMuted
+                                    text: qsTr("As dictated, before proofreading")
+                                }
+                                Item { Layout.fillWidth: true }
+                                KeyButton {
+                                    text: qsTr("Insert original")
+                                    flat: true
+                                    onClicked: root.appendToEditor(historyRow.raw)
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: pal.textMuted
+                                text: historyRow.raw
+                            }
+                        }
                     }
                 }
             }

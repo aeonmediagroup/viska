@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Importing an audio or video file asks which language it is in.
-- History keeps the text as it was before proofreading, so you can compare or restore the original.
+- After a proofread dictation, Show original swaps it in the editor for the text as you dictated it, and back. History keeps that original too, to compare or insert.
 
 ## [0.9.7] - 2026-12-14
 
