@@ -276,9 +276,9 @@ def run_smoke_test(
             log.error("smoke_failed stage=%s exception=%s", failure[0], failure[1])
         report["peak_process_memory_mib"] = _peak_process_memory_mib()
         report["total_seconds"] = round(time.perf_counter() - started, 6)
-        try:
-            _write_report(report_path, report)
-        except OSError as exc:
-            log.error("smoke_report_write_failed exception=%s", type(exc).__name__)
-            return 1
+    try:
+        _write_report(report_path, report)
+    except OSError as exc:
+        log.error("smoke_report_write_failed exception=%s", type(exc).__name__)
+        return 1
     return 0 if report["success"] else 1

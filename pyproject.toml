@@ -70,7 +70,7 @@ host = [
 dev = [
     "pytest>=8",
     "pytest-qt>=4.4",
-    "ruff>=0.6",
+    "ruff>=0.6,<0.18",
     "mypy>=1.11",
 ]
 
