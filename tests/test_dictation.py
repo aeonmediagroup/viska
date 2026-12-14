@@ -862,6 +862,108 @@ class TestFlow:
         assert svc.hasLastRecording
         assert FakeEngine.instances[-1].language == "sv"
 
+    def _import_in(self, svc, tmp_path, monkeypatch, qtbot, language: str):
+        """Run one import and return the job the worker received."""
+        source = tmp_path / "clip.ogg"
+        source.write_bytes(b"not really ogg")
+        decoded = np.linspace(-0.2, 0.2, 16_000, dtype=np.float32)
+        monkeypatch.setattr(svc, "_decode_audio_file", lambda path, cancelled=None: decoded)
+        jobs: list = []
+        original = svc._transcribe_file
+        monkeypatch.setattr(
+            svc, "_transcribe_file", lambda path, job: (jobs.append(job), original(path, job))
+        )
+        with qtbot.waitSignal(svc.finalText, timeout=5000):
+            assert svc.transcribeAudioFileIn(str(source), language)
+        return jobs[0]
+
+    def test_import_language_picks_model_and_engine_language(
+        self, service, tmp_path, monkeypatch, qtbot
+    ) -> None:
+        svc, _, settings = service
+        english = replace(FAKE_MODEL, id="english-model", languages=("en",))
+        asked: list[str] = []
+        monkeypatch.setattr(
+            svc, "model_for_language", lambda code: (asked.append(code), english)[1]
+        )
+        before = settings.active_language_value()
+
+        job = self._import_in(svc, tmp_path, monkeypatch, qtbot, "en")
+
+        assert asked == ["en"]
+        assert job.model is english
+        assert job.language == job.command_language == "en"
+        assert FakeEngine.instances[-1].language == "en"
+        assert settings.active_language_value() == before  # the dictation language is untouched
+
+    def test_import_without_language_uses_the_dictation_language(
+        self, service, tmp_path, monkeypatch, qtbot
+    ) -> None:
+        svc, _, settings = service
+        monkeypatch.setattr(
+            svc, "model_for_language",
+            lambda code: pytest.fail("the dictation language must use current_model()"),
+        )
+        monkeypatch.setattr(settings, "active_language_value", lambda: "sv")
+
+        job = self._import_in(svc, tmp_path, monkeypatch, qtbot, "")
+
+        assert job.model is FAKE_MODEL
+        assert job.language == "sv"
+        assert FakeEngine.instances[-1].language == "sv"
+
+    def test_import_language_without_model_is_a_clear_error(
+        self, service, tmp_path, qtbot, monkeypatch
+    ) -> None:
+        svc, controller, _ = service
+        source = tmp_path / "clip.ogg"
+        source.write_bytes(b"audio")
+        monkeypatch.setattr(svc, "model_for_language", lambda code: None)
+
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.transcribeAudioFileIn(str(source), "de")
+
+        assert blocker.args[0] == "No speech model installed for Deutsch"
+        assert controller.app_state is not AppState.TRANSCRIBING
+        assert not svc._has_active_job()
+
+    def test_import_unknown_language_is_rejected(self, service, tmp_path, qtbot) -> None:
+        svc, _, _ = service
+        source = tmp_path / "clip.ogg"
+        source.write_bytes(b"audio")
+
+        with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:
+            assert not svc.transcribeAudioFileIn(str(source), "xx")
+
+        assert blocker.args[0] == "Unknown language"
+        assert not svc._has_active_job()
+
+    def test_import_language_options_lead_with_the_dictation_language(
+        self, service, monkeypatch
+    ) -> None:
+        svc, _, _ = service
+        monkeypatch.setattr(svc, "transcription_language", lambda: "sv")
+        # Without a language controller only the "same as dictation" row exists.
+        assert svc.importLanguageOptions() == [
+            {"code": "", "label": "Same as dictation (Svenska)"}
+        ]
+
+        class Languages:
+            options = [
+                {"code": "sv", "name": "Svenska", "available": True},
+                {"code": "en", "name": "English", "available": True},
+                {"code": "de", "name": "Deutsch", "available": False},
+            ]
+
+        svc.set_languages(Languages())  # type: ignore[arg-type]
+        assert svc.importLanguageOptions() == [
+            {"code": "", "label": "Same as dictation (Svenska)"},
+            {"code": "sv", "label": "Svenska"},
+            {"code": "en", "label": "English"},
+        ]
+        monkeypatch.setattr(svc, "transcription_language", lambda: "auto")
+        assert svc.importLanguageOptions()[0]["label"] == "Same as dictation (Auto)"
+
     def test_audio_file_import_requires_existing_file(self, service, tmp_path, qtbot) -> None:
         svc, _, _ = service
         with qtbot.waitSignal(svc.errorOccurred, timeout=1000) as blocker:

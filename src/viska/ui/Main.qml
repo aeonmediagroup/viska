@@ -5157,7 +5157,11 @@ ApplicationWindow {
                                   root.meetingLanguage, root)
             else if (root.dictation) {
                 root.meetingPage = false
-                root.dictation.transcribeAudioFile(chosenPath)
+                var language = importLanguageBox.currentValue || ""
+                if (language.length > 0 && typeof root.dictation.transcribeAudioFileIn === "function")
+                    root.dictation.transcribeAudioFileIn(chosenPath, language)
+                else
+                    root.dictation.transcribeAudioFile(chosenPath)
             }
         }
 
@@ -5208,7 +5212,6 @@ ApplicationWindow {
                 columns: 2
                 columnSpacing: 12
                 rowSpacing: 8
-                visible: importChoiceDialog.mode === "meeting"
 
                 Label { text: qsTr("Language"); color: pal.textMuted }
                 Picker {
@@ -5217,9 +5220,14 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     textRole: "label"
                     valueRole: "code"
+                    // The file's own language, so a Swedish setting does not transcribe
+                    // an English clip. "" follows the dictation language.
                     function reload() {
+                        var d = root.dictation
                         var ms = importChoiceDialog.ms
-                        model = ms ? ms.languageOptions() : []
+                        model = d && typeof d.importLanguageOptions === "function"
+                                ? d.importLanguageOptions()
+                                : (ms ? ms.languageOptions() : [])
                         currentIndex = Math.max(0, indexOfValue(root.meetingLanguage))
                     }
                     onActivated: root.meetingLanguage = currentValue
@@ -5227,6 +5235,7 @@ ApplicationWindow {
                 CheckBox {
                     id: importIdentifySpeakers
                     objectName: "importIdentifySpeakers"
+                    visible: importChoiceDialog.mode === "meeting"
                     Layout.columnSpan: 2
                     Layout.leftMargin: -6
                     text: qsTr("Tell speakers apart")
@@ -7119,12 +7128,20 @@ ApplicationWindow {
             (typeof cloudProviders !== "undefined" && cloudProviders) ? cloudProviders : null
         property var testResults: ({})
 
+        // A new object each time: reassigning the same object does not notify bindings,
+        // so the result line never appeared.
+        function setTestResult(provider, text) {
+            var results = {}
+            for (var key in testResults)
+                results[key] = testResults[key]
+            results[provider] = text
+            testResults = results
+        }
+
         Connections {
             target: cloudDialog.cp
             function onTestResult(provider, ok, message) {
-                var results = cloudDialog.testResults
-                results[provider] = (ok ? "✓ " : "✗ ") + message
-                cloudDialog.testResults = results  // reassign to trigger bindings
+                cloudDialog.setTestResult(provider, (ok ? "✓ " : "✗ ") + message)
             }
         }
 
@@ -7199,7 +7216,10 @@ ApplicationWindow {
                         KeyButton {
                             text: qsTr("Test")
                             enabled: modelData.hasKey
-                            onClicked: cloudDialog.cp.testConnection(modelData.id)
+                            onClicked: {
+                                cloudDialog.setTestResult(modelData.id, qsTr("Testing…"))
+                                cloudDialog.cp.testConnection(modelData.id)
+                            }
                         }
                         KeyButton {
                             text: qsTr("Remove")

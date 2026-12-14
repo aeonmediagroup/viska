@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
@@ -74,6 +74,9 @@ from viska.core.startup import no_console_subprocess_kwargs as _no_console_subpr
 from viska.core.state import AppController, AppState
 from viska.core.textrules import command_language
 from viska.core.translate import translation_prompt
+
+if TYPE_CHECKING:
+    from viska.core.languages import LanguageController
 
 MIN_UTTERANCE_SECONDS = 0.3
 PREVIEW_EMIT_INTERVAL_SECONDS = 0.25
@@ -252,6 +255,7 @@ class DictationService(QObject):
         self._recording_language = ""
         self._reported_languages: dict[int, str] = {}
         self._retargeted_jobs: set[int] = set()
+        self._languages: LanguageController | None = None
         self.app_probe = app_probe if app_probe is not None else ActiveAppProbe(self)
         self._app_prompt_language = prompt_language or self._settings.proofread_prompt_language
         self.app_probe.detected.connect(self._on_app_detected)
@@ -522,16 +526,21 @@ class DictationService(QObject):
         self.modelStatusChanged.emit()
 
     def _begin_job(
-        self, is_live_recording: bool, engine_id: str, model: CatalogModel | None
+        self, is_live_recording: bool, engine_id: str, model: CatalogModel | None,
+        language_override: str = "",
     ) -> _TranscriptionJob | None:
-        """Snapshot dispatch settings and reserve the single worker slot."""
+        """Snapshot dispatch settings and reserve the single worker slot.
+
+        ``language_override`` ("" = the dictation language) lets a file import name the
+        language of its own audio without touching the user's dictation language.
+        """
         with self._job_lock:
             if self._shutting_down or self._active_job is not None:
                 return None
             self._next_job_id += 1
             self._reported_languages.clear()
             self._retargeted_jobs.clear()
-            language = self.transcription_language()
+            language = language_override or self.transcription_language()
             job = _TranscriptionJob(
                 id=self._next_job_id,
                 is_live_recording=is_live_recording,
@@ -570,13 +579,17 @@ class DictationService(QObject):
             self._active_job = job
             return job
 
-    def _job_model(self, engine_id: str) -> CatalogModel | None:
-        """The local model a job needs: the engine itself, or the host's fallback."""
+    def _job_model(self, engine_id: str, language: str = "") -> CatalogModel | None:
+        """The local model a job needs: the engine itself, or the host's fallback.
+
+        ``language`` "" follows the dictation language; a code picks the model for that
+        language instead, as meetings do.
+        """
         if engine_id == "local" or (
             engine_id == REMOTE_HOST_ENGINE_ID
             and self._settings.remote_host_fallback_local_value()
         ):
-            return self.current_model()
+            return self.model_for_language(language) if language else self.current_model()
         return None
 
     def _has_active_job(self) -> bool:
@@ -1281,8 +1294,44 @@ class DictationService(QObject):
             self._progressive_prompt = ""
             self._progressive_error = None
 
+    def set_languages(self, languages: LanguageController) -> None:
+        """Share the language list the import picker offers (the same one meetings use)."""
+        self._languages = languages
+
+    @Slot(result="QVariantList")
+    def importLanguageOptions(self) -> list[dict[str, str]]:
+        """Languages for the file-import picker as ``[{code, label}]``.
+
+        The first row is ``{"code": "", ...}`` ("Same as dictation (<active language>)");
+        the rest are the languages Viska can serve now, as in the meeting picker.
+        """
+        from viska.core.languages import LANGUAGE_NAMES
+
+        active = self.transcription_language()
+        name = LANGUAGE_NAMES.get(active, active.upper())
+        options = [{"code": "",
+                    "label": self.tr("Same as dictation (%1)").replace("%1", name)}]
+        if self._languages is not None:
+            options += [
+                {"code": str(option["code"]), "label": str(option["name"])}
+                for option in cast("list[dict[str, object]]", self._languages.options)
+                if option["available"]
+            ]
+        return options
+
     @Slot(str, result=bool)
     def transcribeAudioFile(self, source: str) -> bool:
+        return self._import_audio_file(source, "")
+
+    @Slot(str, str, result=bool)
+    def transcribeAudioFileIn(self, source: str, language: str) -> bool:
+        """Transcribe a file in ``language`` ("" = the dictation language).
+
+        The dictation language the user has chosen is left alone.
+        """
+        return self._import_audio_file(source, language.strip())
+
+    def _import_audio_file(self, source: str, language: str) -> bool:
         if self._has_active_job() or self._controller.app_state in (
             AppState.LISTENING,
             AppState.TRANSCRIBING,
@@ -1299,16 +1348,31 @@ class DictationService(QObject):
                 self.tr("Choose an existing audio or video file."),
             )
             return False
-        engine_id = self._settings.engine_value()
-        model = self._job_model(engine_id)
-        if engine_id == "local" and model is None:
-            self._controller.fail()
+        from viska.core.languages import LANGUAGE_NAMES
+
+        if language and language not in LANGUAGE_NAMES:
             self.errorOccurred.emit(
-                self.tr("No speech model installed"),
-                self.tr("Run the setup guide or download a model first."),
+                self.tr("Unknown language"),
+                self.tr("Choose one of the languages in the list."),
             )
             return False
-        job = self._begin_job(False, engine_id, model)
+        engine_id = self._settings.engine_value()
+        model = self._job_model(engine_id, language)
+        if engine_id == "local" and model is None:
+            self._controller.fail()
+            if language:
+                self.errorOccurred.emit(
+                    self.tr("No speech model installed for %1").replace(
+                        "%1", LANGUAGE_NAMES[language]),
+                    self.tr("Download a model for this language or choose another language."),
+                )
+            else:
+                self.errorOccurred.emit(
+                    self.tr("No speech model installed"),
+                    self.tr("Run the setup guide or download a model first."),
+                )
+            return False
+        job = self._begin_job(False, engine_id, model, language)
         if job is None:
             self.errorOccurred.emit(
                 self.tr("Viska is busy"),

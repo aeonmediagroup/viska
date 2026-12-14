@@ -154,6 +154,13 @@ Status: `[ ]` pending · `[x]` done
 - [ ] B6 Viska Voice pairing deep link and language follow
 - [ ] B7 Retire the standalone viska-remote server
 
+## Next (owner, 2026-12-14)
+
+- [ ] Download a video or audio clip from a link (YouTube and similar) and transcribe it, with the
+      same language question as file import. Respect the site's terms; local only.
+- [ ] Official Viska mobile apps in the App Store and Google Play, so phones get Viska without
+      sideloading an APK.
+
 ## Parked (post-1.0)
 
 - XDG RemoteDesktop portal + libei injection backend (the sanctioned path; Plasma ≥ 6.1).

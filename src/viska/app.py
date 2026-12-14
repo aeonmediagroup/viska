@@ -157,6 +157,7 @@ class ViskaShell:
 
         self.languages = LanguageController(self.settings, self.controller, parent=app)
         self.meeting.set_languages(self.languages)
+        self.dictation.set_languages(self.languages)
         self.models.rowsChanged.connect(self.languages.refresh)
         self.downloads.downloadFinished.connect(lambda _id: self.languages.refresh())
         self.hotkeys = HotkeyManager(self.settings, parent=app)
