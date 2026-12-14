@@ -870,6 +870,7 @@ def test_disallowed_prompt_is_ignored(backend, cfg, token, proof, auth, caplog):
     assert "ignored" not in caplog.text.replace("client_prompt_ignored", "")
 
 
+@needs_ffmpeg
 def test_prompt_multipart(client, auth, proof):
     async def override(text, language, timeout, system_override=""):
         assert system_override == "custom"
