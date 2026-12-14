@@ -30,7 +30,7 @@ physical microphone, TCC permission, or cross-application paste on macOS.
 ## Translations
 
 `pytest` fails if any `viska_<code>.ts` for a language in `UI_LANGUAGES` (sv, de, es, fr,
-pt_BR) has unfinished entries (CLAUDE.md: complete translations before a milestone ships).
+pt_BR) has unfinished entries (project rule: complete translations before a milestone ships).
 Use the terms in `docs/i18n/GLOSSARY.md`. After adding or changing UI strings:
 
 ```sh

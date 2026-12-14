@@ -197,7 +197,7 @@ def translated_messages(code: str) -> list[tuple[str, ET.Element]]:
 
 @pytest.mark.parametrize("code", TRANSLATED_LANGUAGES)
 def test_translation_is_complete(code: str) -> None:
-    """CLAUDE.md: complete translations before a milestone ships — enforced here."""
+    """Project rule: complete translations before a milestone ships — enforced here."""
     messages = translated_messages(code)
     assert messages, f"viska_{code}.ts has no messages — regenerate with pyside6-lupdate"
     for source, translation in messages:

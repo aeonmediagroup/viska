@@ -100,7 +100,7 @@ class Settings:
     macos_alt_hotkey: str = "cmd+alt+shift+d"
     macos_language_hotkey: str = "ctrl+alt+shift+l"
     # Opt-in: a low-level keyboard hook, behind its own consent screen —
-    # the same keylogging-equivalent capability as Linux evdev (CLAUDE.md).
+    # the same keylogging-equivalent capability as Linux evdev.
     windows_double_tap_enabled: bool = False
     output_mode: str = "type"  # one of OUTPUT_MODES
     engine: str = "local"  # "local", "remote-host" or a cloud provider id (explicit opt-in)

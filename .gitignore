@@ -30,3 +30,8 @@ htmlcov/
 
 # OS noise
 .DS_Store
+
+# Local agent instructions (kept out of the public repository)
+/CLAUDE.md
+/AGENT.md
+/AGENTS.md

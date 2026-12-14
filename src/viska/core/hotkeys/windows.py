@@ -7,7 +7,7 @@ thread, so ordinary modifier use is never observed by the combo path.
 
 The double-tap gestures need to see every keystroke, which is the same
 keylogging-equivalent capability the Linux evdev backend needs — so it is
-opt-in behind ``windows_double_tap_enabled`` (CLAUDE.md rule; the consent
+opt-in behind ``windows_double_tap_enabled`` (project rule; the consent
 screen itself is UI work done elsewhere). When it is off, or the hook fails
 to install, the three combos keep working on their own.
 """

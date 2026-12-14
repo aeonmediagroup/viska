@@ -3,7 +3,7 @@
 These gestures are inexpressible in the portal spec, so this backend
 reads /dev/input directly. That requires membership in the `input`
 group — keylogging-equivalent capability — and therefore sits behind an
-explicit consent screen that says so plainly (CLAUDE.md rule).
+explicit consent screen that says so plainly (a project rule).
 
 The detectors are pure logic (unit-tested everywhere); only the reader
 thread is Linux-only. Fixes over VocaLinux: a purity check (any other
