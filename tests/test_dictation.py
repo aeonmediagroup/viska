@@ -293,6 +293,101 @@ def test_progressive_delivers_the_whole_transcript_once_for_proofreading(
     assert delivered == ["Hej världen Hej världen"]
 
 
+def _block_progressive_engine(svc, monkeypatch):
+    """Make every transcription hang until ``release`` is set; record lease releases."""
+    from viska.core.engines.manager import EngineLease
+
+    monkeypatch.setattr(dictation_mod, "ProgressiveSegmenter",
+                        lambda: ProgressiveSegmenter(FakeEdgeVad()))
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocking(self, audio, language=None, on_segment=None):
+        entered.set()
+        release.wait(timeout=20)
+        return TranscribeResult(segments=list(type(self).transcript))
+
+    monkeypatch.setattr(FakeEngine, "transcribe", blocking)
+    released: list[object] = []
+    original_release = EngineLease.release
+
+    def tracking_release(self) -> None:
+        released.append(self)
+        original_release(self)
+
+    monkeypatch.setattr(EngineLease, "release", tracking_release)
+    svc._recorder.utterance = np.full(40 * 16_000, 0.2, dtype=np.float32)
+    return entered, release, released
+
+
+def test_progressive_wait_limit_scales_with_the_recording() -> None:
+    assert dictation_mod.progressive_wait_limit(0) == 120.0
+    assert dictation_mod.progressive_wait_limit(30) == 120.0
+    assert dictation_mod.progressive_wait_limit(100) == 300.0
+
+
+def test_progressive_hung_worker_times_out_and_keeps_the_recording(
+    service, qtbot, monkeypatch, caplog
+) -> None:
+    svc, controller, settings = service
+    settings.progressiveTranscription = True
+    monkeypatch.setattr(dictation_mod, "PROGRESSIVE_WAIT_MIN_SECONDS", 0.5)
+    monkeypatch.setattr(dictation_mod, "PROGRESSIVE_WAIT_AUDIO_FACTOR", 0.0)
+    entered, release, released = _block_progressive_engine(svc, monkeypatch)
+    finals: list[str] = []
+    svc.finalText.connect(finals.append)
+    try:
+        svc.startListening()
+        svc._on_frame(svc._recorder.utterance[: 35 * 16_000])
+        qtbot.waitUntil(entered.is_set, timeout=5000)
+        with caplog.at_level(logging.WARNING, logger="viska.dictation"), \
+                qtbot.waitSignal(svc.errorOccurred, timeout=5000) as error:
+            svc.stopListening()
+        assert error.args == [
+            "Transcription timed out",
+            "Transcription did not finish in time; the recording is kept so you can try again.",
+        ]
+        assert "progressive_wait_timeout" in caplog.text
+        assert controller.app_state is AppState.ERROR
+        assert svc.hasLastRecording
+        assert len(svc._last_recording) == 40 * 16_000
+        assert not svc._has_active_job()  # a new recording can start
+        # The hung worker is still inside the engine: its lease must stay held.
+        assert released == []
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: len(released) == 1, timeout=5000)
+    qtbot.wait(100)
+    assert finals == []  # the late result is never delivered
+
+
+def test_progressive_cancel_stops_waiting_for_a_hung_worker(
+    service, qtbot, monkeypatch
+) -> None:
+    svc, controller, settings = service
+    settings.progressiveTranscription = True
+    entered, release, released = _block_progressive_engine(svc, monkeypatch)
+    errors: list[tuple[str, str]] = []
+    svc.errorOccurred.connect(lambda message, hint: errors.append((message, hint)))
+    try:
+        svc.startListening()
+        svc._on_frame(svc._recorder.utterance[: 35 * 16_000])
+        qtbot.waitUntil(entered.is_set, timeout=5000)
+        svc.stopListening()
+        final_job = svc._worker
+        assert final_job is not None
+        assert controller.app_state is AppState.TRANSCRIBING
+        svc.cancelTranscription()
+        final_job.join(timeout=2)
+        assert not final_job.is_alive()  # no longer stuck behind the worker
+        assert controller.app_state is AppState.IDLE
+        assert released == []  # the running inference keeps its engine
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: len(released) == 1, timeout=5000)
+    assert errors == []
+
+
 def test_progressive_pieces_without_speech_never_reach_the_model(service, monkeypatch) -> None:
     import viska.core.vad as vad_mod
 

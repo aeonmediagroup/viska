@@ -89,6 +89,13 @@ _NO_BACKOFF_KINDS = ("auth", "config", "pin_mismatch")
 FFMPEG_EXPORT_TIMEOUT_SECONDS = 60
 # Long films take a while: audio is decoded at many times real time, but not instantly.
 FFMPEG_DECODE_TIMEOUT_SECONDS = 1800
+# Progressive dictation transcribes most pieces while the user speaks; after stop the
+# final job waits for that worker. A stuck engine must not leave the job waiting forever,
+# so the wait is polled (cancel stays responsive) and bounded by a limit that grows with
+# the recording: max(PROGRESSIVE_WAIT_MIN_SECONDS, factor x audio length).
+PROGRESSIVE_WAIT_POLL_SECONDS = 0.25
+PROGRESSIVE_WAIT_MIN_SECONDS = 120.0
+PROGRESSIVE_WAIT_AUDIO_FACTOR = 3.0
 
 Notifier = Callable[[str, str], None]
 log = logging.getLogger("viska.dictation")
@@ -133,6 +140,19 @@ def host_proofreads_for_job(engine_id: str, where: str, proofread_auto: bool,
 
 # An in-flight job was invalidated, or the engine manager was shut down.
 _JobCancelled = EngineCancelled
+
+
+class _TranscriptionTimedOut(Exception):
+    """The progressive worker did not finish within its time limit."""
+
+    def __init__(self, message: str, hint: str = "") -> None:
+        super().__init__(message)
+        self.hint = hint
+
+
+def progressive_wait_limit(audio_seconds: float) -> float:
+    """How long the final progressive job may wait for the worker, in seconds."""
+    return max(PROGRESSIVE_WAIT_MIN_SECONDS, PROGRESSIVE_WAIT_AUDIO_FACTOR * audio_seconds)
 
 
 def _is_executable_file(path: Path) -> bool:
@@ -980,18 +1000,24 @@ class DictationService(QObject):
             return
         try:
             if self._progressive_lease is None:
-                self._progressive_lease = self._acquire_local_engine(
+                lease = self._acquire_local_engine(
                     job.model, self._recording_prewarm, threads=job.threads,
                     device=job.device, directory=job.model_directory,
                     cancelled=lambda: not self._is_active_job(job),
                 )
+                if not self._is_active_job(job):
+                    # Cancelled or timed out while the model loaded: nobody else will
+                    # release this lease, and it must not leak into a newer recording.
+                    lease.release()
+                    return
+                self._progressive_lease = lease
             while True:
+                if not self._is_active_job(job):
+                    break
                 with self._progressive_lock:
                     if not self._progressive_chunks:
                         break
                     cut = self._progressive_chunks.pop(0)
-                if not self._is_active_job(job):
-                    break
                 speech = self._progressive_speech(cut.audio, job)
                 if speech is None:
                     self._progressive_reset = cut.reset_prompt
@@ -1186,16 +1212,63 @@ class DictationService(QObject):
             self._progressive_chunks.clear()
         # A running inference is allowed to finish; it cannot publish after cancellation.
 
+    def _await_progressive_worker(self, job: _TranscriptionJob, audio_seconds: float,
+                                  started: float, limit: float) -> bool:
+        """Wait for the progressive worker in short steps; False if the job was dropped.
+
+        Raises _TranscriptionTimedOut when the worker is still busy after ``limit``
+        seconds (counted from ``started``). The worker itself is never interrupted:
+        a cancelled or timed-out inference may keep running, it just cannot publish.
+        """
+        while True:
+            worker = self._progressive_worker
+            if self._progressive_finished.is_set() and (worker is None or not worker.is_alive()):
+                return True
+            if not self._is_active_job(job):
+                return False
+            waited = time.monotonic() - started
+            if waited >= limit:
+                with self._progressive_lock:
+                    pending = len(self._progressive_chunks)
+                log.warning(
+                    "progressive_wait_timeout job=%d audio_seconds=%.2f waited_seconds=%.1f "
+                    "limit_seconds=%.1f pending_pieces=%d worker_alive=%s",
+                    job.id, audio_seconds, waited, limit, pending,
+                    worker is not None and worker.is_alive(),
+                )
+                raise _TranscriptionTimedOut(
+                    self.tr("Transcription timed out"),
+                    self.tr("Transcription did not finish in time; "
+                            "the recording is kept so you can try again."),
+                )
+            step = min(PROGRESSIVE_WAIT_POLL_SECONDS, max(0.0, limit - waited))
+            if not self._progressive_finished.is_set():
+                self._progressive_finished.wait(step)
+            elif worker is not None:
+                worker.join(step)
+
+    @staticmethod
+    def _release_progressive_lease(lease: EngineLease) -> None:
+        if lease.engine.id in ("fasterwhisper", "whispercpp"):
+            lease.engine.initial_prompt = ""
+        lease.release()
+
     def _transcribe_progressive(self, audio: Any, job: _TranscriptionJob,
                                 prewarm: LoadHandle | None = None) -> None:
+        audio_seconds = getattr(audio, "size", 0) / TARGET_RATE
+        wait_started = time.monotonic()
+        wait_limit = progressive_wait_limit(audio_seconds)
         try:
-            self._progressive_finished.wait()
-            if self._progressive_worker is not None:
-                self._progressive_worker.join()
+            if not self._await_progressive_worker(job, audio_seconds, wait_started, wait_limit):
+                return
             with self._progressive_lock:
                 has_cuts = bool(self._progressive_chunks)
             if has_cuts and self._progressive_error is None:
-                self._process_progressive()
+                # The pieces cut at stop run on the worker too, so the same limit applies.
+                self._start_progressive_worker()
+                if not self._await_progressive_worker(job, audio_seconds, wait_started,
+                                                      wait_limit):
+                    return
             if self._progressive_error is not None:
                 raise self._progressive_error
             if self.transcription_language() != job.language:
@@ -1279,12 +1352,27 @@ class DictationService(QObject):
                 self._workDone.emit(job.id, strip_non_speech(text), "", "", False, "")
         except Exception as exc:
             if self._is_active_job(job):
+                if isinstance(exc, _TranscriptionTimedOut) and self._last_recording is None:
+                    # Normally stopListening kept it already; Save latest recording uses it.
+                    self._last_recording = audio.copy()
+                    self.latestRecordingChanged.emit()
                 self._workDone.emit(job.id, "", str(exc), getattr(exc, "hint", ""), False, "")
         finally:
-            if self._progressive_lease is not None:
-                if self._progressive_lease.engine.id in ("fasterwhisper", "whispercpp"):
-                    self._progressive_lease.engine.initial_prompt = ""
-                self._progressive_lease.release()
+            held = self._progressive_lease
+            worker = self._progressive_worker
+            if held is not None:
+                if worker is not None and worker.is_alive():
+                    # A timed-out or cancelled worker may still be inside the engine:
+                    # it keeps its lease until it returns, however long that takes.
+                    def release_when_done(
+                        worker: threading.Thread = worker, held: EngineLease = held,
+                    ) -> None:
+                        worker.join()
+                        self._release_progressive_lease(held)
+
+                    threading.Thread(target=release_when_done, daemon=True).start()
+                else:
+                    self._release_progressive_lease(held)
             self._progressive_lease = None
             self._progressive = None
             self._progressive_job = None
