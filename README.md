@@ -3,11 +3,9 @@
 > *Viska* (Swedish: "to whisper") — local-first, system-wide speech-to-text for Linux,
 > macOS and Windows.
 
-**Status: pre-alpha, moving fast.** Linux remains the release reference while the macOS
-port and Windows x64 preview are under active development. In-app dictation works (M0–M1 done): Qt Quick app
-with tray, onboarding that downloads a verified model, whisper.cpp transcription with
-live partials, Swedish + English UI. System-wide hotkeys and text injection (M2) are
-code-complete and being verified on the Kubuntu VM. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: beta until 1.0.** Viska ships for Linux, macOS (Apple Silicon) and Windows
+(experimental preview) from [getviska.app](https://getviska.app/). Linux remains the
+release reference. See [docs/ROADMAP.md](docs/ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
 > **Terminal tip:** when Viska falls back to the clipboard, terminals usually paste with
 > **Ctrl+Shift+V**, not Ctrl+V.

@@ -3359,8 +3359,8 @@ ApplicationWindow {
                 font.pixelSize: 16
                 font.bold: true
                 text: typeof appVersion !== "undefined"
-                      ? qsTr("Viska %1").arg(appVersion)
-                      : qsTr("Viska")
+                      ? qsTr("Viska %1 beta").arg(appVersion)
+                      : qsTr("Viska beta")
             }
 
             Label {
