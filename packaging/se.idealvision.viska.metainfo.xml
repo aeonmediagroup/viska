@@ -24,6 +24,15 @@
   <url type="homepage">https://github.com/aeonmediagroup/viska</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.8" date="2026-12-14">
+      <description>
+        <p>After a proofread dictation, Show original swaps in the text as you dictated it, and
+        history keeps that original too. Importing an audio or video file asks which language it
+        is in, the Test button for a cloud API key shows its result, and a transcription that
+        never finishes now stops after a time limit and keeps the recording. Voice detection no
+        longer risks a crash on Apple M4 Macs. Viska is labelled a beta until 1.0.</p>
+      </description>
+    </release>
     <release version="0.9.7" date="2026-12-14">
       <description>
         <p>OpenRouter proofreading can use a fixed provider, for example River (Finland and
