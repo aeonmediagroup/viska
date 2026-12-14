@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A transcription that never finishes now stops after a time limit and keeps the recording,
+  instead of waiting forever.
+
 ## [0.9.7] - 2026-12-14
 
 ### Added
