@@ -101,6 +101,8 @@ no_implicit_optional = true
 module = [
     "sounddevice", "pywhispercpp.*", "onnxruntime", "pynput", "pynput.*", "evdev",
     "faster_whisper", "jeepney", "jeepney.*", "sherpa_onnx",
+    # macOS-only (PyObjC): not installed on Linux/Windows runners, untyped on macOS.
+    "Quartz", "Quartz.*", "AppKit", "AppKit.*",
 ]
 ignore_missing_imports = true
 

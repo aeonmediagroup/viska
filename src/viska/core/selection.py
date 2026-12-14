@@ -22,13 +22,13 @@ _MODIFIER_MASK = 0x100000 | 0x20000 | 0x80000 | 0x40000
 
 
 def _mac_modifiers_down() -> bool:
-    import Quartz  # type: ignore[import-untyped]
+    import Quartz
 
     return bool(Quartz.CGEventSourceFlagsState(1) & _MODIFIER_MASK)
 
 
 def _mac_self_focused() -> bool:
-    import AppKit  # type: ignore[import-untyped]
+    import AppKit
 
     app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
     return app is not None and int(app.processIdentifier()) == os.getpid()
