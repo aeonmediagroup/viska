@@ -1,4 +1,4 @@
-"""Install a nonfunctional video-capture DLL on an ephemeral GitLab runner only.
+"""Install a nonfunctional video-capture DLL on an ephemeral CI runner only.
 
 The hosted Windows Server image lacks AVICAP32.dll. PyAV's Windows wheel has a
 load-time dependency on it although our smoke test only decodes an audio file.
@@ -19,7 +19,7 @@ BUILD = ROOT / "build" / "windows" / "ci_avicap_stub"
 
 
 def main() -> None:
-    if sys.platform != "win32" or not os.environ.get("CI_JOB_ID"):
+    if sys.platform != "win32" or not os.environ.get("GITHUB_ACTIONS"):
         raise SystemExit("The AVICAP32 stub may only be installed on a Windows CI runner.")
     system = Path(os.environ["WINDIR"]) / "System32" / "AVICAP32.dll"
     if system.exists():

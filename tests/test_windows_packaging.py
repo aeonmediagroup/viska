@@ -61,10 +61,10 @@ def test_windows_build_pins_ffmpeg_and_refuses_incomplete_bundles() -> None:
 
 def test_ci_avicap_stub_is_not_a_runtime_dependency() -> None:
     installer = Path("packaging/windows/install_ci_avicap_stub.py").read_text(encoding="utf-8")
-    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
+    ci = Path(".github/workflows/packages.yml").read_text(encoding="utf-8")
     engine = Path("src/viska/core/engines/fasterwhisper.py").read_text(encoding="utf-8")
 
-    assert "CI_JOB_ID" in installer
+    assert "GITHUB_ACTIONS" in installer
     assert '"System32" / "AVICAP32.dll"' in installer
     assert "install_ci_avicap_stub.py" in ci
     assert "AVICAP32.dll" not in engine
@@ -84,11 +84,11 @@ def test_inno_installer_is_per_user_and_preserves_user_data() -> None:
 
 
 def test_ci_requires_real_installed_frozen_smoke_with_pinned_assets() -> None:
-    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
-    job = ci.split("windows-preview:", 1)[1]
+    ci = Path(".github/workflows/packages.yml").read_text(encoding="utf-8")
+    job = ci.split("\n  windows-preview:\n", 1)[1]
 
-    assert 'VISKA_WINDOWS_BUILD == "1"' in job
-    assert "- when: manual" in job
+    assert "inputs.windows" in job
+    assert "github.event_name == 'workflow_dispatch'" in job
     assert "pyinstaller==" not in job.lower()
     assert "requirements-build.txt" in job
     assert "innosetup --version=6.5.4" in job
@@ -96,7 +96,7 @@ def test_ci_requires_real_installed_frozen_smoke_with_pinned_assets() -> None:
     assert "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7" in job
     assert "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e" in job
     assert "smoke_installer.ps1" in job
-    assert "after_script:" in job
+    assert "if: always()" in job
     assert "windows-smoke.log" in job
     assert "viska smoke report.log" in job
     assert "Viska CI å test" in job

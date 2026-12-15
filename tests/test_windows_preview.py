@@ -215,7 +215,7 @@ def test_windows_auto_paste_setting_gates_native_injection(qapp, tmp_path, monke
 def test_windows_packaging_and_ci_keep_the_preview_isolated() -> None:
     spec = Path("packaging/windows/viska.spec").read_text(encoding="utf-8")
     build = Path("packaging/windows/build_windows.py").read_text(encoding="utf-8")
-    ci = Path(".gitlab-ci.yml").read_text(encoding="utf-8")
+    ci = Path(".github/workflows/packages.yml").read_text(encoding="utf-8")
     qml = Path("src/viska/ui/Main.qml").read_text(encoding="utf-8")
 
     assert 'name="Viska"' in spec
@@ -229,11 +229,11 @@ def test_windows_packaging_and_ci_keep_the_preview_isolated() -> None:
     assert "ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)" in build
     assert 'DIST / "Viska"' in build and 'Viska-windows-x64' in build
     assert "compile_translations(I18N_DIR)" in build
-    assert "saas-windows-medium-amd64" in ci
-    windows_job = ci.split("windows-preview:", 1)[1]
-    assert "- when: manual" in windows_job
-    assert "CI_COMMIT_TAG" not in windows_job
-    assert "changes:" not in windows_job
+    assert "runs-on: windows-latest" in ci
+    windows_job = ci.split("\n  windows-preview:\n", 1)[1]
+    assert "github.event_name == 'workflow_dispatch'" in windows_job
+    assert "refs/tags" not in windows_job
+    assert "paths:" not in windows_job
     assert "packaging/windows/build.ps1" in ci
     assert "smoke_installer.ps1" in ci
     smoke = Path("packaging/windows/smoke_installer.ps1").read_text(encoding="utf-8")

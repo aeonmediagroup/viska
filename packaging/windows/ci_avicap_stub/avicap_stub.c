@@ -1,5 +1,5 @@
 /*
- * CI-only substitute for Windows' AVICAP32.dll on GitLab's headless server.
+ * CI-only substitute for Windows' AVICAP32.dll on headless CI servers.
  * PyAV's FFmpeg wheel imports these legacy video-capture entry points even
  * during file-only audio transcription. This DLL is NEVER shipped with Viska.
  */

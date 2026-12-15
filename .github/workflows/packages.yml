@@ -1,0 +1,381 @@
+# Release packages: the Debian/Ubuntu .deb, the Arch package and the Windows preview.
+#
+# Runs when a release tag (v*) is pushed, or by hand from the Actions tab.
+# Ordinary pushes and pull requests are covered by ci.yml.
+#
+# - Linux jobs (Vulkan wheels, .deb, Ubuntu/Debian smoke tests, Arch package and
+#   smoke test) run for tags and for manual runs with "linux" ticked.
+# - The Windows preview consumes much more CI time, so it runs only from a manual
+#   run with "windows" ticked; a tag never starts it.
+name: Packages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: "Build the Linux packages (.deb, Arch) and run their smoke tests"
+        type: boolean
+        default: true
+      windows:
+        description: "Build and smoke-test the Windows preview"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  # Linux release-only native runtimes. Each job produces a pinned amd64 Vulkan
+  # pywhispercpp wheel for one CPython ABI; no end-user installation compiles
+  # native code.
+  vulkan-wheel:
+    name: vulkan-wheel (Python ${{ matrix.python }})
+    if: github.event_name == 'push' || inputs.linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # Bookworm's glibc baseline is compatible with the Ubuntu 24.04
+        # runtime target while keeping every released CPython ABI consistent.
+        python: ["3.11", "3.12", "3.13"]
+    container:
+      image: python:${{ matrix.python }}-bookworm
+    env:
+      GGML_VULKAN: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq build-essential cmake curl glslc libvulkan-dev libvulkan1 \
+            mesa-vulkan-drivers ripgrep vulkan-tools unzip
+      - name: Install newer Vulkan headers
+        # VK_EXT_layer_settings requires Vulkan Headers 1.3.272+, while Bookworm
+        # provides older headers. Keep the newer build-only headers under /usr/local;
+        # the packaged wheel still links and runs against the distro Vulkan loader.
+        run: |
+          curl --fail --location --retry 3 --output /tmp/vulkan-headers.tar.gz \
+            https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/v1.3.280
+          echo '717b49c52dbd37c78cf2f7f0fc715292c42e74841219e6cca918cd293ad5dce4  /tmp/vulkan-headers.tar.gz' | sha256sum --check --strict
+          tar -xzf /tmp/vulkan-headers.tar.gz -C /tmp
+          cmake -S /tmp/Vulkan-Headers-1.3.280 -B /tmp/vulkan-headers-build \
+            -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --install /tmp/vulkan-headers-build
+          pip install --upgrade pip hatch
+      - name: Build the Vulkan wheel
+        run: |
+          mkdir -p dist/vulkan
+          CMAKE_ARGS='-DGGML_VULKAN=1 -DGGML_NATIVE=OFF -DVulkan_INCLUDE_DIR=/usr/local/include -DCMAKE_BUILD_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH=$ORIGIN -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=TRUE' \
+            GGML_VULKAN=1 pip wheel --no-cache-dir --no-deps --no-binary pywhispercpp \
+            --wheel-dir dist/vulkan "pywhispercpp==1.5.0"
+          wheel="$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
+          test -n "$wheel"
+      - name: Install the wheel and check its libraries
+        run: |
+          wheel="$(find dist/vulkan -name 'pywhispercpp-*.whl' -print -quit)"
+          python -m venv /tmp/viska-vulkan-venv
+          /tmp/viska-vulkan-venv/bin/pip install "$wheel"
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan -type f -name '*lvp*.json' -print -quit)"
+          test -n "$VK_ICD_FILENAMES"
+          vulkaninfo --summary
+          find /tmp/viska-vulkan-venv -name '*.so' -print0 | xargs -0 -r ldd | tee /tmp/viska-vulkan-ldd.txt
+          ! rg -i "not found" /tmp/viska-vulkan-ldd.txt
+      - name: Smoke-test the wheel with the tiny model
+        run: |
+          curl --fail --location --retry 3 --output /tmp/viska-tiny.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+          echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+          # Lavapipe proves that the packaged wheel starts the Vulkan backend. It is
+          # software verification only, never an AMD performance benchmark.
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan -type f -name '*lvp*.json' -print -quit)"
+          /tmp/viska-vulkan-venv/bin/python -c \
+            "import numpy as n; from pywhispercpp.model import Model;
+          m=Model('/tmp/viska-tiny.bin', n_threads=1,
+          context_params={'use_gpu': True, 'gpu_device': 0},
+          print_realtime=False, print_progress=False);
+          list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+          /tmp/viska-vulkan-venv/bin/python -c \
+            "from pywhispercpp.model import Model;
+          m=Model('/tmp/viska-tiny.bin', n_threads=1,
+          context_params={'use_gpu': False, 'gpu_device': 0},
+          print_realtime=False, print_progress=False);
+          assert m is not None"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vulkan-wheel-py${{ matrix.python }}
+          path: dist/vulkan/pywhispercpp-*.whl
+          retention-days: 14
+
+  deb-package:
+    name: deb-package
+    needs: [vulkan-wheel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: python:3.13-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vulkan-wheel-py*
+          merge-multiple: true
+          path: dist/vulkan
+      - name: Install hatch
+        run: pip install --upgrade pip hatch
+      - name: Build the .deb
+        run: |
+          test "$(find dist/vulkan -name 'pywhispercpp-*-cp311-cp311-linux_x86_64.whl' -print -quit)"
+          test "$(find dist/vulkan -name 'pywhispercpp-*-cp312-cp312-linux_x86_64.whl' -print -quit)"
+          test "$(find dist/vulkan -name 'pywhispercpp-*-cp313-cp313-linux_x86_64.whl' -print -quit)"
+          hatch build
+          python packaging/deb/build_deb.py dist/viska-*.whl --vulkan-wheel dist/vulkan/pywhispercpp-*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-package
+          path: dist/viska_*_amd64.deb
+          retention-days: 14
+
+  # Install the finished package in the oldest supported Ubuntu target rather
+  # than relying only on the Bookworm build environment. This is CPU-only: it
+  # neither installs a Vulkan ICD/driver nor claims desktop-session coverage.
+  ubuntu-package-smoke:
+    name: ubuntu-package-smoke
+    needs: [deb-package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ubuntu:24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb-package
+          path: dist
+      - name: Install download tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl
+      - name: Install the package and run it
+        run: |
+          apt-get install -y --no-install-recommends ./dist/viska_*_amd64.deb
+          /usr/bin/viska --version
+          QT_QPA_PLATFORM=offscreen /opt/viska/venv/bin/python -c \
+            "import viska.app; import sounddevice; from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a is not None"
+          curl --fail --location --retry 3 --output /tmp/viska-tiny.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+          echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+          /opt/viska/venv/bin/python -c \
+            "import numpy as n; from pywhispercpp.model import Model;
+          m=Model('/tmp/viska-tiny.bin', n_threads=1,
+          context_params={'use_gpu': False, 'gpu_device': 0},
+          print_realtime=False, print_progress=False);
+          list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+
+  # The `.deb` uses only Debian policy dependencies and Python 3.11+, so prove
+  # that the finished Bookworm-compatible package actually configures on the
+  # oldest documented Debian target as well as Ubuntu 24.04 above.
+  debian-package-smoke:
+    name: debian-package-smoke
+    needs: [deb-package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: debian:12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb-package
+          path: dist
+      - name: Install download tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl
+      - name: Install the package and run it
+        run: |
+          apt-get install -y --no-install-recommends ./dist/viska_*_amd64.deb
+          /usr/bin/viska --version
+          QT_QPA_PLATFORM=offscreen /opt/viska/venv/bin/python -c \
+            "import viska.app; import sounddevice; from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a is not None"
+          curl --fail --location --retry 3 --output /tmp/viska-tiny.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+          echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+          /opt/viska/venv/bin/python -c \
+            "import numpy as n; from pywhispercpp.model import Model;
+          m=Model('/tmp/viska-tiny.bin', n_threads=1,
+          context_params={'use_gpu': False, 'gpu_device': 0},
+          print_realtime=False, print_progress=False);
+          list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+
+  # Build the Arch x86_64 package against the distribution's current Python.
+  # The package image contains its local Python/runtime wheelhouse result; no
+  # Viska dependency is fetched or compiled during a later pacman transaction.
+  arch-package:
+    name: arch-package
+    if: github.event_name == 'push' || inputs.linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git python python-build python-hatchling python-pip \
+            python-setuptools cmake ninja portaudio libglvnd libxkbcommon libxcb glib2 \
+            gcc-libs zlib
+          useradd --create-home --shell /bin/bash viska-builder
+      - uses: actions/checkout@v4
+      - name: Build the package
+        run: |
+          python -m build --wheel --no-isolation
+          cp dist/viska-*.whl packaging/arch/
+          chown -R viska-builder:viska-builder packaging/arch dist
+          su viska-builder -s /bin/bash -c \
+            "cd \"$GITHUB_WORKSPACE/packaging/arch\" && makepkg --nodeps --noconfirm"
+          mkdir -p dist/arch
+          cp packaging/arch/viska-*-x86_64.pkg.tar.zst dist/arch/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-package
+          path: dist/arch/viska-*-x86_64.pkg.tar.zst
+          retention-days: 14
+
+  # This deliberately validates a CPU runtime only. It verifies that an actual
+  # pacman install is self-contained for Viska/Python/native Whisper code, while
+  # Hyprland portals and hardware acceleration remain target-desktop testing.
+  arch-package-smoke:
+    name: arch-package-smoke
+    needs: [arch-package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: archlinux:base-devel
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: arch-package
+          path: dist/arch
+      - name: Install download tools
+        run: pacman -Syu --noconfirm --needed ca-certificates curl
+      - name: Install the package and run it
+        run: |
+          pacman -U --noconfirm --needed dist/arch/viska-*-x86_64.pkg.tar.zst
+          /usr/bin/viska --version
+          QT_QPA_PLATFORM=offscreen /opt/viska/venv/bin/python -c \
+            "import viska.app; import sounddevice; from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a is not None"
+          curl --fail --location --retry 3 --output /tmp/viska-tiny.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin
+          echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  /tmp/viska-tiny.bin' | sha256sum --check --strict
+          /opt/viska/venv/bin/python -c \
+            "import numpy as n; from pywhispercpp.model import Model;
+          m=Model('/tmp/viska-tiny.bin', n_threads=1,
+          context_params={'use_gpu': False, 'gpu_device': 0},
+          print_realtime=False, print_progress=False);
+          list(m.transcribe(n.zeros(16000, dtype=n.float32), language='en'))"
+
+  # Windows is a preview and consumes substantially more CI time than the
+  # Linux/macOS release gate. Run it explicitly from the Actions tab only when a
+  # Windows preview needs validation; tags and shared app changes must not
+  # trigger it automatically.
+  windows-preview:
+    name: windows-preview
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Python 3.11 and Inno Setup
+        # The runner image ships a Python launcher but not necessarily the
+        # project-supported 3.11 runtime.
+        run: |
+          choco install python311 --version=3.11.9 -y --no-progress
+          # Fail fast on launcher, argument quoting or exit-code regressions before
+          # downloading Qt and compiling the native transcription runtime.
+          powershell -ExecutionPolicy Bypass -File packaging/windows/test_process_helpers.ps1
+          choco install innosetup --version=6.5.4 -y --no-progress
+      - name: Install Python dependencies
+        run: |
+          py -3.11 --version
+          py -3.11 -m pip install --upgrade "pip==25.2"
+          py -3.11 -m pip install -c packaging/windows/constraints.txt -e ".[dev,vad,windows,ct2,host]"
+          py -3.11 -m pip install -c packaging/windows/constraints.txt -r packaging/windows/requirements-build.txt
+          py -3.11 -m pip install -c packaging/windows/constraints.txt sounddevice numpy requests tqdm
+          py -3.11 packaging/windows/install_ci_avicap_stub.py
+          py -3.11 packaging/windows/diagnose_av_dependencies.py
+          py -3.11 -c "from viska.core.engines.fasterwhisper import prepare_windows_av_dlls; prepare_windows_av_dlls(); import av; import ctranslate2; import faster_whisper; print('Windows CT2 runtime imports passed')"
+      - name: Build the native Whisper runtime
+        # Do not let the native Whisper wheel select the runner's AVX2
+        # features. This source build has an explicit baseline CPU instruction set.
+        # A short checked source tree avoids MSBuild's MAX_PATH limit. The helper
+        # also excludes CI credentials from upstream's environment-to-CMake argv.
+        run: py -3.11 packaging/windows/build_whisper_runtime.py
+      - name: Lint, typecheck and test
+        # pywhispercpp can segfault in its native model loader; its pure selection
+        # tests still run while CI validates the Windows import/build surface.
+        run: |
+          py -3.11 -m ruff check .
+          py -3.11 -m mypy src
+          py -3.11 -m pytest -k "not load_transcribe_silence_unload"
+      - name: Build the installer and portable ZIP
+        run: powershell -ExecutionPolicy Bypass -File packaging/windows/build.ps1
+      - name: Download pinned smoke-test assets
+        run: |
+          Invoke-WebRequest -UseBasicParsing https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin -OutFile $env:TEMP\viska-tiny.bin
+          if ((Get-FileHash $env:TEMP\viska-tiny.bin -Algorithm SHA256).Hash.ToLower() -ne "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7") { throw "Unexpected tiny model checksum" }
+          $ct2 = (Get-Content -Raw src/viska/data/models.json | ConvertFrom-Json).models | Where-Object { $_.id -eq "kb-whisper-tiny-ct2" }
+          $ct2Dir = Join-Path $env:TEMP "viska-ct2-tiny"
+          New-Item -ItemType Directory -Force $ct2Dir | Out-Null
+          foreach ($file in $ct2.files) {
+            $destination = Join-Path $ct2Dir $file.name
+            Invoke-WebRequest -UseBasicParsing $file.url -OutFile $destination
+            if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLower() -ne $file.sha256) {
+              throw "CT2 fixture checksum mismatch: $($file.name)"
+            }
+          }
+          Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/ggerganov/whisper.cpp/v1.7.5/samples/jfk.wav -OutFile $env:TEMP\viska-jfk.wav
+          if ((Get-FileHash $env:TEMP\viska-jfk.wav -Algorithm SHA256).Hash.ToLower() -ne "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e") { throw "Unexpected smoke audio checksum" }
+      - name: Smoke-test the installed, frozen app
+        run: |
+          powershell -ExecutionPolicy Bypass -File packaging/windows/smoke_installer.ps1 `
+            -Installer (Get-ChildItem dist/windows/Viska-*-windows-x64-setup.exe | Select-Object -First 1).FullName `
+            -Model $env:TEMP\viska-tiny.bin -CT2Model (Join-Path $env:TEMP "viska-ct2-tiny") -Audio $env:TEMP\viska-jfk.wav `
+            -InstallDir (Join-Path $env:LOCALAPPDATA "Viska CI å test")
+          Copy-Item (Join-Path $env:TEMP "viska smoke report.json") dist/windows/windows-smoke-report.json
+          Copy-Item (Join-Path $env:TEMP "viska ct2 smoke report.json") dist/windows/windows-ct2-smoke-report.json
+      - name: Collect diagnostics
+        # Only the isolated smoke run writes these files: no real user audio,
+        # transcripts or settings are included. Preserve diagnostics on failure too.
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force dist/windows | Out-Null
+          if (Test-Path (Join-Path $env:TEMP "viska smoke report.json")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.json") dist/windows/windows-smoke-report.json }
+          if (Test-Path (Join-Path $env:TEMP "viska ct2 smoke report.json")) { Copy-Item (Join-Path $env:TEMP "viska ct2 smoke report.json") dist/windows/windows-ct2-smoke-report.json }
+          if (Test-Path (Join-Path $env:TEMP "viska smoke report.log")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.log") dist/windows/windows-smoke.log }
+          if (Test-Path "build/windows/pyinstaller/viska/warn-viska.txt") { Copy-Item "build/windows/pyinstaller/viska/warn-viska.txt" dist/windows/windows-build-warnings.txt }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-preview
+          # The portable ZIP already contains the complete inspected app folder.
+          # Do not upload a second compressed copy of every native library.
+          path: |
+            dist/windows/Viska-windows-x64.zip
+            dist/windows/Viska-*-windows-x64-setup.exe
+            dist/windows/windows-smoke-report.json
+            dist/windows/windows-smoke.log
+            dist/windows/windows-build-warnings.txt
+          retention-days: 14
