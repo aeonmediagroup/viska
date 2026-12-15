@@ -1,151 +1,133 @@
-# Viska
+<p align="center">
+  <img src="docs/images/viska-banner.png" width="820" alt="Viska. You speak. Viska types. Mac, Windows, Linux and Android.">
+</p>
 
-> *Viska* (Swedish: "to whisper") — local-first, system-wide speech-to-text for Linux,
-> macOS and Windows.
+<p align="center"><strong>Private dictation for your computer and your phone.</strong><br>
+Free and open source. Your voice stays on your own devices.</p>
 
-**Status: beta until 1.0.** Viska ships for Linux, macOS (Apple Silicon) and Windows
-(experimental preview) from [getviska.app](https://getviska.app/). Linux remains the
-release reference. See [docs/ROADMAP.md](docs/ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+<p align="center">
+  <a href="https://getviska.app/#download"><strong>Download</strong></a> ·
+  <a href="https://getviska.app/">Website</a> ·
+  <a href="https://github.com/aeonmediagroup/viska-voice">Viska Voice for Android</a> ·
+  <a href="https://getviska.app/about/#support">Support the project</a>
+</p>
 
-> **Terminal tip:** when Viska falls back to the clipboard, terminals usually paste with
-> **Ctrl+Shift+V**, not Ctrl+V.
+*Viska* is Swedish for "whisper". Press a key or tap the microphone, say what you want to write,
+and Viska puts the text where your cursor is, in any app. Most dictation tools send your voice to
+someone else's data centre. Viska turns speech into text on your own computer, on your own phone,
+or on your own GPU at home.
 
-> **KDE Plasma/Wayland:** the Debian package recommends `wl-clipboard`. When it is
-> available, Viska verifies the finished text through `wl-copy` and `wl-paste` before
-> attempting automatic paste. Viska does not guess that the focused window is a terminal;
-> use Ctrl+Shift+V there if automatic paste is unavailable.
+<table>
+  <tr>
+    <td width="72%" valign="top">
+      <img src="docs/images/viska-desktop.webp" alt="The Viska window with a finished dictation, ready to proofread">
+    </td>
+    <td width="28%" valign="top">
+      <img src="docs/images/viska-voice-phone.webp" alt="Viska Voice on Android, set to transcribe on the phone with a Swedish and an English speech model">
+    </td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>On your computer.</strong> Mac, Windows and Linux. Dictate into any app with a
+    double-press of a key.</td>
+    <td valign="top"><strong>On your phone.</strong> Viska Voice types in any Android app, offline or through
+    your own computer.</td>
+  </tr>
+</table>
 
-> **Arch Linux / Omarchy:** use the native Arch package, not the Debian archive.
-> Omarchy's Hyprland portal supplies global shortcuts; `wtype` and
-> `wl-clipboard` provide direct insertion and a verified clipboard fallback.
+## Made for everyone, built on Linux first
 
-## What Viska will be
+We build on Linux first because we believe in open source and free operating systems, and every
+feature has to work there. But Viska is for anyone who would rather not hand their voice to a
+large cloud service: on a Mac, on a Windows PC, on an Android phone, and soon on an iPhone. You
+should not have to give up your privacy to talk to your computer.
 
-- **Local-first dictation.** Curated catalog of downloadable models — KBLab kb-whisper for
-  best-in-class Swedish, the OpenAI Whisper family for everything else. One click: download,
-  verify, configure, select.
-- **Optional NVIDIA acceleration on Linux.** The Debian package can add faster-whisper,
-  CUDA 12 libraries and a matching CT2 model through a guided setup, while keeping the
-  normal CPU installation small and leaving kernel-bound NVIDIA drivers to the distribution.
-- **System-wide.** Dictate into whatever window has focus — a layered injection strategy
-  (ydotool → IBus commit → wtype → xdotool → clipboard) chosen by runtime probing, so it
-  degrades gracefully instead of failing silently.
-- **Real global hotkeys on Wayland and X11.** Push-to-talk (hold a key, speak, release),
-  double-tap-a-modifier toggle (opt-in evdev backend), and XDG portal shortcuts on
-  KDE Plasma 6 / GNOME 48+.
-- **Three quick gestures on every system.** Double-press the left modifier to record,
-  hold Shift while doing it to record with the opposite proofreading choice, and
-  double-press the right modifier to switch dictation language. Key combinations
-  (`Ctrl+Alt+D`, `Ctrl+Alt+Shift+D`, `Ctrl+Alt+Shift+L`; `⌘⇧D`, `⌘⌥⇧D` on macOS) work
-  as fallbacks.
-- **Native macOS hotkey path.** A passive Quartz listener with explicit Input Monitoring
-  guidance. Finished text is copied for Command+V, with a visible recording/transcribing
-  overlay.
-- **Windows x64 preview.** Native global key combinations, an opt-in keyboard hook for
-  double-press Ctrl, and safe clipboard-first `Ctrl+V` output to the external foreground
-  window captured when recording stops. See
-  [packaging/windows/README.md](packaging/windows/README.md); it is unsigned, and
-  microphone, hotkey and paste behaviour still need physical Windows testing.
-- **Optional cloud STT.** Bring your own API key for Groq, OpenAI, OpenRouter, Deepgram,
-  ElevenLabs, Mistral, xAI or Gemini — with an opt-in usage tracker that shows real costs
-  in USD, SEK or EUR.
-- **Built-in proofreading.** Two modes — Grammar (minimal corrections) and Intuitive
-  (removes filler words, false starts and cut-off sentences) — run on demand with a diff
-  preview, or automatically after every recording. Local Ollama stays the default;
-  Kimi K3 on Ollama Cloud is the recommended zero-retention cloud option.
-- **Polished UI.** Qt 6 / QML, dark/light/system theme, English base with complete Swedish
-  translation (auto-selected from your locale).
-- **Privacy by default.** Audio never leaves the machine unless you explicitly pick a cloud
-  provider. API keys live in the system keyring. No telemetry, ever.
+## What it does
 
-## Linux-first promise
+- **Dictate into any app.** Double-press a modifier key (or choose your own shortcut), speak and
+  stop. The text is typed or pasted into the window you were in.
+- **Runs on your own hardware.** Whisper, KB-Whisper (the best models for Swedish) and Cohere
+  Transcribe 2 run locally on the CPU, Apple Silicon, NVIDIA or AMD. No account, no
+  subscription, no telemetry.
+- **Your phone, too.** Viska Voice is a voice input for Android. It transcribes on the phone
+  itself, or sends the audio over an encrypted connection to the GPU in your own computer.
+- **One GPU for all your devices.** Turn on host mode and let your laptop and your phone use the
+  graphics card in your desktop, through your own private network
+  ([host mode guide](docs/HOST_MODE.md)).
+- **16 languages.** Switch with a double-press of the right modifier, or let Viska detect the
+  language.
+- **Proofreading that keeps your voice.** *Grammar* fixes spelling and punctuation. *Intuitive*
+  removes filler words and false starts and turns spoken sentences into written ones. Run it
+  locally with Ollama, or in the cloud with providers that keep no copy of your text
+  ([guide](https://getviska.app/proofreading/)).
+- **Written your way.** Replacements, names and terms, spoken punctuation and per-app styles.
+- **Meetings and files.** Transcribe recordings and videos, with speakers labelled
+  *Person 1*, *Person 2*.
+- **Rewrite and translate.** Select text, say "make it shorter" or "in English", and Viska
+  replaces the selection.
 
-Ubuntu/Kubuntu with KDE Plasma (Wayland) remains the Linux reference target. The native
-matrix also covers Debian 12+ through `.deb` and experimental Arch Linux/Omarchy through
-`.pkg.tar.zst`. Arch gets its own build because its rolling Python ABI cannot safely use
-the Debian payload. Fedora and broader Linux support should go through Flatpak first so
-the Python, Qt and speech-model dependencies stay predictable. macOS is a separate
-platform adapter over the shared application core and must not weaken Linux behavior.
+## Get Viska
 
-### NVIDIA accelerator for Debian-family Linux
+| Where | What you get | Guide |
+|---|---|---|
+| macOS 13+ (Apple Silicon) | Signed and notarised app | [macOS setup](https://getviska.app/macos-setup/) |
+| Windows 11 (x64) | Installer (preview) | [Windows setup](https://getviska.app/windows-setup/) |
+| Debian, Ubuntu, Kubuntu | `.deb` package | [Linux setup](https://getviska.app/linux-setup/) |
+| Arch Linux, Omarchy | `.pkg.tar.zst` package | [Linux setup](https://getviska.app/linux-setup/) |
+| Android 9+ | Viska Voice app | [Viska Voice](https://getviska.app/voice/) |
 
-Install the normal Viska package first and open **Models → NVIDIA acceleration**. Viska
-checks the GPU driver and the actual CTranslate2 runtime separately. When an NVIDIA GPU is
-present, copy and run the fixed command shown by the app:
+Everything is on **[getviska.app](https://getviska.app/#download)**, with a SHA-256 checksum for
+every download. The first start walks you through the microphone, the shortcut and a speech
+model for your language.
+
+Viska Voice is on its way to Google Play, and an iPhone app for the App Store is planned. Until
+then, Android users can install the app straight from the website.
+
+## The Viska family
+
+| Project | What it is |
+|---|---|
+| **Viska** (this repository) | The app for macOS, Windows and Linux |
+| [Viska Voice](https://github.com/aeonmediagroup/viska-voice) | Voice input for Android phones, on the phone or through your own computer |
+| [Viska Server](https://github.com/aeonmediagroup/viska-server) | Speech-to-text and proofreading service for a Linux GPU machine |
+| [Viska Brev](https://github.com/aeonmediagroup/viska-brev) | Thunderbird extension that proofreads email drafts |
+
+## Build from source
+
+Viska is Python 3.11+ with PySide6 (Qt Quick).
 
 ```sh
-sudo viska-gpu-setup install
+git clone https://github.com/aeonmediagroup/viska.git
+cd viska
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[stt,dev]"
+viska
 ```
 
-The helper changes only `/opt/viska/venv`: it installs Viska's `cuda` extra (faster-whisper,
-CTranslate2, cuBLAS and cuDNN), then fails unless a real CUDA device and supported compute
-type can be opened. It never installs or changes the NVIDIA driver. Re-open Models, choose
-**Re-check NVIDIA**, download a CT2 model and leave the transcription device on **Auto**.
-The catalog includes Swedish KB-Whisper Small, Medium and Large CT2 models, plus multilingual
-Whisper Large V3 and Large V3 Turbo. Only cards carrying the green **GPU · CT2** badge use
-this faster-whisper/CUDA path; GGML models continue to use whisper.cpp on the CPU.
+Run the checks before you send a change:
 
-## Share your GPU (host mode)
+```sh
+ruff check . && mypy src && QT_QPA_PLATFORM=offscreen pytest
+```
 
-A computer with a strong GPU can transcribe for your other devices: the Viska Voice keyboard on
-your phone, or Viska on another computer. Everything stays on your own tailnet.
+Packaging scripts for every platform live in [`packaging/`](packaging/). Linux details, including
+NVIDIA acceleration, are in [`docs/LINUX.md`](docs/LINUX.md). Architecture notes are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the plan ahead in
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-1. Open **Settings > Host mode – share GPU** and switch on **Share this computer's GPU**.
-2. Pick the models for Swedish and English (the suggestion fits your GPU; download what is
-   missing). **Change models…** reopens the picker later.
-3. Click **Publish via Tailscale** (public HTTPS port 8443 by default; Tailscale only allows 443,
-   8443 and 10000). Viska runs `tailscale serve` for you and shows the address,
-   for example `https://my-pc.tailnet.ts.net:8443`. If Tailscale asks for a one-time permission,
-   run the shown `sudo tailscale set --operator=$USER` once.
-4. Pair a device: on the phone, open Viska Voice and scan the code from **Show pairing code**.
-   On another computer, choose the engine **Remote GPU (Viska host)** and paste the link from
-   **Copy pairing link** into the host address field: address and token are filled in.
-5. Optional: **Run as a background service** keeps the host running without the Viska window.
+## Contributing
 
-The token stays in the system keyring; renew it with **Renew** if a device is lost (paired
-devices must then be paired again). Protocol: [docs/HOST_PROTOCOL.md](docs/HOST_PROTOCOL.md).
+Bug reports, ideas, translations and pull requests are welcome. Start with
+[CONTRIBUTING.md](https://github.com/aeonmediagroup/.github/blob/main/CONTRIBUTING.md), and use
+the issue templates so we get what we need to help. Please report security problems privately,
+as described in [SECURITY.md](https://github.com/aeonmediagroup/.github/blob/main/SECURITY.md).
 
-### Dela ditt grafikkort (värdläge)
+## Support the project
 
-En dator med kraftigt grafikkort kan tolka tal åt dina andra enheter: tangentbordet Viska Voice i
-mobilen eller Viska på en annan dator. Allt stannar i ditt eget tailnet.
-
-1. Öppna **Inställningar > Värdläge – dela GPU** och slå på **Dela den här datorns grafikkort**.
-2. Välj modeller för svenska och engelska (förslaget passar ditt grafikkort; ladda ned det som
-   saknas). **Ändra modeller…** öppnar valet igen senare.
-3. Klicka **Publicera via Tailscale** (publik HTTPS-port 8443 som standard; Tailscale tillåter
-   bara 443, 8443 och 10000). Viska kör `tailscale serve` åt dig och visar adressen, till
-   exempel `https://min-dator.tailnet.ts.net:8443`. Om Tailscale ber om en engångsbehörighet,
-   kör det visade kommandot `sudo tailscale set --operator=$USER` en gång.
-4. Parkoppla en enhet: i mobilen öppnar du Viska Voice och skannar koden från **Visa
-   parkopplingskod**. På en annan dator väljer du motorn **Fjärr-GPU (Viska-värd)** och klistrar
-   in länken från **Kopiera parkopplingslänk** i värdadressen: adress och token fylls i.
-5. Valfritt: **Kör som bakgrundstjänst** håller värden igång utan Viska-fönstret.
-
-Token ligger kvar i systemets nyckelring; förnya den med **Förnya** om en enhet försvinner
-(parkopplade enheter måste då parkopplas på nytt).
-
-## Documentation
-
-- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones M0–M5 with stage checklists
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — decisions, module map, platform matrix
-- [docs/RESEARCH.md](docs/RESEARCH.md) — study of VocaLinux & Speech Note, model and
-  cloud-provider landscape with verified prices (2026-06-12)
-- [docs/TESTING.md](docs/TESTING.md) — gate commands and the Kubuntu VM E2E checklist
-- [docs/LINUX_COMPATIBILITY.md](docs/LINUX_COMPATIBILITY.md) — current Linux support
-  matrix and packaging strategy
-- [docs/MACOS.md](docs/MACOS.md) — macOS source setup, privacy permissions, limitations,
-  and native verification
-- [docs/PRODUCT_IMPROVEMENTS.md](docs/PRODUCT_IMPROVEMENTS.md) — prioritized Linux and
-  macOS product/engineering backlog
-
-## Credits
-
-Viska is written from scratch but stands on the shoulders of two excellent projects:
-[VocaLinux](https://github.com/jatinkrmalik/vocalinux) (GPL-3.0) and
-[Speech Note](https://github.com/mkiol/dsnote) (MPL-2.0). Swedish models by
-[KBLab](https://huggingface.co/KBLab) at the National Library of Sweden (Apache-2.0).
+Viska is free, and it stays free. If it saves you time, you can support its development
+through [getviska.app](https://getviska.app/about/#support), with a one-off or a monthly gift.
 
 ## License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE).
+GPL-3.0-only. See [LICENSE](LICENSE).
+
+<sub>Viska is developed by Per Markus Andersson in Sweden and published by Aeon Media Group AB.</sub>
