@@ -1,7 +1,7 @@
 """S0-5: D-Bus service — slots drive the controller; registration degrades.
 
 The bus round-trip itself (claiming se.idealvision.viska, dbus-send calls)
-is Linux-only and verified on the Kubuntu VM per docs/TESTING.md.
+is Linux-only and verified on a Kubuntu machine per docs/TESTING.md.
 """
 
 from PySide6.QtDBus import QDBusConnection

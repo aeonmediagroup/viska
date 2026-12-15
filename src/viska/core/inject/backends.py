@@ -1,6 +1,6 @@
 """The injection rungs: ydotool, IBus, wtype, xdotool, clipboard.
 
-Platform notes (docs/RESEARCH.md §3):
+Platform notes:
 - ydotool is the Wayland workhorse but types ASCII only — non-ASCII goes
   clipboard + synthetic Ctrl+V. Needs ydotoold running.
 - wtype is dead on KWin/Mutter (no zwp_virtual_keyboard) — wlroots only.
@@ -325,7 +325,7 @@ class IBusBackend(InjectorBackend):
     """Unicode-correct path on KDE Wayland via an IBus commit_text engine.
 
     The engine itself (an IBus component the user selects as input
-    method) is built and verified on the Kubuntu VM — until then this
+    method) is built and verified on a Kubuntu machine — until then this
     rung reports itself unavailable with an honest explanation.
     """
 

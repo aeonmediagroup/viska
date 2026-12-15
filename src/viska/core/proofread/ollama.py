@@ -212,7 +212,7 @@ class OllamaProofreader(ProofreadProvider):
 
 
 class OllamaCloudProofreader(OllamaProofreader):
-    """The recommended zero-data-retention cloud provider (docs/RESEARCH.md)."""
+    """The recommended zero-data-retention cloud provider."""
 
     id = "ollama-cloud"
     name = "Ollama Cloud"

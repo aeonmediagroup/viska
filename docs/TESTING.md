@@ -51,7 +51,7 @@ The dev machine is macOS. It **can** run: the full unit suite, the QML UI, audio
 local whisper engines, model downloads, cloud adapters, proofreading, usage/currency math,
 and the native Quartz hotkey pass after Input Monitoring is granted. It **cannot** run:
 evdev hotkeys, XDG portals, ydotool/IBus/wtype/xdotool injection, or KWallet. Those are
-Linux-only and are verified on the Kubuntu VM before their roadmap box is ticked.
+Linux-only and are verified on a Kubuntu machine or VM before they are called done.
 
 ### macOS native pass
 
@@ -79,14 +79,14 @@ physical Windows machine before their roadmap box is ticked:
   starts a recording.
 - Ctrl+V paste injection is never seen by the hook as a user keystroke.
 
-## Kubuntu VM (UTM on Apple Silicon)
+## Kubuntu test machine or VM
 
-- UTM + Kubuntu 24.04 LTS (or current) **arm64** ISO, 8 GB RAM / 4 cores / 40 GB disk.
-- Note: the VM is aarch64 while most users are x86_64. PySide6 and pywhispercpp publish
+- A clean Kubuntu 24.04 LTS (or current) machine or VM, 8 GB RAM / 4 cores / 40 GB disk.
+- Note: a VM on Apple Silicon is aarch64 while most users are x86_64. PySide6 and pywhispercpp publish
   Linux aarch64 wheels (pywhispercpp falls back to an sdist build — needs `build-essential
-  cmake`). The GitLab gate covers Linux x86_64 on Python 3.11/3.13; the Windows
+  cmake`). The CI gate on GitHub Actions covers Linux x86_64 on Python 3.11/3.13; the Windows
   preview job is manual. Neither replaces an actual KDE or GPU hardware test.
-- Snapshot the VM after first setup so permission experiments (input group, ydotool udev
+- Snapshot the machine or VM after first setup so permission experiments (input group, ydotool udev
   rule, portal consents) can be rolled back to a clean state.
 - Test both session types: Wayland (default) and X11 (select at SDDM login).
 

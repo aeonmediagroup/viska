@@ -1,4 +1,4 @@
-# Release checklist (S5-6)
+# Release checklist
 
 Run top to bottom for every release; nothing ships with an unchecked box.
 
@@ -11,7 +11,7 @@ Run top to bottom for every release; nothing ships with an unchecked box.
       `docs/TESTING.md`, including top-level `src/viska/*.py`, then check for
       unfinished entries)
 
-## Kubuntu VM (docs/TESTING.md — full E2E)
+## Clean Kubuntu machine or VM (docs/TESTING.md — full E2E)
 
 - [ ] M0 checklist: D-Bus verbs, single instance, tray, sv UI, KDE theme pick-up
 - [ ] M1 checklist: model download (progress/cancel/resume/checksum), dictation sv+en
@@ -30,7 +30,7 @@ Run top to bottom for every release; nothing ships with an unchecked box.
 - [ ] CHANGELOG: `[Unreleased]` → `[x.y.z] - YYYY-MM-DD`
 - [ ] metainfo.xml `<release>` entry added
 - [ ] README screenshots current (Plasma 6, dark + light)
-- [ ] docs/RESEARCH.md price snapshot re-verified or re-dated if pricing.json changed
+- [ ] `src/viska/data/pricing.json` re-verified against the providers' pricing pages if prices changed
 
 ## Publish
 
