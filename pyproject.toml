@@ -9,7 +9,7 @@ description = "System-wide speech-to-text for Linux, macOS and Windows. Local Wh
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
 requires-python = ">=3.11"
-authors = [{ name = "Ideal Vision", email = "info@aeonmedia.se" }]
+authors = [{ name = "Per Markus Andersson", email = "info@aeonmedia.se" }]
 keywords = ["speech-to-text", "dictation", "whisper", "linux", "macos", "windows"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",

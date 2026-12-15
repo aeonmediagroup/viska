@@ -4,6 +4,9 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>Viska</name>
+  <developer id="se.aeonmedia">
+    <name>Aeon Media Group AB</name>
+  </developer>
   <summary>System-wide speech-to-text dictation</summary>
   <summary xml:lang="sv">Systembred tal-till-text-diktering</summary>
   <description>
@@ -21,7 +24,19 @@
     </p>
   </description>
   <launchable type="desktop-id">se.idealvision.viska.desktop</launchable>
-  <url type="homepage">https://github.com/aeonmediagroup/viska</url>
+  <url type="homepage">https://getviska.app/</url>
+  <url type="bugtracker">https://github.com/aeonmediagroup/viska/issues</url>
+  <url type="vcs-browser">https://github.com/aeonmediagroup/viska</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Viska in the light theme</caption>
+      <image type="source" width="1560" height="1160">https://getviska.app/assets/shots/viska-main-light.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Viska in the dark theme</caption>
+      <image type="source" width="1560" height="1160">https://getviska.app/assets/shots/viska-main-dark.webp</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.9.8" date="2026-12-14">

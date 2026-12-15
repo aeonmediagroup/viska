@@ -16,7 +16,7 @@ def test_bundle_uses_cache_busted_vector_derived_icon() -> None:
     assert bundle_icon.is_file()
     assert '"viska-anslag.icns"' in spec
     assert "viska-anslag.svg" in readme
-    assert "Finder/Dock resource identity" in readme
+    assert "viska-anslag.icns" in readme
     # Git for Windows may materialize text assets with CRLF. The SVG rendering
     # and source identity are unchanged, so hash its canonical LF form.
     canonical_svg = vector_icon.read_bytes().replace(b"\r\n", b"\n")
@@ -25,9 +25,7 @@ def test_bundle_uses_cache_busted_vector_derived_icon() -> None:
     )
     runtime_icon = Path("src/viska/data/icons/viska.png")
     package_icon = Path("packaging/icons/se.idealvision.viska.png")
-    fallback_icon = MACOS / "assets" / "viska-v-fallback.png"
     assert runtime_icon.read_bytes() == package_icon.read_bytes()
-    assert runtime_icon.read_bytes() != fallback_icon.read_bytes()
 
 
 def test_bundle_uses_product_name_and_identity() -> None:

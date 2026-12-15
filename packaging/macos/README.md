@@ -45,12 +45,7 @@ This lets live dictation trim silent edges even when automatic stopping is off.
 Audio stays in memory; no additional model download or cloud request is needed.
 Keep the `vad` extra installed in the build environment.
 
-`assets/viska-anslag.icns` is the bundle icon, generated from the checked-in
-`assets/viska-anslag.svg`. Its distinct name forces a fresh Finder/Dock resource identity
-after replacing the runtime icon. The checked-in SVG is the editable source of truth for the
-orange Anslag key and its white voice mark.
-`assets/viska-v-fallback.png` preserves the previous simple V icon
-as a clearly named fallback asset.
+`assets/viska-anslag.icns` is the bundle icon, generated from `assets/viska-anslag.svg`.
 
 On first use, macOS can request:
 

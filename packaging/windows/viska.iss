@@ -8,7 +8,7 @@
 AppId={{7D10A814-6A7D-43D8-A4F4-9D5C1D24A55F}
 AppName=Viska
 AppVersion={#AppVersion}
-AppPublisher=Ideal Vision
+AppPublisher=Aeon Media Group AB
 DefaultDirName={localappdata}\Programs\Viska
 DefaultGroupName=Viska
 DisableProgramGroupPage=yes

@@ -30,7 +30,7 @@ CONTROL_TEMPLATE = """\
 Package: viska
 Version: {version}
 Architecture: amd64
-Maintainer: Ideal Vision <info@aeonmedia.se>
+Maintainer: Aeon Media Group AB <info@aeonmedia.se>
 Installed-Size: {installed_size_kb}
 Depends: python3 (>= 3.11), python3-venv, python3-dev, gcc, libc6-dev, libportaudio2,
  libvulkan1, libgomp1, libegl1, libgl1, libopengl0, libxkbcommon0, libxkbcommon-x11-0,
@@ -246,7 +246,7 @@ Upstream-Name: viska
 Source: https://github.com/aeonmediagroup/viska
 
 Files: *
-Copyright: 2026 Ideal Vision <info@aeonmedia.se>
+Copyright: 2026 Aeon Media Group AB
 License: GPL-3.0-only
  On Debian systems the full text of the GNU General Public License v3 can
  be found in /usr/share/common-licenses/GPL-3.
