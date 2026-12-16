@@ -126,7 +126,7 @@ jobs:
       image: python:3.13-bookworm
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: vulkan-wheel-py*
           merge-multiple: true
@@ -157,7 +157,7 @@ jobs:
     container:
       image: ubuntu:24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: deb-package
           path: dist
@@ -192,7 +192,7 @@ jobs:
     container:
       image: debian:12
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: deb-package
           path: dist
@@ -260,7 +260,7 @@ jobs:
     container:
       image: archlinux:base-devel
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: arch-package
           path: dist/arch
