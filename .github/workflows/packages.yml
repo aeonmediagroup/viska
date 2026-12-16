@@ -111,7 +111,7 @@ jobs:
           context_params={'use_gpu': False, 'gpu_device': 0},
           print_realtime=False, print_progress=False);
           assert m is not None"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vulkan-wheel-py${{ matrix.python }}
           path: dist/vulkan/pywhispercpp-*.whl
@@ -140,7 +140,7 @@ jobs:
           test "$(find dist/vulkan -name 'pywhispercpp-*-cp313-cp313-linux_x86_64.whl' -print -quit)"
           hatch build
           python packaging/deb/build_deb.py dist/viska-*.whl --vulkan-wheel dist/vulkan/pywhispercpp-*.whl
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb-package
           path: dist/viska_*_amd64.deb
@@ -243,7 +243,7 @@ jobs:
             "cd \"$GITHUB_WORKSPACE/packaging/arch\" && makepkg --nodeps --noconfirm"
           mkdir -p dist/arch
           cp packaging/arch/viska-*-x86_64.pkg.tar.zst dist/arch/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: arch-package
           path: dist/arch/viska-*-x86_64.pkg.tar.zst
@@ -369,7 +369,7 @@ jobs:
           if (Test-Path (Join-Path $env:TEMP "viska ct2 smoke report.json")) { Copy-Item (Join-Path $env:TEMP "viska ct2 smoke report.json") dist/windows/windows-ct2-smoke-report.json }
           if (Test-Path (Join-Path $env:TEMP "viska smoke report.log")) { Copy-Item (Join-Path $env:TEMP "viska smoke report.log") dist/windows/windows-smoke.log }
           if (Test-Path "build/windows/pyinstaller/viska/warn-viska.txt") { Copy-Item "build/windows/pyinstaller/viska/warn-viska.txt" dist/windows/windows-build-warnings.txt }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-preview
