@@ -34,6 +34,18 @@ or on your own GPU at home.
   </tr>
 </table>
 
+## Speak freely
+
+People speak differently when they know someone is listening. They hesitate, soften their words,
+leave things out. Most voice tools send every word you say to a server you do not control. Viska is
+built on the opposite idea: your drafts, your half-formed thoughts and your honest opinions become
+text on your own computer or phone, and no one else hears them. We see that as part of free speech:
+not only the right to say something in public, but the freedom to think out loud in private first.
+
+*Viska* means whisper, and you whisper to someone you trust. With Viska, that is your own device.
+
+<p align="right"><em>To speak freely is free speech.</em></p>
+
 ## Made for everyone, built on Linux first
 
 We build on Linux first because we believe in open source and free operating systems, and every
