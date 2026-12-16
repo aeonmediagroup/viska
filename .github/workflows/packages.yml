@@ -298,6 +298,9 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pinned FFmpeg archive for the installer is stored in Git LFS.
+          lfs: true
       - name: Install Python 3.11 and Inno Setup
         # The runner image ships a Python launcher but not necessarily the
         # project-supported 3.11 runtime.
