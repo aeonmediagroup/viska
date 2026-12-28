@@ -31,6 +31,19 @@ class TestParser:
         assert excinfo.value.code == 0
         assert "viska" in capsys.readouterr().out
 
+    def test_help_mentions_meeting_and_is_not_linux_only(self) -> None:
+        help_text = cli.build_parser().format_help()
+        assert "Linux" not in help_text
+        assert "viska meeting" in help_text
+
+    def test_meeting_help_describes_every_argument(self) -> None:
+        help_text = cli.build_meeting_parser().format_help()
+        for token in ("file", "--speakers", "--no-speakers", "--format", "--output"):
+            assert token in help_text
+        assert "recording to transcribe" in help_text
+        assert "output transcript format" in help_text
+        assert "write transcript to this file" in help_text
+
 
 class TestDelivery:
     def test_verb_reaches_primary_via_local_socket(self, qapp, qtbot, monkeypatch) -> None:

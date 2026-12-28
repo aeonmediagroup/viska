@@ -53,7 +53,12 @@ _DBUS_METHODS = {
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="viska",
-        description="System-wide speech-to-text for Linux. Run without flags to start the app.",
+        description="System-wide speech-to-text. Run without flags to start the app.",
+        epilog=(
+            "Subcommands:\n"
+            "  viska meeting FILE   transcribe an audio or video recording from the terminal"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     group = parser.add_mutually_exclusive_group()
     for verb in VERBS:
@@ -130,6 +135,31 @@ def deliver_verb(verb: str, socket_name: str | None = None) -> bool:
     return SingleInstance(socket_name).send(verb)
 
 
+def build_meeting_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="viska meeting",
+        description="Transcribe an audio or video recording from the terminal.",
+    )
+    parser.add_argument("file", type=Path, help="audio or video recording to transcribe")
+    parser.add_argument(
+        "--speakers",
+        type=int,
+        default=0,
+        help="number of speakers (0 = detect, the default and usually the more accurate)",
+    )
+    parser.add_argument("--no-speakers", action="store_true", help="no speaker labels")
+    parser.add_argument(
+        "--format",
+        choices=("txt", "md", "srt", "vtt"),
+        default="txt",
+        help="output transcript format (default: txt)",
+    )
+    parser.add_argument(
+        "-o", "--output", type=Path, help="write transcript to this file instead of stdout"
+    )
+    return parser
+
+
 def run_meeting(argv: list[str]) -> int:
     """Run the same meeting service headlessly, without depending on a GUI instance."""
     import threading
@@ -142,14 +172,7 @@ def run_meeting(argv: list[str]) -> int:
     from viska.core.settings import SettingsService
     from viska.core.state import AppController
 
-    parser = argparse.ArgumentParser(prog="viska meeting")
-    parser.add_argument("file", type=Path)
-    parser.add_argument(
-        "--speakers", type=int, default=0,
-        help="number of speakers (0 = detect, the default and usually the more accurate)")
-    parser.add_argument("--no-speakers", action="store_true", help="no speaker labels")
-    parser.add_argument("--format", choices=("txt", "md", "srt", "vtt"), default="txt")
-    parser.add_argument("-o", "--output", type=Path)
+    parser = build_meeting_parser()
     args = parser.parse_args(argv)
     if not 0 <= args.speakers <= 10:
         parser.error("--speakers must be between 0 and 10")
