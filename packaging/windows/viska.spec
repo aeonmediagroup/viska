@@ -119,6 +119,9 @@ analysis = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
+        # jeepney is in the dev extra for the portal tests; it is Linux-only
+        # at runtime and must not ship in the Windows app.
+        "jeepney",
         "ApplicationServices",
         "AppKit",
         "Quartz",

@@ -68,6 +68,9 @@ host = [
     "cryptography>=43",
 ]
 dev = [
+    # Portal tests fake D-Bus and set the platform themselves, so jeepney
+    # is needed on every OS here. The runtime dependency stays Linux-only.
+    "jeepney>=0.8",
     "pytest>=8",
     "pytest-qt>=4.4",
     "ruff>=0.6,<0.18",

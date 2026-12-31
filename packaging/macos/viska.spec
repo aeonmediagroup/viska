@@ -59,7 +59,8 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["evdev", "PySide6.QtMultimedia"],
+    # jeepney is dev-only here (portal tests); Linux-only at runtime.
+    excludes=["evdev", "jeepney", "PySide6.QtMultimedia"],
     noarchive=False,
     optimize=0,
 )
